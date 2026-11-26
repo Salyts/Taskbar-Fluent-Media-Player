@@ -1936,10 +1936,11 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     $description: The square where the cover goes folds away in the mini player menu when a song has none.
   - miniPlayerLayout: full
     $name: Mini player layout
-    $description: Full shows the big cover on top. Compact is a short card with a small cover next to the title.
+    $description: Full shows the big cover on top. Compact is a short card with a small cover next to the title. Bar is one wide row, like a music app's player bar.
     $options:
     - full: Full
     - compact: Compact
+    - bar: Bar
   - miniPlayerSeekViz: false
     $name: Seek bar as visualizer
     $description: The mini player's seek bar is drawn as bars that move with the music. The played part is in full color; click or drag on it to seek.
@@ -2978,6 +2979,7 @@ struct ModSettings {
     bool         hideMiniPlayerIconTray = false;
     bool         miniPlayerHideEmptyArt = false;
     bool         miniPlayerCompact    = false;
+    bool         miniPlayerBar        = false;   // one wide row
     bool         miniPlayerVisualizer = false;
     bool         miniPlayerSeekViz    = false;
     bool         miniPlayerBounce     = false;
@@ -4066,7 +4068,11 @@ COLD_UNOPTIMIZED static void LoadSettings() {
     g_settings.weatherPosition = ParseSettingChoice(Str(L"MainSettings.WeatherSetting.weatherPosition", L"tray_left"),
                                                         PLAYER_POSITIONS, PlayerPosition::TrayLeft);
     g_settings.weatherMonitor  = NormalizeMonitor(Int(L"MainSettings.WeatherSetting.weatherMonitor", MONITOR_OFF, 64, 1));
-    g_settings.miniPlayerCompact = Str(L"PlayerMenuSettings.miniPlayerLayout", L"full") == L"compact";
+    {
+        const std::wstring layout = Str(L"PlayerMenuSettings.miniPlayerLayout", L"full");
+        g_settings.miniPlayerCompact = layout == L"compact";
+        g_settings.miniPlayerBar     = layout == L"bar";
+    }
     {
         const std::wstring align = Str(L"MainSettings.TextAreaSetting.infoTextAlign", L"auto");
         g_settings.infoTextAlign = align == L"left" ? 0 : align == L"center" ? 1 : align == L"right" ? 2 : -1;
@@ -13603,10 +13609,13 @@ static Grid BuildMiniSeekVisualizer() {
 COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
     Grid outer;
     outer.Name(L"FluentMediaMiniPlayerRoot");
-    outer.MinWidth(360);
-    outer.MaxWidth(360);
-    if (!g_settings.miniPlayerCompact) outer.MinHeight(400);
-    const bool compact = g_settings.miniPlayerCompact;
+    // Bar: one wide row, cover and title | buttons over the seek bar | the
+    // icons. It's built like Compact and laid out in a row at the end.
+    const bool bar = g_settings.miniPlayerBar;
+    const bool compact = g_settings.miniPlayerCompact || bar;
+    outer.MinWidth(bar ? 660 : 360);
+    outer.MaxWidth(bar ? 660 : 360);
+    if (!compact) outer.MinHeight(400);
 
     bool isPlaying = false;
     bool hasMedia = false;
@@ -13685,8 +13694,8 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
     // The cover fills the popup's width as a square; in the compact layout it's
     // a small square next to the title.
     artBorder.HorizontalAlignment(compact ? HorizontalAlignment::Left : HorizontalAlignment::Stretch);
-    if (compact) artBorder.Width(72);
-    artBorder.Height(compact ? 72 : 300);
+    if (compact) artBorder.Width(bar ? 56 : 72);
+    artBorder.Height(compact ? (bar ? 56 : 72) : 300);
     artBorder.SizeChanged([](winrt::Windows::Foundation::IInspectable const& sender, SizeChangedEventArgs const& e) {
         const double w = e.NewSize().Width;
         if (auto fe = sender.try_as<FrameworkElement>(); fe && w > 0 && std::abs(fe.Height() - w) > 0.5) fe.Height(w);
@@ -14077,8 +14086,8 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
 
         Button btn;
         btn.Name(btnName);
-        btn.Width(48);
-        btn.Height(48);
+        btn.Width(bar ? 40 : 48);
+        btn.Height(bar ? 40 : 48);
         btn.Padding({1,1,1,1});
         btn.CornerRadius({4,4,4,4});
         btn.BorderThickness({0,0,0,0});
@@ -14232,7 +14241,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
     }
 
     content.Children().Append(wrapDebugBorder(controlsRow, {0xFF, 0x00, 0x00, 0xFF}));
-    if (g_settings.miniPlayerVisualizer) {
+    if (g_settings.miniPlayerVisualizer && !bar) {
         if (auto bars = BuildMiniPlayerVisualizer()) content.Children().Append(bars);
     }
 
@@ -14249,7 +14258,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         content.Children().Append(sep);
     }
 
-    if (!g_settings.hideMediaSessionsList) {
+    if (!g_settings.hideMediaSessionsList && !bar) {   // a list down the bar would make it a card again
         StackPanel sessionList;
         sessionList.Name(L"FluentMediaMiniPlayerSessionList");
         sessionList.Orientation(Orientation::Vertical);
@@ -14278,7 +14287,60 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         g_miniPlayerSessionScrollRef = nullptr;
     }
 
-    const bool showIconTray = !g_settings.hideMiniPlayerIconTray;
+    const bool showIconTray = !g_settings.hideMiniPlayerIconTray && !bar;   // Bar: the icons sit at its right end
+
+    if (bar) {
+        // cover and title | buttons over the seek bar | the icons
+        auto isOrHas = [](UIElement const& el, const wchar_t* name) {
+            auto fe = el.try_as<FrameworkElement>();
+            return fe && (fe.Name() == name || FindChildByName(fe, name));
+        };
+        std::vector<UIElement> parts;
+        for (auto const& el : content.Children()) parts.push_back(el);
+        content.Children().Clear();
+        Grid row;
+        row.Name(L"FluentMediaMiniPlayerBarRow");
+        row.ColumnSpacing(16);
+        for (auto w : { GridLength{ 1.0, GridUnitType::Auto }, GridLength{ 1.0, GridUnitType::Star }, GridLength{ 1.0, GridUnitType::Auto } }) {
+            ColumnDefinition col;
+            col.Width(w);
+            row.ColumnDefinitions().Append(col);
+        }
+        StackPanel middle;
+        middle.VerticalAlignment(VerticalAlignment::Center);
+        Grid::SetColumn(middle, 1);
+        UIElement seek{ nullptr };
+        for (auto const& el : parts) {
+            if (isOrHas(el, L"FluentMediaMiniPlayerCompactHeader")) {
+                auto header = el.as<FrameworkElement>();
+                header.Margin({ 0, 0, 0, 0 });
+                header.Width(220);   // a long title is cut, not the buttons
+                header.VerticalAlignment(VerticalAlignment::Center);
+                Grid::SetColumn(header, 0);
+                row.Children().Append(el);
+            } else if (isOrHas(el, L"FluentMediaMiniPlayerControlsRow")) {
+                el.as<FrameworkElement>().Margin({ 0, 0, 0, 0 });
+                middle.Children().Append(el);
+            } else if (isOrHas(el, L"FluentMediaMiniPlayerSeekRow")) {
+                el.as<FrameworkElement>().Margin({ 0, 2, 0, 0 });
+                seek = el;
+            }
+        }
+        if (seek) middle.Children().Append(seek);
+        row.Children().Append(middle);
+        if (!g_settings.hideMiniPlayerIconTray) {
+            Grid icons = BuildMiniPlayerIconTray(isLight, hasMedia);
+            icons.Background(nullptr);   // part of the bar, not a strip under it
+            icons.Margin({ 0, 0, 0, 0 });
+            icons.Padding({ 0, 0, 0, 0 });
+            icons.CornerRadius({ 0, 0, 0, 0 });
+            icons.VerticalAlignment(VerticalAlignment::Center);
+            Grid::SetColumn(icons, 2);
+            row.Children().Append(icons);
+        }
+        content.Children().Append(row);
+        bg.Padding({ 16, 12, 16, 12 });
+    }
 
     Grid innerGrid;
     innerGrid.Name(L"FluentMediaMiniPlayerInnerGrid");
@@ -14309,7 +14371,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         contentBackground.Margin({-16, -16, -16, 0});
     } else {
         contentBackground.CornerRadius({MiniPlayerCornerRadius(), MiniPlayerCornerRadius(), MiniPlayerCornerRadius(), MiniPlayerCornerRadius()});
-        contentBackground.Margin({-16, -16, -16, -16});
+        contentBackground.Margin(bar ? Thickness{-16, -12, -16, -12} : Thickness{-16, -16, -16, -16});
     }
     Grid::SetRow(contentBackground, 0);
     ApplyMiniPlayerBackground(contentBackground, isLight, thumbBytes, thumbHash);
@@ -22117,8 +22179,8 @@ COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
         WithDesc(RowBool(L"Hide the cover area without a cover", L"PlayerMenuSettings.miniPlayerHideEmptyArt"),
                  L"The cover's square folds away when a song has none."),
         WithDesc(RowCombo(L"Mini player layout", L"PlayerMenuSettings.miniPlayerLayout", L"full",
-                          { {L"full", L"Full"}, {L"compact", L"Compact"} }),
-                 L"Compact is a short card with a small cover next to the title."),
+                          { {L"full", L"Full"}, {L"compact", L"Compact"}, {L"bar", L"Bar"} }),
+                 L"Compact is a short card with a small cover next to the title. Bar is one wide row, like a music app's player bar."),
         WithDesc(RowBool(L"Seek bar as visualizer", L"PlayerMenuSettings.miniPlayerSeekViz"),
                  L"Bars that move with the music. The played part is in full color; drag it to seek."),
         WithDesc(RowBool(L"Visualizer in the mini player", L"PlayerMenuSettings.miniPlayerVisualizer"),
@@ -24210,6 +24272,8 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Full", L"Повний", L"Полный", L"Voll", L"पूरा", L"完整", L"完整", L"Completo", L"Complet", L"Completo", L"Completo", L"Pełny", L"Tam", L"フル", L"전체" },
     { L"Compact", L"Компактний", L"Компактный", L"Kompakt", L"कॉम्पैक्ट", L"紧凑", L"精簡", L"Compacto", L"Compact", L"Compacto", L"Compatto", L"Kompaktowy", L"Kompakt", L"コンパクト", L"간결" },
     { L"Compact is a short card with a small cover next to the title.", L"Компактний — невелика картка з маленькою обкладинкою біля назви.", L"Компактный — небольшая карточка с маленькой обложкой рядом с названием.", L"Kompakt ist eine kurze Karte mit kleinem Cover neben dem Titel.", L"कॉम्पैक्ट एक छोटा कार्ड है, शीर्षक के पास छोटा कवर।", L"紧凑：较短的卡片，小封面在标题旁。", L"精簡：較短的卡片，小封面在標題旁。", L"Compacto es una tarjeta corta con una carátula pequeña junto al título.", L"Compact est une carte courte avec une petite pochette à côté du titre.", L"Compacto é um cartão curto com uma capa pequena ao lado do título.", L"Compatto è una scheda corta con una copertina piccola accanto al titolo.", L"Kompaktowy to krótka karta z małą okładką obok tytułu.", L"Kompakt, başlığın yanında küçük kapaklı kısa bir karttır.", L"コンパクトは、タイトルの横に小さなカバーが付いた短いカードです。", L"간결은 제목 옆에 작은 커버가 있는 짧은 카드입니다." },
+    { L"Bar", L"Смуга", L"Полоса", L"Leiste", L"बार", L"横条", L"橫條", L"Barra", L"Barre", L"Barra", L"Barra", L"Pasek", L"Çubuk", L"バー", L"막대" },
+    { L"Compact is a short card with a small cover next to the title. Bar is one wide row, like a music app's player bar.", L"Компактний — невелика картка з маленькою обкладинкою біля назви. Смуга — один широкий рядок, як панель плеєра в музичному застосунку.", L"Компактный — небольшая карточка с маленькой обложкой рядом с названием. Полоса — одна широкая строка, как панель плеера в музыкальном приложении.", L"Kompakt ist eine kurze Karte mit kleinem Cover neben dem Titel. Leiste ist eine breite Zeile wie die Player-Leiste einer Musik-App.", L"कॉम्पैक्ट एक छोटा कार्ड है, शीर्षक के पास छोटा कवर। बार एक चौड़ी पंक्ति है, जैसे म्यूज़िक ऐप की प्लेयर बार।", L"紧凑：较短的卡片，小封面在标题旁。横条：一整行宽条，像音乐应用的播放栏。", L"精簡：較短的卡片，小封面在標題旁。橫條：一整列寬條，像音樂應用程式的播放列。", L"Compacto es una tarjeta corta con una carátula pequeña junto al título. Barra es una sola fila ancha, como la barra de reproducción de una app de música.", L"Compact est une carte courte avec une petite pochette à côté du titre. Barre est une seule ligne large, comme la barre de lecture d'une appli de musique.", L"Compacto é um cartão curto com uma capa pequena ao lado do título. Barra é uma linha larga, como a barra do player de um app de música.", L"Compatto è una scheda corta con una copertina piccola accanto al titolo. Barra è una sola riga larga, come la barra del lettore di un'app musicale.", L"Kompaktowy to krótka karta z małą okładką obok tytułu. Pasek to jeden szeroki wiersz, jak pasek odtwarzacza w aplikacji muzycznej.", L"Kompakt, başlığın yanında küçük kapaklı kısa bir karttır. Çubuk, bir müzik uygulamasının oynatıcı çubuğu gibi tek geniş bir satırdır.", L"コンパクトは、タイトルの横に小さなカバーが付いた短いカードです。バーは音楽アプリのプレーヤー バーのような 1 行の横長表示です。", L"간결은 제목 옆에 작은 커버가 있는 짧은 카드입니다. 막대는 음악 앱의 플레이어 막대처럼 넓은 한 줄입니다." },
     { L"Visualizer in the mini player", L"Візуалізатор у міні-програвачі", L"Визуализатор в мини-плеере", L"Visualizer im Mini-Player", L"मिनी प्लेयर में विज़ुअलाइज़र", L"迷你播放器中的可视化", L"迷你播放器中的視覺化", L"Visualizador en el minirreproductor", L"Visualiseur dans le mini-lecteur", L"Visualizador no miniplayer", L"Visualizzatore nel mini player", L"Wizualizer w mini odtwarzaczu", L"Mini oynatıcıda görselleştirici", L"ミニ プレーヤーにビジュアライザー", L"미니 플레이어의 비주얼라이저" },
     { L"Bars under the buttons that move with the music.", L"Смужки під кнопками, що рухаються в такт музиці.", L"Полоски под кнопками, двигающиеся под музыку.", L"Balken unter den Tasten, die sich mit der Musik bewegen.", L"बटनों के नीचे बार जो संगीत के साथ हिलते हैं।", L"按钮下方随音乐跳动的频谱条。", L"按鈕下方隨音樂跳動的頻譜條。", L"Barras bajo los botones que se mueven con la música.", L"Des barres sous les boutons qui bougent avec la musique.", L"Barras sob os botões que se movem com a música.", L"Barre sotto i pulsanti che si muovono con la musica.", L"Słupki pod przyciskami poruszające się z muzyką.", L"Düğmelerin altında müzikle hareket eden çubuklar.", L"ボタンの下で音楽に合わせて動くバー。", L"버튼 아래에서 음악에 맞춰 움직이는 막대." },
     { L"Bouncy opening", L"Пружне відкриття", L"Пружинящее открытие", L"Federndes Öffnen", L"उछाल के साथ खुलना", L"弹性打开", L"彈性開啟", L"Apertura con rebote", L"Ouverture rebondissante", L"Abertura com quique", L"Apertura con rimbalzo", L"Sprężyste otwieranie", L"Esnek açılış", L"弾むように開く", L"통통 튀는 열기" },
