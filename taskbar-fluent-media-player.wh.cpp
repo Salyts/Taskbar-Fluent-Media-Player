@@ -9114,55 +9114,70 @@ static double GetAvailableScrollTextAreaWidth() {
 }
 
 
-// Soft ends on scrolling text: the text is painted with a gradient pinned to
-// its view (not to the moving text), so letters fade in and out over the last
-// few pixels at each edge, on any taskbar background. 0/0 puts the plain color back.
+// Soft ends on scrolling text, on any taskbar background. Not with the text's
+// own brush: Windows starts a gradient over at every font change (an emoji,
+// CJK), which hid a growing piece of the title. The text is shown through a
+// sprite on its view instead, masked by a gradient pinned to the view; `left`
+// is where the text sits in the view. 0/0 puts the text back.
 static void ApplyEdgeFade(TextBlock const& tb, double viewW, double left, double fadeL, double fadeR) {
+    namespace wuc = winrt::Windows::UI::Composition;
+    using winrt::Windows::UI::Xaml::Hosting::ElementCompositionPreview;
     try {
-        auto fg = tb.Foreground();
-        auto lg = fg ? fg.try_as<LinearGradientBrush>() : nullptr;
-        winrt::Windows::UI::Color c{};
-        if (auto sb = fg ? fg.try_as<SolidColorBrush>() : nullptr) c = sb.Color();
-        else if (lg && lg.GradientStops().Size() == 4) c = lg.GradientStops().GetAt(1).Color();
-        else return;
+        auto view = VisualTreeHelper::GetParent(tb).try_as<UIElement>();
+        if (!view) return;
+        auto textVisual = ElementCompositionPreview::GetElementVisual(tb);
+        auto host = ElementCompositionPreview::GetElementChildVisual(view).try_as<wuc::ContainerVisual>();
+        const winrt::hstring name = tb.Name();
+        wuc::SpriteVisual sprite{nullptr};
+        if (host)
+            for (auto const& v : host.Children())
+                if (v.Comment() == name) { sprite = v.as<wuc::SpriteVisual>(); break; }
         if (viewW <= 0 || (fadeL <= 0.5 && fadeR <= 0.5)) {
-            if (lg) tb.Foreground(MakeBrush(c));
+            if (sprite) host.Children().Remove(sprite);
+            textVisual.Opacity(1.f);
             return;
         }
-        if (!lg) {
-            lg = LinearGradientBrush();
-            lg.MappingMode(BrushMappingMode::Absolute);
-            auto clear = c;
-            clear.A = 0;
-            for (auto col : { clear, c, c, clear }) {
-                GradientStop gs;
-                gs.Color(col);
-                lg.GradientStops().Append(gs);
-            }
-            tb.Foreground(lg);
+        auto comp = textVisual.Compositor();
+        if (!host) {
+            host = comp.CreateContainerVisual();
+            ElementCompositionPreview::SetElementChildVisual(view, host);
         }
-        // The view's span in the text's own coordinates (the text sits at
-        // `left` in the view). A brush transform didn't hold it there: the
-        // fade moved with the text and the visible part shrank as it scrolled.
-        lg.StartPoint({ (float)-left, 0 });
-        lg.EndPoint({ (float)(-left + viewW), 0 });
-        auto stops = lg.GradientStops();
-        stops.GetAt(0).Offset(0.0);
-        stops.GetAt(1).Offset(std::clamp(fadeL / viewW, 0.0, 0.5));
-        stops.GetAt(2).Offset(std::clamp(1.0 - fadeR / viewW, 0.5, 1.0));
-        stops.GetAt(3).Offset(1.0);
+        if (!sprite) {
+            auto surface = comp.CreateVisualSurface();
+            surface.SourceVisual(textVisual);   // drawn from the text's own origin
+            auto text = comp.CreateSurfaceBrush(surface);
+            text.Stretch(wuc::CompositionStretch::None);
+            text.HorizontalAlignmentRatio(0.f);
+            text.VerticalAlignmentRatio(0.f);
+            auto fade = comp.CreateLinearGradientBrush();
+            fade.MappingMode(wuc::CompositionMappingMode::Absolute);
+            for (int i = 0; i < 4; i++) {
+                auto stop = comp.CreateColorGradientStop();
+                stop.Color({ (uint8_t)(i == 1 || i == 2 ? 255 : 0), 255, 255, 255 });
+                stop.Offset(i < 2 ? 0.f : 1.f);
+                fade.ColorStops().Append(stop);
+            }
+            auto mask = comp.CreateMaskBrush();
+            mask.Source(text);
+            mask.Mask(fade);
+            sprite = comp.CreateSpriteVisual();
+            sprite.Comment(name);
+            sprite.Brush(mask);
+            host.Children().InsertAtTop(sprite);
+        }
+        const float w = (float)viewW, tw = (float)tb.ActualWidth(), th = (float)tb.ActualHeight();
+        auto mask = sprite.Brush().as<wuc::CompositionMaskBrush>();
+        auto text = mask.Source().as<wuc::CompositionSurfaceBrush>();
+        auto surface = text.Surface().as<wuc::CompositionVisualSurface>();
+        if (surface.SourceSize().x != tw || surface.SourceSize().y != th) surface.SourceSize({ tw, th });
+        sprite.Size({ w, th });
+        text.Offset({ (float)left, 0.f });
+        auto fade = mask.Mask().as<wuc::CompositionLinearGradientBrush>();
+        fade.EndPoint({ w, 0.f });
+        fade.ColorStops().GetAt(1).Offset((float)std::clamp(fadeL / viewW, 0.0, 0.5));
+        fade.ColorStops().GetAt(2).Offset((float)std::clamp(1.0 - fadeR / viewW, 0.5, 1.0));
+        textVisual.Opacity(0.f);   // only the sprite shows it
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
-}
-
-// The text's own color as a plain brush: a copy must not share the edge-fade
-// gradient, which is positioned per text block.
-static Brush PlainForeground(TextBlock const& tb) {
-    try {
-        auto fg = tb.Foreground();
-        if (auto lg = fg ? fg.try_as<LinearGradientBrush>() : nullptr; lg && lg.GradientStops().Size() == 4)
-            return MakeBrush(lg.GradientStops().GetAt(1).Color());
-        return fg;
-    } catch (...) { return nullptr; }
 }
 
 // How much each end of a scrolling line fades: both always in a loop; in
@@ -11183,7 +11198,7 @@ COLD_UNOPTIMIZED static Border BuildTextContainer() {
                 clone.FontWeight(block.FontWeight());
                 clone.FontStyle(block.FontStyle());
                 clone.CharacterSpacing(block.CharacterSpacing());
-                clone.Foreground(PlainForeground(block));
+                clone.Foreground(block.Foreground());
                 clone.TextWrapping(TextWrapping::NoWrap);
                 clone.TextTrimming(TextTrimming::None);
                 clone.TextAlignment(block.TextAlignment());
@@ -15703,16 +15718,15 @@ static void ResetMarqueeOnTrackChange(const PlayerSnapshot& m) {
                 if (auto cl = fe.try_as<TextBlock>())
                     cl.Visibility(Visibility::Collapsed);
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
-        try {
-            if (auto fe = FindMediaChild(TITLE_BLOCK_NAME))
-                if (auto tb = fe.try_as<TextBlock>())
-                    Canvas::SetLeft(tb, 0.0);
-        } catch (...) { LOG_IGNORED_EXCEPTION(); }
-        try {
-            if (auto fe = FindMediaChild(ARTIST_BLOCK_NAME))
-                if (auto ab = fe.try_as<TextBlock>())
-                    Canvas::SetLeft(ab, 0.0);
-        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        for (const wchar_t* blockName : { TITLE_BLOCK_NAME, TITLE_CLONE_NAME, ARTIST_BLOCK_NAME, ARTIST_CLONE_NAME }) {
+            try {
+                if (auto fe = FindMediaChild(blockName))
+                    if (auto tb = fe.try_as<TextBlock>()) {
+                        if (blockName == TITLE_BLOCK_NAME || blockName == ARTIST_BLOCK_NAME) Canvas::SetLeft(tb, 0.0);
+                        ApplyEdgeFade(tb, 0, 0, 0, 0);
+                    }
+            } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        }
     }
 }
 
@@ -15788,7 +15802,7 @@ static void UpdateMarqueeLine(TextBlock const& tb, TextScrollState& scroll, bool
                 if (auto cloneFe = FindMediaChild(cloneName)) {
                     if (auto clone = cloneFe.try_as<TextBlock>()) {
                         clone.Text(tb.Text());
-                        clone.Foreground(PlainForeground(tb));
+                        clone.Foreground(tb.Foreground());
                         clone.Visibility(g_settings.scrollMode == TextScrollMode::Loop && scroll.active
                             ? Visibility::Visible : Visibility::Collapsed);
                     }
@@ -15798,6 +15812,7 @@ static void UpdateMarqueeLine(TextBlock const& tb, TextScrollState& scroll, bool
     } else {
         scroll.active = false;
         scroll.offset = 0.0;
+        ApplyEdgeFade(tb, 0, 0, 0, 0);
         if (scrollingEnabled) {
             try {
                 if (auto viewFe = FindMediaChild(viewName))
