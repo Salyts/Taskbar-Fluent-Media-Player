@@ -21743,6 +21743,7 @@ struct SettingRow {
     std::wstring actionLabel, actionId;
     // Bool rows only: on stores 0. For settings stored as "hide X", shown as "show X".
     bool inverted = false;
+    std::wstring glyph;   // a chip's icon (see SettingCard::chips)
 };
 
 static int FindPositionAnchorIndex(const std::vector<PositionAnchor>& anchors, const std::wstring& val) {
@@ -21775,6 +21776,8 @@ struct SettingCard {
     // Overview tiles: each row is a part's on/off switch, its actionId the page
     // a chevron beside it opens.
     bool overview = false;
+    // Chips: each Bool row an icon tile that's lit while on, off dims it.
+    bool chips = false;
 };
 
 struct SettingCategory {
@@ -22661,33 +22664,31 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
     }
 
     {
-        // Windows' own taskbar buttons: which to hide, then the weather widget's
-        // own options (it's the one the player can swap with).
-        SettingCard hideButtons;
-        hideButtons.title = L"Hide on the taskbar";
-        hideButtons.rows = {
-            WithDesc(RowBool(L"Hide the Start button", L"MainSettings.NativeWidgetsSetting.hideStartButton"),
-                     L"The Windows key still opens Start."),
-            RowBool(L"Hide Search", L"MainSettings.NativeWidgetsSetting.hideSearchButton"),
-            RowBool(L"Hide Task View", L"MainSettings.NativeWidgetsSetting.hideTaskViewButton"),
-            WithDesc(RowBool(L"Hide the weather widget", L"MainSettings.NativeWidgetsSetting.hideNativeWidgetsButton"),
-                     L"Windows' Widgets button, with the weather."),
+        // Windows' own taskbar buttons as chips: lit is shown. Then the clock's
+        // date and the Widgets button's own options.
+        auto Chip = [](const wchar_t* label, const wchar_t* key, const wchar_t* glyph) {
+            SettingRow r = RowBoolInverted(label, key);
+            r.glyph = glyph;
+            return r;
         };
-        SettingCard hideTray;
-        hideTray.title = L"Hide in the tray";
-        hideTray.rows = {
-            WithDesc(RowBool(L"Hide the hidden icons arrow", L"MainSettings.NativeWidgetsSetting.hideHiddenIconsButton"),
-                     L"The ^ button that opens the hidden tray icons."),
-            WithDesc(RowBool(L"Hide network, volume and battery", L"MainSettings.NativeWidgetsSetting.hideNetworkButton"),
-                     L"Quick settings still open with Windows + A."),
-            WithDesc(RowBool(L"Hide the language button", L"MainSettings.NativeWidgetsSetting.hideLanguageButton"),
-                     L"The keyboard language (ENG)."),
-            WithDesc(RowBool(L"Hide the clock", L"MainSettings.NativeWidgetsSetting.hideClock"),
-                     L"The clock and date, with the notifications. Windows + N still opens them."),
-            WithDesc(RowBool(L"Hide Show desktop", L"MainSettings.NativeWidgetsSetting.hideShowDesktop"),
-                     L"The thin strip at the far right."),
-            WithDesc(RowBool(L"Hide the year on the clock", L"MainSettings.NativeWidgetsSetting.clockHideYear"),
-                     L"15/11/2026 shows as 15/11."),
+        SettingCard shown;
+        shown.title = L"Shown on the taskbar";
+        shown.chips = true;
+        shown.rows = {
+            WithDesc(Chip(L"Start", L"MainSettings.NativeWidgetsSetting.hideStartButton", L"\uE80A"), L"The Windows key still opens Start."),
+            Chip(L"Search", L"MainSettings.NativeWidgetsSetting.hideSearchButton", L"\uE721"),
+            Chip(L"Task View", L"MainSettings.NativeWidgetsSetting.hideTaskViewButton", L"\uE7C4"),
+            WithDesc(Chip(L"Widgets", L"MainSettings.NativeWidgetsSetting.hideNativeWidgetsButton", L"\uE706"), L"Windows' Widgets button, with the weather."),
+            WithDesc(Chip(L"Hidden icons", L"MainSettings.NativeWidgetsSetting.hideHiddenIconsButton", L"\uE70E"), L"The ^ button that opens the hidden tray icons."),
+            WithDesc(Chip(L"Network and volume", L"MainSettings.NativeWidgetsSetting.hideNetworkButton", L"\uE701"), L"Quick settings still open with Windows + A."),
+            WithDesc(Chip(L"Language", L"MainSettings.NativeWidgetsSetting.hideLanguageButton", L"\uE8D2"), L"The keyboard language (ENG)."),
+            WithDesc(Chip(L"Clock", L"MainSettings.NativeWidgetsSetting.hideClock", L"\uE823"), L"Windows + N still opens the notifications and calendar."),
+            WithDesc(Chip(L"Show desktop", L"MainSettings.NativeWidgetsSetting.hideShowDesktop", L"\uE7F4"), L"The thin strip at the far right."),
+        };
+        SettingCard clockCard;
+        clockCard.title = L"Clock";
+        clockCard.rows = {
+            WithDesc(RowBoolInverted(L"Show the year", L"MainSettings.NativeWidgetsSetting.clockHideYear"), L"Off: 15/11/2026 shows as 15/11."),
         };
         SettingCard weatherWidget;
         weatherWidget.title = L"Weather widget";
@@ -22696,7 +22697,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             WithDesc(RowBool(L"Show Widgets when nothing plays", L"MainSettings.NativeWidgetsSetting.showWidgetsWhenIdle"),
                      L"The player hides when nothing is playing and the Widgets button (with the weather) shows in its place."),
         };
-        cats.push_back(SettingCategory{ L"Windows buttons", L"\uE8CC", { hideButtons, hideTray, weatherWidget } });
+        cats.push_back(SettingCategory{ L"Windows buttons", L"\uE8CC", { shown, clockCard, weatherWidget } });
     }
 
     {
@@ -22818,6 +22819,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowSlider(L"Pause overlay opacity", L"AppearanceSettings.AlbumArtDisplaySettings.pauseOverlayOpacity", L"60", 0, 100),
         };
         SettingCard appIconCard;
+        appIconCard.expander = true;   // its switch heads the rest
         appIconCard.title = L"App icon";
         appIconCard.expander = true;
         appIconCard.rows = {
@@ -23086,6 +23088,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             });
 
         SettingCard sidebarPlayerCard;
+        sidebarPlayerCard.expander = true;
         sidebarPlayerCard.title = L"Vertical taskbar";
         sidebarPlayerCard.expander = true;
         sidebarPlayerCard.rows = {
@@ -24530,6 +24533,12 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Compact is a short card with a small cover next to the title. Bar is one wide row, like a music app's player bar.", L"Компактний — невелика картка з маленькою обкладинкою біля назви. Смуга — один широкий рядок, як панель плеєра в музичному застосунку.", L"Компактный — небольшая карточка с маленькой обложкой рядом с названием. Полоса — одна широкая строка, как панель плеера в музыкальном приложении.", L"Kompakt ist eine kurze Karte mit kleinem Cover neben dem Titel. Leiste ist eine breite Zeile wie die Player-Leiste einer Musik-App.", L"कॉम्पैक्ट एक छोटा कार्ड है, शीर्षक के पास छोटा कवर। बार एक चौड़ी पंक्ति है, जैसे म्यूज़िक ऐप की प्लेयर बार।", L"紧凑：较短的卡片，小封面在标题旁。横条：一整行宽条，像音乐应用的播放栏。", L"精簡：較短的卡片，小封面在標題旁。橫條：一整列寬條，像音樂應用程式的播放列。", L"Compacto es una tarjeta corta con una carátula pequeña junto al título. Barra es una sola fila ancha, como la barra de reproducción de una app de música.", L"Compact est une carte courte avec une petite pochette à côté du titre. Barre est une seule ligne large, comme la barre de lecture d'une appli de musique.", L"Compacto é um cartão curto com uma capa pequena ao lado do título. Barra é uma linha larga, como a barra do player de um app de música.", L"Compatto è una scheda corta con una copertina piccola accanto al titolo. Barra è una sola riga larga, come la barra del lettore di un'app musicale.", L"Kompaktowy to krótka karta z małą okładką obok tytułu. Pasek to jeden szeroki wiersz, jak pasek odtwarzacza w aplikacji muzycznej.", L"Kompakt, başlığın yanında küçük kapaklı kısa bir karttır. Çubuk, bir müzik uygulamasının oynatıcı çubuğu gibi tek geniş bir satırdır.", L"コンパクトは、タイトルの横に小さなカバーが付いた短いカードです。バーは音楽アプリのプレーヤー バーのような 1 行の横長表示です。", L"간결은 제목 옆에 작은 커버가 있는 짧은 카드입니다. 막대는 음악 앱의 플레이어 막대처럼 넓은 한 줄입니다." },
     { L"Card", L"Картка", L"Карточка", L"Karte", L"कार्ड", L"卡片", L"卡片", L"Tarjeta", L"Carte", L"Cartão", L"Scheda", L"Karta", L"Kart", L"カード", L"카드" },
     { L"Now playing", L"Зараз грає", L"Сейчас играет", L"Läuft gerade", L"अभी चल रहा है", L"正在播放", L"正在播放", L"Sonando ahora", L"En cours de lecture", L"Tocando agora", L"In riproduzione", L"Teraz odtwarzane", L"Şimdi çalıyor", L"再生中", L"지금 재생 중" },
+    { L"Shown on the taskbar", L"Показано на панелі завдань", L"Показано на панели задач", L"Auf der Taskleiste angezeigt", L"टास्कबार पर दिखाए गए", L"在任务栏上显示", L"在工作列上顯示", L"Visibles en la barra de tareas", L"Affichés dans la barre des tâches", L"Mostrados na barra de tarefas", L"Mostrati sulla barra delle applicazioni", L"Widoczne na pasku zadań", L"Görev çubuğunda gösterilenler", L"タスク バーに表示", L"작업 표시줄에 표시" },
+    { L"Shown", L"Показано", L"Показано", L"Angezeigt", L"दिख रहा", L"显示", L"顯示", L"Visible", L"Affiché", L"Mostrado", L"Mostrato", L"Widoczne", L"Gösteriliyor", L"表示", L"표시됨" },
+    { L"Widgets", L"Віджети", L"Виджеты", L"Widgets", L"विजेट", L"小组件", L"小工具", L"Widgets", L"Widgets", L"Widgets", L"Widget", L"Widżety", L"Pencere öğeleri", L"ウィジェット", L"위젯" },
+    { L"Hidden icons", L"Приховані значки", L"Скрытые значки", L"Ausgeblendete Symbole", L"छिपे आइकन", L"隐藏的图标", L"隱藏的圖示", L"Iconos ocultos", L"Icônes cachées", L"Ícones ocultos", L"Icone nascoste", L"Ukryte ikony", L"Gizli simgeler", L"隠れているアイコン", L"숨겨진 아이콘" },
+    { L"Off: 15/11/2026 shows as 15/11.", L"Вимкнено: 15/11/2026 показується як 15/11.", L"Выключено: 15/11/2026 показывается как 15/11.", L"Aus: 15/11/2026 wird als 15/11 angezeigt.", L"बंद: 15/11/2026, 15/11 दिखता है।", L"关闭：15/11/2026 显示为 15/11。", L"關閉：15/11/2026 顯示為 15/11。", L"Desactivado: 15/11/2026 se ve como 15/11.", L"Désactivé : 15/11/2026 s'affiche 15/11.", L"Desligado: 15/11/2026 aparece como 15/11.", L"Spento: 15/11/2026 appare come 15/11.", L"Wyłączone: 15/11/2026 jako 15/11.", L"Kapalı: 15/11/2026, 15/11 olarak görünür.", L"オフ: 15/11/2026 が 15/11 と表示されます。", L"끄면 15/11/2026이 15/11로 표시됩니다." },
+    { L"Windows + N still opens the notifications and calendar.", L"Windows + N і далі відкриває сповіщення й календар.", L"Windows + N по-прежнему открывает уведомления и календарь.", L"Windows + N öffnet weiterhin Benachrichtigungen und Kalender.", L"Windows + N अब भी सूचनाएँ और कैलेंडर खोलता है।", L"Windows + N 仍可打开通知和日历。", L"Windows + N 仍可開啟通知和行事曆。", L"Windows + N sigue abriendo las notificaciones y el calendario.", L"Windows + N ouvre toujours les notifications et le calendrier.", L"Windows + N ainda abre as notificações e o calendário.", L"Windows + N apre ancora notifiche e calendario.", L"Windows + N nadal otwiera powiadomienia i kalendarz.", L"Windows + N bildirimleri ve takvimi açmaya devam eder.", L"Windows + N で通知とカレンダーを開けます。", L"Windows + N로 알림과 달력을 열 수 있습니다." },
     { L"In the player, in this order", L"У програвачі, у такому порядку", L"В плеере, в таком порядке", L"Im Player, in dieser Reihenfolge", L"प्लेयर में, इस क्रम में", L"播放器中，按此顺序", L"播放器中，依此順序", L"En el reproductor, en este orden", L"Dans le lecteur, dans cet ordre", L"No player, nesta ordem", L"Nel lettore, in quest'ordine", L"W odtwarzaczu, w tej kolejności", L"Oynatıcıda, bu sırayla", L"プレーヤー内、この順番", L"플레이어 안, 이 순서로" },
     { L"On its own", L"Окремо", L"Отдельно", L"Eigenständig", L"अलग से", L"单独放置", L"單獨放置", L"Por separado", L"À part", L"Separado", L"A parte", L"Osobno", L"Ayrı", L"単独で", L"따로" },
     { L"Its own spot on the taskbar, with its own background. Off keeps it in the player.", L"Власне місце на панелі завдань із власним фоном. Вимкнено — лишається у програвачі.", L"Своё место на панели задач со своим фоном. Выключено — остаётся в плеере.", L"Ein eigener Platz auf der Taskleiste mit eigenem Hintergrund. Aus: bleibt im Player.", L"टास्कबार पर अपनी जगह, अपनी पृष्ठभूमि के साथ। बंद होने पर प्लेयर में रहता है।", L"在任务栏上有自己的位置和背景。关闭则留在播放器中。", L"在工作列上有自己的位置和背景。關閉則留在播放器中。", L"Su propio sitio en la barra, con su propio fondo. Desactivado, se queda en el reproductor.", L"Sa propre place sur la barre, avec son propre fond. Désactivé, il reste dans le lecteur.", L"Seu próprio lugar na barra, com fundo próprio. Desligado, fica no player.", L"Un posto suo sulla barra, con il suo sfondo. Spento, resta nel lettore.", L"Własne miejsce na pasku zadań z własnym tłem. Wyłączone zostaje w odtwarzaczu.", L"Görev çubuğunda kendi yeri ve kendi arka planı. Kapalıyken oynatıcıda kalır.", L"タスク バー上の専用の場所と背景。オフならプレーヤー内に残ります。", L"작업 표시줄의 자기 자리와 배경. 끄면 플레이어 안에 남습니다." },
@@ -29499,6 +29508,76 @@ static void BuildPage(const SettingCategory& cat, bool animate = false) {
                 grid.Children().Append(t);
             }
             panel.Children().Append(grid);
+            return;
+        }
+        if (card.chips) {
+            wuxc::TextBlock sec; sec.Text(hstring{ Loc(card.title) });
+            sec.FontWeight(wut::FontWeights::SemiBold()); sec.FontSize(14);
+            sec.Margin(wux::Thickness{ 2, 24, 0, 8 });
+            panel.Children().Append(sec);
+            wuxc::Border box = MakeCard();
+            box.Padding(wux::Thickness{ 12, 12, 12, 12 });
+            wuxc::VariableSizedWrapGrid grid;
+            grid.Orientation(wuxc::Orientation::Horizontal);
+            grid.ItemWidth(124);
+            grid.ItemHeight(84);
+            for (const SettingRow& row : card.rows) {
+                auto state = std::make_shared<bool>(RowSwitchOn(row));
+                wuxc::Button tile;
+                StyleButton(tile, ButtonLook::Subtle);
+                tile.Width(116);
+                tile.Height(76);
+                tile.Padding(wux::Thickness{ 6, 6, 6, 6 });
+                tile.CornerRadius(wux::CornerRadius{ 6, 6, 6, 6 });
+                tile.HorizontalContentAlignment(wux::HorizontalAlignment::Stretch);
+                wuxc::StackPanel content;
+                content.Spacing(4);
+                content.VerticalAlignment(wux::VerticalAlignment::Center);
+                wuxc::FontIcon icon;
+                icon.Glyph(hstring{ row.glyph });
+                icon.FontFamily(wuxm::FontFamily(L"Segoe Fluent Icons, Segoe MDL2 Assets"));
+                icon.FontSize(18);
+                content.Children().Append(icon);
+                wuxc::TextBlock name;
+                name.Text(hstring{ Loc(row.label) });
+                name.FontSize(12);
+                name.TextAlignment(wux::TextAlignment::Center);
+                name.TextWrapping(wux::TextWrapping::Wrap);
+                name.MaxLines(2);
+                content.Children().Append(name);
+                wuxc::TextBlock status;   // in words too, not only by color
+                status.FontSize(11);
+                status.Opacity(0.6);
+                status.TextAlignment(wux::TextAlignment::Center);
+                content.Children().Append(status);
+                tile.Content(content);
+                if (!row.description.empty())
+                    wuxc::ToolTipService::SetToolTip(tile, winrt::box_value(hstring{ Loc(row.description) }));
+                const std::wstring label = row.label;
+                auto paint = [tile, icon, name, status, label](bool on) {
+                    const auto ac = AccentTargetColor();
+                    tile.BorderThickness(wux::Thickness{ on ? 1.5 : 1.0, on ? 1.5 : 1.0, on ? 1.5 : 1.0, on ? 1.5 : 1.0 });
+                    tile.BorderBrush(on ? Brush(0xFF, ac.R, ac.G, ac.B) : (s_light ? Brush(0x20, 0, 0, 0) : Brush(0x20, 255, 255, 255)));
+                    tile.Background(on ? Brush(0x22, ac.R, ac.G, ac.B) : Brush(0, 0, 0, 0));
+                    icon.Opacity(on ? 1.0 : 0.45);
+                    name.Opacity(on ? 1.0 : 0.6);
+                    status.Text(hstring{ Loc(on ? L"Shown" : L"Hidden") });
+                    winrt::Windows::UI::Xaml::Automation::AutomationProperties::SetName(tile, hstring{ Loc(label) + L", " + Loc(on ? L"Shown" : L"Hidden") });
+                };
+                paint(*state);
+                const std::wstring key = row.key;
+                const bool inverted = row.inverted;
+                tile.Click([state, paint, key, inverted](winrt::Windows::Foundation::IInspectable const&, wux::RoutedEventArgs const&) {
+                    *state = !*state;
+                    paint(*state);
+                    SetOverrideLive(key, *state != inverted ? L"1" : L"0");
+                    ApplySettingsLiveNow();
+                    RelayoutIfNeeded(key, 170);
+                });
+                grid.Children().Append(tile);
+            }
+            box.Child(grid);
+            panel.Children().Append(box);
             return;
         }
         const std::wstring cardToggle = card.expander && !card.rows.empty() ? card.rows[0].key : std::wstring{};
