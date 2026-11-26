@@ -21772,6 +21772,9 @@ struct SettingCard {
     // mouse-wheel actions in Behaviour & Clicks.
     int column = -1;
     bool layoutPreview = false;  // the drag-and-drop taskbar sketch (BuildLayoutPreview)
+    // Overview tiles: each row is a part's on/off switch, its actionId the page
+    // a chevron beside it opens.
+    bool overview = false;
 };
 
 struct SettingCategory {
@@ -21782,6 +21785,7 @@ struct SettingCategory {
     // categories with one clear "master" on/off setting. Empty key means no
     // header toggle for this category.
     SettingRow enabledRow;
+    std::wstring group;   // the sidebar heading it sits under (set after sorting)
 };
 
 // Override-aware leaf getters used by the Export button (BuildSettingsExportYaml).
@@ -22552,7 +22556,29 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                      L"The text fades in and the player glides to its new width."),
         };
 
-        cats.push_back(SettingCategory{ L"Appearance", L"\uE771", { bg, interaction, progressBar, animation } });
+        cats.push_back(SettingCategory{ L"Appearance", L"\uE771", { bg, interaction, animation } });
+
+        // The progress bar: its own page, its switch at the top. rows: 0 show,
+        // 1 seek, 2 position, 3 mode, 4 overlay offset, 5 width, 6 height,
+        // 7 hover height, 8 color, 9 background, 10 album gradient, 11 two
+        // colors, 12 second color, 13 visualizer, 14 its height, 15 hide idle,
+        // 16 only on hover.
+        {
+            const auto& r = progressBar.rows;
+            SettingCard where, look, viz, when;
+            where.title = L"Where it shows";
+            where.rows = { r[2], r[3], r[4], r[5] };
+            look.title = L"Appearance";
+            look.rows = { r[6], r[8], r[9], r[10], r[11], r[12] };
+            viz.title = L"Visualizer";
+            viz.rows = { r[13], r[14] };
+            viz.expander = true;
+            viz.foldedWhenOff = true;
+            when.title = L"When it shows";
+            when.rows = { r[1], r[15], r[16], r[7] };
+            cats.push_back(SettingCategory{ L"Progress bar", L"\uE916", { where, look, viz, when } });
+            cats.back().enabledRow = WithDesc(r[0], L"A line that fills as the song plays. Click or drag it to seek.");
+        }
     }
 
     {
@@ -23176,10 +23202,46 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
     }
 
     {
+        // Overview: every part's switch in one place, each with a way to its
+        // page. The same keys as the pages' own switches, so the two agree.
+        {
+            auto find = [&](const wchar_t* label) -> SettingCategory* {
+                for (auto& c : cats) if (c.label == label) return &c;
+                return nullptr;
+            };
+            auto tile = [](SettingRow row, const wchar_t* page, const wchar_t* desc) {
+                row.description = desc;
+                row.actionId = page;
+                return row;
+            };
+            SettingCard parts, around;
+            parts.title = L"The player";
+            parts.overview = true;
+            around.title = L"Around the player";
+            around.overview = true;
+            struct Part { const wchar_t* page; const wchar_t* desc; SettingCard* card; };
+            for (const Part& p : { Part{ L"Album art", L"The cover of the song playing.", &parts },
+                                   Part{ L"Info", L"The title and artist.", &parts },
+                                   Part{ L"Buttons", L"Previous, play and next.", &parts },
+                                   Part{ L"Visualizer", L"Bars that move with the music.", &parts },
+                                   Part{ L"Progress bar", L"How far the song is.", &parts },
+                                   Part{ L"Mini player menu", L"Opens when you click the player.", &around } })
+                if (auto* c = find(p.page); c && !c->enabledRow.key.empty())
+                    p.card->rows.push_back(tile(c->enabledRow, p.page, p.desc));
+            if (auto* w = find(L"Custom widgets"))
+                for (const auto& card : w->cards)
+                    if (card.expander && !card.rows.empty())
+                        around.rows.push_back(tile(card.rows[0], L"Custom widgets",
+                            card.title == L"Clock" ? L"The time and date, anywhere on the taskbar." : L"The weather from Windows' Widgets button."));
+            cats.push_back(SettingCategory{ L"Overview", L"\uE80F", { parts, around } });
+        }
+
         static const wchar_t* const NAV_ORDER[] = {
-            L"Appearance", L"Layout", L"Behaviour & clicks", L"Mini player menu",
-            L"Album art", L"Info", L"Buttons", L"Visualizer", L"Custom widgets",
-            L"Context menu", L"Windows buttons", L"Other",
+            L"Overview",
+            L"Layout", L"Appearance", L"Album art", L"Info", L"Buttons", L"Visualizer", L"Progress bar", L"Behaviour & clicks",
+            L"Mini player menu", L"Context menu", L"Custom widgets",
+            L"Windows buttons",
+            L"Other",
         };
         auto rank = [](const std::wstring& label) {
             for (size_t i = 0; i < ARRAYSIZE(NAV_ORDER); i++)
@@ -23189,6 +23251,11 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         std::stable_sort(cats.begin(), cats.end(), [&](const SettingCategory& a, const SettingCategory& b) {
             return rank(a.label) < rank(b.label);
         });
+        // The sidebar's headings: where the player's own pages end and the rest begins.
+        for (auto& c : cats) {
+            const int r = rank(c.label);
+            c.group = r == 0 ? L"" : r <= 8 ? L"Player" : r <= 11 ? L"Around the player" : r == 12 ? L"Windows taskbar" : L"App";
+        }
     }
 
     return cats;
@@ -24413,6 +24480,22 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Compact is a short card with a small cover next to the title. Bar is one wide row, like a music app's player bar.", L"Компактний — невелика картка з маленькою обкладинкою біля назви. Смуга — один широкий рядок, як панель плеєра в музичному застосунку.", L"Компактный — небольшая карточка с маленькой обложкой рядом с названием. Полоса — одна широкая строка, как панель плеера в музыкальном приложении.", L"Kompakt ist eine kurze Karte mit kleinem Cover neben dem Titel. Leiste ist eine breite Zeile wie die Player-Leiste einer Musik-App.", L"कॉम्पैक्ट एक छोटा कार्ड है, शीर्षक के पास छोटा कवर। बार एक चौड़ी पंक्ति है, जैसे म्यूज़िक ऐप की प्लेयर बार।", L"紧凑：较短的卡片，小封面在标题旁。横条：一整行宽条，像音乐应用的播放栏。", L"精簡：較短的卡片，小封面在標題旁。橫條：一整列寬條，像音樂應用程式的播放列。", L"Compacto es una tarjeta corta con una carátula pequeña junto al título. Barra es una sola fila ancha, como la barra de reproducción de una app de música.", L"Compact est une carte courte avec une petite pochette à côté du titre. Barre est une seule ligne large, comme la barre de lecture d'une appli de musique.", L"Compacto é um cartão curto com uma capa pequena ao lado do título. Barra é uma linha larga, como a barra do player de um app de música.", L"Compatto è una scheda corta con una copertina piccola accanto al titolo. Barra è una sola riga larga, come la barra del lettore di un'app musicale.", L"Kompaktowy to krótka karta z małą okładką obok tytułu. Pasek to jeden szeroki wiersz, jak pasek odtwarzacza w aplikacji muzycznej.", L"Kompakt, başlığın yanında küçük kapaklı kısa bir karttır. Çubuk, bir müzik uygulamasının oynatıcı çubuğu gibi tek geniş bir satırdır.", L"コンパクトは、タイトルの横に小さなカバーが付いた短いカードです。バーは音楽アプリのプレーヤー バーのような 1 行の横長表示です。", L"간결은 제목 옆에 작은 커버가 있는 짧은 카드입니다. 막대는 음악 앱의 플레이어 막대처럼 넓은 한 줄입니다." },
     { L"Card", L"Картка", L"Карточка", L"Karte", L"कार्ड", L"卡片", L"卡片", L"Tarjeta", L"Carte", L"Cartão", L"Scheda", L"Karta", L"Kart", L"カード", L"카드" },
     { L"Now playing", L"Зараз грає", L"Сейчас играет", L"Läuft gerade", L"अभी चल रहा है", L"正在播放", L"正在播放", L"Sonando ahora", L"En cours de lecture", L"Tocando agora", L"In riproduzione", L"Teraz odtwarzane", L"Şimdi çalıyor", L"再生中", L"지금 재생 중" },
+    { L"Overview", L"Огляд", L"Обзор", L"Übersicht", L"अवलोकन", L"概览", L"概觀", L"Resumen", L"Vue d'ensemble", L"Visão geral", L"Panoramica", L"Przegląd", L"Genel bakış", L"概要", L"개요" },
+    { L"The player", L"Програвач", L"Плеер", L"Der Player", L"प्लेयर", L"播放器", L"播放器", L"El reproductor", L"Le lecteur", L"O player", L"Il lettore", L"Odtwarzacz", L"Oynatıcı", L"プレーヤー", L"플레이어" },
+    { L"Around the player", L"Навколо програвача", L"Вокруг плеера", L"Rund um den Player", L"प्लेयर के आसपास", L"播放器周边", L"播放器周邊", L"Alrededor del reproductor", L"Autour du lecteur", L"Ao redor do player", L"Intorno al lettore", L"Wokół odtwarzacza", L"Oynatıcının çevresi", L"プレーヤーの周り", L"플레이어 주변" },
+    { L"Windows taskbar", L"Панель завдань Windows", L"Панель задач Windows", L"Windows-Taskleiste", L"विंडोज़ टास्कबार", L"Windows 任务栏", L"Windows 工作列", L"Barra de tareas de Windows", L"Barre des tâches Windows", L"Barra de tarefas do Windows", L"Barra delle applicazioni", L"Pasek zadań Windows", L"Windows görev çubuğu", L"Windows タスク バー", L"Windows 작업 표시줄" },
+    { L"App", L"Застосунок", L"Приложение", L"App", L"ऐप", L"应用", L"應用程式", L"Aplicación", L"Application", L"Aplicativo", L"App", L"Aplikacja", L"Uygulama", L"アプリ", L"앱" },
+    { L"When it shows", L"Коли показується", L"Когда показывается", L"Wann sie erscheint", L"कब दिखता है", L"何时显示", L"何時顯示", L"Cuándo se muestra", L"Quand elle s'affiche", L"Quando aparece", L"Quando appare", L"Kiedy się pokazuje", L"Ne zaman görünür", L"表示するタイミング", L"표시 시점" },
+    { L"Open its page", L"Відкрити сторінку", L"Открыть страницу", L"Seite öffnen", L"इसका पेज खोलें", L"打开其页面", L"開啟其頁面", L"Abrir su página", L"Ouvrir sa page", L"Abrir a página", L"Apri la pagina", L"Otwórz stronę", L"Sayfasını aç", L"ページを開く", L"페이지 열기" },
+    { L"A line that fills as the song plays. Click or drag it to seek.", L"Лінія, що заповнюється під час пісні. Клацніть або перетягніть, щоб перемотати.", L"Линия, которая заполняется по ходу песни. Нажмите или перетащите для перемотки.", L"Eine Linie, die sich mit dem Song füllt. Zum Spulen klicken oder ziehen.", L"गाने के साथ भरने वाली रेखा। आगे-पीछे जाने के लिए क्लिक करें या खींचें।", L"随歌曲播放填充的线条。点击或拖动可跳转。", L"隨歌曲播放填滿的線條。按一下或拖曳即可跳轉。", L"Una línea que se llena con la canción. Haz clic o arrastra para avanzar.", L"Une ligne qui se remplit au fil du morceau. Cliquez ou faites glisser pour avancer.", L"Uma linha que enche conforme a música toca. Clique ou arraste para avançar.", L"Una linea che si riempie col brano. Fai clic o trascina per spostarti.", L"Linia, która wypełnia się w trakcie utworu. Kliknij lub przeciągnij, aby przewinąć.", L"Şarkı çaldıkça dolan bir çizgi. Sarmak için tıklayın veya sürükleyin.", L"曲の再生に合わせて伸びる線。クリックまたはドラッグでシークします。", L"곡이 재생될수록 채워지는 선. 클릭하거나 끌어서 이동합니다." },
+    { L"The cover of the song playing.", L"Обкладинка пісні, що грає.", L"Обложка играющей песни.", L"Das Cover des laufenden Songs.", L"चल रहे गाने का कवर।", L"正在播放歌曲的封面。", L"正在播放歌曲的封面。", L"La carátula de la canción que suena.", L"La pochette du morceau en cours.", L"A capa da música tocando.", L"La copertina del brano in riproduzione.", L"Okładka odtwarzanego utworu.", L"Çalan şarkının kapağı.", L"再生中の曲のカバー。", L"재생 중인 곡의 커버." },
+    { L"The title and artist.", L"Назва й виконавець.", L"Название и исполнитель.", L"Titel und Interpret.", L"शीर्षक और कलाकार।", L"标题和艺人。", L"標題和演出者。", L"El título y el artista.", L"Le titre et l'artiste.", L"O título e o artista.", L"Il titolo e l'artista.", L"Tytuł i wykonawca.", L"Başlık ve sanatçı.", L"タイトルとアーティスト。", L"제목과 아티스트." },
+    { L"Previous, play and next.", L"Назад, відтворення й далі.", L"Назад, воспроизведение и вперёд.", L"Zurück, Wiedergabe und Weiter.", L"पिछला, चलाएँ और अगला।", L"上一首、播放和下一首。", L"上一首、播放和下一首。", L"Anterior, reproducir y siguiente.", L"Précédent, lecture et suivant.", L"Anterior, tocar e próxima.", L"Precedente, riproduci e successivo.", L"Poprzedni, odtwarzaj i następny.", L"Önceki, oynat ve sonraki.", L"前へ、再生、次へ。", L"이전, 재생, 다음." },
+    { L"Bars that move with the music.", L"Смужки, що рухаються під музику.", L"Полоски, которые двигаются под музыку.", L"Balken, die sich zur Musik bewegen.", L"संगीत के साथ हिलती पट्टियाँ।", L"随音乐跳动的条形。", L"隨音樂跳動的長條。", L"Barras que se mueven con la música.", L"Des barres qui bougent avec la musique.", L"Barras que se mexem com a música.", L"Barre che si muovono con la musica.", L"Paski poruszające się z muzyką.", L"Müzikle hareket eden çubuklar.", L"音楽に合わせて動くバー。", L"음악에 맞춰 움직이는 막대." },
+    { L"How far the song is.", L"Наскільки пісня вже зіграла.", L"Сколько песни уже прошло.", L"Wie weit der Song ist.", L"गाना कितना चल चुका है।", L"歌曲播放到哪里。", L"歌曲播放到哪裡。", L"Por dónde va la canción.", L"Où en est le morceau.", L"Em que ponto a música está.", L"A che punto è il brano.", L"Ile utworu już minęło.", L"Şarkının ne kadarının çaldığı.", L"曲がどこまで進んだか。", L"곡이 얼마나 진행됐는지." },
+    { L"Opens when you click the player.", L"Відкривається, коли клацнути програвач.", L"Открывается по нажатию на плеер.", L"Öffnet sich beim Klick auf den Player.", L"प्लेयर पर क्लिक करने पर खुलता है।", L"点击播放器时打开。", L"按一下播放器時開啟。", L"Se abre al hacer clic en el reproductor.", L"S'ouvre quand vous cliquez sur le lecteur.", L"Abre quando você clica no player.", L"Si apre quando fai clic sul lettore.", L"Otwiera się po kliknięciu odtwarzacza.", L"Oynatıcıya tıklayınca açılır.", L"プレーヤーをクリックすると開きます。", L"플레이어를 클릭하면 열립니다." },
+    { L"The time and date, anywhere on the taskbar.", L"Час і дата будь-де на панелі завдань.", L"Время и дата в любом месте панели задач.", L"Uhrzeit und Datum, überall auf der Taskleiste.", L"टास्कबार पर कहीं भी समय और तारीख।", L"时间和日期，可放在任务栏任意位置。", L"時間和日期，可放在工作列任何位置。", L"La hora y la fecha, en cualquier lugar de la barra.", L"L'heure et la date, n'importe où sur la barre des tâches.", L"A hora e a data, em qualquer lugar da barra.", L"Ora e data, ovunque sulla barra.", L"Godzina i data w dowolnym miejscu paska zadań.", L"Saat ve tarih, görev çubuğunda istediğiniz yerde.", L"時刻と日付をタスク バーの好きな場所に。", L"작업 표시줄 어디에나 시간과 날짜." },
+    { L"The weather from Windows' Widgets button.", L"Погода з кнопки віджетів Windows.", L"Погода с кнопки виджетов Windows.", L"Das Wetter von der Widgets-Schaltfläche von Windows.", L"विंडोज़ के विजेट बटन से मौसम।", L"来自 Windows 小组件按钮的天气。", L"來自 Windows 小工具按鈕的天氣。", L"El tiempo del botón de widgets de Windows.", L"La météo du bouton Widgets de Windows.", L"O clima do botão de widgets do Windows.", L"Il meteo dal pulsante Widget di Windows.", L"Pogoda z przycisku widżetów Windows.", L"Windows'un Widget düğmesindeki hava durumu.", L"Windows のウィジェット ボタンの天気。", L"Windows 위젯 단추의 날씨." },
     { L"Pill", L"Пігулка", L"Пилюля", L"Pille", L"पिल", L"胶囊", L"膠囊", L"Píldora", L"Pilule", L"Pílula", L"Pillola", L"Pigułka", L"Hap", L"ピル", L"알약" },
     { L"Wave", L"Хвиля", L"Волна", L"Welle", L"तरंग", L"波形", L"波形", L"Onda", L"Onde", L"Onda", L"Onda", L"Fala", L"Dalga", L"ウェーブ", L"웨이브" },
     { L"Bar is one wide row. Card puts the cover beside the song, Pill is a rounded pill with a round cover, Wave a large waveform seek bar with no cover.", L"Смуга — один широкий рядок. Картка — обкладинка біля пісні, Пігулка — заокруглена пігулка з круглою обкладинкою, Хвиля — велика хвиля перемотування без обкладинки.", L"Полоса — одна широкая строка. Карточка — обложка рядом с песней, Пилюля — скруглённая пилюля с круглой обложкой, Волна — большая волна перемотки без обложки.", L"Leiste ist eine breite Zeile. Karte zeigt das Cover neben dem Song, Pille ist eine abgerundete Pille mit rundem Cover, Welle eine große Wellenform-Suchleiste ohne Cover.", L"बार एक चौड़ी पंक्ति है। कार्ड में कवर गाने के पास, पिल गोल कवर वाली गोल गोली, तरंग बिना कवर के बड़ी वेवफ़ॉर्म सीक बार।", L"横条：一整行宽条。卡片：封面在歌曲旁；胶囊：圆角胶囊配圆形封面；波形：无封面的大波形进度条。", L"橫條：一整列寬條。卡片：封面在歌曲旁；膠囊：圓角膠囊配圓形封面；波形：無封面的大波形進度列。", L"Barra es una fila ancha. Tarjeta pone la carátula junto a la canción, Píldora es una píldora redondeada con carátula redonda, Onda una gran barra de onda sin carátula.", L"Barre est une ligne large. Carte met la pochette à côté du morceau, Pilule est une pilule arrondie avec une pochette ronde, Onde une grande barre en forme d'onde sans pochette.", L"Barra é uma linha larga. Cartão põe a capa ao lado da música, Pílula é uma pílula arredondada com capa redonda, Onda uma grande barra de onda sem capa.", L"Barra è una riga larga. Scheda mette la copertina accanto al brano, Pillola è una pillola arrotondata con copertina rotonda, Onda una grande barra a onda senza copertina.", L"Pasek to jeden szeroki wiersz. Karta to okładka obok utworu, Pigułka to zaokrąglona pigułka z okrągłą okładką, Fala to duży pasek fali bez okładki.", L"Çubuk tek geniş bir satırdır. Kart kapağı şarkının yanına koyar, Hap yuvarlak kapaklı yuvarlatılmış bir haptır, Dalga kapaksız büyük bir dalga arama çubuğudur.", L"バーは 1 行の横長表示。カードは曲の横にカバー、ピルは丸いカバー付きの丸いピル、ウェーブはカバーなしの大きな波形シーク バーです。", L"막대는 넓은 한 줄입니다. 카드는 곡 옆에 커버, 알약은 둥근 커버가 있는 둥근 알약, 웨이브는 커버 없는 큰 파형 탐색 막대입니다." },
@@ -24615,6 +24698,11 @@ static std::mutex  s_launchMtx;
 static std::vector<SettingCategory> s_cats;
 [[clang::no_destroy]] static wuxc::StackPanel s_pagePanel{ nullptr };
 [[clang::no_destroy]] static wuxc::StackPanel s_navItems{ nullptr };  // the sidebar's page buttons, in s_cats order
+// Each page button's top in the list, headings included, and the buttons and
+// headings themselves (the list holds both).
+[[clang::no_destroy]] static std::vector<double> s_navTops;
+[[clang::no_destroy]] static std::vector<wuxc::Button> s_navButtons;
+[[clang::no_destroy]] static std::vector<std::pair<wuxc::TextBlock, std::wstring>> s_navHeadings;
 [[clang::no_destroy]] static wuxc::Border s_navPill{ nullptr };
 [[clang::no_destroy]] static winrt::Windows::UI::Xaml::Media::Animation::Storyboard s_navPillAnim{ nullptr };
 static int s_navSel = -1;
@@ -29253,14 +29341,17 @@ static wuxc::Border MakeCard() {
 
 static void RelabelNavItems() {
     if (!s_navItems) return;
-    for (uint32_t i = 0; i < s_navItems.Children().Size() && i < s_cats.size(); i++) {
-        auto b = s_navItems.Children().GetAt(i).try_as<wuxc::Button>();
+    for (auto& [heading, text] : s_navHeadings) heading.Text(winrt::hstring{ Loc(text) });
+    for (size_t i = 0; i < s_navButtons.size() && i < s_cats.size(); i++) {
+        auto b = s_navButtons[i];
         auto content = b ? b.Content().try_as<wuxc::StackPanel>() : nullptr;
         if (content && content.Children().Size() > 1)
             if (auto t = content.Children().GetAt(1).try_as<wuxc::TextBlock>())
                 t.Text(winrt::hstring{ Loc(s_cats[i].label) });
     }
 }
+
+static void GoToPageByLabel(const std::wstring& label);   // with the sidebar, below
 
 // `animate`: the Windows 11 page entrance, for picking a page in the sidebar.
 // Refreshes after an edit rebuild without it.
@@ -29298,6 +29389,61 @@ static void BuildPage(const SettingCategory& cat, bool animate = false) {
             b.Padding(wux::Thickness{ 14, 6, 14, 8 });
             b.Child(BuildLayoutPreview());
             panel.Children().Append(b);
+            return;
+        }
+        if (card.overview) {
+            wuxc::TextBlock sec; sec.Text(hstring{ Loc(card.title) });
+            sec.FontWeight(wut::FontWeights::SemiBold()); sec.FontSize(14);
+            sec.Margin(wux::Thickness{ 2, 16, 0, 8 });
+            panel.Children().Append(sec);
+            wuxc::Grid grid;
+            grid.ColumnSpacing(8);
+            grid.RowSpacing(8);
+            for (int k = 0; k < 2; k++) {
+                wuxc::ColumnDefinition col;
+                col.Width(wux::GridLength{ 1, wux::GridUnitType::Star });
+                grid.ColumnDefinitions().Append(col);
+            }
+            for (size_t k = 0; k < card.rows.size(); k++) {
+                if (k % 2 == 0) {
+                    wuxc::RowDefinition rd;
+                    rd.Height(wux::GridLength{ 1, wux::GridUnitType::Auto });
+                    grid.RowDefinitions().Append(rd);
+                }
+                const SettingRow& row = card.rows[k];
+                wuxc::Border t = MakeCard();
+                wuxc::Grid inner;
+                wuxc::ColumnDefinition a, b2;
+                a.Width(wux::GridLength{ 1, wux::GridUnitType::Star });
+                b2.Width(wux::GridLength{ 1, wux::GridUnitType::Auto });
+                inner.ColumnDefinitions().Append(a);
+                inner.ColumnDefinitions().Append(b2);
+                auto rowGrid = MakeRow(row);
+                wuxc::Grid::SetColumn(rowGrid, 0);
+                inner.Children().Append(rowGrid);
+                wuxc::Button open;
+                StyleButton(open, ButtonLook::Subtle);
+                wuxc::FontIcon chev;
+                chev.Glyph(L"\uE76C");
+                chev.FontSize(12);
+                open.Content(chev);
+                open.Width(32);
+                open.Height(32);
+                open.Padding(wux::Thickness{ 0, 0, 0, 0 });
+                open.Margin(wux::Thickness{ 4, 0, 0, 0 });
+                open.VerticalAlignment(wux::VerticalAlignment::Center);
+                wuxc::ToolTipService::SetToolTip(open, winrt::box_value(hstring{ Loc(L"Open its page") }));
+                winrt::Windows::UI::Xaml::Automation::AutomationProperties::SetName(open, hstring{ Loc(L"Open its page") + L": " + Loc(row.actionId) });
+                const std::wstring page = row.actionId;
+                open.Click([page](winrt::Windows::Foundation::IInspectable const&, wux::RoutedEventArgs const&) { GoToPageByLabel(page); });
+                wuxc::Grid::SetColumn(open, 1);
+                inner.Children().Append(open);
+                t.Child(inner);
+                wuxc::Grid::SetRow(t, (int)(k / 2));
+                wuxc::Grid::SetColumn(t, (int)(k % 2));
+                grid.Children().Append(t);
+            }
+            panel.Children().Append(grid);
             return;
         }
         const std::wstring cardToggle = card.expander && !card.rows.empty() ? card.rows[0].key : std::wstring{};
@@ -29452,7 +29598,11 @@ static void BuildPage(const SettingCategory& cat, bool animate = false) {
 constexpr double NAV_STEP = 40.0;    // 36px item + 2px above and below
 constexpr double NAV_PILL_H = 16.0;
 
-static double NavPillTop(int i) { return i * NAV_STEP + (NAV_STEP - NAV_PILL_H) / 2.0; }
+constexpr double NAV_HEADING_H = 34.0;
+static double NavPillTop(int i) {
+    const double top = i >= 0 && i < (int)s_navTops.size() ? s_navTops[i] : i * NAV_STEP;
+    return top + (NAV_STEP - NAV_PILL_H) / 2.0;
+}
 
 static void NavMovePill(int to, bool animate) {
     if (!s_navPill) return;
@@ -29481,11 +29631,10 @@ static void NavMovePill(int to, bool animate) {
 }
 
 static void NavSelect(int idx, bool animate) {
-    if (!s_navItems || idx < 0 || idx >= (int)s_navItems.Children().Size()) return;
+    if (!s_navItems || idx < 0 || idx >= (int)s_navButtons.size()) return;
     const auto selected = wuxm::SolidColorBrush(Fluent().subtleHover);
-    for (uint32_t j = 0; j < s_navItems.Children().Size(); j++)
-        if (auto b = s_navItems.Children().GetAt(j).try_as<wuxc::Button>())
-            b.Background((int)j == idx ? wuxm::Brush(selected) : wuxm::Brush(Brush(0, 0, 0, 0)));
+    for (size_t j = 0; j < s_navButtons.size(); j++)
+        s_navButtons[j].Background((int)j == idx ? wuxm::Brush(selected) : wuxm::Brush(Brush(0, 0, 0, 0)));
     NavMovePill(idx, animate && s_navSel >= 0);
     s_navSel = idx;
 }
@@ -29505,6 +29654,17 @@ static void SwitchToPage(int idx) {
     if (!sb) { land(); return; }
     s_pageFade = sb;
     sb.Completed([land](winrt::Windows::Foundation::IInspectable const&, winrt::Windows::Foundation::IInspectable const&) { land(); });
+}
+
+static void GoToPageByLabel(const std::wstring& label) {
+    for (int i = 0; i < (int)s_cats.size(); i++) {
+        if (s_cats[i].label != label) continue;
+        if (i == s_navSel) return;
+        NavSelect(i, true);
+        s_selectedIdx = i;
+        SwitchToPage(i);
+        return;
+    }
 }
 
 static wuxc::Button MakeNavItem(int i) {
@@ -29545,7 +29705,30 @@ static wuxc::Button MakeNavItem(int i) {
 static wuxc::ScrollViewer BuildNavList() {
     s_navItems = wuxc::StackPanel();
     s_navItems.XYFocusKeyboardNavigation(wux::Input::XYFocusKeyboardNavigationMode::Enabled);
-    for (int i = 0; i < (int)s_cats.size(); i++) s_navItems.Children().Append(MakeNavItem(i));
+    s_navTops.clear();
+    s_navButtons.clear();
+    s_navHeadings.clear();
+    double y = 0;
+    for (int i = 0; i < (int)s_cats.size(); i++) {
+        if (!s_cats[i].group.empty() && (i == 0 || s_cats[i - 1].group != s_cats[i].group)) {
+            wuxc::TextBlock h;
+            h.Text(winrt::hstring{ Loc(s_cats[i].group) });
+            h.FontSize(12);
+            h.FontWeight(wut::FontWeights::SemiBold());
+            h.Opacity(0.6);
+            h.Height(NAV_HEADING_H);
+            h.Padding(wux::Thickness{ 18, 14, 0, 0 });
+            h.IsHitTestVisible(false);
+            s_navItems.Children().Append(h);
+            s_navHeadings.push_back({ h, s_cats[i].group });
+            y += NAV_HEADING_H;
+        }
+        s_navTops.push_back(y);
+        auto b = MakeNavItem(i);
+        s_navButtons.push_back(b);
+        s_navItems.Children().Append(b);
+        y += NAV_STEP;
+    }
 
     s_navPill = wuxc::Border();
     s_navPill.Width(3);
@@ -30228,6 +30411,9 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             s_src = nullptr;
             s_pagePanel = nullptr;
             s_navItems = nullptr;
+            s_navButtons.clear();
+            s_navHeadings.clear();
+            s_navTops.clear();
             s_navPill = nullptr;
             s_navPillAnim = nullptr;
             s_pageFade = nullptr;
