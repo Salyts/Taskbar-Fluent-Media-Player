@@ -1936,7 +1936,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     $description: The square where the cover goes folds away in the mini player menu when a song has none.
   - miniPlayerLayout: full
     $name: Mini player layout
-    $description: Full shows the big cover on top. Compact is a short card with a small cover next to the title. Bar is one wide row, like a music app's player bar. Card is a wide card: the cover on the left, the song, seek bar and buttons beside it. Pill is a rounded pill with a round cover. Wave has no cover: the song over a large waveform seek bar.
+    $description: The shape of the mini player, from the tall Full card to the one-row Bar.
     $options:
     - full: Full
     - compact: Compact
