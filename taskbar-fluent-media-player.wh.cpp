@@ -29531,18 +29531,18 @@ static void BuildPage(const SettingCategory& cat, bool animate = false) {
             wuxc::VariableSizedWrapGrid grid;
             grid.Orientation(wuxc::Orientation::Horizontal);
             grid.ItemWidth(124);
-            grid.ItemHeight(84);
+            grid.ItemHeight(98);   // room for a two-line name and its Shown/Hidden
             for (const SettingRow& row : card.rows) {
                 auto state = std::make_shared<bool>(RowSwitchOn(row));
                 wuxc::Button tile;
                 StyleButton(tile, ButtonLook::Subtle);
                 tile.Width(116);
-                tile.Height(76);
+                tile.Height(90);
                 tile.Padding(wux::Thickness{ 6, 6, 6, 6 });
                 tile.CornerRadius(wux::CornerRadius{ 6, 6, 6, 6 });
                 tile.HorizontalContentAlignment(wux::HorizontalAlignment::Stretch);
                 wuxc::StackPanel content;
-                content.Spacing(4);
+                content.Spacing(3);
                 content.VerticalAlignment(wux::VerticalAlignment::Center);
                 wuxc::FontIcon icon;
                 icon.Glyph(hstring{ row.glyph });
