@@ -22101,6 +22101,26 @@ static SettingRow RowMonitors(const std::wstring& label, const std::wstring& key
     r.description = L"Click the selected one again to hide it. Grayed-out monitors aren't available.";
     return r;
 }
+// The order of the parts in the player, as a list for the drag tiles; the real
+// settings are the four 1-4 "...Order" values, written from it on a drop.
+static constexpr const wchar_t* CONTAINER_ORDER_KEY = L"__containerOrder";
+// What a part's order is now: the window's edit, else what's saved.
+static int CurrentOrderValue(const wchar_t* key) {
+    std::wstring v = GetSettingOverride(key, L"");
+    return v != L"" ? _wtoi(v.c_str()) : RawFetchInt(key);
+}
+static void MirrorContainerOrder(const std::vector<std::wstring>& order) {
+    static const std::pair<const wchar_t*, const wchar_t*> KEYS[] = {
+        { L"art",     L"MainSettings.AlbumArtSetting.albumArtOrder" },
+        { L"info",    L"MainSettings.TextAreaSetting.infoOrder" },
+        { L"buttons", L"MainSettings.MediaButtonsSettings.buttonsOrder" },
+        { L"viz",     L"MainSettings.VisualizerFunctionsSettings.vizOrder" },
+    };
+    for (size_t i = 0; i < order.size(); i++)
+        for (auto& [kw, key] : KEYS)
+            if (order[i] == kw) SetOverrideLive(key, std::to_wstring(i + 1));
+}
+
 static SettingRow RowChecklistItem(const std::wstring& label, const std::wstring& syntheticKey, bool initialOn) {
     SeedSettingOverride(syntheticKey, initialOn ? L"1" : L"0");
     SettingRow r; r.label = label; r.key = syntheticKey; r.kind = RowKind::Bool;
@@ -22935,14 +22955,36 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             WithDesc(RowPair(L"Player margin (top / bottom)", L"MainSettings.PlayerSetting.playerMarginVertical", L"0 0", L"Top", L"Bottom"),
                      L"Insets the background from the taskbar's edges."),
         };
+        // The parts in the player, left to right: drag to reorder, each with its
+        // switch. The order lives in the four "...Order" settings (1-4); the
+        // list is kept in CONTAINER_ORDER_KEY and written back on a drop.
         SettingCard order;
-        order.title = L"Container order";
-        order.rows = {
-            RowText(L"Album art (1-4)", L"MainSettings.AlbumArtSetting.albumArtOrder", L"1", true),
-            RowText(L"Info (1-4)", L"MainSettings.TextAreaSetting.infoOrder", L"2", true),
-            RowText(L"Buttons (1-4)", L"MainSettings.MediaButtonsSettings.buttonsOrder", L"3", true),
-            RowText(L"Visualizer (1-4)", L"MainSettings.VisualizerFunctionsSettings.vizOrder", L"4", true),
-        };
+        order.title = L"In the player, in this order";
+        {
+            struct Part { const wchar_t* label; const wchar_t* kw; const wchar_t* showKey; const wchar_t* orderKey; };
+            static const Part PARTS[] = {
+                { L"Album art",  L"art",     L"MainSettings.AlbumArtSetting.showAlbumArt",             L"MainSettings.AlbumArtSetting.albumArtOrder" },
+                { L"Info",       L"info",    L"MainSettings.TextAreaSetting.showTrackTitle",           L"MainSettings.TextAreaSetting.infoOrder" },
+                { L"Buttons",    L"buttons", L"MainSettings.MediaButtonsSettings.showMediaButtons",    L"MainSettings.MediaButtonsSettings.buttonsOrder" },
+                { L"Visualizer", L"viz",     L"MainSettings.VisualizerFunctionsSettings.vizEnabled",    L"MainSettings.VisualizerFunctionsSettings.vizOrder" },
+            };
+            std::vector<std::pair<int, std::wstring>> ranked;
+            for (const Part& p : PARTS) ranked.push_back({ CurrentOrderValue(p.orderKey), p.kw });
+            std::stable_sort(ranked.begin(), ranked.end(), [](auto const& a, auto const& b) { return a.first < b.first; });
+            std::vector<std::wstring> kws;
+            for (auto& r : ranked) kws.push_back(r.second);
+            SeedSettingOverride(CONTAINER_ORDER_KEY, JoinCommaList(kws));
+            for (const std::wstring& kw : kws)
+                for (const Part& p : PARTS) {
+                    if (kw != p.kw) continue;
+                    SettingRow r = RowBool(p.label, p.showKey);
+                    if (kw == L"info") r.linkedKeys = { L"MainSettings.TextAreaSetting.showTrackArtist" };
+                    r.reorderable = true;
+                    r.reorderKeyword = p.kw;
+                    r.reorderOrderKey = CONTAINER_ORDER_KEY;
+                    order.rows.push_back(r);
+                }
+        }
         const std::vector<ComboOption> detachedBgTypeOptions = {
             {L"inherit", L"Inherit (same as main player)"}, {L"none", L"None (transparent)"},
             {L"solid", L"Solid color"}, {L"gradient", L"Gradient"},
@@ -22957,7 +22999,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             c.expander = true;
             c.foldedWhenOff = true;
             c.rows = {
-                RowBool(L"Detach from player", detachKey),
+                WithDesc(RowBool(L"On its own", detachKey),
+                         L"Its own spot on the taskbar, with its own background. Off keeps it in the player."),
             };
             {
                 auto posRows = RowPositionRows(L"Position", positionKey, positionDef, positionAnchors);
@@ -23054,7 +23097,14 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         SettingCard preview;
         preview.title = L"Taskbar layout";
         preview.layoutPreview = true;
-        cats.push_back(SettingCategory{ L"Layout", L"\uE8A9", { preview, card, size, order, sidebarPlayerCard, albumArtCard, infoCard, buttonsCard, vizCard } });
+        cats.push_back(SettingCategory{ L"Layout", L"\uE8A9", { preview, card, size, order, sidebarPlayerCard } });
+        // Where a part goes, on that part's page, first.
+        for (auto [page, placement] : { std::pair{ L"Album art", &albumArtCard }, std::pair{ L"Info", &infoCard },
+                                        std::pair{ L"Buttons", &buttonsCard }, std::pair{ L"Visualizer", &vizCard } }) {
+            placement->title = L"Placement";
+            for (auto& c : cats)
+                if (c.label == page) { c.cards.insert(c.cards.begin(), *placement); break; }
+        }
         std::vector<SettingCard> widgetCards;
         if (!WindowsWidgetsTurnedOn()) {
             SettingCard notice;
@@ -24480,6 +24530,10 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Compact is a short card with a small cover next to the title. Bar is one wide row, like a music app's player bar.", L"Компактний — невелика картка з маленькою обкладинкою біля назви. Смуга — один широкий рядок, як панель плеєра в музичному застосунку.", L"Компактный — небольшая карточка с маленькой обложкой рядом с названием. Полоса — одна широкая строка, как панель плеера в музыкальном приложении.", L"Kompakt ist eine kurze Karte mit kleinem Cover neben dem Titel. Leiste ist eine breite Zeile wie die Player-Leiste einer Musik-App.", L"कॉम्पैक्ट एक छोटा कार्ड है, शीर्षक के पास छोटा कवर। बार एक चौड़ी पंक्ति है, जैसे म्यूज़िक ऐप की प्लेयर बार।", L"紧凑：较短的卡片，小封面在标题旁。横条：一整行宽条，像音乐应用的播放栏。", L"精簡：較短的卡片，小封面在標題旁。橫條：一整列寬條，像音樂應用程式的播放列。", L"Compacto es una tarjeta corta con una carátula pequeña junto al título. Barra es una sola fila ancha, como la barra de reproducción de una app de música.", L"Compact est une carte courte avec une petite pochette à côté du titre. Barre est une seule ligne large, comme la barre de lecture d'une appli de musique.", L"Compacto é um cartão curto com uma capa pequena ao lado do título. Barra é uma linha larga, como a barra do player de um app de música.", L"Compatto è una scheda corta con una copertina piccola accanto al titolo. Barra è una sola riga larga, come la barra del lettore di un'app musicale.", L"Kompaktowy to krótka karta z małą okładką obok tytułu. Pasek to jeden szeroki wiersz, jak pasek odtwarzacza w aplikacji muzycznej.", L"Kompakt, başlığın yanında küçük kapaklı kısa bir karttır. Çubuk, bir müzik uygulamasının oynatıcı çubuğu gibi tek geniş bir satırdır.", L"コンパクトは、タイトルの横に小さなカバーが付いた短いカードです。バーは音楽アプリのプレーヤー バーのような 1 行の横長表示です。", L"간결은 제목 옆에 작은 커버가 있는 짧은 카드입니다. 막대는 음악 앱의 플레이어 막대처럼 넓은 한 줄입니다." },
     { L"Card", L"Картка", L"Карточка", L"Karte", L"कार्ड", L"卡片", L"卡片", L"Tarjeta", L"Carte", L"Cartão", L"Scheda", L"Karta", L"Kart", L"カード", L"카드" },
     { L"Now playing", L"Зараз грає", L"Сейчас играет", L"Läuft gerade", L"अभी चल रहा है", L"正在播放", L"正在播放", L"Sonando ahora", L"En cours de lecture", L"Tocando agora", L"In riproduzione", L"Teraz odtwarzane", L"Şimdi çalıyor", L"再生中", L"지금 재생 중" },
+    { L"In the player, in this order", L"У програвачі, у такому порядку", L"В плеере, в таком порядке", L"Im Player, in dieser Reihenfolge", L"प्लेयर में, इस क्रम में", L"播放器中，按此顺序", L"播放器中，依此順序", L"En el reproductor, en este orden", L"Dans le lecteur, dans cet ordre", L"No player, nesta ordem", L"Nel lettore, in quest'ordine", L"W odtwarzaczu, w tej kolejności", L"Oynatıcıda, bu sırayla", L"プレーヤー内、この順番", L"플레이어 안, 이 순서로" },
+    { L"On its own", L"Окремо", L"Отдельно", L"Eigenständig", L"अलग से", L"单独放置", L"單獨放置", L"Por separado", L"À part", L"Separado", L"A parte", L"Osobno", L"Ayrı", L"単独で", L"따로" },
+    { L"Its own spot on the taskbar, with its own background. Off keeps it in the player.", L"Власне місце на панелі завдань із власним фоном. Вимкнено — лишається у програвачі.", L"Своё место на панели задач со своим фоном. Выключено — остаётся в плеере.", L"Ein eigener Platz auf der Taskleiste mit eigenem Hintergrund. Aus: bleibt im Player.", L"टास्कबार पर अपनी जगह, अपनी पृष्ठभूमि के साथ। बंद होने पर प्लेयर में रहता है।", L"在任务栏上有自己的位置和背景。关闭则留在播放器中。", L"在工作列上有自己的位置和背景。關閉則留在播放器中。", L"Su propio sitio en la barra, con su propio fondo. Desactivado, se queda en el reproductor.", L"Sa propre place sur la barre, avec son propre fond. Désactivé, il reste dans le lecteur.", L"Seu próprio lugar na barra, com fundo próprio. Desligado, fica no player.", L"Un posto suo sulla barra, con il suo sfondo. Spento, resta nel lettore.", L"Własne miejsce na pasku zadań z własnym tłem. Wyłączone zostaje w odtwarzaczu.", L"Görev çubuğunda kendi yeri ve kendi arka planı. Kapalıyken oynatıcıda kalır.", L"タスク バー上の専用の場所と背景。オフならプレーヤー内に残ります。", L"작업 표시줄의 자기 자리와 배경. 끄면 플레이어 안에 남습니다." },
+    { L"Placement", L"Розміщення", L"Размещение", L"Platzierung", L"स्थान", L"位置", L"位置", L"Ubicación", L"Emplacement", L"Posição", L"Posizione", L"Umiejscowienie", L"Yerleşim", L"配置", L"배치" },
     { L"Overview", L"Огляд", L"Обзор", L"Übersicht", L"अवलोकन", L"概览", L"概觀", L"Resumen", L"Vue d'ensemble", L"Visão geral", L"Panoramica", L"Przegląd", L"Genel bakış", L"概要", L"개요" },
     { L"The player", L"Програвач", L"Плеер", L"Der Player", L"प्लेयर", L"播放器", L"播放器", L"El reproductor", L"Le lecteur", L"O player", L"Il lettore", L"Odtwarzacz", L"Oynatıcı", L"プレーヤー", L"플레이어" },
     { L"Around the player", L"Навколо програвача", L"Вокруг плеера", L"Rund um den Player", L"प्लेयर के आसपास", L"播放器周边", L"播放器周邊", L"Alrededor del reproductor", L"Autour du lecteur", L"Ao redor do player", L"Intorno al lettore", L"Wokół odtwarzacza", L"Oynatıcının çevresi", L"プレーヤーの周り", L"플레이어 주변" },
@@ -29046,6 +29100,7 @@ static wuxc::StackPanel BuildReorderList(const SettingCard& card) {
                         if (target > o) ++to;          // dropped below: land after that tile
                         order.insert(to, moved);
                         SetOverrideLive(st->orderKey, JoinCommaList(order));
+                        if (st->orderKey == CONTAINER_ORDER_KEY) MirrorContainerOrder(order);
                         ApplySettingsLiveNow();
                         if (s_hostWnd) PostMessageW(s_hostWnd, WM_XS_REFRESH, 0, 0);
                         return;
