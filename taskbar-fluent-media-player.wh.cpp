@@ -1936,12 +1936,14 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     $description: The square where the cover goes folds away in the mini player menu when a song has none.
   - miniPlayerLayout: full
     $name: Mini player layout
-    $description: Full shows the big cover on top. Compact is a short card with a small cover next to the title. Bar is one wide row, like a music app's player bar. Card is a wide card: the cover on the left, the song, seek bar and buttons beside it.
+    $description: Full shows the big cover on top. Compact is a short card with a small cover next to the title. Bar is one wide row, like a music app's player bar. Card is a wide card: the cover on the left, the song, seek bar and buttons beside it. Pill is a rounded pill with a round cover. Wave has no cover: the song over a large waveform seek bar.
     $options:
     - full: Full
     - compact: Compact
     - bar: Bar
     - card: Card
+    - pill: Pill
+    - wave: Wave
   - miniPlayerSeekViz: false
     $name: Seek bar as visualizer
     $description: The mini player's seek bar is drawn as bars that move with the music. The played part is in full color; click or drag on it to seek.
@@ -2982,6 +2984,8 @@ struct ModSettings {
     bool         miniPlayerCompact    = false;
     bool         miniPlayerBar        = false;   // one wide row
     bool         miniPlayerCard       = false;   // cover left, the rest beside it
+    bool         miniPlayerPill       = false;   // Card as a pill, round cover
+    bool         miniPlayerWave       = false;   // Card without a cover, a big waveform seek bar
     bool         miniPlayerVisualizer = false;
     bool         miniPlayerSeekViz    = false;
     bool         miniPlayerBounce     = false;
@@ -4075,6 +4079,8 @@ COLD_UNOPTIMIZED static void LoadSettings() {
         g_settings.miniPlayerCompact = layout == L"compact";
         g_settings.miniPlayerBar     = layout == L"bar";
         g_settings.miniPlayerCard    = layout == L"card";
+        g_settings.miniPlayerPill    = layout == L"pill";
+        g_settings.miniPlayerWave    = layout == L"wave";
     }
     {
         const std::wstring align = Str(L"MainSettings.TextAreaSetting.infoTextAlign", L"auto");
@@ -13205,6 +13211,7 @@ static void FetchMiniSessionInfosAsync(HWND taskbarWnd) {
 // Menu corner radius (GitHub #84): the card, the content background's top
 // corners and the icon tray's bottom corners all follow it.
 static double MiniPlayerCornerRadius() {
+    if (g_settings.miniPlayerPill) return 44.0;   // round ends
     return (double)std::clamp(g_settings.miniPlayerCornerRadius, 0, 24);
 }
 
@@ -13547,9 +13554,9 @@ static Grid BuildSeekBars(int maxCount, double height, double minBar,
 
 // "Seek bar as visualizer": the mini player's seek bar drawn as those bars; a
 // click or a drag anywhere on it seeks, like the normal bar.
-static Grid BuildMiniSeekVisualizer() {
+static Grid BuildMiniSeekVisualizer(double height = 26.0) {
     auto dragRatio = std::make_shared<double>(-1.0);
-    Grid strip = BuildSeekBars(40, 26.0, 3.0,
+    Grid strip = BuildSeekBars(48, height, 3.0,
         [dragRatio] { return *dragRatio >= 0 ? *dragRatio : CurrentPlaybackRatio(); },
         [] {
             SeekBarColors c;
@@ -13558,7 +13565,7 @@ static Grid BuildMiniSeekVisualizer() {
             return c;
         });
     strip.Name(L"FluentMediaMiniPlayerSeekVisualizer");
-    strip.Height(26.0);
+    strip.Height(height);
     strip.Margin({8, 0, 8, 0});
     strip.Background(MakeBrush({0x00, 0, 0, 0}));   // the whole strip takes the pointer
     // Seeking: the same as the normal bar, the time shown while dragging.
@@ -13618,9 +13625,10 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
     // Card: the cover on the left at the card's height; beside it a "now
     // playing" line, the song, the seek bar with its times under it, and the
     // buttons, play in a circle.
-    const bool card = g_settings.miniPlayerCard;
+    const bool pill = g_settings.miniPlayerPill, wave = g_settings.miniPlayerWave;
+    const bool card = g_settings.miniPlayerCard || pill || wave;   // the three are built alike
     const bool compact = g_settings.miniPlayerCompact || bar || card;
-    const double width = bar ? 660 : card ? 500 : 360;
+    const double width = bar ? 660 : pill ? 440 : wave ? 460 : card ? 500 : 360;
     outer.MinWidth(width);
     outer.MaxWidth(width);
     if (!compact) outer.MinHeight(400);
@@ -13702,7 +13710,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
     // The cover fills the popup's width as a square; in the compact layout it's
     // a small square next to the title.
     artBorder.HorizontalAlignment(compact ? HorizontalAlignment::Left : HorizontalAlignment::Stretch);
-    const double artSize = card ? 156 : bar ? 56 : compact ? 72 : 300;
+    const double artSize = pill ? 72 : card ? 156 : bar ? 56 : compact ? 72 : 300;
     if (compact) artBorder.Width(artSize);
     artBorder.Height(artSize);
     artBorder.SizeChanged([](winrt::Windows::Foundation::IInspectable const& sender, SizeChangedEventArgs const& e) {
@@ -14020,8 +14028,8 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         seekRow.Children().Append(durationBlock);
         // "Seek bar as visualizer": bars in the slider's place. The slider stays,
         // hidden, so the time labels keep updating as before.
-        if (g_settings.miniPlayerSeekViz) {
-            if (auto bars = BuildMiniSeekVisualizer()) {
+        if (g_settings.miniPlayerSeekViz || g_settings.miniPlayerWave) {   // Wave is its waveform
+            if (auto bars = BuildMiniSeekVisualizer(g_settings.miniPlayerWave ? 56.0 : 26.0)) {
                 seekSlider.Visibility(Visibility::Collapsed);
                 Grid::SetColumn(bars, 1);
                 seekRow.Children().Append(bars);
@@ -14317,14 +14325,16 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         if (headerGrid && lines) {
             content.Children().Clear();
             headerGrid.Margin({ 0, 0, 0, 0 });
-            artBorder.Margin({ 0, 0, 20, 0 });
-            artBorder.CornerRadius({ 10, 10, 10, 10 });
+            artBorder.Margin({ 0, 0, wave ? 0.0 : pill ? 16.0 : 20.0, 0 });
+            const double artR = pill ? artSize / 2 : 10;   // Pill: a round cover
+            artBorder.CornerRadius({ artR, artR, artR, artR });
+            if (wave) artBorder.Visibility(Visibility::Collapsed);
             artBorder.VerticalAlignment(VerticalAlignment::Center);
             lines.VerticalAlignment(VerticalAlignment::Center);
-            titleBlock.FontSize(18);
+            titleBlock.FontSize(pill ? 15 : 18);
             titleBlock.Margin({ 0, 2, 0, 2 });
             artistBlock.FontSize(12);
-            artistBlock.Margin({ 0, 0, 0, 10 });
+            artistBlock.Margin({ 0, 0, 0, pill ? 4.0 : 10.0 });
 
             // "NOW PLAYING", with the icons at the right end of its line
             Grid top;
@@ -14353,7 +14363,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
                 icons.VerticalAlignment(VerticalAlignment::Center);
                 top.Children().Append(icons);
             }
-            lines.Children().InsertAt(0, top);
+            if (!pill) lines.Children().InsertAt(0, top);   // the pill has no room for it
 
             // The seek bar across, its times under its two ends.
             if (seek) {
@@ -14381,8 +14391,10 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
 
             // prev, play in a circle, next
             if (controls) {
-                shuffleBtn.Visibility(Visibility::Collapsed);
-                repeatBtn.Visibility(Visibility::Collapsed);
+                if (!pill && !wave) {   // Card keeps to three
+                    shuffleBtn.Visibility(Visibility::Collapsed);
+                    repeatBtn.Visibility(Visibility::Collapsed);
+                }
                 if (auto row = FindChildByName(controls, L"FluentMediaMiniPlayerControlsRow").try_as<StackPanel>(); row || (row = controls.try_as<StackPanel>())) {
                     row.Spacing(12);
                     uint32_t at = 0;
@@ -14409,7 +14421,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
                 lines.Children().Append(controls);
             }
             content.Children().Append(header);
-            bg.Padding({ 20, 20, 20, 20 });
+            bg.Padding(pill ? Thickness{ 16, 14, 28, 14 } : Thickness{ 20, 20, 20, 20 });
         }
     }
 
@@ -14495,7 +14507,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         contentBackground.Margin({-16, -16, -16, 0});
     } else {
         contentBackground.CornerRadius({MiniPlayerCornerRadius(), MiniPlayerCornerRadius(), MiniPlayerCornerRadius(), MiniPlayerCornerRadius()});
-        contentBackground.Margin(bar ? Thickness{-16, -12, -16, -12} : card ? Thickness{-20, -20, -20, -20} : Thickness{-16, -16, -16, -16});
+        contentBackground.Margin(bar ? Thickness{-16, -12, -16, -12} : pill ? Thickness{-16, -14, -28, -14} : card ? Thickness{-20, -20, -20, -20} : Thickness{-16, -16, -16, -16});
     }
     Grid::SetRow(contentBackground, 0);
     ApplyMiniPlayerBackground(contentBackground, isLight, thumbBytes, thumbHash);
@@ -22303,8 +22315,9 @@ COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
         WithDesc(RowBool(L"Hide the cover area without a cover", L"PlayerMenuSettings.miniPlayerHideEmptyArt"),
                  L"The cover's square folds away when a song has none."),
         WithDesc(RowCombo(L"Mini player layout", L"PlayerMenuSettings.miniPlayerLayout", L"full",
-                          { {L"full", L"Full"}, {L"compact", L"Compact"}, {L"bar", L"Bar"}, {L"card", L"Card"} }),
-                 L"Compact is a short card with a small cover next to the title. Bar is one wide row, like a music app's player bar. Card puts the cover on the left and the song, seek bar and buttons beside it."),
+                          { {L"full", L"Full"}, {L"compact", L"Compact"}, {L"bar", L"Bar"}, {L"card", L"Card"},
+                            {L"pill", L"Pill"}, {L"wave", L"Wave"} }),
+                 L"Bar is one wide row. Card puts the cover beside the song, Pill is a rounded pill with a round cover, Wave a large waveform seek bar with no cover."),
         WithDesc(RowBool(L"Seek bar as visualizer", L"PlayerMenuSettings.miniPlayerSeekViz"),
                  L"Bars that move with the music. The played part is in full color; drag it to seek."),
         WithDesc(RowBool(L"Visualizer in the mini player", L"PlayerMenuSettings.miniPlayerVisualizer"),
@@ -24400,6 +24413,9 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Compact is a short card with a small cover next to the title. Bar is one wide row, like a music app's player bar.", L"Компактний — невелика картка з маленькою обкладинкою біля назви. Смуга — один широкий рядок, як панель плеєра в музичному застосунку.", L"Компактный — небольшая карточка с маленькой обложкой рядом с названием. Полоса — одна широкая строка, как панель плеера в музыкальном приложении.", L"Kompakt ist eine kurze Karte mit kleinem Cover neben dem Titel. Leiste ist eine breite Zeile wie die Player-Leiste einer Musik-App.", L"कॉम्पैक्ट एक छोटा कार्ड है, शीर्षक के पास छोटा कवर। बार एक चौड़ी पंक्ति है, जैसे म्यूज़िक ऐप की प्लेयर बार।", L"紧凑：较短的卡片，小封面在标题旁。横条：一整行宽条，像音乐应用的播放栏。", L"精簡：較短的卡片，小封面在標題旁。橫條：一整列寬條，像音樂應用程式的播放列。", L"Compacto es una tarjeta corta con una carátula pequeña junto al título. Barra es una sola fila ancha, como la barra de reproducción de una app de música.", L"Compact est une carte courte avec une petite pochette à côté du titre. Barre est une seule ligne large, comme la barre de lecture d'une appli de musique.", L"Compacto é um cartão curto com uma capa pequena ao lado do título. Barra é uma linha larga, como a barra do player de um app de música.", L"Compatto è una scheda corta con una copertina piccola accanto al titolo. Barra è una sola riga larga, come la barra del lettore di un'app musicale.", L"Kompaktowy to krótka karta z małą okładką obok tytułu. Pasek to jeden szeroki wiersz, jak pasek odtwarzacza w aplikacji muzycznej.", L"Kompakt, başlığın yanında küçük kapaklı kısa bir karttır. Çubuk, bir müzik uygulamasının oynatıcı çubuğu gibi tek geniş bir satırdır.", L"コンパクトは、タイトルの横に小さなカバーが付いた短いカードです。バーは音楽アプリのプレーヤー バーのような 1 行の横長表示です。", L"간결은 제목 옆에 작은 커버가 있는 짧은 카드입니다. 막대는 음악 앱의 플레이어 막대처럼 넓은 한 줄입니다." },
     { L"Card", L"Картка", L"Карточка", L"Karte", L"कार्ड", L"卡片", L"卡片", L"Tarjeta", L"Carte", L"Cartão", L"Scheda", L"Karta", L"Kart", L"カード", L"카드" },
     { L"Now playing", L"Зараз грає", L"Сейчас играет", L"Läuft gerade", L"अभी चल रहा है", L"正在播放", L"正在播放", L"Sonando ahora", L"En cours de lecture", L"Tocando agora", L"In riproduzione", L"Teraz odtwarzane", L"Şimdi çalıyor", L"再生中", L"지금 재생 중" },
+    { L"Pill", L"Пігулка", L"Пилюля", L"Pille", L"पिल", L"胶囊", L"膠囊", L"Píldora", L"Pilule", L"Pílula", L"Pillola", L"Pigułka", L"Hap", L"ピル", L"알약" },
+    { L"Wave", L"Хвиля", L"Волна", L"Welle", L"तरंग", L"波形", L"波形", L"Onda", L"Onde", L"Onda", L"Onda", L"Fala", L"Dalga", L"ウェーブ", L"웨이브" },
+    { L"Bar is one wide row. Card puts the cover beside the song, Pill is a rounded pill with a round cover, Wave a large waveform seek bar with no cover.", L"Смуга — один широкий рядок. Картка — обкладинка біля пісні, Пігулка — заокруглена пігулка з круглою обкладинкою, Хвиля — велика хвиля перемотування без обкладинки.", L"Полоса — одна широкая строка. Карточка — обложка рядом с песней, Пилюля — скруглённая пилюля с круглой обложкой, Волна — большая волна перемотки без обложки.", L"Leiste ist eine breite Zeile. Karte zeigt das Cover neben dem Song, Pille ist eine abgerundete Pille mit rundem Cover, Welle eine große Wellenform-Suchleiste ohne Cover.", L"बार एक चौड़ी पंक्ति है। कार्ड में कवर गाने के पास, पिल गोल कवर वाली गोल गोली, तरंग बिना कवर के बड़ी वेवफ़ॉर्म सीक बार।", L"横条：一整行宽条。卡片：封面在歌曲旁；胶囊：圆角胶囊配圆形封面；波形：无封面的大波形进度条。", L"橫條：一整列寬條。卡片：封面在歌曲旁；膠囊：圓角膠囊配圓形封面；波形：無封面的大波形進度列。", L"Barra es una fila ancha. Tarjeta pone la carátula junto a la canción, Píldora es una píldora redondeada con carátula redonda, Onda una gran barra de onda sin carátula.", L"Barre est une ligne large. Carte met la pochette à côté du morceau, Pilule est une pilule arrondie avec une pochette ronde, Onde une grande barre en forme d'onde sans pochette.", L"Barra é uma linha larga. Cartão põe a capa ao lado da música, Pílula é uma pílula arredondada com capa redonda, Onda uma grande barra de onda sem capa.", L"Barra è una riga larga. Scheda mette la copertina accanto al brano, Pillola è una pillola arrotondata con copertina rotonda, Onda una grande barra a onda senza copertina.", L"Pasek to jeden szeroki wiersz. Karta to okładka obok utworu, Pigułka to zaokrąglona pigułka z okrągłą okładką, Fala to duży pasek fali bez okładki.", L"Çubuk tek geniş bir satırdır. Kart kapağı şarkının yanına koyar, Hap yuvarlak kapaklı yuvarlatılmış bir haptır, Dalga kapaksız büyük bir dalga arama çubuğudur.", L"バーは 1 行の横長表示。カードは曲の横にカバー、ピルは丸いカバー付きの丸いピル、ウェーブはカバーなしの大きな波形シーク バーです。", L"막대는 넓은 한 줄입니다. 카드는 곡 옆에 커버, 알약은 둥근 커버가 있는 둥근 알약, 웨이브는 커버 없는 큰 파형 탐색 막대입니다." },
     { L"Compact is a short card with a small cover next to the title. Bar is one wide row, like a music app's player bar. Card puts the cover on the left and the song, seek bar and buttons beside it.", L"Компактний — невелика картка з маленькою обкладинкою біля назви. Смуга — один широкий рядок, як панель плеєра. Картка — обкладинка ліворуч, а пісня, смуга перемотування й кнопки поруч.", L"Компактный — небольшая карточка с маленькой обложкой рядом с названием. Полоса — одна широкая строка, как панель плеера. Карточка — обложка слева, а песня, полоса перемотки и кнопки рядом.", L"Kompakt ist eine kurze Karte mit kleinem Cover neben dem Titel. Leiste ist eine breite Zeile wie eine Player-Leiste. Karte zeigt das Cover links, Song, Suchleiste und Tasten daneben.", L"कॉम्पैक्ट छोटा कार्ड है, शीर्षक के पास छोटा कवर। बार एक चौड़ी पंक्ति है, प्लेयर बार जैसी। कार्ड में कवर बाईं ओर, और गाना, सीक बार व बटन उसके पास।", L"紧凑：较短的卡片，小封面在标题旁。横条：一整行宽条，像播放栏。卡片：封面在左，歌曲、进度条和按钮在旁边。", L"精簡：較短的卡片，小封面在標題旁。橫條：一整列寬條，像播放列。卡片：封面在左，歌曲、進度列和按鈕在旁邊。", L"Compacto es una tarjeta corta con una carátula pequeña junto al título. Barra es una fila ancha, como una barra de reproducción. Tarjeta pone la carátula a la izquierda y la canción, la barra y los botones al lado.", L"Compact est une carte courte avec une petite pochette à côté du titre. Barre est une ligne large, comme une barre de lecture. Carte met la pochette à gauche, et le morceau, la barre et les boutons à côté.", L"Compacto é um cartão curto com uma capa pequena ao lado do título. Barra é uma linha larga, como uma barra de player. Cartão põe a capa à esquerda e a música, a barra e os botões ao lado.", L"Compatto è una scheda corta con una copertina piccola accanto al titolo. Barra è una riga larga, come una barra del lettore. Scheda mette la copertina a sinistra e brano, barra e pulsanti accanto.", L"Kompaktowy to krótka karta z małą okładką obok tytułu. Pasek to jeden szeroki wiersz, jak pasek odtwarzacza. Karta to okładka po lewej, a obok utwór, pasek przewijania i przyciski.", L"Kompakt, başlığın yanında küçük kapaklı kısa bir karttır. Çubuk, oynatıcı çubuğu gibi tek geniş bir satırdır. Kart, kapağı sola koyar; şarkı, arama çubuğu ve düğmeler yanındadır.", L"コンパクトは、タイトルの横に小さなカバーが付いた短いカードです。バーはプレーヤー バーのような 1 行の横長表示です。カードは左にカバー、その横に曲、シーク バー、ボタンを表示します。", L"간결은 제목 옆에 작은 커버가 있는 짧은 카드입니다. 막대는 플레이어 막대 같은 넓은 한 줄입니다. 카드는 왼쪽에 커버, 그 옆에 곡, 탐색 막대, 버튼을 둡니다." },
     { L"Visualizer in the mini player", L"Візуалізатор у міні-програвачі", L"Визуализатор в мини-плеере", L"Visualizer im Mini-Player", L"मिनी प्लेयर में विज़ुअलाइज़र", L"迷你播放器中的可视化", L"迷你播放器中的視覺化", L"Visualizador en el minirreproductor", L"Visualiseur dans le mini-lecteur", L"Visualizador no miniplayer", L"Visualizzatore nel mini player", L"Wizualizer w mini odtwarzaczu", L"Mini oynatıcıda görselleştirici", L"ミニ プレーヤーにビジュアライザー", L"미니 플레이어의 비주얼라이저" },
     { L"Bars under the buttons that move with the music.", L"Смужки під кнопками, що рухаються в такт музиці.", L"Полоски под кнопками, двигающиеся под музыку.", L"Balken unter den Tasten, die sich mit der Musik bewegen.", L"बटनों के नीचे बार जो संगीत के साथ हिलते हैं।", L"按钮下方随音乐跳动的频谱条。", L"按鈕下方隨音樂跳動的頻譜條。", L"Barras bajo los botones que se mueven con la música.", L"Des barres sous les boutons qui bougent avec la musique.", L"Barras sob os botões que se movem com a música.", L"Barre sotto i pulsanti che si muovono con la musica.", L"Słupki pod przyciskami poruszające się z muzyką.", L"Düğmelerin altında müzikle hareket eden çubuklar.", L"ボタンの下で音楽に合わせて動くバー。", L"버튼 아래에서 음악에 맞춰 움직이는 막대." },
