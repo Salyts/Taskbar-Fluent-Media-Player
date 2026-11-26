@@ -40,6 +40,7 @@ A full media player on your Windows 11 taskbar, styled to fit in with the rest o
 ## New in 1.7.1
 
 - **Weather:** the weather from Windows' Widgets button as a part of its own, anywhere on the taskbar. It can show only when nothing plays, or take the player's place until music plays again.
+- **Clock:** the time over the date as a part of its own, in your Windows format, with or without the year, in your colors.
 - **Hide Windows' own buttons:** Start, Search, Task View, Widgets, and in the tray the hidden icons arrow, network and volume, language, the clock and Show desktop. You can also hide the year on the clock.
 - **Smooth song changes:** the text fades in and the player glides to its new width.
 - **Lighter on power:** a frame rate setting for the visualizer, pausing on battery saver, and nothing animates with the screen off or a game fullscreen.
@@ -1057,6 +1058,131 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
       - "white": "White"
       - "off":   "Disable hover effect"
     $name: Weather
+  - ClockWidgetSetting:
+    - clockWidgetEnabled: false
+      $name: Show clock
+      $description: The time over the date (17:50 over 26/11) as a part of its own, placed wherever you like, in Windows' own time and date format. Clicking it opens the calendar.
+    - clockWidgetOnlyWhenIdle: false
+      #! $showIf: {clockWidgetEnabled: true}
+      $name: Only when nothing plays
+      $description: The clock hides while music plays and comes back when it stops, so it and the player take turns.
+    - clockWidgetReplacesPlayer: false
+      #! $showIf: {clockWidgetEnabled: true}
+      $name: Take the player's place when nothing plays
+      $description: While nothing plays, the player hides and the clock shows where the player is. When music plays again, they swap back. Uses the player's position and monitor.
+    - clockWidgetShow: "both"
+      #! $showIf: {clockWidgetEnabled: true}
+      $name: What it shows
+      $options:
+      - "both": "Time and date"
+      - "time": "Time only"
+      - "date": "Date only"
+    - clockWidgetShowYear: false
+      #! $showIf: {clockWidgetEnabled: true, clockWidgetShow: [both, date]}
+      $name: Show the year
+      $description: 26/11/2026 instead of 26/11.
+    - clockWidgetTimeColor: "0 0 0$255 255 255"
+      #! $showIf: {clockWidgetEnabled: true, clockWidgetShow: [both, time]}
+      $name: Time color (RGB)
+      $description: "Use '-1 -1 -1' for the system contrast color and '-2 -2 -2' for the album art color. You can also specify two colors separated by a $ symbol (e.g., '0 0 0$255 255 255') where the first color is for light theme and the second for dark theme."
+    - clockWidgetTimeColorOpacity: 100
+      #! $showIf: {clockWidgetEnabled: true, clockWidgetShow: [both, time]}
+      $name: Time opacity (0-100)
+    - clockWidgetDateColor: "0 0 0$255 255 255"
+      #! $showIf: {clockWidgetEnabled: true, clockWidgetShow: [both, date]}
+      $name: Date color (RGB)
+      $description: "Use '-1 -1 -1' for the system contrast color and '-2 -2 -2' for the album art color. You can also specify two colors separated by a $ symbol (e.g., '0 0 0$255 255 255') where the first color is for light theme and the second for dark theme."
+    - clockWidgetDateColorOpacity: 75
+      #! $showIf: {clockWidgetEnabled: true, clockWidgetShow: [both, date]}
+      $name: Date opacity (0-100)
+    - clockWidgetPosition: "tray_left"
+      #! $showIf: {clockWidgetEnabled: true}
+      $name: Clock position
+      $options:
+      - "taskbar_left_edge": "Taskbar - Left edge (Overlay)"
+      - "taskbar_center_edge": "Taskbar - Center (Overlay)"
+      - "taskbar_right_edge": "Taskbar - Right edge (Overlay)"
+      - "taskbar_left_start": "Taskbar - Left of Start button"
+      - "taskbar_right_start": "Taskbar - Right of Start button"
+      - "taskbar_after_search_left": "Taskbar - Left of Search button"
+      - "taskbar_after_search_right": "Taskbar - Right of Search button"
+      - "taskbar_after_taskview_left": "Taskbar - Left of Task View button"
+      - "taskbar_after_taskview_right": "Taskbar - Right of Task View button"
+      - "taskbar_after_widgets_left": "Taskbar - Left of Widgets button"
+      - "taskbar_after_widgets_right": "Taskbar - Right of Widgets button"
+      - "tray_left": "Tray - Far left"
+      - "tray_right": "Tray - Far right"
+      - "tray_before_clock": "Tray - Left of Clock"
+      - "tray_after_clock": "Tray - Right of Clock"
+      - "tray_before_omni_left": "Tray - Left of Network/Volume button"
+      - "tray_before_omni_right": "Tray - Right of Network/Volume button"
+      - "tray_language_left": "Tray - Left of Language button"
+      - "tray_language_right": "Tray - Right of Language button"
+      - "tray_icons_left": "Tray - Left of Tray Icons"
+      - "tray_icons_right": "Tray - Right of Tray Icons"
+      - "tray_hidden_icons_left": "Tray - Left of Hidden icons button"
+      - "tray_hidden_icons_right": "Tray - Right of Hidden icons button"
+      - "tray_after_showdesktop_left": "Tray - Left of Show Desktop"
+      - "tray_after_showdesktop_right": "Tray - Right of Show Desktop"
+    - clockWidgetMonitor: 1
+      #! $showIf: {clockWidgetEnabled: true}
+      $name: Clock monitor
+      $description: >-
+        Which monitor to show the clockWidget on (1, 2, 3...),
+        independent of the main player's own monitor. If that monitor isn't
+        currently connected, it falls back one monitor at a time (2 -> 1)
+        rather than jumping straight to an arbitrary display. -1 hides it.
+    - clockWidgetBackgroundType: "inherit"
+      #! $showIf: {clockWidgetEnabled: true}
+      $name: Clock background type
+      $description: "'inherit' makes the clockWidget look exactly like the main player. Choose a different value to give it its own independent theme."
+      $options:
+      - "inherit":        "Inherit (same as main player)"
+      - "none":           "None (transparent)"
+      - "solid":          "Solid color"
+      - "gradient":       "Gradient"
+      - "acrylic":        "Acrylic"
+      - "mica":           "Mica"
+      - "mica_alt":       "Mica Alt"
+      - "glass":          "Glass"
+    - clockWidgetBackgroundColor: "35 35 35"
+      #! $showIf: {clockWidgetEnabled: true, clockWidgetBackgroundType: [solid, acrylic, mica, mica_alt]}
+      $name: Clock background color (RGB)
+    - clockWidgetBackgroundColor2: "35 35 35"
+      #! $showIf: {clockWidgetEnabled: true, clockWidgetBackgroundType: [gradient]}
+      $name: Clock gradient color 1 (RGB)
+    - clockWidgetBackgroundGradientColor2: "128 128 128"
+      #! $showIf: {clockWidgetEnabled: true, clockWidgetBackgroundType: [gradient]}
+      $name: Clock gradient color 2 (RGB)
+    - clockWidgetBackgroundOpacity: 100
+      #! $showIf: {clockWidgetEnabled: true, clockWidgetBackgroundType: [solid, gradient]}
+      $name: Clock background opacity (0-100)
+    - clockWidgetBackgroundGradientAngle: 50
+      #! $showIf: {clockWidgetEnabled: true, clockWidgetBackgroundType: [gradient]}
+      $name: Clock gradient angle (0-360)
+    - clockWidgetBackgroundGradientBalance: 50
+      #! $showIf: {clockWidgetEnabled: true, clockWidgetBackgroundType: [gradient]}
+      $name: Clock gradient balance (0-100)
+    - clockWidgetBackgroundAcrylicOpacity: 50
+      #! $showIf: {clockWidgetEnabled: true, clockWidgetBackgroundType: [acrylic]}
+      $name: Clock acrylic tint opacity (0-100)
+    - clockWidgetBackgroundMicaOpacity: 50
+      #! $showIf: {clockWidgetEnabled: true, clockWidgetBackgroundType: [mica, mica_alt]}
+      $name: Clock Mica/Mica Alt opacity (0-100)
+    - clockWidgetBackgroundCornerRadius: "4"
+      #! $showIf: {clockWidgetEnabled: true}
+      #! $hideIf: {clockWidgetBackgroundType: inherit}
+      $name: Clock corner radius
+    - clockWidgetBackgroundHoverEffect: "auto"
+      #! $showIf: {clockWidgetEnabled: true}
+      #! $hideIf: {clockWidgetBackgroundType: inherit}
+      $name: Clock hover effect
+      $options:
+      - "auto":  "Auto (theme changes automatically)"
+      - "black": "Black"
+      - "white": "White"
+      - "off":   "Disable hover effect"
+    $name: Clock widget
   - NativeWidgetsSetting:
     - hideNativeWidgetsButton: false
       $name: Hide the weather widget (Windows' Widgets button)
@@ -2192,6 +2318,7 @@ struct DetachedWidgetState {
 [[clang::no_destroy]] static DetachedWidgetState g_detachedButtons{ .markerName = L"FluentMediaDetachedButtons" };
 [[clang::no_destroy]] static DetachedWidgetState g_detachedViz{ .markerName = L"FluentMediaDetachedViz" };
 [[clang::no_destroy]] static DetachedWidgetState g_detachedWeather{ .markerName = L"FluentMediaDetachedWeather" };
+[[clang::no_destroy]] static DetachedWidgetState g_detachedClock{ .markerName = L"FluentMediaDetachedClock" };
 static bool WeatherAvailable();   // with the weather part, below
 
 } // namespace Taskbar
@@ -2266,6 +2393,7 @@ namespace Runtime {
     static void ExecuteMediaAction(const std::wstring& action, FrameworkElement const& sourceElement = nullptr);
     static void HookTaskbarViewIfWanted();
     static void OpenWidgetsBoard();
+    static void PressWinKey(WORD key);
 } // namespace Runtime
 
 // ###########################################################################
@@ -3002,6 +3130,18 @@ struct ModSettings {
     PlayerPosition weatherPosition   = PlayerPosition::TrayLeft;
     int          weatherMonitor      = 1;
     DetachedBackgroundSettings weatherBg;
+    bool         clockWidgetEnabled   = false;
+    bool         clockWidgetOnlyWhenIdle = false;
+    bool         clockWidgetReplacesPlayer = false;
+    int          clockWidgetShow      = 0;   // 0 time and date, 1 time, 2 date
+    bool         clockWidgetShowYear  = false;
+    std::wstring clockWidgetTimeColor = L"0 0 0$255 255 255";
+    int          clockWidgetTimeColorOpacity = 100;
+    std::wstring clockWidgetDateColor = L"0 0 0$255 255 255";
+    int          clockWidgetDateColorOpacity = 75;
+    PlayerPosition clockWidgetPosition = PlayerPosition::TrayLeft;
+    int          clockWidgetMonitor   = 1;
+    DetachedBackgroundSettings clockWidgetBg;
     VizShape     vizShape        = VizShape::Stereo;
     VizStyle     vizStyle        = VizStyle::Bars;
     VizColorMode vizColorMode    = VizColorMode::Solid;
@@ -3303,6 +3443,28 @@ static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"MainSettings.WeatherSetting.weatherBackgroundMicaOpacity"),
     SStr(L"MainSettings.WeatherSetting.weatherBackgroundCornerRadius", L"4"),
     SStr(L"MainSettings.WeatherSetting.weatherBackgroundHoverEffect", L"auto"),
+    SBool(L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", &ModSettings::clockWidgetEnabled),
+    SBool(L"MainSettings.ClockWidgetSetting.clockWidgetOnlyWhenIdle", &ModSettings::clockWidgetOnlyWhenIdle),
+    SBool(L"MainSettings.ClockWidgetSetting.clockWidgetReplacesPlayer", &ModSettings::clockWidgetReplacesPlayer),
+    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both"),
+    SBool(L"MainSettings.ClockWidgetSetting.clockWidgetShowYear", &ModSettings::clockWidgetShowYear),
+    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetTimeColor", L"0 0 0$255 255 255", &ModSettings::clockWidgetTimeColor),
+    SInt(L"MainSettings.ClockWidgetSetting.clockWidgetTimeColorOpacity", 0, 100, &ModSettings::clockWidgetTimeColorOpacity),
+    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetDateColor", L"0 0 0$255 255 255", &ModSettings::clockWidgetDateColor),
+    SInt(L"MainSettings.ClockWidgetSetting.clockWidgetDateColorOpacity", 0, 100, &ModSettings::clockWidgetDateColorOpacity),
+    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetPosition", L"tray_left"),
+    SIntRaw(L"MainSettings.ClockWidgetSetting.clockWidgetMonitor"),
+    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"inherit"),
+    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundColor", L"35 35 35"),
+    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundColor2", L"35 35 35"),
+    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientColor2", L"128 128 128"),
+    SIntRaw(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundOpacity"),
+    SIntRaw(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientAngle"),
+    SIntRaw(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientBalance"),
+    SIntRaw(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundAcrylicOpacity"),
+    SIntRaw(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundMicaOpacity"),
+    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundCornerRadius", L"4"),
+    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundHoverEffect", L"auto"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizPlacement", L"player"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedPosition", L"taskbar_left_edge"),
     SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizDetachedMonitor"),
@@ -3833,6 +3995,29 @@ COLD_UNOPTIMIZED static void LoadSettings() {
         L"MainSettings.WeatherSetting.weatherBackgroundMicaOpacity",
         L"MainSettings.WeatherSetting.weatherBackgroundCornerRadius",
         L"MainSettings.WeatherSetting.weatherBackgroundHoverEffect");
+    g_settings.clockWidgetPosition = ParseSettingChoice(Str(L"MainSettings.ClockWidgetSetting.clockWidgetPosition", L"tray_left"),
+                                                        PLAYER_POSITIONS, PlayerPosition::TrayLeft);
+    g_settings.clockWidgetMonitor  = NormalizeMonitor(Int(L"MainSettings.ClockWidgetSetting.clockWidgetMonitor", MONITOR_OFF, 64, 1));
+    {
+        const std::wstring show = Str(L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both");
+        g_settings.clockWidgetShow = show == L"time" ? 1 : show == L"date" ? 2 : 0;
+    }
+    if (g_settings.clockWidgetReplacesPlayer) {
+        g_settings.clockWidgetPosition = g_settings.position;
+        g_settings.clockWidgetMonitor  = GetEffectiveMonitorSetting();
+    }
+    g_settings.clockWidgetBg = LoadDetachedBg(
+        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType",
+        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundColor",
+        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundColor2",
+        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientColor2",
+        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundOpacity",
+        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientAngle",
+        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientBalance",
+        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundAcrylicOpacity",
+        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundMicaOpacity",
+        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundCornerRadius",
+        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundHoverEffect");
     g_settings.vizBandSensitivity[0] = Int(L"MainSettings.VisualizerFunctionsSettings.vizBand1Sensitivity", 0, 300, 100);
     g_settings.vizBandSensitivity[1] = Int(L"MainSettings.VisualizerFunctionsSettings.vizBand2Sensitivity", 0, 300, 100);
     g_settings.vizBandSensitivity[2] = Int(L"MainSettings.VisualizerFunctionsSettings.vizBand3Sensitivity", 0, 300, 100);
@@ -4236,7 +4421,7 @@ static bool WidgetsSwapActive() { return g_settings.hideNativeWidgetsButton && g
 static std::atomic<bool> g_playerIdleHidden{false};
 
 static bool HasAnyDetachedPart() {
-    return g_detachedAlbumArt.grid || g_detachedInfo.grid || g_detachedButtons.grid || g_detachedViz.grid || g_detachedWeather.grid;
+    return g_detachedAlbumArt.grid || g_detachedInfo.grid || g_detachedButtons.grid || g_detachedViz.grid || g_detachedWeather.grid || g_detachedClock.grid;
 }
 // With the main player off (monitor -1) the detached parts still need updates.
 static bool HasAnyPlayerUi() { return g_playerGrid || HasAnyDetachedPart(); }
@@ -8755,7 +8940,7 @@ static void RefreshDetachedBlurs(bool force = false) {
     key = key * 31 + (uint64_t)g_settings.blurOpacity;
     if (!force && key == s_key) return;
     s_key = key;
-    for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather }) {
+    for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather, &g_detachedClock }) {
         if (!dw->grid) continue;
         try {
             if (auto fe = FindChildByName(dw->grid, L"FluentMedia_DetachedBlur"))
@@ -14008,7 +14193,7 @@ static HWND MiniPlayerWnd() { return (g_miniPlayerHostWnd && IsWindow(g_miniPlay
 static HWND TaskbarWndForElement(FrameworkElement const& el) {
     try {
         for (DependencyObject cur = el; cur; cur = VisualTreeHelper::GetParent(cur)) {
-            for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather })
+            for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather, &g_detachedClock })
                 if (dw->grid && dw->injectedOnWnd && IsWindow(dw->injectedOnWnd) && cur == dw->grid) return dw->injectedOnWnd;
         }
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -16796,7 +16981,8 @@ static bool PlayerHasInlineContent() {
 
 static std::atomic<bool> g_noMediaRecheckPending{false};
 
-// Nothing has played for 2.5 s (or ever). Before that, look again once it's up.
+// Nothing has played for 2.5 s (or ever), for the weather and clock parts.
+// Before that, look again once it's up.
 static std::atomic<bool> g_weatherIdleRecheckPending{false};
 static bool WeatherIdleNow() {
     static ULONGLONG s_lastPlaying = 0;
@@ -16805,8 +16991,9 @@ static bool WeatherIdleNow() {
     const ULONGLONG now = GetTickCount64();
     if (playing) { s_lastPlaying = now; return false; }
     if (!s_lastPlaying || now - s_lastPlaying >= 2500) return true;
-    if ((g_settings.weatherOnlyWhenIdle || g_settings.weatherReplacesPlayer) && g_settings.weatherEnabled &&
-        !g_unloading && !g_weatherIdleRecheckPending.exchange(true)) {
+    const bool waits = ((g_settings.weatherOnlyWhenIdle || g_settings.weatherReplacesPlayer) && g_settings.weatherEnabled) ||
+                       ((g_settings.clockWidgetOnlyWhenIdle || g_settings.clockWidgetReplacesPlayer) && g_settings.clockWidgetEnabled);
+    if (waits && !g_unloading && !g_weatherIdleRecheckPending.exchange(true)) {
         const int wait = (int)(2600 - (now - s_lastPlaying));
         SpawnTrackedWorker([wait]() {
             const bool slept = SleepUnlessUnloading(wait);
@@ -16878,9 +17065,10 @@ static void UpdateVisibility() {
     const bool weatherIdle = WeatherIdleNow();
     const bool weatherSwap = g_settings.weatherEnabled && g_settings.weatherReplacesPlayer && WeatherAvailable() &&
                              weatherIdle && !fullscreenHide;
+    const bool clockSwap = g_settings.clockWidgetEnabled && g_settings.clockWidgetReplacesPlayer && weatherIdle && !fullscreenHide;
 
     // Detached parts follow `hide`; `hidePlayer` also collapses an empty main bar.
-    bool hidePlayer = hide || (idleHide && WidgetsSwapActive()) || !PlayerHasInlineContent() || weatherSwap;
+    bool hidePlayer = hide || (idleHide && WidgetsSwapActive()) || !PlayerHasInlineContent() || weatherSwap || clockSwap;
 
     Wh_Log(L"UpdateVisibility: Final decision - hide=%d hidePlayer=%d", hide, hidePlayer);
 
@@ -16972,7 +17160,7 @@ static void UpdateVisibility() {
             if (g_settings.playerPeek && !hidePlayer && !g_playerPeekExpanded && !g_playerPeekSb) ApplyPlayerPeek(false, false);
         }
 
-        for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather }) {
+        for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather, &g_detachedClock }) {
             if (!dw->grid) continue;
             // A hidden detached info container vanishes on its own, background
             // and margins included, like it does inline.
@@ -16980,8 +17168,11 @@ static void UpdateVisibility() {
             // nothing plays" or "Take the player's place".
             const bool playingForWeather = dw == &g_detachedWeather &&
                 (g_settings.weatherOnlyWhenIdle || g_settings.weatherReplacesPlayer) && !weatherIdle;
+            const bool playingForClock = dw == &g_detachedClock &&
+                (g_settings.clockWidgetOnlyWhenIdle || g_settings.clockWidgetReplacesPlayer) && !weatherIdle;
             const bool hideThis = dw == &g_detachedWeather ? (fullscreenHide || !WeatherAvailable() || playingForWeather)
-                                                          : (hide || (dw == &g_detachedInfo && !g_infoContainerShown));
+                                : dw == &g_detachedClock   ? (fullscreenHide || playingForClock)
+                                                           : (hide || (dw == &g_detachedInfo && !g_infoContainerShown));
             try {
                 dw->grid.Visibility(hideThis ? Visibility::Collapsed : Visibility::Visible);
                 dw->grid.Opacity(hideThis ? 0.0 : 1.0);
@@ -19182,12 +19373,98 @@ static void RemoveDetachedWeather() {
     RemoveDetachedWidget(g_detachedWeather, g_settings.weatherPosition);
 }
 
+// ---- Clock: the time over the date, in Windows' own formats, as a part of
+// its own. The timer repaints it when the minute changes.
+static std::wstring ClockDateWithoutYear(const std::wstring& t);
+static std::wstring ClockWidgetText(bool time, bool withYear) {
+    SYSTEMTIME st{};
+    GetLocalTime(&st);
+    wchar_t buf[96] = {};
+    if (time) GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &st, nullptr, buf, ARRAYSIZE(buf));
+    else GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_SHORTDATE, &st, nullptr, buf, ARRAYSIZE(buf), nullptr);
+    return time || withYear ? std::wstring(buf) : ClockDateWithoutYear(buf);
+}
+
+static void PaintClock(FrameworkElement const& host) {
+    if (!host) return;
+    try {
+        const int show = g_settings.clockWidgetShow;
+        auto line = [&](const wchar_t* name, bool time, bool on, const std::wstring& color, int opacity) {
+            auto t = FindChildByName(host, name).try_as<TextBlock>();
+            if (!t) return;
+            t.Visibility(on ? Visibility::Visible : Visibility::Collapsed);
+            if (!on) return;
+            t.Text(winrt::hstring{ ClockWidgetText(time, g_settings.clockWidgetShowYear) });
+            t.Foreground(MakeBrush(ParseColorWithThemeSupport(color, (BYTE)(std::clamp(opacity, 0, 100) * 255 / 100))));
+        };
+        line(L"FluentMedia_ClockTime", true, show != 2, g_settings.clockWidgetTimeColor, g_settings.clockWidgetTimeColorOpacity);
+        line(L"FluentMedia_ClockDate", false, show != 1, g_settings.clockWidgetDateColor, g_settings.clockWidgetDateColorOpacity);
+        SYSTEMTIME st{};
+        GetLocalTime(&st);
+        wchar_t full[128] = {};
+        GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_LONGDATE, &st, nullptr, full, ARRAYSIZE(full), nullptr);
+        ToolTipService::SetToolTip(host, winrt::box_value(winrt::hstring{ full }));
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+}
+
+static void PaintClockOnThread(void*) { if (g_detachedClock.grid) PaintClock(g_detachedClock.grid); }
+
+static FrameworkElement BuildClockContainer() {
+    Grid host;
+    host.Name(L"FluentMedia_ClockHost");
+    host.Background(MakeBrush({ 0x00, 0, 0, 0 }));   // the whole part takes the click
+    host.VerticalAlignment(VerticalAlignment::Center);
+    StackPanel lines;
+    lines.VerticalAlignment(VerticalAlignment::Center);
+    lines.HorizontalAlignment(HorizontalAlignment::Center);
+    lines.Margin({ 4, 0, 4, 0 });
+    // One line alone is drawn bigger, to fill the height two would take.
+    const bool alone = g_settings.clockWidgetShow != 0;
+    const double big = std::round(g_settings.titleFontSize * 1.5);
+    TextBlock time;
+    time.Name(L"FluentMedia_ClockTime");
+    time.FontSize(alone ? big : (double)g_settings.titleFontSize);
+    time.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
+    TextBlock date;
+    date.Name(L"FluentMedia_ClockDate");
+    date.FontSize(alone ? big : (double)g_settings.artistFontSize);
+    for (auto const& t : { time, date }) {
+        t.HorizontalAlignment(HorizontalAlignment::Center);
+        t.TextAlignment(TextAlignment::Center);
+        lines.Children().Append(t);
+    }
+    if (IsSidebarMode()) {
+        Border textBox;
+        textBox.Child(lines);
+        host.Children().Append(WrapSidebarText(textBox));
+    } else {
+        host.Children().Append(lines);
+    }
+    host.Tapped([](auto const&, Input::TappedRoutedEventArgs const& e) {
+        e.Handled(true);
+        PressWinKey('N');   // the calendar, as Windows' own clock opens
+    });
+    PaintClock(host);
+    return host;
+}
+
+static bool InjectDetachedClock() {
+    if (!g_settings.clockWidgetEnabled) return false;
+    return InjectDetachedWidget(
+        []() -> FrameworkElement { return BuildClockContainer(); },
+        g_settings.clockWidgetBg, 5,
+        g_settings.clockWidgetPosition, g_settings.clockWidgetMonitor, g_detachedClock);
+}
+static void RemoveDetachedClock() {
+    RemoveDetachedWidget(g_detachedClock, g_settings.clockWidgetPosition);
+}
+
 static void InjectAllDetachedContainers() {
     struct Part { const wchar_t* keyword; bool (*inject)(); };
     static const Part parts[] = {
         { L"art", InjectDetachedAlbumArt }, { L"info", InjectDetachedInfo },
         { L"buttons", InjectDetachedButtons }, { L"viz", InjectDetachedViz },
-        { L"weather", InjectDetachedWeather },
+        { L"weather", InjectDetachedWeather }, { L"clock", InjectDetachedClock },
     };
     bool done[ARRAYSIZE(parts)] = {};
     auto run = [&](size_t i) {
@@ -19207,6 +19484,7 @@ static void RemoveAllDetachedContainers() {
     try { RemoveDetachedButtons(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
     try { RemoveDetachedViz(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
     try { RemoveDetachedWeather(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    try { RemoveDetachedClock(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
 }
 
 // A monitor turned off/on or renumbered fires no hook; the timer compares
@@ -19220,6 +19498,7 @@ static bool AnyDetachedWidgetMonitorMismatched() {
         {&g_detachedButtons,  g_settings.buttonsDetachedMonitor},
         {&g_detachedViz,      g_settings.vizDetachedMonitor},
         {&g_detachedWeather,  g_settings.weatherMonitor},
+        {&g_detachedClock,    g_settings.clockWidgetMonitor},
     };
     for (auto& c : checks) {
         if (!c.state->injectionParent) continue;
@@ -19251,7 +19530,7 @@ static void ForgetInjectedTreeState() {
     g_miniPlayerFlyoutOpen = false;
     g_miniPlayerSeekDragging.store(false);
 
-    for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather }) {
+    for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather, &g_detachedClock }) {
         dw->grid            = nullptr;
         dw->injectionParent = nullptr;
         dw->column          = -1;
@@ -19289,7 +19568,7 @@ static void CheckMonitorTopologyChanged() {
     if (g_unloading || g_applyingSettings.load()) return;
     const bool partInjected = g_detachedAlbumArt.injectionParent || g_detachedInfo.injectionParent ||
                               g_detachedButtons.injectionParent || g_detachedViz.injectionParent ||
-                              g_detachedWeather.injectionParent;
+                              g_detachedWeather.injectionParent || g_detachedClock.injectionParent;
     if (!g_playerGrid && !g_injectionParent && !partInjected) return;  // nothing injected yet — the init/retry paths own that
 
     // The full check walks every window and monitor. Skip it while nothing it
@@ -19869,20 +20148,21 @@ namespace Runtime {
 // Opens the Widgets board with Win+W: the real button can be collapsed
 // (by us), missing, or rebuilt. Sent from a worker, since input synthesized
 // inside a XAML handler can re-enter it.
-static void OpenWidgetsBoard() {
-    SpawnTrackedWorker([]() {
+// Windows + `key`, as if pressed: W opens Widgets, N the calendar.
+static void PressWinKey(WORD key) {
+    SpawnTrackedWorker([key]() {
         if (g_unloading) return;
         INPUT in[4] = {};
         for (auto& i : in) i.type = INPUT_KEYBOARD;
         in[0].ki.wVk = VK_LWIN;
-        in[1].ki.wVk = 'W';
-        in[2].ki.wVk = 'W';   in[2].ki.dwFlags = KEYEVENTF_KEYUP;
+        in[1].ki.wVk = key;
+        in[2].ki.wVk = key;   in[2].ki.dwFlags = KEYEVENTF_KEYUP;
         in[3].ki.wVk = VK_LWIN; in[3].ki.dwFlags = KEYEVENTF_KEYUP;
         UINT sent = SendInput(ARRAYSIZE(in), in, sizeof(INPUT));
         if (sent != ARRAYSIZE(in)) {
             // A partial send can leave Windows believing the key is still
             // held, which would make every later keystroke a Win+ chord.
-            Wh_Log(L"OpenWidgetsBoard: SendInput sent %u of %u, releasing Win",
+            Wh_Log(L"PressWinKey: SendInput sent %u of %u, releasing Win",
                    sent, (UINT)ARRAYSIZE(in));
             INPUT release = {};
             release.type = INPUT_KEYBOARD;
@@ -19892,6 +20172,8 @@ static void OpenWidgetsBoard() {
         }
     });
 }
+
+static void OpenWidgetsBoard() { PressWinKey('W'); }
 
 [[maybe_unused]]
 // Clicking the taskbar makes the taskbar the foreground window, so "is the
@@ -20364,6 +20646,17 @@ static DWORD WINAPI TimerThreadProc(void*) {
             }
         }
 
+        if (g_settings.clockWidgetEnabled && !g_displayOff) {
+            static int s_shownMinute = -1;
+            SYSTEMTIME st{};
+            GetLocalTime(&st);
+            const int minute = (st.wDay * 24 + st.wHour) * 60 + st.wMinute;
+            if (HWND w = g_detachedClock.injectedOnWnd; minute != s_shownMinute && w && IsWindow(w)) {
+                s_shownMinute = minute;
+                RunFromWindowThread(w, PaintClockOnThread, nullptr);
+            }
+        }
+
         bool needsUpdate = g_needsUiUpdate.exchange(false);
 
         if (g_settings.idleHideSeconds > 0) {
@@ -20585,7 +20878,8 @@ static void RecoverMissingPlayer(HWND hWnd) {
     static ULONGLONG s_nextTry = 0;
     static ULONGLONG s_delay   = FIRST_RETRY_MS;
     const bool anythingInjected = g_playerGrid || g_detachedAlbumArt.grid || g_detachedInfo.grid ||
-                                  g_detachedButtons.grid || g_detachedViz.grid || g_detachedWeather.grid;
+                                  g_detachedButtons.grid || g_detachedViz.grid || g_detachedWeather.grid ||
+                                  g_detachedClock.grid;
     if (anythingInjected) {
         s_nextTry = 0;
         s_delay   = FIRST_RETRY_MS;
@@ -20600,7 +20894,8 @@ static void RecoverMissingPlayer(HWND hWnd) {
         (g_settings.infoDetached && g_settings.infoDetachedMonitor != MONITOR_OFF) ||
         (g_settings.buttonsDetached && g_settings.buttonsDetachedMonitor != MONITOR_OFF) ||
         (g_settings.vizDetached && g_settings.vizDetachedMonitor != MONITOR_OFF) ||
-        (g_settings.weatherEnabled && g_settings.weatherMonitor != MONITOR_OFF);
+        (g_settings.weatherEnabled && g_settings.weatherMonitor != MONITOR_OFF) ||
+        (g_settings.clockWidgetEnabled && g_settings.clockWidgetMonitor != MONITOR_OFF);
     const bool mainWanted = GetEffectiveMonitorSetting() != MONITOR_OFF &&
         (g_settings.sidebarEnabled || !IsVerticalTaskbarEdge(GetTaskbarEdgeForWnd(hWnd)));
     if (!mainWanted && !partWanted) return;
@@ -20673,7 +20968,8 @@ static void KeepTrayPlacement(HWND hWnd) {
         !anchored((bool)g_detachedInfo.grid, g_settings.infoDetachedPosition) &&
         !anchored((bool)g_detachedButtons.grid, g_settings.buttonsDetachedPosition) &&
         !anchored((bool)g_detachedViz.grid, g_settings.vizDetachedPosition) &&
-        !anchored((bool)g_detachedWeather.grid, g_settings.weatherPosition))
+        !anchored((bool)g_detachedWeather.grid, g_settings.weatherPosition) &&
+        !anchored((bool)g_detachedClock.grid, g_settings.clockWidgetPosition))
         return;
 
     RunFromWindowThread(hWnd, [](void*) {
@@ -20686,7 +20982,8 @@ static void KeepTrayPlacement(HWND hWnd) {
                   TrayPlacementIsOff(g_detachedInfo.grid, g_settings.infoDetachedPosition) ||
                   TrayPlacementIsOff(g_detachedButtons.grid, g_settings.buttonsDetachedPosition) ||
                   TrayPlacementIsOff(g_detachedViz.grid, g_settings.vizDetachedPosition) ||
-                  TrayPlacementIsOff(g_detachedWeather.grid, g_settings.weatherPosition);
+                  TrayPlacementIsOff(g_detachedWeather.grid, g_settings.weatherPosition) ||
+                  TrayPlacementIsOff(g_detachedClock.grid, g_settings.clockWidgetPosition);
         } catch (...) { LOG_IGNORED_EXCEPTION(); return; }
         if (!off) { s_failedRepairs = 0; g_trayPlacementOkStreak++; return; }
         g_trayPlacementOkStreak = 0;
@@ -20721,7 +21018,7 @@ static void WINAPI TrayUI_StartTaskbar_Hook(void* pThis) {
     // bookkeeping (the hidden Widgets list too).
     ResetTrackingGroupsForTaskbarReinit();
     ForgetHiddenWidgetsBookkeeping();
-    for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather }) {
+    for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather, &g_detachedClock }) {
         dw->grid                              = nullptr;
         dw->injectionParent                   = nullptr;
         dw->column                            = -1;
@@ -22200,30 +22497,39 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             L"MainSettings.VisualizerFunctionsSettings.vizDetachedPosition",
             L"MainSettings.VisualizerFunctionsSettings.vizDetachedMonitor",
             L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackground");
-        // Weather is always a part of its own, with a page of its own: the
-        // page's switch turns it on, then where it goes and how it looks.
-        SettingCard weatherWhere, weatherLook;
-        weatherWhere.title = L"Where it shows";
-        weatherLook.title = L"Appearance";
-        {
-            SettingCard all = BuildDetachedContainerCard(
-                L"Weather", L"MainSettings.WeatherSetting.weatherEnabled",
-                L"MainSettings.WeatherSetting.weatherPosition",
-                L"MainSettings.WeatherSetting.weatherMonitor",
-                L"MainSettings.WeatherSetting.weatherBackground", L"tray_left");
-            weatherLook.rows.push_back(RowBool(L"Show the condition", L"MainSettings.WeatherSetting.weatherShowCondition"));
-            weatherWhere.rows.insert(weatherWhere.rows.begin(),
-                WithDesc(RowBool(L"Take the player's place when nothing plays", L"MainSettings.WeatherSetting.weatherReplacesPlayer"),
-                         L"The player hides and the weather shows in its spot until music plays again."));
-            weatherWhere.rows.insert(weatherWhere.rows.begin() + 1,
-                WithDesc(RowBool(L"Only when nothing plays", L"MainSettings.WeatherSetting.weatherOnlyWhenIdle"),
-                         L"Hides while music plays, so it and the player take turns."));
-            bool pastMonitor = false;
-            for (size_t i = 1; i < all.rows.size(); i++) {   // rows[0] is the switch, which the page has itself
-                (pastMonitor ? weatherLook : weatherWhere).rows.push_back(all.rows[i]);
-                if (all.rows[i].key == L"MainSettings.WeatherSetting.weatherMonitor") pastMonitor = true;
-            }
-        }
+        // Custom widgets: parts of their own, each a card with its switch,
+        // what it shows, then where it goes and how it looks.
+        auto widgetCard = [&](const wchar_t* title, const std::wstring& base, SettingRow sw,
+                              const wchar_t* swapDesc, std::vector<SettingRow> look) {
+            SettingCard all = BuildDetachedContainerCard(title, sw.key, base + L"Position", base + L"Monitor",
+                                                         base + L"Background", L"tray_left");
+            SettingCard c = all;
+            c.rows = { sw };
+            c.rows.insert(c.rows.end(), look.begin(), look.end());
+            c.rows.push_back(WithDesc(RowBool(L"Take the player's place when nothing plays", base + L"ReplacesPlayer"), swapDesc));
+            c.rows.push_back(WithDesc(RowBool(L"Only when nothing plays", base + L"OnlyWhenIdle"),
+                                      L"Hides while music plays, so it and the player take turns."));
+            c.rows.insert(c.rows.end(), all.rows.begin() + 1, all.rows.end());   // rows[0] is the detach switch
+            return c;
+        };
+        SettingCard weatherCard = widgetCard(L"Weather", L"MainSettings.WeatherSetting.weather",
+            WithDesc(RowBool(L"Show weather", L"MainSettings.WeatherSetting.weatherEnabled"),
+                     L"The weather from the Widgets button, placed anywhere. Click it to open Widgets."),
+            L"The player hides and the weather shows in its spot until music plays again.",
+            { RowBool(L"Show the condition", L"MainSettings.WeatherSetting.weatherShowCondition") });
+        SettingCard clockCard = widgetCard(L"Clock", L"MainSettings.ClockWidgetSetting.clockWidget",
+            WithDesc(RowBool(L"Show clock", L"MainSettings.ClockWidgetSetting.clockWidgetEnabled"),
+                     L"The time and date in Windows' own format, placed anywhere. Click it to open the calendar."),
+            L"The player hides and the clock shows in its spot until music plays again.",
+            {
+                RowCombo(L"What it shows", L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both",
+                         { {L"both", L"Time and date"}, {L"time", L"Time only"}, {L"date", L"Date only"} }),
+                RowBool(L"Show the year", L"MainSettings.ClockWidgetSetting.clockWidgetShowYear"),
+                RowColorAlpha(L"Time color", L"MainSettings.ClockWidgetSetting.clockWidgetTimeColor", L"0 0 0$255 255 255",
+                              L"Color opacity", L"MainSettings.ClockWidgetSetting.clockWidgetTimeColorOpacity"),
+                RowColorAlpha(L"Date color", L"MainSettings.ClockWidgetSetting.clockWidgetDateColor", L"0 0 0$255 255 255",
+                              L"Color opacity", L"MainSettings.ClockWidgetSetting.clockWidgetDateColorOpacity", L"75"),
+            });
 
         SettingCard sidebarPlayerCard;
         sidebarPlayerCard.title = L"Vertical taskbar";
@@ -22238,21 +22544,18 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         preview.title = L"Taskbar layout";
         preview.layoutPreview = true;
         cats.push_back(SettingCategory{ L"Layout", L"\uE8A9", { preview, card, size, order, sidebarPlayerCard, albumArtCard, infoCard, buttonsCard, vizCard } });
-        std::vector<SettingCard> weatherCards;
+        std::vector<SettingCard> widgetCards;
         if (!WindowsWidgetsTurnedOn()) {
             SettingCard notice;
             notice.rows = {
                 WithDesc(RowAction(L"Widgets is turned off in Windows", L"Turn on", L"widgets_on"),
                          L"The weather comes from Windows' Widgets button. This turns it on and keeps that button hidden, so only this weather shows."),
             };
-            weatherCards.push_back(notice);
+            widgetCards.push_back(notice);
         }
-        weatherCards.push_back(weatherWhere);
-        weatherCards.push_back(weatherLook);
-        cats.push_back(SettingCategory{ L"Weather", L"\uE706", weatherCards });
-        cats.back().enabledRow = WithDesc(
-            RowBool(L"Show weather", L"MainSettings.WeatherSetting.weatherEnabled"),
-            L"The weather from the Widgets button, placed anywhere. Click it to open Widgets.");
+        widgetCards.push_back(weatherCard);
+        widgetCards.push_back(clockCard);
+        cats.push_back(SettingCategory{ L"Custom widgets", L"\uECA5", widgetCards });
     }
 
     cats.push_back(BuildBehaviorClicksCategory());
@@ -22390,7 +22693,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
     {
         static const wchar_t* const NAV_ORDER[] = {
             L"Appearance", L"Layout", L"Behaviour & clicks", L"Mini player menu",
-            L"Album art", L"Info", L"Buttons", L"Visualizer", L"Weather",
+            L"Album art", L"Info", L"Buttons", L"Visualizer", L"Custom widgets",
             L"Context menu", L"Windows buttons", L"Other",
         };
         auto rank = [](const std::wstring& label) {
@@ -23708,6 +24011,17 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Auto (follow Windows)", L"Авто (як у Windows)", L"Авто (как в Windows)", L"Automatisch (wie Windows)", L"स्वतः (विंडोज़ अनुसार)", L"自动（跟随 Windows）", L"自動（跟隨 Windows）", L"Automático (según Windows)", L"Automatique (comme Windows)", L"Automático (igual ao Windows)", L"Automatico (come Windows)", L"Automatycznie (jak w Windows)", L"Otomatik (Windows'u izle)", L"自動 (Windows に合わせる)", L"자동 (Windows 따름)" },
     { L"Hide text when nothing is playing", L"Приховувати текст, коли нічого не відтворюється", L"Скрывать текст, когда ничего не воспроизводится", L"Text ausblenden, wenn nichts abgespielt wird", L"कुछ न चलने पर टेक्स्ट छिपाएँ", L"无播放内容时隐藏文本", L"沒有播放內容時隱藏文字", L"Ocultar el texto cuando no se reproduce nada", L"Masquer le texte quand rien n'est lu", L"Ocultar o texto quando nada estiver tocando", L"Nascondi il testo quando non è in riproduzione nulla", L"Ukryj tekst, gdy nic nie jest odtwarzane", L"Hiçbir şey çalmıyorken metni gizle", L"何も再生していないときはテキストを非表示", L"재생 중인 항목이 없으면 텍스트 숨기기" },
     { L"Removes the text area when nothing is playing.", L"Прибирає текст, коли нічого не грає.", L"Убирает текст, когда ничего не играет.", L"Entfernt den Textbereich, wenn nichts läuft.", L"कुछ न चलने पर टेक्स्ट हटा देता है।", L"无播放时移除文本区域。", L"無播放時移除文字區域。", L"Quita el texto cuando no suena nada.", L"Retire le texte quand rien ne joue.", L"Remove o texto quando nada toca.", L"Rimuove il testo quando non suona nulla.", L"Usuwa tekst, gdy nic nie gra.", L"Hiçbir şey çalmıyorken metni kaldırır.", L"何も再生していないときはテキストを消します。", L"아무것도 재생 중이 아니면 텍스트를 없앱니다." },
+    { L"Custom widgets", L"Власні віджети", L"Свои виджеты", L"Eigene Widgets", L"कस्टम विजेट", L"自定义小组件", L"自訂小工具", L"Widgets propios", L"Widgets personnalisés", L"Widgets personalizados", L"Widget personalizzati", L"Własne widżety", L"Özel widget'lar", L"カスタム ウィジェット", L"사용자 지정 위젯" },
+    { L"Show clock", L"Показувати годинник", L"Показывать часы", L"Uhr anzeigen", L"घड़ी दिखाएँ", L"显示时钟", L"顯示時鐘", L"Mostrar reloj", L"Afficher l'horloge", L"Mostrar relógio", L"Mostra orologio", L"Pokazuj zegar", L"Saati göster", L"時計を表示", L"시계 표시" },
+    { L"The time and date in Windows' own format, placed anywhere. Click it to open the calendar.", L"Час і дата у форматі Windows, будь-де на панелі. Клацніть, щоб відкрити календар.", L"Время и дата в формате Windows, где угодно на панели. Нажмите, чтобы открыть календарь.", L"Uhrzeit und Datum im Format von Windows, an beliebiger Stelle. Ein Klick öffnet den Kalender.", L"विंडोज़ के अपने प्रारूप में समय और तारीख, कहीं भी। कैलेंडर खोलने के लिए क्लिक करें।", L"按 Windows 自身格式显示时间和日期，可放在任意位置。点击打开日历。", L"以 Windows 本身的格式顯示時間和日期，可放在任何位置。按一下開啟行事曆。", L"La hora y la fecha en el formato de Windows, donde quieras. Haz clic para abrir el calendario.", L"L'heure et la date au format de Windows, où vous voulez. Cliquez pour ouvrir le calendrier.", L"A hora e a data no formato do Windows, em qualquer lugar. Clique para abrir o calendário.", L"Ora e data nel formato di Windows, dove vuoi. Fai clic per aprire il calendario.", L"Godzina i data w formacie Windows, w dowolnym miejscu. Kliknij, aby otworzyć kalendarz.", L"Windows'un kendi biçiminde saat ve tarih, istediğiniz yerde. Takvimi açmak için tıklayın.", L"Windows の形式の時刻と日付を好きな場所に。クリックするとカレンダーが開きます。", L"Windows 형식의 시간과 날짜를 원하는 곳에 표시합니다. 클릭하면 달력이 열립니다." },
+    { L"What it shows", L"Що показувати", L"Что показывать", L"Was angezeigt wird", L"क्या दिखाए", L"显示内容", L"顯示內容", L"Qué muestra", L"Ce qui s'affiche", L"O que mostra", L"Cosa mostra", L"Co pokazuje", L"Ne gösterilsin", L"表示する内容", L"표시 항목" },
+    { L"Time and date", L"Час і дата", L"Время и дата", L"Uhrzeit und Datum", L"समय और तारीख", L"时间和日期", L"時間和日期", L"Hora y fecha", L"Heure et date", L"Hora e data", L"Ora e data", L"Godzina i data", L"Saat ve tarih", L"時刻と日付", L"시간 및 날짜" },
+    { L"Time only", L"Лише час", L"Только время", L"Nur Uhrzeit", L"केवल समय", L"仅时间", L"僅時間", L"Solo la hora", L"Heure seule", L"Só a hora", L"Solo ora", L"Tylko godzina", L"Yalnızca saat", L"時刻のみ", L"시간만" },
+    { L"Date only", L"Лише дата", L"Только дата", L"Nur Datum", L"केवल तारीख", L"仅日期", L"僅日期", L"Solo la fecha", L"Date seule", L"Só a data", L"Solo data", L"Tylko data", L"Yalnızca tarih", L"日付のみ", L"날짜만" },
+    { L"Show the year", L"Показувати рік", L"Показывать год", L"Jahr anzeigen", L"वर्ष दिखाएँ", L"显示年份", L"顯示年份", L"Mostrar el año", L"Afficher l'année", L"Mostrar o ano", L"Mostra l'anno", L"Pokazuj rok", L"Yılı göster", L"年を表示", L"연도 표시" },
+    { L"Time color", L"Колір часу", L"Цвет времени", L"Farbe der Uhrzeit", L"समय का रंग", L"时间颜色", L"時間色彩", L"Color de la hora", L"Couleur de l'heure", L"Cor da hora", L"Colore dell'ora", L"Kolor godziny", L"Saat rengi", L"時刻の色", L"시간 색" },
+    { L"Date color", L"Колір дати", L"Цвет даты", L"Farbe des Datums", L"तारीख का रंग", L"日期颜色", L"日期色彩", L"Color de la fecha", L"Couleur de la date", L"Cor da data", L"Colore della data", L"Kolor daty", L"Tarih rengi", L"日付の色", L"날짜 색" },
+    { L"The player hides and the clock shows in its spot until music plays again.", L"Програвач ховається, а на його місці показується годинник, доки знову не заграє музика.", L"Плеер скрывается, а на его месте показываются часы, пока снова не заиграет музыка.", L"Der Player wird ausgeblendet und die Uhr erscheint an seiner Stelle, bis wieder Musik läuft.", L"प्लेयर छिप जाता है और संगीत फिर से चलने तक उसकी जगह घड़ी दिखती है।", L"播放器隐藏，时钟显示在它的位置，直到再次播放音乐。", L"播放器隱藏，時鐘顯示在它的位置，直到再次播放音樂。", L"El reproductor se oculta y el reloj aparece en su lugar hasta que vuelva a sonar música.", L"Le lecteur se masque et l'horloge s'affiche à sa place jusqu'à ce que la musique reprenne.", L"O player se oculta e o relógio aparece no lugar dele até a música tocar de novo.", L"Il lettore si nasconde e l'orologio appare al suo posto finché la musica non riprende.", L"Odtwarzacz się chowa, a na jego miejscu pokazuje się zegar, dopóki muzyka znów nie zagra.", L"Oynatıcı gizlenir ve müzik yeniden çalana kadar yerinde saat görünür.", L"音楽が再び流れるまで、プレーヤーが隠れてその場所に時計が表示されます。", L"음악이 다시 재생될 때까지 플레이어가 숨고 그 자리에 시계가 표시됩니다." },
 };
 
 static UiLanguage WindowsUiLanguage() {
@@ -24364,6 +24678,43 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.WeatherSetting.weatherOnlyWhenIdle", 6201, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
     { L"MainSettings.WeatherSetting.weatherOnlyWhenIdle", 6203, false, L"MainSettings.WeatherSetting.weatherReplacesPlayer", L"false" },
     { L"MainSettings.WeatherSetting.weatherReplacesPlayer", 6202, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetPosition", 6678, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetMonitor", 6679, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", 6680, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundColor", 6681, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundColor", 6681, false, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"solid|acrylic|mica|mica_alt" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundColor2", 6682, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundColor2", 6682, false, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"gradient" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientColor2", 6683, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientColor2", 6683, false, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"gradient" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundOpacity", 6684, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundOpacity", 6684, false, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"solid|gradient" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientAngle", 6685, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientAngle", 6685, false, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"gradient" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientBalance", 6686, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientBalance", 6686, false, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"gradient" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundAcrylicOpacity", 6687, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundAcrylicOpacity", 6687, false, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"acrylic" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundMicaOpacity", 6688, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundMicaOpacity", 6688, false, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"mica|mica_alt" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundCornerRadius", 6689, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundCornerRadius", 6690, true, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"inherit" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundHoverEffect", 6691, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundHoverEffect", 6692, true, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"inherit" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetShow", 6700, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetShowYear", 6701, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetShowYear", 6701, false, L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both|date" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetTimeColor", 6702, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetTimeColor", 6702, false, L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both|time" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetTimeColorOpacity", 6703, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetTimeColorOpacity", 6703, false, L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both|time" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetDateColor", 6704, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetDateColor", 6704, false, L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both|date" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetDateColorOpacity", 6705, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetDateColorOpacity", 6705, false, L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both|date" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetOnlyWhenIdle", 6706, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetOnlyWhenIdle", 6707, false, L"MainSettings.ClockWidgetSetting.clockWidgetReplacesPlayer", L"false" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetReplacesPlayer", 6708, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
     { L"MainSettings.VisualizerFunctionsSettings.vizStyle", 93, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
     { L"MainSettings.VisualizerFunctionsSettings.vizShape", 94, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
     { L"MainSettings.VisualizerFunctionsSettings.vizEQ", 95, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
@@ -24396,6 +24747,7 @@ static const RowRule ROW_RULES[] = {
     { L"AppearanceSettings.BackgroundStyleSettings.acrylicStrength", 6503, true, L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundType", L"inherit|none|solid|gradient|mica|mica_alt|album_art_blur|glass" },
     { L"AppearanceSettings.BackgroundStyleSettings.acrylicStrength", 6503, true, L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundType", L"inherit|none|solid|gradient|mica|mica_alt|album_art_blur|glass" },
     { L"AppearanceSettings.BackgroundStyleSettings.acrylicStrength", 6503, true, L"MainSettings.WeatherSetting.weatherBackgroundType", L"inherit|none|solid|gradient|mica|mica_alt|album_art_blur|glass" },
+    { L"AppearanceSettings.BackgroundStyleSettings.acrylicStrength", 6503, true, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"inherit|none|solid|gradient|mica|mica_alt|album_art_blur|glass" },
     { L"AppearanceSettings.BackgroundStyleSettings.micaOpacity", 118, false, L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"mica|mica_alt" },
     { L"AppearanceSettings.BackgroundStyleSettings.materialOpacity", 6501, true, L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"inherit|none|solid|gradient|album_art_blur" },
     { L"AppearanceSettings.BackgroundStyleSettings.materialOpacity", 6501, true, L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundType", L"inherit|none|solid|gradient|album_art_blur" },
@@ -24403,6 +24755,7 @@ static const RowRule ROW_RULES[] = {
     { L"AppearanceSettings.BackgroundStyleSettings.materialOpacity", 6501, true, L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundType", L"inherit|none|solid|gradient|album_art_blur" },
     { L"AppearanceSettings.BackgroundStyleSettings.materialOpacity", 6501, true, L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundType", L"inherit|none|solid|gradient|album_art_blur" },
     { L"AppearanceSettings.BackgroundStyleSettings.materialOpacity", 6501, true, L"MainSettings.WeatherSetting.weatherBackgroundType", L"inherit|none|solid|gradient|album_art_blur" },
+    { L"AppearanceSettings.BackgroundStyleSettings.materialOpacity", 6501, true, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"inherit|none|solid|gradient|album_art_blur" },
     { L"AppearanceSettings.BackgroundStyleSettings.blurOpacity", 119, false, L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"album_art_blur" },
     { L"AppearanceSettings.BackgroundStyleSettings.blurRadius", 120, false, L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"album_art_blur" },
     { L"AppearanceSettings.TitleTextStyleSettings.titleFontFamily", 121, false, L"AppearanceSettings.TitleTextStyleSettings.titleFont", L"custom" },
@@ -26244,8 +26597,11 @@ static const LpPart LP_PARTS[] = {
     // Always a part of its own (no detach switch), never inside the player.
     { L"Weather", L"MainSettings.WeatherSetting.weatherEnabled", nullptr, nullptr,
       L"MainSettings.WeatherSetting.weatherPosition", L"MainSettings.WeatherSetting.weatherMonitor", L"tray_left" },
+    { L"Clock", L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", nullptr, nullptr,
+      L"MainSettings.ClockWidgetSetting.clockWidgetPosition", L"MainSettings.ClockWidgetSetting.clockWidgetMonitor", L"tray_left" },
 };
 static constexpr int LP_WEATHER = 5;
+static constexpr int LP_CLOCK = 6;
 
 static bool LpOn(const wchar_t* key) {
     if (!key) return false;
@@ -26257,7 +26613,7 @@ static bool LpPartOn(const LpPart& p) {
 }
 static bool LpInPlayer(int part) {
     const LpPart& p = LP_PARTS[part];
-    if (!p.detachKey) return false;   // the player itself, or weather
+    if (!p.detachKey) return false;   // the player itself, or a widget
     return LpPartOn(p) && !LpOn(p.detachKey);   // off parts go to Hidden
 }
 static std::wstring LpPosition(const LpPart& p) {
@@ -26507,6 +26863,7 @@ static void TakeLpSnapOnThread(void* param) {
         part(3, g_detachedButtons.grid, g_detachedButtons.injectedOnWnd);
         part(4, g_detachedViz.grid, g_detachedViz.injectedOnWnd);
         part(LP_WEATHER, g_detachedWeather.grid, g_detachedWeather.injectedOnWnd);
+        part(LP_CLOCK, g_detachedClock.grid, g_detachedClock.injectedOnWnd);
         snap->ok = true;
     } catch (...) {
         LOG_IGNORED_EXCEPTION();
@@ -26583,7 +26940,8 @@ static int LpStackDir(PlayerPosition p) {
     }
 }
 
-static const wchar_t* const LP_PART_KEYWORDS[] = { L"", L"art", L"info", L"buttons", L"viz", L"weather" };
+static const wchar_t* const LP_PART_KEYWORDS[] = { L"", L"art", L"info", L"buttons", L"viz", L"weather", L"clock" };
+static_assert(ARRAYSIZE(LP_PART_KEYWORDS) == ARRAYSIZE(LP_PARTS));
 
 // The order that puts `moved` on `right ? the right : the left` of `besidePart`.
 // False when it can't: the player always goes in first.
@@ -26602,7 +26960,7 @@ static bool LpOrderFor(const LpSlot& slot, int moved, std::wstring& outOrder) {
         RawFetchStr(L"MainSettings.PlayerSetting.partOrder", L"art,info,buttons,viz"));
     for (const auto& kw : SplitCommaList(cur))
         if (std::find(order.begin(), order.end(), kw) == order.end()) order.push_back(kw);
-    for (int p = 1; p <= LP_WEATHER; p++)
+    for (int p = 1; p < (int)ARRAYSIZE(LP_PARTS); p++)
         if (std::find(order.begin(), order.end(), LP_PART_KEYWORDS[p]) == order.end()) order.push_back(LP_PART_KEYWORDS[p]);
     outOrder = JoinCommaList(order);
     return true;
@@ -26815,6 +27173,24 @@ static wuxc::Border MakeLpPlaceholder(int part, double w, double h, bool live) {
             row.Children().Append(two);
             break;
         }
+        case LP_CLOCK: {
+            const std::wstring show = RuleCurrentValue(L"MainSettings.ClockWidgetSetting.clockWidgetShow");
+            const bool year = LpOn(L"MainSettings.ClockWidgetSetting.clockWidgetShowYear");
+            wuxc::StackPanel two;
+            two.VerticalAlignment(wux::VerticalAlignment::Center);
+            for (int i = 0; i < 2; i++) {
+                if ((i == 0 && show == L"date") || (i == 1 && show == L"time") || (i == 1 && ih < 18 && show != L"date")) continue;
+                wuxc::TextBlock t;
+                t.Text(winrt::hstring{ ClockWidgetText(i == 0, year) });
+                t.FontSize(std::max(i ? 6.0 : 7.0, ih * (show == L"time" || show == L"date" ? 0.5 : i ? 0.3 : 0.36)));
+                if (i == 0) t.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
+                else t.Opacity(0.75);
+                t.HorizontalAlignment(wux::HorizontalAlignment::Center);
+                two.Children().Append(t);
+            }
+            row.Children().Append(two);
+            break;
+        }
         default: row.Children().Append(viz()); break;
     }
     // Only the box takes the pointer: the art, text and icons inside are decoration.
@@ -26854,6 +27230,7 @@ static double LpDefaultWidth(int part, double h) {
         case 2: return LpTextWidth(ih) + 18;
         case 3: return ih * 2.3 + 20;
         case LP_WEATHER: return ih * 3.2 + 20;
+        case LP_CLOCK: return ih * 2.2 + 20;
         default: return ih * 1.2 + 20;
     }
 }
@@ -26904,7 +27281,7 @@ struct LpDrag {
 
 static void LpCommit(int part, int zone, int monitor, const std::wstring& position) {
     const LpPart& p = LP_PARTS[part];
-    if (zone == 1 && part != 0 && !p.detachKey) return;   // weather never goes inside the player
+    if (zone == 1 && part != 0 && !p.detachKey) return;   // widgets never go inside the player
     Wh_Log(L"LayoutPreview: drop %s zone=%d monitor=%d position=%s", p.label, zone, monitor, position.c_str());
     if (p.enableKey && zone != 2 && !LpPartOn(p)) SetOverrideLive(p.enableKey, L"1");
     if (zone == 1) {
@@ -27230,7 +27607,7 @@ static void WireLpDrag(wuxc::Border const& el, int part, std::shared_ptr<LpDrag>
             if (twice && st->part != 0) {
                 st->lastClickPart = -1;
                 if (!LP_PARTS[st->part].detachKey) {
-                    // Weather: out of Hidden back to its place, or off the taskbar into Hidden.
+                    // A widget: out of Hidden back to its place, or off the taskbar into Hidden.
                     if (st->pressWhere == 2) LpCommit(st->part, 0, std::max(1, LpMonitor(LP_PARTS[st->part])), LpPosition(LP_PARTS[st->part]));
                     else LpCommit(st->part, 2, 0, L"");
                 } else {

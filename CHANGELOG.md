@@ -4,11 +4,16 @@
 
 ### Weather
 
-- **Weather part.** Settings, Weather (a page of its own): the icon, temperature and condition from the Windows Widgets button as a part of its own, placed anywhere like the other parts, on any monitor, with its own background. Click it to open Widgets. It reads what the Widgets button shows, so nothing goes online; Widgets has to be on in Windows, and the Weather page has a Turn on button when it isn't. On a vertical taskbar the icon sits on top and the text turns like the player's.
+- **Weather part.** Settings, Custom widgets: the icon, temperature and condition from the Windows Widgets button as a part of its own, placed anywhere like the other parts, on any monitor, with its own background. Click it to open Widgets. It reads what the Widgets button shows, so nothing goes online; Widgets has to be on in Windows, and the Custom widgets page has a Turn on button when it isn't. On a vertical taskbar the icon sits on top and the text turns like the player's.
 - **Weather only when nothing plays.** The weather part hides while music plays and comes back when it stops.
 - **Weather takes the player's place.** While nothing plays (for 2.5 seconds, so a skip doesn't count), the player hides and the weather shows in its spot; music brings the player back. It uses the player's position and monitor.
 - **Widgets when nothing plays.** "Show Widgets when nothing plays" (Windows Buttons page) does the same with Windows' own Widgets button: the player hides when nothing is playing and Widgets comes back in its place. Detached parts stay where they are.
 - The weather part keeps the last temperature while Windows' button shows news or a forecast teaser instead, and remembers it across restarts. One older than 6 hours isn't shown.
+
+### Clock
+
+- **Clock part.** Settings, Custom widgets: the time over the date (17:50 over 26/11) as a part of its own, in Windows' own time and date format, placed anywhere like the other parts. Show both, the time only or the date only (one line alone is drawn bigger), with or without the year, each in its own color. Click it to open the calendar; hover shows the full date.
+- Like the weather, it can show only when nothing plays or take the player's place, and has its own monitor, background, corner radius and hover effect.
 
 ### Windows buttons
 

@@ -12,7 +12,7 @@ Windhawk only accepts an update from the account in the mod's `@github`, so this
 ```
 Taskbar Fluent Media Player v1.7.1
 
-Weather part, hiding Windows' own taskbar buttons, smooth song changes, Mica and Glass backgrounds and lighter on power.
+Weather and clock parts, hiding Windows' own taskbar buttons, smooth song changes, Mica and Glass backgrounds and lighter on power.
 ```
 
 ## Pull request text
@@ -23,6 +23,7 @@ Weather part, hiding Windows' own taskbar buttons, smooth song changes, Mica and
 <!-- changelog:start -->
 
 * Weather: the weather from Windows' Widgets button as a part of its own, anywhere on the taskbar. It can show only when nothing plays, or take the player's place.
+* Clock: the time over the date as a part of its own, in Windows' own format, with or without the year, in its own colors.
 * Hide Windows' own buttons: Start, Search, Task View, Widgets and tray items, and the year on the clock. The Layout page shows them and lets you place parts around them.
 * Smooth song changes: the text fades and the player glides to its new width instead of jumping.
 * Backgrounds: Acrylic and Glass blur what's behind the taskbar, Mica shows the blurred wallpaper; Acrylic has separate tint and strength. Hover keeps the background.

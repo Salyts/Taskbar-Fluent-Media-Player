@@ -41,6 +41,11 @@ A media player built into the Windows 11 taskbar, styled to fit in with the rest
 - The weather from Windows' Widgets button (icon, temperature, condition) as a part of its own, anywhere on the taskbar. Click it to open Widgets. Nothing goes online.
 - Show it only when nothing plays, or let it take the player's place until music plays again.
 
+### Clock
+
+- The time over the date (17:50 over 26/11) as a part of its own, in Windows' own time and date format. Click it to open the calendar.
+- Time and date, the time only or the date only, with or without the year, each in its own color. The same placing, background and "only when nothing plays" options as the weather.
+
 ### Windows buttons
 
 - Hide Start, Search, Task View and the Widgets button, and in the tray the hidden icons arrow, network and volume, language, the clock and Show desktop.
