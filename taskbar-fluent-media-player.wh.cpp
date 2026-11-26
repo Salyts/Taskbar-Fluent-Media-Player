@@ -24538,6 +24538,9 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Compact is a short card with a small cover next to the title. Bar is one wide row, like a music app's player bar.", L"Компактний — невелика картка з маленькою обкладинкою біля назви. Смуга — один широкий рядок, як панель плеєра в музичному застосунку.", L"Компактный — небольшая карточка с маленькой обложкой рядом с названием. Полоса — одна широкая строка, как панель плеера в музыкальном приложении.", L"Kompakt ist eine kurze Karte mit kleinem Cover neben dem Titel. Leiste ist eine breite Zeile wie die Player-Leiste einer Musik-App.", L"कॉम्पैक्ट एक छोटा कार्ड है, शीर्षक के पास छोटा कवर। बार एक चौड़ी पंक्ति है, जैसे म्यूज़िक ऐप की प्लेयर बार।", L"紧凑：较短的卡片，小封面在标题旁。横条：一整行宽条，像音乐应用的播放栏。", L"精簡：較短的卡片，小封面在標題旁。橫條：一整列寬條，像音樂應用程式的播放列。", L"Compacto es una tarjeta corta con una carátula pequeña junto al título. Barra es una sola fila ancha, como la barra de reproducción de una app de música.", L"Compact est une carte courte avec une petite pochette à côté du titre. Barre est une seule ligne large, comme la barre de lecture d'une appli de musique.", L"Compacto é um cartão curto com uma capa pequena ao lado do título. Barra é uma linha larga, como a barra do player de um app de música.", L"Compatto è una scheda corta con una copertina piccola accanto al titolo. Barra è una sola riga larga, come la barra del lettore di un'app musicale.", L"Kompaktowy to krótka karta z małą okładką obok tytułu. Pasek to jeden szeroki wiersz, jak pasek odtwarzacza w aplikacji muzycznej.", L"Kompakt, başlığın yanında küçük kapaklı kısa bir karttır. Çubuk, bir müzik uygulamasının oynatıcı çubuğu gibi tek geniş bir satırdır.", L"コンパクトは、タイトルの横に小さなカバーが付いた短いカードです。バーは音楽アプリのプレーヤー バーのような 1 行の横長表示です。", L"간결은 제목 옆에 작은 커버가 있는 짧은 카드입니다. 막대는 음악 앱의 플레이어 막대처럼 넓은 한 줄입니다." },
     { L"Card", L"Картка", L"Карточка", L"Karte", L"कार्ड", L"卡片", L"卡片", L"Tarjeta", L"Carte", L"Cartão", L"Scheda", L"Karta", L"Kart", L"カード", L"카드" },
     { L"Now playing", L"Зараз грає", L"Сейчас играет", L"Läuft gerade", L"अभी चल रहा है", L"正在播放", L"正在播放", L"Sonando ahora", L"En cours de lecture", L"Tocando agora", L"In riproduzione", L"Teraz odtwarzane", L"Şimdi çalıyor", L"再生中", L"지금 재생 중" },
+    { L"Find a setting", L"Знайти параметр", L"Найти параметр", L"Einstellung suchen", L"सेटिंग खोजें", L"查找设置", L"尋找設定", L"Buscar un ajuste", L"Rechercher un paramètre", L"Localizar uma configuração", L"Trova un'impostazione", L"Znajdź ustawienie", L"Ayar bul", L"設定の検索", L"설정 찾기" },
+    { L"Search results", L"Результати пошуку", L"Результаты поиска", L"Suchergebnisse", L"खोज परिणाम", L"搜索结果", L"搜尋結果", L"Resultados de búsqueda", L"Résultats de la recherche", L"Resultados da pesquisa", L"Risultati della ricerca", L"Wyniki wyszukiwania", L"Arama sonuçları", L"検索結果", L"검색 결과" },
+    { L"Nothing found", L"Нічого не знайдено", L"Ничего не найдено", L"Nichts gefunden", L"कुछ नहीं मिला", L"未找到", L"找不到", L"No se encontró nada", L"Aucun résultat", L"Nada encontrado", L"Nessun risultato", L"Nic nie znaleziono", L"Hiçbir şey bulunamadı", L"見つかりません", L"찾은 항목 없음" },
     { L"Shown on the taskbar", L"Показано на панелі завдань", L"Показано на панели задач", L"Auf der Taskleiste angezeigt", L"टास्कबार पर दिखाए गए", L"在任务栏上显示", L"在工作列上顯示", L"Visibles en la barra de tareas", L"Affichés dans la barre des tâches", L"Mostrados na barra de tarefas", L"Mostrati sulla barra delle applicazioni", L"Widoczne na pasku zadań", L"Görev çubuğunda gösterilenler", L"タスク バーに表示", L"작업 표시줄에 표시" },
     { L"Shown", L"Показано", L"Показано", L"Angezeigt", L"दिख रहा", L"显示", L"顯示", L"Visible", L"Affiché", L"Mostrado", L"Mostrato", L"Widoczne", L"Gösteriliyor", L"表示", L"표시됨" },
     { L"Widgets", L"Віджети", L"Виджеты", L"Widgets", L"विजेट", L"小组件", L"小工具", L"Widgets", L"Widgets", L"Widgets", L"Widget", L"Widżety", L"Pencere öğeleri", L"ウィジェット", L"위젯" },
@@ -24768,6 +24771,9 @@ static std::vector<SettingCategory> s_cats;
 [[clang::no_destroy]] static wuxc::StackPanel s_navItems{ nullptr };  // the sidebar's page buttons, in s_cats order
 // Each page button's top in the list, headings included, and the buttons and
 // headings themselves (the list holds both).
+// Search: what's typed, and the results page while it's showing.
+[[clang::no_destroy]] static wuxc::TextBox s_searchBox{ nullptr };
+static bool s_searchActive = false;
 [[clang::no_destroy]] static std::vector<double> s_navTops;
 [[clang::no_destroy]] static std::vector<wuxc::Button> s_navButtons;
 [[clang::no_destroy]] static std::vector<std::pair<wuxc::TextBlock, std::wstring>> s_navHeadings;
@@ -29838,6 +29844,68 @@ static void SwitchToPage(int idx) {
     sb.Completed([land](winrt::Windows::Foundation::IInspectable const&, winrt::Windows::Foundation::IInspectable const&) { land(); });
 }
 
+// Every setting whose name or description holds `query` (any case), as cards
+// headed "Page › Card". Cards that are pictures or lists rather than rows
+// (overview tiles, chips, the taskbar copy, drag lists, action lists) are left out.
+static SettingCategory BuildSearchResults(const std::wstring& query) {
+    auto lower = [](std::wstring t) { for (auto& c : t) c = (wchar_t)towlower(c); return t; };
+    const std::wstring q = lower(query);
+    SettingCategory results;
+    results.label = L"Search results";
+    for (const auto& cat : s_cats) {
+        if (cat.label == L"Overview") continue;
+        auto match = [&](const SettingRow& r) {
+            return lower(Loc(r.label)).find(q) != std::wstring::npos ||
+                   (!r.description.empty() && lower(Loc(r.description)).find(q) != std::wstring::npos);
+        };
+        if (!cat.enabledRow.key.empty() && match(cat.enabledRow)) {
+            SettingCard c;
+            c.title = Loc(cat.label);
+            c.rows = { cat.enabledRow };
+            results.cards.push_back(c);
+        }
+        for (const auto& card : cat.cards) {
+            if (card.overview || card.chips || card.layoutPreview || !card.actionAddId.empty()) continue;
+            if (!card.rows.empty() && card.rows[0].reorderable) continue;
+            SettingCard c;
+            const std::wstring cardName = !card.title.empty() ? card.title : card.section;
+            c.title = Loc(cat.label) + (cardName.empty() ? L"" : L"  \u203A  " + Loc(cardName));
+            for (const auto& r : card.rows) if (match(r)) c.rows.push_back(r);
+            if (!c.rows.empty()) results.cards.push_back(c);
+        }
+    }
+    if (results.cards.empty()) results.label = L"Nothing found";
+    return results;
+}
+[[clang::no_destroy]] static SettingCategory s_searchResults;
+
+static void ShowSearch(const std::wstring& query) {
+    if (query.size() < 2) {
+        if (!s_searchActive) return;
+        s_searchActive = false;
+        if (s_selectedIdx >= 0 && s_selectedIdx < (int)s_cats.size()) BuildPage(s_cats[s_selectedIdx]);
+        return;
+    }
+    s_searchActive = true;
+    s_searchResults = BuildSearchResults(query);
+    BuildPage(s_searchResults);
+}
+
+static wuxc::TextBox BuildSearchBox() {
+    wuxc::TextBox box;
+    box.PlaceholderText(winrt::hstring{ Loc(L"Find a setting") });
+    box.Margin(wux::Thickness{ 8, 0, 8, 10 });
+    box.CornerRadius(wux::CornerRadius{ 4, 4, 4, 4 });
+    winrt::Windows::UI::Xaml::Automation::AutomationProperties::SetName(box, winrt::hstring{ Loc(L"Find a setting") });
+    box.TextChanged([](winrt::Windows::Foundation::IInspectable const& sender, wuxc::TextChangedEventArgs const&) {
+        std::wstring t = std::wstring(sender.as<wuxc::TextBox>().Text());
+        const size_t a = t.find_first_not_of(L' '), b = t.find_last_not_of(L' ');
+        ShowSearch(a == std::wstring::npos ? L"" : t.substr(a, b - a + 1));
+    });
+    s_searchBox = box;
+    return box;
+}
+
 static void GoToPageByLabel(const std::wstring& label) {
     for (int i = 0; i < (int)s_cats.size(); i++) {
         if (s_cats[i].label != label) continue;
@@ -29875,6 +29943,11 @@ static wuxc::Button MakeNavItem(int i) {
     b.HorizontalContentAlignment(wux::HorizontalAlignment::Left);
     b.VerticalContentAlignment(wux::VerticalAlignment::Center);
     b.Click([i](winrt::Windows::Foundation::IInspectable const&, wux::RoutedEventArgs const&) {
+        if (s_searchActive) {
+            s_searchActive = false;
+            if (s_searchBox) s_searchBox.Text(L"");
+            if (i == s_navSel && i < (int)s_cats.size()) { SwitchToPage(i); return; }
+        }
         if (i == s_navSel || i >= (int)s_cats.size()) return;
         NavSelect(i, true);
         s_selectedIdx = i;
@@ -30077,7 +30150,19 @@ COLD_UNOPTIMIZED static void BuildUi() {
         wuxc::RowDefinition r; r.Height(wux::GridLength{ 1, h });
         pane.RowDefinitions().Append(r);
     }
-    pane.Children().Append(BuildNavList());
+    {
+        wuxc::Grid navArea;
+        for (auto h : { wux::GridUnitType::Auto, wux::GridUnitType::Star }) {
+            wuxc::RowDefinition r; r.Height(wux::GridLength{ 1, h });
+            navArea.RowDefinitions().Append(r);
+        }
+        auto box = BuildSearchBox();
+        navArea.Children().Append(box);
+        auto nav = BuildNavList();
+        wuxc::Grid::SetRow(nav, 1);
+        navArea.Children().Append(nav);
+        pane.Children().Append(navArea);
+    }
     shell.Children().Append(pane);
 
     {
@@ -30479,7 +30564,7 @@ static void ApplyThemeIfChanged(HWND hwnd) {
 static void RebuildPageInPlace() {
     if (s_selectedIdx < 0 || s_selectedIdx >= (int)s_cats.size()) return;
     const double offset = s_pageScroll ? s_pageScroll.VerticalOffset() : 0.0;
-    BuildPage(s_cats[s_selectedIdx]);
+    BuildPage(s_searchActive ? s_searchResults : s_cats[s_selectedIdx]);
     if (s_pageScroll) {
         s_pageScroll.UpdateLayout();
         s_pageScroll.ChangeView(nullptr, winrt::box_value(offset).as<winrt::Windows::Foundation::IReference<double>>(),
@@ -30596,6 +30681,8 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             s_navButtons.clear();
             s_navHeadings.clear();
             s_navTops.clear();
+            s_searchBox = nullptr;
+            s_searchActive = false;
             s_navPill = nullptr;
             s_navPillAnim = nullptr;
             s_pageFade = nullptr;

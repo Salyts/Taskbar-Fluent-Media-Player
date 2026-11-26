@@ -66,6 +66,11 @@
 
 ### Settings window
 
+- **Reorganised.** The sidebar is grouped (Player, Around the player, Windows taskbar, App) and starts on a new **Overview** page with every part's switch and a way to its page. Each part's page opens with its **Placement** (on its own: where, which monitor, what background), which used to sit on Layout. The progress bar has a page of its own.
+- **Find a setting.** A search box above the pages lists every matching setting under its page and card, ready to change.
+- **Windows buttons as chips.** Start, Search, Task View, Widgets and the tray items are tiles: lit is shown, with Shown or Hidden in words.
+- The order of the parts in the player is a list you drag, each with its switch, instead of four 1-4 boxes.
+- Sizes and speeds with a fixed range are sliders; band sensitivity, fallback texts and Debug fold away until opened.
 - Window material: Blurred album cover, or a color of your own (with transparency; the window turns light or dark to suit it).
 - Scrolling text fades in and out at the edges, with its own switch and width.
 - The visualizer's "Listen to" is a choice now (the app in the player, or everything on the PC), and its power options sit in a Performance card.
