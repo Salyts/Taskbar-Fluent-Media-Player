@@ -22109,8 +22109,8 @@ static SettingRow RowMonitors(const std::wstring& label, const std::wstring& key
 static constexpr const wchar_t* CONTAINER_ORDER_KEY = L"__containerOrder";
 // What a part's order is now: the window's edit, else what's saved.
 static int CurrentOrderValue(const wchar_t* key) {
-    std::wstring v = GetSettingOverride(key, L"");
-    return v != L"" ? _wtoi(v.c_str()) : RawFetchInt(key);
+    std::wstring v = GetSettingOverride(key, L"\x1f");
+    return v != L"\x1f" ? _wtoi(v.c_str()) : RawFetchInt(key);
 }
 static void MirrorContainerOrder(const std::vector<std::wstring>& order) {
     static const std::pair<const wchar_t*, const wchar_t*> KEYS[] = {
