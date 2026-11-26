@@ -8,7 +8,7 @@
 - **Weather only when nothing plays.** The weather part hides while music plays and comes back when it stops.
 - **Weather takes the player's place.** While nothing plays (for 2.5 seconds, so a skip doesn't count), the player hides and the weather shows in its spot; music brings the player back. It uses the player's position and monitor.
 - **Widgets when nothing plays.** "Show Widgets when nothing plays" (Windows Buttons page) does the same with Windows' own Widgets button: the player hides when nothing is playing and Widgets comes back in its place. Detached parts stay where they are.
-- The weather part keeps the last temperature while Windows' button shows news or a forecast teaser instead, and remembers it across restarts. One older than 6 hours isn't shown.
+- The weather part keeps the last temperature while Windows' button shows news or a forecast teaser instead, and remembers it across restarts. One older than 2 hours isn't shown. It reads only what the button shows at that moment, not a card the button has put away, which could hold an old temperature.
 
 ### Clock
 

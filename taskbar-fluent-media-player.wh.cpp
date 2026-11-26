@@ -19608,13 +19608,19 @@ static std::mutex g_weatherMtx;
 [[clang::no_destroy]] static WeatherInfo g_weather;
 
 static bool WeatherAvailable() {
-    static constexpr int64_t MAX_AGE_S = 6 * 3600;   // older than this isn't the weather any more
+    static constexpr int64_t MAX_AGE_S = 2 * 3600;   // older than this isn't the weather any more
     std::lock_guard<std::mutex> lk(g_weatherMtx);
     return !g_weather.temp.empty() && (int64_t)time(nullptr) - g_weather.readAt < MAX_AGE_S;
 }
 
+// Only what the button shows now: it swaps between the weather and news cards,
+// and a card it has put away can still hold an old temperature. The button
+// itself (depth 0) is see-through and zero wide while the mod hides it, so
+// only what's inside it is judged.
 static void CollectWeatherTexts(DependencyObject const& n, std::vector<TextBlock>& out, int depth) {
     if (!n || depth > 16 || out.size() >= 16) return;
+    if (depth > 0)
+        if (auto el = n.try_as<UIElement>(); el && (el.Visibility() == Visibility::Collapsed || el.Opacity() < 0.01)) return;
     if (auto t = n.try_as<TextBlock>()) {
         std::wstring s = t.Text().c_str();
         bool plain = !s.empty();
