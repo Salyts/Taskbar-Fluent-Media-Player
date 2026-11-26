@@ -93,7 +93,8 @@
 ### Fixes
 
 - The right-click menu opens while the mini player is open, also with "Keep menu open on click-outside". It used to do nothing until the mini player was closed.
-- Hovering the player or a part shows the same border as Windows' own taskbar buttons (dark theme), read from the taskbar.
+- Hovering the player or a part shows the same border as Windows' own taskbar buttons (dark theme), read from the taskbar: the brighter line along the top, not the bottom.
+- "Show the year" off no longer leaves a slash on Windows' clock (26/11/ is 26/11): Windows' date text has invisible direction marks, which were taken for the separator.
 - Layout page: the parts on the taskbar copy are drawn as wide as they really are and keep their real spacing; a part no longer lands on top of Windows' buttons next to it. Windows' buttons on the copy get an outline like the parts.
 - The soft edges on scrolling text work with emoji and other scripts (Japanese, Chinese, Korean...) in the title. Part of the text used to vanish while it scrolled.
 - An app picked by hand (the session list, or "Switch media app") stays picked until it has played and stopped, or closes. The player used to jump back when another app started.

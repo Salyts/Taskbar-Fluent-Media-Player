@@ -6592,7 +6592,8 @@ static void SetupMediaButtonCommonStates(Button const& btn) {
 }
 
 // Dark: the brush Windows' taskbar buttons use, as read from its clock: a 3 px
-// band (#1A to #0F white) flipped to the far edge, #0F everywhere else.
+// band (#1A to #0F white) along the top, #0F everywhere else (the top edge is
+// the brighter one on the screen, on its clock and its ^ button alike).
 static Brush MakeElevationBorderBrush(HoverEffect mode) {
     bool light = IsHoverLightTheme(mode);
     if (!light) {
@@ -6601,10 +6602,6 @@ static Brush MakeElevationBorderBrush(HoverEffect mode) {
             brush.MappingMode(winrt::Windows::UI::Xaml::Media::BrushMappingMode::Absolute);
             brush.StartPoint(winrt::Windows::Foundation::Point(0.0f, 0.0f));
             brush.EndPoint(winrt::Windows::Foundation::Point(0.0f, 3.0f));
-            winrt::Windows::UI::Xaml::Media::ScaleTransform flip;
-            flip.ScaleY(-1.0);
-            flip.CenterY(0.5);
-            brush.RelativeTransform(flip);
             for (auto [offset, c] : { std::pair{ 0.33, winrt::Windows::UI::Color{ 0x1A, 0xFF, 0xFF, 0xFF } },
                                       std::pair{ 1.0,  winrt::Windows::UI::Color{ 0x0F, 0xFF, 0xFF, 0xFF } } }) {
                 winrt::Windows::UI::Xaml::Media::GradientStop s;
@@ -20372,13 +20369,20 @@ static std::wstring ClockDateWithoutYear(const std::wstring& t) {
     }
     if (at == std::wstring::npos) return t;
     // The separator next to it goes too: "15/11/2026" -> "15/11", "2026-11-15" -> "11-15".
+    // Windows' own date text has invisible direction marks before each number
+    // ("\u200E26/\u200E11/\u200E2026"): they don't count as the separator.
+    auto isMark = [](wchar_t c) { return c == 0x200E || c == 0x200F || (c >= 0x202A && c <= 0x202E) || (c >= 0x2066 && c <= 0x2069); };
     size_t from = at, to = at + len;
+    while (from > 0 && isMark(t[from - 1])) from--;
     if (from > 0 && !isDigit(t[from - 1])) {
         from--;
-        while (from > 0 && t[from - 1] == L' ') from--;
-    } else if (to < t.size() && !isDigit(t[to])) {
-        to++;
-        while (to < t.size() && t[to] == L' ') to++;
+        while (from > 0 && (t[from - 1] == L' ' || isMark(t[from - 1]))) from--;
+    } else {
+        while (to < t.size() && isMark(t[to])) to++;
+        if (to < t.size() && !isDigit(t[to])) {
+            to++;
+            while (to < t.size() && (t[to] == L' ' || isMark(t[to]))) to++;
+        }
     }
     std::wstring out = t.substr(0, from) + t.substr(to);
     const size_t a = out.find_first_not_of(L" ,."), b = out.find_last_not_of(L" ,.");
