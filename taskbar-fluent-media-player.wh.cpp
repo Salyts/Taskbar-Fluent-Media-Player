@@ -21778,6 +21778,8 @@ struct SettingCard {
     bool overview = false;
     // Chips: each Bool row an icon tile that's lit while on, off dims it.
     bool chips = false;
+    // Folded: the card is its title and a chevron until opened (advanced groups).
+    bool folded = false;
 };
 
 struct SettingCategory {
@@ -22539,7 +22541,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowBool(L"Click or drag to seek", L"MainSettings.ProgressBarSettings.progressBarSeekable"),
             RowCombo(L"Position", L"MainSettings.ProgressBarSettings.progressBarPosition", L"under_both", progressBarPositionOptions),
             RowCombo(L"Display mode", L"MainSettings.ProgressBarSettings.progressBarDisplayMode", L"inline", progressBarDisplayModeOptions),
-            WithDesc(RowText(L"Overlay vertical offset (px)", L"MainSettings.ProgressBarSettings.progressBarOverlayOffsetY", L"0", true),
+            WithDesc(RowSlider(L"Overlay vertical offset (px)", L"MainSettings.ProgressBarSettings.progressBarOverlayOffsetY", L"0", -100, 100),
                      L"Only used when display mode is Overlay. Positive = lower."),
             WithDesc(RowText(L"Width (px, 0 = full width)", L"MainSettings.ProgressBarSettings.progressBarWidth", L"0", true),
                      L"0 = full width of what it's under."),
@@ -22607,7 +22609,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
     {
         SettingCard buttons;
         buttons.rows.push_back(RowPair(L"Margin", L"MainSettings.MediaButtonsSettings.mediaButtonsMargin", L"2 2"));
-        buttons.rows.push_back(RowText(L"Button size", L"MainSettings.MediaButtonsSettings.buttonSize", L"28", true));
+        buttons.rows.push_back(RowSlider(L"Button size", L"MainSettings.MediaButtonsSettings.buttonSize", L"28", 16, 48));
         buttons.rows.push_back(RowBool(L"Hide unsupported buttons", L"MainSettings.MediaButtonsSettings.hideUnsupportedButtons"));
 
         SettingCard picker;
@@ -22647,7 +22649,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         style.rows = {
             RowCombo(L"Icon style", L"AppearanceSettings.MediaButtonsStyleSettings.iconStyle", L"fluent_outline", mediaIconStyleOptions),
             RowText(L"Button spacing", L"AppearanceSettings.MediaButtonsStyleSettings.buttonSpacing", L"0", true),
-            RowText(L"Button icon size", L"AppearanceSettings.MediaButtonsStyleSettings.buttonIconSize", L"12", true),
+            RowSlider(L"Button icon size", L"AppearanceSettings.MediaButtonsStyleSettings.buttonIconSize", L"12", 8, 32),
             RowText(L"Button corner radius", L"AppearanceSettings.MediaButtonsStyleSettings.buttonCornerRadius", L"4"),
             RowCombo(L"Media buttons hover effect", L"AppearanceSettings.BackgroundStyleSettings.enableMediaButtonsHoverEffect", L"auto", hoverOptions),
             RowColorAlpha(L"Button color", L"AppearanceSettings.MediaButtonsStyleSettings.buttonColor", L"0 0 0$255 255 255",
@@ -22732,15 +22734,16 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         scrolling.rows = {
             RowBool(L"Title scrolling", L"MainSettings.TextAreaSetting.enableTitleScrolling"),
             RowBool(L"Artist scrolling", L"MainSettings.TextAreaSetting.enableArtistScrolling"),
-            RowText(L"Scroll speed (1-10)", L"MainSettings.TextAreaSetting.scrollSpeed", L"1", true),
+            RowSlider(L"Scroll speed (1-10)", L"MainSettings.TextAreaSetting.scrollSpeed", L"1", 1, 10),
             RowText(L"Scroll pause duration (ms)", L"MainSettings.TextAreaSetting.scrollPauseDuration", L"1000", true),
             RowCombo(L"Scroll mode", L"MainSettings.TextAreaSetting.scrollMode", L"bounce", scrollModeOptions),
-            RowText(L"Loop gap (px)", L"MainSettings.TextAreaSetting.loopGap", L"40", true),
+            RowSlider(L"Loop gap (px)", L"MainSettings.TextAreaSetting.loopGap", L"40", 0, 500),
             WithDesc(RowBool(L"Fade the ends of scrolling text", L"MainSettings.TextAreaSetting.scrollEdgeFade"),
                      L"Letters fade in and out at the edges instead of being cut off."),
             RowSlider(L"Fade width (px)", L"MainSettings.TextAreaSetting.scrollFadeWidth", L"14", 2, 60),
         };
         SettingCard fallback;
+        fallback.folded = true;
         fallback.title = L"Fallback text";
         fallback.rows = {
             WithDesc(RowBool(L"Hide text when nothing is playing", L"MainSettings.TextAreaSetting.hideTextWhenNoMedia"),
@@ -22756,7 +22759,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowColorAlpha(L"Color", L"AppearanceSettings.TitleTextStyleSettings.titleColor", L"0 0 0$255 255 255",
                           L"Color opacity", L"AppearanceSettings.TitleTextStyleSettings.titleColorOpacity"),
             RowCombo(L"Font", L"AppearanceSettings.TitleTextStyleSettings.titleFont", L"segoe_ui_variable", fontOptions),
-            RowText(L"Font size", L"AppearanceSettings.TitleTextStyleSettings.titleFontSize", L"12", true),
+            RowSlider(L"Font size", L"AppearanceSettings.TitleTextStyleSettings.titleFontSize", L"12", 7, 24),
             RowTextAllowEmpty(L"Font family (custom)", L"AppearanceSettings.TitleTextStyleSettings.titleFontFamily"),
             RowCombo(L"Font weight", L"AppearanceSettings.TitleTextStyleSettings.titleFontWeight", L"", fontWeightOptions),
             RowCombo(L"Font style", L"AppearanceSettings.TitleTextStyleSettings.titleFontStyle", L"", fontStyleOptions),
@@ -22768,7 +22771,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowColorAlpha(L"Color", L"AppearanceSettings.ArtistTextStyleSettings.artistColor", L"0 0 0$255 255 255",
                           L"Color opacity", L"AppearanceSettings.ArtistTextStyleSettings.artistColorOpacity", L"80"),
             RowCombo(L"Font", L"AppearanceSettings.ArtistTextStyleSettings.artistFont", L"segoe_ui_variable", fontOptions),
-            RowText(L"Font size", L"AppearanceSettings.ArtistTextStyleSettings.artistFontSize", L"11", true),
+            RowSlider(L"Font size", L"AppearanceSettings.ArtistTextStyleSettings.artistFontSize", L"11", 7, 24),
             RowTextAllowEmpty(L"Font family (custom)", L"AppearanceSettings.ArtistTextStyleSettings.artistFontFamily"),
             RowCombo(L"Font weight", L"AppearanceSettings.ArtistTextStyleSettings.artistFontWeight", L"", fontWeightOptions),
             RowCombo(L"Font style", L"AppearanceSettings.ArtistTextStyleSettings.artistFontStyle", L"", fontStyleOptions),
@@ -22815,7 +22818,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         pauseCard.rows = {
             RowBool(L"Show pause overlay", L"AppearanceSettings.AlbumArtDisplaySettings.showPauseOverlay"),
             RowBool(L"Show play/pause icon on hover", L"AppearanceSettings.AlbumArtDisplaySettings.showPlayPauseOnHover"),
-            RowText(L"Pause overlay icon size", L"AppearanceSettings.AlbumArtDisplaySettings.pauseOverlayIconSize", L"16", true),
+            RowSlider(L"Pause overlay icon size", L"AppearanceSettings.AlbumArtDisplaySettings.pauseOverlayIconSize", L"16", 1, 256),
             RowSlider(L"Pause overlay opacity", L"AppearanceSettings.AlbumArtDisplaySettings.pauseOverlayOpacity", L"60", 0, 100),
         };
         SettingCard appIconCard;
@@ -22825,14 +22828,14 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         appIconCard.rows = {
             RowBool(L"Show app icon", L"AppearanceSettings.AlbumArtDisplaySettings.showAppIcon"),
             RowCombo(L"App icon corner", L"AppearanceSettings.AlbumArtDisplaySettings.appIconCorner", L"bottom_right", appIconCornerOptions),
-            RowText(L"App icon size", L"AppearanceSettings.AlbumArtDisplaySettings.appIconSize", L"12", true),
+            RowSlider(L"App icon size", L"AppearanceSettings.AlbumArtDisplaySettings.appIconSize", L"12", 8, 32),
         };
         SettingCard emptyCard;
         emptyCard.title = L"No album art";
         emptyCard.rows = {
             RowCombo(L"Empty behavior", L"AppearanceSettings.AlbumArtDisplaySettings.albumArtEmptyBehavior", L"show", albumArtEmptyBehaviorOptions),
             RowText(L"Empty icon glyph (hex)", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconGlyph", L"E189"),
-            RowText(L"Empty icon size", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconSize", L"16", true),
+            RowSlider(L"Empty icon size", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconSize", L"16", 1, 256),
             RowCombo(L"Empty icon font", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconFont", L"segoe_fluent", emptyIconFontOptions),
             RowColorAlpha(L"Empty icon color", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconColor", L"140 140 140",
                           L"Empty icon opacity", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconOpacity"),
@@ -22916,6 +22919,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowCombo(L"EQ preset", L"MainSettings.VisualizerFunctionsSettings.vizEQ", L"default", vizEQOptions),
         };
         SettingCard bandSens;
+        bandSens.folded = true;
         bandSens.title = L"Band sensitivity";
         bandSens.rows = {
             RowSlider(L"Band 1 (20-120 Hz)", L"MainSettings.VisualizerFunctionsSettings.vizBand1Sensitivity", L"100", 0, 300),
@@ -23094,7 +23098,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         sidebarPlayerCard.rows = {
             WithDesc(RowBool(L"Show the player on a vertical taskbar", L"MainSettings.PlayerSetting.sidebarEnabled"),
                      L"Off hides the player on a left/right taskbar."),
-            WithDesc(RowText(L"Player thickness (px, 0 = fit taskbar)", L"MainSettings.PlayerSetting.sidebarThickness", L"0", true),
+            WithDesc(RowSlider(L"Player thickness (px, 0 = fit taskbar)", L"MainSettings.PlayerSetting.sidebarThickness", L"0", 0, 400),
                      L"Player width on a vertical taskbar. 0 = full."),
         };
         SettingCard preview;
@@ -23243,6 +23247,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         };
 
         SettingCard debug;
+        debug.folded = true;
         debug.title = L"Debug";
         debug.rows = {
             RowBool(L"Dump XAML tree on inject", L"DebugSettings.enableTreeDump"),
@@ -29598,6 +29603,7 @@ static void BuildPage(const SettingCategory& cat, bool animate = false) {
         if (shown.empty()) return;  // nothing in it applies right now
 
         std::wstring headerText = !card.section.empty() ? card.section : card.title;
+        if (card.folded) headerText.clear();   // its title heads the card itself
         if (!headerText.empty()) {
             wuxc::TextBlock sec; sec.Text(hstring{ Loc(headerText) });
             sec.FontWeight(wut::FontWeights::SemiBold()); sec.FontSize(14);
@@ -29620,6 +29626,48 @@ static void BuildPage(const SettingCategory& cat, bool animate = false) {
         }
         wuxc::StackPanel inner;
         wuxc::StackPanel rowsPanel = inner;
+        if (card.folded) {
+            const std::wstring foldKey = L"__fold:" + card.title;
+            auto saved = s_expanderOpen.find(foldKey);
+            const bool open = saved != s_expanderOpen.end() && saved->second;
+            wuxc::Button head;
+            StyleButton(head, ButtonLook::Subtle);
+            head.HorizontalAlignment(wux::HorizontalAlignment::Stretch);
+            head.HorizontalContentAlignment(wux::HorizontalAlignment::Stretch);
+            head.MinHeight(44);
+            head.Padding(wux::Thickness{ 4, 6, 8, 6 });
+            wuxc::Grid hg;
+            wuxc::ColumnDefinition hc0, hc1;
+            hc0.Width(wux::GridLength{ 1, wux::GridUnitType::Star });
+            hc1.Width(wux::GridLength{ 1, wux::GridUnitType::Auto });
+            hg.ColumnDefinitions().Append(hc0);
+            hg.ColumnDefinitions().Append(hc1);
+            wuxc::TextBlock ht; ht.Text(hstring{ Loc(card.title) });
+            ht.VerticalAlignment(wux::VerticalAlignment::Center);
+            hg.Children().Append(ht);
+            wuxc::TextBlock chev; chev.Text(L"\uE70D");
+            chev.FontFamily(wuxm::FontFamily(L"Segoe Fluent Icons, Segoe MDL2 Assets"));
+            chev.FontSize(10);
+            chev.VerticalAlignment(wux::VerticalAlignment::Center);
+            chev.RenderTransformOrigin(winrt::Windows::Foundation::Point{ 0.5f, 0.5f });
+            wuxm::RotateTransform turn; turn.Angle(open ? 180.0 : 0.0);
+            chev.RenderTransform(turn);
+            wuxc::Grid::SetColumn(chev, 1);
+            hg.Children().Append(chev);
+            head.Content(hg);
+            inner.Children().Append(head);
+            rowsPanel = wuxc::StackPanel();
+            rowsPanel.Visibility(open ? wux::Visibility::Visible : wux::Visibility::Collapsed);
+            inner.Children().Append(rowsPanel);
+            winrt::Windows::UI::Xaml::Automation::AutomationProperties::SetName(head, hstring{ Loc(card.title) });
+            head.Click([rowsPanel, turn, foldKey](winrt::Windows::Foundation::IInspectable const&, wux::RoutedEventArgs const&) {
+                const bool opening = rowsPanel.Visibility() != wux::Visibility::Visible;
+                s_expanderOpen[foldKey] = opening;
+                AnimateTo(turn, L"Angle", opening ? 180.0 : 0.0, 200);
+                rowsPanel.Visibility(opening ? wux::Visibility::Visible : wux::Visibility::Collapsed);
+                if (opening) AnimateTo(rowsPanel, L"Opacity", 1.0, 180, 0.0);
+            });
+        }
         for (size_t ri = 0; ri < shown.size(); ri++) {
             const SettingRow& row = *shown[ri];
             if (ri == 1 && !cardToggle.empty()) {
@@ -29627,7 +29675,7 @@ static void BuildPage(const SettingCategory& cat, bool animate = false) {
                 inner.Children().Append(rowsPanel);
                 AttachExpander(inner, rowsPanel, card, pageOff);
             }
-            if (ri > 0) {
+            if (ri > 0 || card.folded) {
                 wuxc::Border div; div.Height(1);
                 div.Background(s_light ? Brush(14, 0, 0, 0) : Brush(18, 255, 255, 255));
                 rowsPanel.Children().Append(div);
