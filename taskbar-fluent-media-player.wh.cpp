@@ -284,6 +284,24 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - progressBarTrackOpacity: 25
       #! $showIf: {showProgressBar: true}
       $name: Progress bar background opacity (%)
+    - progressBarGradient: false
+      #! $showIf: {showProgressBar: true}
+      $name: Album gradient progress bar
+      $description: The bar runs from the album's first color on the left to its second on the right, so the played part changes color as the song goes. Overrides the bar color while there's album art.
+    - progressBarTwoColors: false
+      #! $showIf: {showProgressBar: true}
+      $name: Two-color progress bar
+      $description: A gradient from the bar color on the left to a second color on the right. The album gradient takes over while it's on and there's album art.
+    - progressBarColor2: "255 255 255"
+      #! $showIf: {showProgressBar: true, progressBarTwoColors: true}
+      $name: Progress bar second color (R G B)
+    - progressBarViz: false
+      #! $showIf: {showProgressBar: true}
+      $name: Progress bar as visualizer
+      $description: The bar is drawn as bars that move with the music, the played part in full color and the rest dimmed. Click or drag on it to seek.
+    - progressBarVizHeight: 12
+      #! $showIf: {showProgressBar: true, progressBarViz: true}
+      $name: Visualizer bar height (px)
     - progressBarHideIdle: false
       #! $showIf: {showProgressBar: true}
       $name: Hide the progress bar when nothing is playing
@@ -1081,6 +1099,45 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
       #! $showIf: {clockWidgetEnabled: true, clockWidgetShow: [both, date]}
       $name: Show the year
       $description: 26/11/2026 instead of 26/11.
+    - clockWidgetAlign: "right"
+      #! $showIf: {clockWidgetEnabled: true}
+      $name: Text alignment
+      $options:
+      - "left": "Left"
+      - "center": "Center"
+      - "right": "Right"
+    - clockWidgetTimeFontWeight: ""
+      #! $showIf: {clockWidgetEnabled: true, clockWidgetShow: [both, time]}
+      $name: Time font weight
+      $options:
+      - "":          Default
+      - Thin:        Thin
+      - ExtraLight:  Extra light
+      - Light:       Light
+      - SemiLight:   Semi light
+      - Normal:      Normal
+      - Medium:      Medium
+      - SemiBold:    Semi bold
+      - Bold:        Bold
+      - ExtraBold:   Extra bold
+      - Black:       Black
+      - ExtraBlack:  Extra black
+    - clockWidgetDateFontWeight: ""
+      #! $showIf: {clockWidgetEnabled: true, clockWidgetShow: [both, date]}
+      $name: Date font weight
+      $options:
+      - "":          Default
+      - Thin:        Thin
+      - ExtraLight:  Extra light
+      - Light:       Light
+      - SemiLight:   Semi light
+      - Normal:      Normal
+      - Medium:      Medium
+      - SemiBold:    Semi bold
+      - Bold:        Bold
+      - ExtraBold:   Extra bold
+      - Black:       Black
+      - ExtraBlack:  Extra black
     - clockWidgetTimeColor: "0 0 0$255 255 255"
       #! $showIf: {clockWidgetEnabled: true, clockWidgetShow: [both, time]}
       $name: Time color (RGB)
@@ -1092,7 +1149,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
       #! $showIf: {clockWidgetEnabled: true, clockWidgetShow: [both, date]}
       $name: Date color (RGB)
       $description: "Use '-1 -1 -1' for the system contrast color and '-2 -2 -2' for the album art color. You can also specify two colors separated by a $ symbol (e.g., '0 0 0$255 255 255') where the first color is for light theme and the second for dark theme."
-    - clockWidgetDateColorOpacity: 75
+    - clockWidgetDateColorOpacity: 100
       #! $showIf: {clockWidgetEnabled: true, clockWidgetShow: [both, date]}
       $name: Date opacity (0-100)
     - clockWidgetPosition: "tray_left"
@@ -1902,6 +1959,16 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     $name: Seek bar color (R G B; -1 -1 -1 = Windows accent color; -2 -2 -2 = album color; -3 -3 -3 = settings accent color)
   - miniPlayerSeekBarOpacity: 100
     $name: Seek bar opacity (%)
+  - miniPlayerSeekBarTwoColors: false
+    $name: Two-color seek bar
+    $description: A gradient from the seek bar color on the left to a second color on the right. The album gradient takes over while it's on and there's album art.
+  - miniPlayerSeekBarColor2: "255 255 255"
+    $name: Seek bar second color (R G B)
+  - miniPlayerSeekBarTrackColor: "-2 -2 -2"
+    $name: Seek bar unplayed color (R G B)
+    $description: The bars still to play, when the seek bar is a visualizer.
+  - miniPlayerSeekBarTrackOpacity: 28
+    $name: Seek bar unplayed opacity (%)
   - miniPlayerIconStyle: "fluent_filled"
     #! $showIf: {settingsView: full}
     $name: Icon style
@@ -1984,6 +2051,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
 #include <winrt/Windows.UI.Xaml.Media.Imaging.h>
 #include <winrt/Windows.UI.Xaml.Shapes.h>
 #include <winrt/Windows.UI.Xaml.Media.Animation.h>
+#include <winrt/Windows.UI.Xaml.Documents.h>
 #include <winrt/Windows.UI.Xaml.Markup.h>
 #include <winrt/Windows.UI.Xaml.Interop.h>
 #include <winrt/Windows.UI.Xaml.Input.h>
@@ -2887,6 +2955,11 @@ struct ModSettings {
     std::wstring progressBarTrackColor = L"128 128 128";
     int          progressBarTrackOpacity = 25;
     bool         progressBarHideIdle  = false;
+    bool         progressBarGradient  = false;
+    bool         progressBarViz       = false;
+    bool         progressBarTwoColors = false;
+    std::wstring progressBarColor2    = L"255 255 255";
+    int          progressBarVizHeight = 12;
     bool         progressBarOnHover   = false;
     bool         sidebarRotateText    = true;
     int          infoTextAlign        = -1;   // -1 auto (left, right when mirrored), 0 left, 1 center, 2 right
@@ -2919,6 +2992,10 @@ struct ModSettings {
     int          miniPlayerBackgroundOpacity = 100;
     std::wstring miniPlayerSeekBarColor = L"-1 -1 -3";
     int          miniPlayerSeekBarOpacity = 100;
+    bool         miniPlayerSeekBarTwoColors = false;
+    std::wstring miniPlayerSeekBarColor2 = L"255 255 255";
+    std::wstring miniPlayerSeekBarTrackColor = L"-2 -2 -2";
+    int          miniPlayerSeekBarTrackOpacity = 28;
     IconStyle    miniPlayerIconStyle   = IconStyle::FluentFilled;
     bool         showMiniPlayerBorder = false;
     MiniPlayerPlacementMode miniPlayerPlacementMode = MiniPlayerPlacementMode::Screen;
@@ -3138,7 +3215,10 @@ struct ModSettings {
     std::wstring clockWidgetTimeColor = L"0 0 0$255 255 255";
     int          clockWidgetTimeColorOpacity = 100;
     std::wstring clockWidgetDateColor = L"0 0 0$255 255 255";
-    int          clockWidgetDateColorOpacity = 75;
+    int          clockWidgetDateColorOpacity = 100;
+    int          clockWidgetAlign     = 2;   // 0 left, 1 center, 2 right
+    std::wstring clockWidgetTimeFontWeight;
+    std::wstring clockWidgetDateFontWeight;
     PlayerPosition clockWidgetPosition = PlayerPosition::TrayLeft;
     int          clockWidgetMonitor   = 1;
     DetachedBackgroundSettings clockWidgetBg;
@@ -3315,6 +3395,11 @@ static constexpr SettingSpec SETTINGS[] = {
     SStr(L"MainSettings.ProgressBarSettings.progressBarTrackColor", L"128 128 128", &ModSettings::progressBarTrackColor),
     SInt(L"MainSettings.ProgressBarSettings.progressBarTrackOpacity", 0, 100, &ModSettings::progressBarTrackOpacity),
     SBool(L"MainSettings.ProgressBarSettings.progressBarHideIdle", &ModSettings::progressBarHideIdle),
+    SBool(L"MainSettings.ProgressBarSettings.progressBarGradient", &ModSettings::progressBarGradient),
+    SBool(L"MainSettings.ProgressBarSettings.progressBarViz", &ModSettings::progressBarViz),
+    SBool(L"MainSettings.ProgressBarSettings.progressBarTwoColors", &ModSettings::progressBarTwoColors),
+    SStr(L"MainSettings.ProgressBarSettings.progressBarColor2", L"255 255 255", &ModSettings::progressBarColor2),
+    SInt(L"MainSettings.ProgressBarSettings.progressBarVizHeight", 4, 40, &ModSettings::progressBarVizHeight),
     SBool(L"MainSettings.ProgressBarSettings.progressBarOnHover", &ModSettings::progressBarOnHover),
     SBool(L"MainSettings.PlayerSetting.sidebarRotateText", &ModSettings::sidebarRotateText),
     SBool(L"MainSettings.ProgressBarSettings.progressBarSeekable", &ModSettings::progressBarSeekable),
@@ -3452,6 +3537,9 @@ static constexpr SettingSpec SETTINGS[] = {
     SInt(L"MainSettings.ClockWidgetSetting.clockWidgetTimeColorOpacity", 0, 100, &ModSettings::clockWidgetTimeColorOpacity),
     SStr(L"MainSettings.ClockWidgetSetting.clockWidgetDateColor", L"0 0 0$255 255 255", &ModSettings::clockWidgetDateColor),
     SInt(L"MainSettings.ClockWidgetSetting.clockWidgetDateColorOpacity", 0, 100, &ModSettings::clockWidgetDateColorOpacity),
+    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetAlign", L"right"),
+    SStrRaw(L"MainSettings.ClockWidgetSetting.clockWidgetTimeFontWeight", &ModSettings::clockWidgetTimeFontWeight),
+    SStrRaw(L"MainSettings.ClockWidgetSetting.clockWidgetDateFontWeight", &ModSettings::clockWidgetDateFontWeight),
     SStr(L"MainSettings.ClockWidgetSetting.clockWidgetPosition", L"tray_left"),
     SIntRaw(L"MainSettings.ClockWidgetSetting.clockWidgetMonitor"),
     SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"inherit"),
@@ -3602,6 +3690,10 @@ static constexpr SettingSpec SETTINGS[] = {
     SInt(L"PlayerMenuSettings.miniPlayerBackgroundOpacity", 0, 100, &ModSettings::miniPlayerBackgroundOpacity),
     SStr(L"PlayerMenuSettings.miniPlayerSeekBarColor", L"-1 -1 -3", &ModSettings::miniPlayerSeekBarColor),
     SInt(L"PlayerMenuSettings.miniPlayerSeekBarOpacity", 0, 100, &ModSettings::miniPlayerSeekBarOpacity),
+    SBool(L"PlayerMenuSettings.miniPlayerSeekBarTwoColors", &ModSettings::miniPlayerSeekBarTwoColors),
+    SStr(L"PlayerMenuSettings.miniPlayerSeekBarColor2", L"255 255 255", &ModSettings::miniPlayerSeekBarColor2),
+    SStr(L"PlayerMenuSettings.miniPlayerSeekBarTrackColor", L"-2 -2 -2", &ModSettings::miniPlayerSeekBarTrackColor),
+    SInt(L"PlayerMenuSettings.miniPlayerSeekBarTrackOpacity", 0, 100, &ModSettings::miniPlayerSeekBarTrackOpacity),
     SStr(L"PlayerMenuSettings.miniPlayerIconStyle", L"fluent_filled"),
     SStr(L"SettingsWindowSettings.settingsLanguage", L"auto", &ModSettings::settingsLanguage),
     SStr(L"SettingsWindowSettings.accentColor", L"-1 -1 -1"),
@@ -4001,6 +4093,8 @@ COLD_UNOPTIMIZED static void LoadSettings() {
     {
         const std::wstring show = Str(L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both");
         g_settings.clockWidgetShow = show == L"time" ? 1 : show == L"date" ? 2 : 0;
+        const std::wstring align = Str(L"MainSettings.ClockWidgetSetting.clockWidgetAlign", L"right");
+        g_settings.clockWidgetAlign = align == L"left" ? 0 : align == L"center" ? 1 : 2;
     }
     if (g_settings.clockWidgetReplacesPlayer) {
         g_settings.clockWidgetPosition = g_settings.position;
@@ -6481,8 +6575,30 @@ static void SetupMediaButtonCommonStates(Button const& btn) {
         transparent, transparent, transparent, transparent);
 }
 
+// Dark: the brush Windows' taskbar buttons use, as read from its clock: a 3 px
+// band (#1A to #0F white) flipped to the far edge, #0F everywhere else.
 static Brush MakeElevationBorderBrush(HoverEffect mode) {
     bool light = IsHoverLightTheme(mode);
+    if (!light) {
+        try {
+            winrt::Windows::UI::Xaml::Media::LinearGradientBrush brush;
+            brush.MappingMode(winrt::Windows::UI::Xaml::Media::BrushMappingMode::Absolute);
+            brush.StartPoint(winrt::Windows::Foundation::Point(0.0f, 0.0f));
+            brush.EndPoint(winrt::Windows::Foundation::Point(0.0f, 3.0f));
+            winrt::Windows::UI::Xaml::Media::ScaleTransform flip;
+            flip.ScaleY(-1.0);
+            flip.CenterY(0.5);
+            brush.RelativeTransform(flip);
+            for (auto [offset, c] : { std::pair{ 0.33, winrt::Windows::UI::Color{ 0x1A, 0xFF, 0xFF, 0xFF } },
+                                      std::pair{ 1.0,  winrt::Windows::UI::Color{ 0x0F, 0xFF, 0xFF, 0xFF } } }) {
+                winrt::Windows::UI::Xaml::Media::GradientStop s;
+                s.Offset(offset);
+                s.Color(c);
+                brush.GradientStops().Append(s);
+            }
+            return brush;
+        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    }
     winrt::Windows::UI::Color topColor, bottomColor;
     if (light) {
         topColor    = winrt::Windows::UI::Color{0x08, 0x00, 0x00, 0x00};
@@ -11782,6 +11898,20 @@ static void UpdateMiniSeekThumb() {
     for (int look = 0; look < 3; look++) g_miniSeekPaint.thumb[look].Color(MiniSeekShade(c, look));
 }
 
+// The seek bar's colors at its two ends: the album's two colors with "Album
+// gradient seek bar" (while there's a cover), its color and second color as
+// a gradient with "Two-color seek bar", otherwise its one color at both.
+static void MiniSeekEndColors(winrt::Windows::UI::Color& left, winrt::Windows::UI::Color& right) {
+    if (g_settings.miniPlayerSeekBarGradient && g_cachedPaletteHash != 0) {
+        left  = g_cachedAlbumPalette.primary;
+        right = g_cachedAlbumPalette.secondary;
+    } else {
+        left = ParseColorWithSpecialValues(g_settings.miniPlayerSeekBarColor, 255);
+        right = g_settings.miniPlayerSeekBarTwoColors ? ParseColorWithSpecialValues(g_settings.miniPlayerSeekBarColor2, 255) : left;
+    }
+    left.A = right.A = OpacityToAlpha(g_settings.miniPlayerSeekBarOpacity);
+}
+
 // Pushes the colors into the brushes when the palette changed (or `force`).
 // It can run on another monitor's thread, where the brushes throw, so it's
 // only marked done once the paint succeeded.
@@ -11790,14 +11920,7 @@ static void RecolorMiniSeekBar(bool force) {
     const size_t hash = g_cachedPaletteHash;
     if (!force && g_miniSeekPaint.painted && g_miniSeekPaint.paletteHash == hash) return;
     try {
-        if (g_settings.miniPlayerSeekBarGradient && hash != 0) {
-            g_miniSeekPaint.left  = g_cachedAlbumPalette.primary;
-            g_miniSeekPaint.right = g_cachedAlbumPalette.secondary;
-        } else {
-            g_miniSeekPaint.left = g_miniSeekPaint.right =
-                ParseColorWithSpecialValues(g_settings.miniPlayerSeekBarColor, 255);
-        }
-        g_miniSeekPaint.left.A = g_miniSeekPaint.right.A = OpacityToAlpha(g_settings.miniPlayerSeekBarOpacity);
+        MiniSeekEndColors(g_miniSeekPaint.left, g_miniSeekPaint.right);
         for (int look = 0; look < 3; look++) {
             auto stops = g_miniSeekPaint.fill[look].GradientStops();
             if (stops.Size() < 2) continue;
@@ -13297,60 +13420,123 @@ static Grid BuildMiniPlayerVisualizer() {
     return strip;
 }
 
-// "Seek bar as visualizer": the mini player's seek bar drawn as bars that move
-// with the music. The played part is in full color, the rest dimmed, and a
-// click or a drag anywhere on it seeks, like the normal bar.
-static Grid BuildMiniSeekVisualizer() {
-    static constexpr int BARS = 40;
-    static constexpr double STRIP_H = 26.0;
+// A seek bar drawn as bars that move with the music, for the mini player and
+// the player: the played part along its gradient, the rest in its own color,
+// and the bar the song is in split right where it is, so the color creeps
+// across it instead of whole bars switching. `progress` says how far (0-1).
+// As many bars as fit, one per 5 px (up to `maxCount`): a bar as narrow as a
+// short title had no room for 32 and showed none.
+struct SeekBarColors { winrt::Windows::UI::Color left{}, right{}, rest{}; };
+static Grid BuildSeekBars(int maxCount, double height, double minBar,
+                          std::function<double()> progress, std::function<SeekBarColors()> colors) {
     Grid strip;
-    strip.Name(L"FluentMediaMiniPlayerSeekVisualizer");
-    strip.Height(STRIP_H);
-    strip.Margin({8, 0, 8, 0});
     strip.ColumnSpacing(2);
-    strip.Background(MakeBrush({0x00, 0, 0, 0}));   // the whole strip takes the pointer
-    const winrt::Windows::UI::Color played = g_cachedPaletteHash != 0 ? VizEnsureContrast(g_cachedAlbumPalette.primary) : MiniTitleColor();
-    auto playedBrush = std::make_shared<SolidColorBrush>(MakeBrush({0xF0, played.R, played.G, played.B}));
-    auto restBrush = std::make_shared<SolidColorBrush>(MakeBrush({0x48, played.R, played.G, played.B}));
-    auto bars = std::make_shared<std::vector<winrt::Windows::UI::Xaml::Shapes::Rectangle>>();
-    auto lit = std::make_shared<std::vector<char>>(BARS, (char)-1);
-    for (int i = 0; i < BARS; i++) {
-        ColumnDefinition col; col.Width({1.0, GridUnitType::Star});
-        strip.ColumnDefinitions().Append(col);
-        winrt::Windows::UI::Xaml::Shapes::Rectangle r;
-        r.RadiusX(1.25); r.RadiusY(1.25);
-        r.Height(3);
-        r.VerticalAlignment(VerticalAlignment::Center);
-        r.IsHitTestVisible(false);
-        Grid::SetColumn(r, i);
-        strip.Children().Append(r);
-        bars->push_back(r);
-    }
-    auto peaks = std::make_shared<std::vector<float>>(BARS, 0.f);
-    auto dragRatio = std::make_shared<double>(-1.0);
+    struct Bar {
+        winrt::Windows::UI::Xaml::Shapes::Rectangle r{ nullptr };
+        winrt::Windows::Foundation::Collections::IVector<GradientStop> stops{ nullptr };
+        float peak = 0.f;
+        double split = -1;
+        winrt::Windows::UI::Color played{}, rest{};
+    };
+    auto bars = std::make_shared<std::vector<Bar>>();
+    winrt::weak_ref<Grid> weakStrip = strip;
+    auto build = [weakStrip, bars, minBar](int count) {
+        auto s = weakStrip.get();
+        if (!s) return;
+        s.Children().Clear();
+        s.ColumnDefinitions().Clear();
+        bars->clear();
+        for (int i = 0; i < count; i++) {
+            ColumnDefinition col;
+            col.Width({ 1.0, GridUnitType::Star });
+            s.ColumnDefinitions().Append(col);
+            Bar bar;
+            bar.r = winrt::Windows::UI::Xaml::Shapes::Rectangle();
+            bar.r.RadiusX(1.25); bar.r.RadiusY(1.25);
+            bar.r.Height(minBar);
+            bar.r.VerticalAlignment(VerticalAlignment::Center);
+            bar.r.IsHitTestVisible(false);
+            LinearGradientBrush fill;   // played | rest, split at one point
+            fill.StartPoint({ 0, 0 });
+            fill.EndPoint({ 1, 0 });
+            for (double offset : { 0.0, 0.0, 0.0, 1.0 }) {
+                GradientStop stop;
+                stop.Offset(offset);
+                fill.GradientStops().Append(stop);
+            }
+            bar.stops = fill.GradientStops();
+            bar.r.Fill(fill);
+            Grid::SetColumn(bar.r, i);
+            s.Children().Append(bar.r);
+            bars->push_back(bar);
+        }
+    };
+    strip.SizeChanged([build, bars, maxCount](winrt::Windows::Foundation::IInspectable const&, SizeChangedEventArgs const& e) {
+        const int fits = std::clamp((int)((e.NewSize().Width + 2) / 5), 4, maxCount);
+        if (fits != (int)bars->size()) build(fits);
+    });
     DispatcherTimer timer;
     timer.Interval(winrt::Windows::Foundation::TimeSpan{ std::chrono::milliseconds(33) });
-    timer.Tick([bars, peaks, lit, dragRatio, playedBrush, restBrush](winrt::Windows::Foundation::IInspectable const&,
-                                                                     winrt::Windows::Foundation::IInspectable const&) {
+    timer.Tick([bars, height, minBar, progress, colors](winrt::Windows::Foundation::IInspectable const&,
+                                                        winrt::Windows::Foundation::IInspectable const&) {
+        if (g_displayOff || bars->empty()) return;
+        const int count = (int)bars->size();
+        const double p = progress();
+        const SeekBarColors c = colors();
         float bands[VIZ_NUM_BANDS];
         for (int b = 0; b < VIZ_NUM_BANDS; b++) bands[b] = g_vizBands[b].load(std::memory_order_relaxed);
-        const double progress = *dragRatio >= 0 ? *dragRatio : CurrentPlaybackRatio();
-        for (int i = 0; i < BARS; i++) {
-            const float t = (float)i / (BARS - 1);
+        for (int i = 0; i < count; i++) {
+            Bar& bar = (*bars)[i];
+            const float t = count > 1 ? (float)i / (count - 1) : 0.f;
             const float pos = t * (VIZ_NUM_BANDS - 1);
             const int lo = (int)pos, hi = std::min(lo + 1, VIZ_NUM_BANDS - 1);
             const float v = bands[lo] * (1.f - (pos - lo)) + bands[hi] * (pos - lo);
-            float& p = (*peaks)[i];
-            p += (std::clamp(v * 1.4f, 0.f, 1.f) - p) * (v > p ? 0.6f : 0.2f);
-            const double h = std::round((3.0 + p * (STRIP_H - 3.0)) * 2.0) / 2.0;
-            const char on = ((i + 0.5) / BARS) <= progress ? 1 : 0;
+            bar.peak += (std::clamp(v * 1.4f, 0.f, 1.f) - bar.peak) * (v > bar.peak ? 0.6f : 0.2f);
+            const double h = std::round((minBar + bar.peak * (height - minBar)) * 2.0) / 2.0;
+            const double split = std::round(std::clamp(p * count - i, 0.0, 1.0) * 100.0) / 100.0;
+            const auto played = VizLerpColor(c.left, c.right, t);
             try {
-                auto& r = (*bars)[i];
-                if (std::abs(r.Height() - h) > 0.4) r.Height(h);
-                if ((*lit)[i] != on) { (*lit)[i] = on; r.Fill(on ? *playedBrush : *restBrush); }
+                if (std::abs(bar.r.Height() - h) > 0.4) bar.r.Height(h);
+                if (split != bar.split || played != bar.played || c.rest != bar.rest) {
+                    bar.split = split; bar.played = played; bar.rest = c.rest;
+                    bar.stops.GetAt(0).Color(played);
+                    bar.stops.GetAt(1).Color(played);
+                    bar.stops.GetAt(1).Offset(split);
+                    bar.stops.GetAt(2).Color(c.rest);
+                    bar.stops.GetAt(2).Offset(split);
+                    bar.stops.GetAt(3).Color(c.rest);
+                }
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
         }
     });
+    winrt::weak_ref<DispatcherTimer> weakTimer = timer;
+    strip.Loaded([timer](winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&) {
+        try { timer.Start(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        MiniVizCaptureAcquire();   // listens even with the player's visualizer off
+    });
+    strip.Unloaded([weakTimer](winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&) {
+        try { if (auto t = weakTimer.get()) t.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        MiniVizCaptureRelease();
+    });
+    return strip;
+}
+
+// "Seek bar as visualizer": the mini player's seek bar drawn as those bars; a
+// click or a drag anywhere on it seeks, like the normal bar.
+static Grid BuildMiniSeekVisualizer() {
+    auto dragRatio = std::make_shared<double>(-1.0);
+    Grid strip = BuildSeekBars(40, 26.0, 3.0,
+        [dragRatio] { return *dragRatio >= 0 ? *dragRatio : CurrentPlaybackRatio(); },
+        [] {
+            SeekBarColors c;
+            MiniSeekEndColors(c.left, c.right);
+            c.rest = ParseColorWithSpecialValues(g_settings.miniPlayerSeekBarTrackColor, OpacityToAlpha(g_settings.miniPlayerSeekBarTrackOpacity));
+            return c;
+        });
+    strip.Name(L"FluentMediaMiniPlayerSeekVisualizer");
+    strip.Height(26.0);
+    strip.Margin({8, 0, 8, 0});
+    strip.Background(MakeBrush({0x00, 0, 0, 0}));   // the whole strip takes the pointer
     // Seeking: the same as the normal bar, the time shown while dragging.
     auto ratioAt = [](winrt::Windows::Foundation::IInspectable const& sender, PointerRoutedEventArgs const& e) {
         auto fe = sender.try_as<FrameworkElement>();
@@ -13395,15 +13581,6 @@ static Grid BuildMiniSeekVisualizer() {
         const int delta = e.GetCurrentPoint(nullptr).Properties().MouseWheelDelta();
         if (delta != 0) SeekBySeconds(delta > 0 ? 5 : -5);
         e.Handled(true);
-    });
-    winrt::weak_ref<DispatcherTimer> weakTimer = timer;
-    strip.Loaded([timer](winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&) {
-        try { timer.Start(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-        MiniVizCaptureAcquire();
-    });
-    strip.Unloaded([weakTimer](winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&) {
-        try { if (auto t = weakTimer.get()) t.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-        MiniVizCaptureRelease();
     });
     return strip;
 }
@@ -14949,16 +15126,72 @@ static void WirePlayerPeek(Grid const& wrapper) {
         })), true);
 }
 
-// The bar's color, again whenever the album's colors change.
+// The bar's colors at its two ends: the album's two colors with "Album
+// gradient" (while there's a cover), its color and second color with "Two
+// colors", otherwise its one color at both.
+static void MainProgressColors(winrt::Windows::UI::Color& left, winrt::Windows::UI::Color& right) {
+    if (g_settings.progressBarGradient && g_cachedPaletteHash != 0) {
+        left  = g_cachedAlbumPalette.primary;
+        right = g_cachedAlbumPalette.secondary;
+    } else {
+        left = ParseColorWithSpecialValues(g_settings.progressBarColor, 255);
+        right = g_settings.progressBarTwoColors ? ParseColorWithSpecialValues(g_settings.progressBarColor2, 255) : left;
+    }
+    left.A = right.A = OpacityToAlpha(g_settings.progressBarOpacity);
+}
+
+// The bar's color, again whenever the album's colors change. The gradient
+// spans the whole bar, not just the played part, so the part's end color
+// shows how far the song is.
 static void PaintMainProgressFill() {
     if (!g_mainProgressFillRef) return;
-    g_mainProgressFillRef.Background(MakeBrush(ParseColorWithSpecialValues(
-        g_settings.progressBarColor, OpacityToAlpha(g_settings.progressBarOpacity))));
+    winrt::Windows::UI::Color left, right;
+    MainProgressColors(left, right);
+    if (left == right) {
+        g_mainProgressFillRef.Background(MakeBrush(left));
+        return;
+    }
+    LinearGradientBrush g;
+    g.StartPoint({ 0, 0 });
+    g.EndPoint({ 1, 0 });
+    for (auto [offset, c] : { std::pair{ 0.0, left }, std::pair{ 1.0, right } }) {
+        GradientStop s;
+        s.Offset(offset);
+        s.Color(c);
+        g.GradientStops().Append(s);
+    }
+    g_mainProgressFillRef.Background(g);
 }
 
 static void SetMainProgressFill(Border const& fill, double ratio) {
     if (auto st = fill.RenderTransform().try_as<winrt::Windows::UI::Xaml::Media::ScaleTransform>())
         st.ScaleX(ratio);
+    // The fill is the whole bar scaled down: its gradient is stretched back
+    // out so it still spans the whole bar.
+    if (auto g = fill.Background().try_as<LinearGradientBrush>())
+        g.EndPoint({ (float)(1.0 / std::max(ratio, 0.01)), 0 });
+}
+
+// "Progress bar as visualizer": the seek bars across the player's bar. The
+// fill stays underneath, invisible, and says how far: it follows the song and
+// a drag. What's still to play is the bar's background color.
+static Grid BuildMainProgressVisualizer(Border const& fill, double height) {
+    winrt::weak_ref<Border> weakFill = fill;
+    Grid strip = BuildSeekBars(32, height, 2.0,
+        [weakFill] {
+            if (auto f = weakFill.get())
+                if (auto st = f.RenderTransform().try_as<winrt::Windows::UI::Xaml::Media::ScaleTransform>()) return st.ScaleX();
+            return 0.0;
+        },
+        [] {
+            SeekBarColors c;
+            MainProgressColors(c.left, c.right);
+            c.rest = ParseColorWithSpecialValues(g_settings.progressBarTrackColor, OpacityToAlpha(g_settings.progressBarTrackOpacity));
+            return c;
+        });
+    strip.Name(L"FluentMedia_ProgressBarVisualizer");
+    strip.IsHitTestVisible(false);
+    return strip;
 }
 
 static int64_t MainProgressDuration() {
@@ -15023,8 +15256,9 @@ static void AttachMainProgressSeek(Border const& grab, Border const& track, Bord
 // The player's progress bar: a track with a fill; the caller places it.
 static Border BuildMainProgressBar() {
     g_mainProgressDragging = false;
-    double h = std::max(1.0, (double)g_settings.progressBarHeight);
-    double r = h / 2.0;
+    const bool viz = g_settings.progressBarViz;
+    double h = viz ? (double)g_settings.progressBarVizHeight : std::max(1.0, (double)g_settings.progressBarHeight);
+    double r = viz ? 0.0 : h / 2.0;
 
     Border track;
     track.Name(L"FluentMedia_ProgressBarTrack");
@@ -15041,8 +15275,9 @@ static Border BuildMainProgressBar() {
     }
     // Caller sets VerticalAlignment (Top for "above", Bottom for "under").
     track.IsHitTestVisible(g_settings.progressBarSeekable);
-    track.Background(MakeBrush(ParseColorWithSpecialValues(g_settings.progressBarTrackColor,
-                                                           OpacityToAlpha(g_settings.progressBarTrackOpacity))));
+    track.Background(viz ? MakeBrush({ 0x00, 0, 0, 0 })   // the bars draw their own dimmed rest
+                         : MakeBrush(ParseColorWithSpecialValues(g_settings.progressBarTrackColor,
+                                                                 OpacityToAlpha(g_settings.progressBarTrackOpacity))));
     if (g_settings.progressBarOnHover || g_settings.progressBarHoverHeight > (int)h) WireProgressBarHover(track);
 
     Border fill;
@@ -15051,8 +15286,6 @@ static Border BuildMainProgressBar() {
     fill.VerticalAlignment(VerticalAlignment::Stretch);
     fill.CornerRadius({r, r, r, r});
     fill.IsHitTestVisible(false);
-    fill.Background(MakeBrush(ParseColorWithSpecialValues(g_settings.progressBarColor,
-                                                          OpacityToAlpha(g_settings.progressBarOpacity))));
     try {
         winrt::Windows::UI::Xaml::Media::ScaleTransform st;
         st.ScaleX(0.0);
@@ -15062,6 +15295,10 @@ static Border BuildMainProgressBar() {
 
     Grid content;
     content.Children().Append(fill);
+    if (viz) {
+        fill.Opacity(0.0);   // still there: it says how far the bars are played
+        content.Children().Append(BuildMainProgressVisualizer(fill, h));
+    }
     if (g_settings.progressBarSeekable) {
         // The bar is only a few pixels tall, so the part you can grab reaches
         // past it, without moving anything else: 22 px, or more with "Height on
@@ -15088,6 +15325,7 @@ static Border BuildMainProgressBar() {
     }
     track.Child(content);
     g_mainProgressFillRef = fill;
+    PaintMainProgressFill();
     return track;
 }
 
@@ -15133,7 +15371,7 @@ static void RefreshMainProgressBar() {
     try {
         if (auto st = g_mainProgressFillRef.RenderTransform()
                          .try_as<winrt::Windows::UI::Xaml::Media::ScaleTransform>()) {
-            if (std::abs(st.ScaleX() - ratio) > 0.001) st.ScaleX(ratio);
+            if (std::abs(st.ScaleX() - ratio) > 0.001) SetMainProgressFill(g_mainProgressFillRef, ratio);
         }
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
 }
@@ -19382,7 +19620,9 @@ static std::wstring ClockWidgetText(bool time, bool withYear) {
     wchar_t buf[96] = {};
     if (time) GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &st, nullptr, buf, ARRAYSIZE(buf));
     else GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_SHORTDATE, &st, nullptr, buf, ARRAYSIZE(buf), nullptr);
-    return time || withYear ? std::wstring(buf) : ClockDateWithoutYear(buf);
+    std::wstring s = buf;
+    if (time) std::replace(s.begin(), s.end(), L':', L'∶');   // as Windows' clock writes it
+    return time || withYear ? s : ClockDateWithoutYear(s);
 }
 
 static void PaintClock(FrameworkElement const& host) {
@@ -19417,22 +19657,35 @@ static FrameworkElement BuildClockContainer() {
     StackPanel lines;
     lines.VerticalAlignment(VerticalAlignment::Center);
     lines.HorizontalAlignment(HorizontalAlignment::Center);
-    lines.Margin({ 4, 0, 4, 0 });
-    // One line alone is drawn bigger, to fill the height two would take.
-    const bool alone = g_settings.clockWidgetShow != 0;
-    const double big = std::round(g_settings.titleFontSize * 1.5);
-    TextBlock time;
-    time.Name(L"FluentMedia_ClockTime");
-    time.FontSize(alone ? big : (double)g_settings.titleFontSize);
-    time.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
-    TextBlock date;
-    date.Name(L"FluentMedia_ClockDate");
-    date.FontSize(alone ? big : (double)g_settings.artistFontSize);
-    for (auto const& t : { time, date }) {
-        t.HorizontalAlignment(HorizontalAlignment::Center);
-        t.TextAlignment(TextAlignment::Center);
+    // Windows' clock, as read from the taskbar: its text sits 3 px higher
+    // than centered and 1 px past its right edge (here inside the part's 8 px
+    // padding, which centering already lifts by 1).
+    lines.Margin({ 0, -2, -1, 0 });
+    // Its 12 px for both lines; one line alone is drawn bigger, to fill the
+    // height two would take.
+    const double size = g_settings.clockWidgetShow != 0 ? 18.0 : 12.0;
+    static constexpr HorizontalAlignment SIDE[] = { HorizontalAlignment::Left, HorizontalAlignment::Center, HorizontalAlignment::Right };
+    static constexpr TextAlignment TEXT_SIDE[] = { TextAlignment::Left, TextAlignment::Center, TextAlignment::Right };
+    const int side = std::clamp(g_settings.clockWidgetAlign, 0, 2);
+    auto line = [&](const wchar_t* name, const std::wstring& weight) {
+        TextBlock t;
+        t.Name(name);
+        t.FontSize(size);
+        if (!weight.empty()) {
+            try {
+                t.FontWeight(Markup::XamlBindingHelper::ConvertValue(
+                    winrt::Windows::UI::Xaml::Interop::TypeName{ winrt::hstring{ L"Windows.UI.Text.FontWeight" },
+                                                                 winrt::Windows::UI::Xaml::Interop::TypeKind::Metadata },
+                    winrt::box_value(winrt::hstring{ weight })).as<winrt::Windows::UI::Text::FontWeight>());
+            } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        }
+        t.HorizontalAlignment(SIDE[side]);
+        t.TextAlignment(TEXT_SIDE[side]);
+        winrt::Windows::UI::Xaml::Documents::Typography::SetNumeralAlignment(t, FontNumeralAlignment::Tabular);   // digits one width, as Windows' clock
         lines.Children().Append(t);
-    }
+    };
+    line(L"FluentMedia_ClockTime", g_settings.clockWidgetTimeFontWeight);
+    line(L"FluentMedia_ClockDate", g_settings.clockWidgetDateFontWeight);
     if (IsSidebarMode()) {
         Border textBox;
         textBox.Child(lines);
@@ -21885,6 +22138,12 @@ COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
         WithDesc(RowColorAlpha(L"Seek bar color", L"PlayerMenuSettings.miniPlayerSeekBarColor", L"-2 -2 -2",
                                L"Seek bar opacity", L"PlayerMenuSettings.miniPlayerSeekBarOpacity"),
                  L"The album color by default."),
+        WithDesc(RowBool(L"Two-color seek bar", L"PlayerMenuSettings.miniPlayerSeekBarTwoColors"),
+                 L"A gradient from the color to a second one. The album gradient wins while there's a cover."),
+        RowColor(L"Seek bar second color", L"PlayerMenuSettings.miniPlayerSeekBarColor2", L"255 255 255"),
+        WithDesc(RowColorAlpha(L"Unplayed color", L"PlayerMenuSettings.miniPlayerSeekBarTrackColor", L"-2 -2 -2",
+                               L"Unplayed opacity", L"PlayerMenuSettings.miniPlayerSeekBarTrackOpacity", L"28"),
+                 L"The bars still to play, when the seek bar is a visualizer."),
     };
 
     SettingCategory cat;
@@ -22051,6 +22310,14 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             WithDesc(RowColorAlpha(L"Background color", L"MainSettings.ProgressBarSettings.progressBarTrackColor", L"128 128 128",
                                    L"Background opacity", L"MainSettings.ProgressBarSettings.progressBarTrackOpacity"),
                      L"The part of the bar that isn't filled yet."),
+            WithDesc(RowBool(L"Album gradient", L"MainSettings.ProgressBarSettings.progressBarGradient"),
+                     L"The album's two colors from left to right, so the played part changes color as the song goes."),
+            WithDesc(RowBool(L"Two colors", L"MainSettings.ProgressBarSettings.progressBarTwoColors"),
+                     L"A gradient from the color to a second one. The album gradient wins while there's a cover."),
+            RowColor(L"Second color", L"MainSettings.ProgressBarSettings.progressBarColor2", L"255 255 255"),
+            WithDesc(RowBool(L"As a visualizer", L"MainSettings.ProgressBarSettings.progressBarViz"),
+                     L"Bars that move with the music, the played part in full color. Click or drag to seek."),
+            RowSlider(L"Visualizer bar height", L"MainSettings.ProgressBarSettings.progressBarVizHeight", L"12", 4, 40),
             WithDesc(RowBool(L"Hide when nothing is playing", L"MainSettings.ProgressBarSettings.progressBarHideIdle"),
                      L"No empty bar without a song."),
             WithDesc(RowBool(L"Only on hover", L"MainSettings.ProgressBarSettings.progressBarOnHover"),
@@ -22525,10 +22792,14 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                 RowCombo(L"What it shows", L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both",
                          { {L"both", L"Time and date"}, {L"time", L"Time only"}, {L"date", L"Date only"} }),
                 RowBool(L"Show the year", L"MainSettings.ClockWidgetSetting.clockWidgetShowYear"),
+                RowCombo(L"Text alignment", L"MainSettings.ClockWidgetSetting.clockWidgetAlign", L"right",
+                         { {L"left", L"Left"}, {L"center", L"Center"}, {L"right", L"Right"} }),
+                RowCombo(L"Time font weight", L"MainSettings.ClockWidgetSetting.clockWidgetTimeFontWeight", L"", fontWeightOptions),
+                RowCombo(L"Date font weight", L"MainSettings.ClockWidgetSetting.clockWidgetDateFontWeight", L"", fontWeightOptions),
                 RowColorAlpha(L"Time color", L"MainSettings.ClockWidgetSetting.clockWidgetTimeColor", L"0 0 0$255 255 255",
                               L"Color opacity", L"MainSettings.ClockWidgetSetting.clockWidgetTimeColorOpacity"),
                 RowColorAlpha(L"Date color", L"MainSettings.ClockWidgetSetting.clockWidgetDateColor", L"0 0 0$255 255 255",
-                              L"Color opacity", L"MainSettings.ClockWidgetSetting.clockWidgetDateColorOpacity", L"75"),
+                              L"Color opacity", L"MainSettings.ClockWidgetSetting.clockWidgetDateColorOpacity"),
             });
 
         SettingCard sidebarPlayerCard;
@@ -24021,6 +24292,21 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Show the year", L"Показувати рік", L"Показывать год", L"Jahr anzeigen", L"वर्ष दिखाएँ", L"显示年份", L"顯示年份", L"Mostrar el año", L"Afficher l'année", L"Mostrar o ano", L"Mostra l'anno", L"Pokazuj rok", L"Yılı göster", L"年を表示", L"연도 표시" },
     { L"Time color", L"Колір часу", L"Цвет времени", L"Farbe der Uhrzeit", L"समय का रंग", L"时间颜色", L"時間色彩", L"Color de la hora", L"Couleur de l'heure", L"Cor da hora", L"Colore dell'ora", L"Kolor godziny", L"Saat rengi", L"時刻の色", L"시간 색" },
     { L"Date color", L"Колір дати", L"Цвет даты", L"Farbe des Datums", L"तारीख का रंग", L"日期颜色", L"日期色彩", L"Color de la fecha", L"Couleur de la date", L"Cor da data", L"Colore della data", L"Kolor daty", L"Tarih rengi", L"日付の色", L"날짜 색" },
+    { L"Time font weight", L"Товщина шрифту часу", L"Насыщенность шрифта времени", L"Schriftstärke der Uhrzeit", L"समय के फ़ॉन्ट की मोटाई", L"时间字体粗细", L"時間字型粗細", L"Grosor de la hora", L"Graisse de l'heure", L"Espessura da hora", L"Spessore dell'ora", L"Grubość godziny", L"Saat yazı kalınlığı", L"時刻のフォントの太さ", L"시간 글꼴 두께" },
+    { L"Date font weight", L"Товщина шрифту дати", L"Насыщенность шрифта даты", L"Schriftstärke des Datums", L"तारीख के फ़ॉन्ट की मोटाई", L"日期字体粗细", L"日期字型粗細", L"Grosor de la fecha", L"Graisse de la date", L"Espessura da data", L"Spessore della data", L"Grubość daty", L"Tarih yazı kalınlığı", L"日付のフォントの太さ", L"날짜 글꼴 두께" },
+    { L"Album gradient", L"Градієнт обкладинки", L"Градиент обложки", L"Album-Verlauf", L"एल्बम ग्रेडिएंट", L"专辑渐变", L"專輯漸層", L"Degradado del álbum", L"Dégradé de l'album", L"Gradiente do álbum", L"Sfumatura dell'album", L"Gradient albumu", L"Albüm geçişi", L"アルバムのグラデーション", L"앨범 그라데이션" },
+    { L"The album's two colors from left to right, so the played part changes color as the song goes.", L"Два кольори обкладинки зліва направо, тож відтворена частина змінює колір із перебігом пісні.", L"Два цвета обложки слева направо, так что проигранная часть меняет цвет по ходу песни.", L"Die zwei Albumfarben von links nach rechts, so ändert der gespielte Teil im Lauf des Songs seine Farbe.", L"बाएँ से दाएँ एल्बम के दो रंग, जिससे गाना आगे बढ़ने पर चला हुआ हिस्सा रंग बदलता है।", L"专辑的两种颜色从左到右排列，已播放部分的颜色会随歌曲进度变化。", L"專輯的兩種色彩由左到右排列，已播放部分的色彩會隨歌曲進度變化。", L"Los dos colores del álbum de izquierda a derecha, así la parte reproducida cambia de color según avanza la canción.", L"Les deux couleurs de l'album de gauche à droite : la partie jouée change de couleur au fil du morceau.", L"As duas cores do álbum da esquerda para a direita, então a parte tocada muda de cor conforme a música avança.", L"I due colori dell'album da sinistra a destra, così la parte riprodotta cambia colore man mano che il brano avanza.", L"Dwa kolory albumu od lewej do prawej, więc odtworzona część zmienia kolor w miarę trwania utworu.", L"Albümün iki rengi soldan sağa, böylece çalınan kısım şarkı ilerledikçe renk değiştirir.", L"アルバムの 2 色を左から右へ。再生済みの部分の色が曲の進みに合わせて変わります。", L"앨범의 두 색을 왼쪽에서 오른쪽으로 표시해 재생된 부분의 색이 곡 진행에 따라 바뀝니다." },
+    { L"As a visualizer", L"Як візуалізатор", L"Как визуализатор", L"Als Visualizer", L"विज़ुअलाइज़र के रूप में", L"作为可视化效果", L"作為視覺效果", L"Como visualizador", L"En visualiseur", L"Como visualizador", L"Come visualizzatore", L"Jako wizualizator", L"Görselleştirici olarak", L"ビジュアライザーとして", L"비주얼라이저로" },
+    { L"Bars that move with the music, the played part in full color. Click or drag to seek.", L"Смужки, що рухаються під музику, відтворена частина повним кольором. Клацніть або перетягніть для перемотування.", L"Полоски, которые двигаются под музыку, проигранная часть полным цветом. Нажмите или перетащите для перемотки.", L"Balken, die sich zur Musik bewegen, der gespielte Teil in voller Farbe. Zum Spulen klicken oder ziehen.", L"संगीत के साथ हिलती पट्टियाँ, चला हुआ हिस्सा पूरे रंग में। आगे-पीछे जाने के लिए क्लिक करें या खींचें।", L"随音乐跳动的条形，已播放部分为全彩。点击或拖动可跳转。", L"隨音樂跳動的長條，已播放部分為全彩。按一下或拖曳即可跳轉。", L"Barras que se mueven con la música, la parte reproducida a todo color. Haz clic o arrastra para avanzar.", L"Des barres qui bougent avec la musique, la partie jouée en pleine couleur. Cliquez ou faites glisser pour avancer.", L"Barras que se mexem com a música, a parte tocada em cor plena. Clique ou arraste para avançar.", L"Barre che si muovono con la musica, la parte riprodotta a colori pieni. Fai clic o trascina per spostarti.", L"Paski poruszające się z muzyką, odtworzona część w pełnym kolorze. Kliknij lub przeciągnij, aby przewinąć.", L"Müzikle hareket eden çubuklar, çalınan kısım tam renkte. Sarmak için tıklayın veya sürükleyin.", L"音楽に合わせて動くバー。再生済みの部分はフルカラー。クリックまたはドラッグでシークします。", L"음악에 맞춰 움직이는 막대, 재생된 부분은 선명한 색. 클릭하거나 끌어서 이동합니다." },
+    { L"Visualizer bar height", L"Висота смужок візуалізатора", L"Высота полосок визуализатора", L"Höhe der Visualizer-Balken", L"विज़ुअलाइज़र पट्टी की ऊँचाई", L"可视化条高度", L"視覺效果長條高度", L"Altura de las barras", L"Hauteur des barres", L"Altura das barras", L"Altezza delle barre", L"Wysokość pasków", L"Çubuk yüksekliği", L"バーの高さ", L"막대 높이" },
+    { L"Two colors", L"Два кольори", L"Два цвета", L"Zwei Farben", L"दो रंग", L"双色", L"雙色", L"Dos colores", L"Deux couleurs", L"Duas cores", L"Due colori", L"Dwa kolory", L"İki renk", L"2 色", L"두 가지 색" },
+    { L"A gradient from the color to a second one. The album gradient wins while there's a cover.", L"Градієнт від кольору до другого. Поки є обкладинка, перемагає градієнт обкладинки.", L"Градиент от цвета ко второму. Пока есть обложка, побеждает градиент обложки.", L"Ein Verlauf von der Farbe zu einer zweiten. Mit Cover gewinnt der Album-Verlauf.", L"रंग से दूसरे रंग तक ग्रेडिएंट। कवर होने पर एल्बम ग्रेडिएंट लागू होता है।", L"从该颜色到第二种颜色的渐变。有封面时以专辑渐变为准。", L"從該色彩到第二種色彩的漸層。有封面時以專輯漸層為準。", L"Un degradado del color a un segundo. Con portada, gana el degradado del álbum.", L"Un dégradé de la couleur vers une deuxième. Avec une pochette, le dégradé de l'album l'emporte.", L"Um gradiente da cor para uma segunda. Com capa, vale o gradiente do álbum.", L"Una sfumatura dal colore a un secondo. Con la copertina vince la sfumatura dell'album.", L"Gradient od koloru do drugiego. Gdy jest okładka, wygrywa gradient albumu.", L"Renkten ikinci bir renge geçiş. Kapak varken albüm geçişi geçerlidir.", L"その色から 2 つ目の色へのグラデーション。カバーがあるときはアルバムのグラデーションが優先です。", L"색에서 두 번째 색으로 이어지는 그라데이션. 커버가 있으면 앨범 그라데이션이 우선합니다." },
+    { L"Second color", L"Другий колір", L"Второй цвет", L"Zweite Farbe", L"दूसरा रंग", L"第二种颜色", L"第二種色彩", L"Segundo color", L"Deuxième couleur", L"Segunda cor", L"Secondo colore", L"Drugi kolor", L"İkinci renk", L"2 つ目の色", L"두 번째 색" },
+    { L"Two-color seek bar", L"Двоколірна смуга перемотування", L"Двухцветная полоса перемотки", L"Zweifarbige Suchleiste", L"दो रंगों वाली सीक बार", L"双色进度条", L"雙色進度列", L"Barra de búsqueda de dos colores", L"Barre de lecture bicolore", L"Barra de busca de duas cores", L"Barra di avanzamento a due colori", L"Dwukolorowy pasek przewijania", L"İki renkli arama çubuğu", L"2 色のシーク バー", L"두 가지 색 탐색 막대" },
+    { L"Seek bar second color", L"Другий колір смуги перемотування", L"Второй цвет полосы перемотки", L"Zweite Farbe der Suchleiste", L"सीक बार का दूसरा रंग", L"进度条第二种颜色", L"進度列第二種色彩", L"Segundo color de la barra", L"Deuxième couleur de la barre", L"Segunda cor da barra", L"Secondo colore della barra", L"Drugi kolor paska", L"Arama çubuğu ikinci rengi", L"シーク バーの 2 つ目の色", L"탐색 막대 두 번째 색" },
+    { L"Unplayed color", L"Колір невідтвореного", L"Цвет непроигранного", L"Farbe des Ungespielten", L"न चले हिस्से का रंग", L"未播放部分颜色", L"未播放部分色彩", L"Color de lo no reproducido", L"Couleur de la partie non lue", L"Cor da parte não tocada", L"Colore della parte non riprodotta", L"Kolor nieodtworzonej części", L"Çalınmamış kısım rengi", L"未再生部分の色", L"재생 안 된 부분 색" },
+    { L"Unplayed opacity", L"Непрозорість невідтвореного", L"Непрозрачность непроигранного", L"Deckkraft des Ungespielten", L"न चले हिस्से की अपारदर्शिता", L"未播放部分不透明度", L"未播放部分不透明度", L"Opacidad de lo no reproducido", L"Opacité de la partie non lue", L"Opacidade da parte não tocada", L"Opacità della parte non riprodotta", L"Krycie nieodtworzonej części", L"Çalınmamış kısım opaklığı", L"未再生部分の不透明度", L"재생 안 된 부분 불투명도" },
+    { L"The bars still to play, when the seek bar is a visualizer.", L"Смужки, які ще мають прозвучати, коли смуга перемотування є візуалізатором.", L"Полоски, которые ещё не проиграны, когда полоса перемотки работает как визуализатор.", L"Die noch nicht gespielten Balken, wenn die Suchleiste ein Visualizer ist.", L"जब सीक बार विज़ुअलाइज़र हो, तब बची हुई पट्टियाँ।", L"进度条作为可视化效果时尚未播放的条形。", L"進度列作為視覺效果時尚未播放的長條。", L"Las barras que faltan por sonar, cuando la barra es un visualizador.", L"Les barres pas encore lues, quand la barre de lecture est un visualiseur.", L"As barras que ainda vão tocar, quando a barra de busca é um visualizador.", L"Le barre ancora da riprodurre, quando la barra è un visualizzatore.", L"Paski jeszcze do odtworzenia, gdy pasek przewijania jest wizualizatorem.", L"Arama çubuğu görselleştiriciyken henüz çalınmamış çubuklar.", L"シーク バーがビジュアライザーのときの、まだ再生していないバー。", L"탐색 막대가 비주얼라이저일 때 아직 재생되지 않은 막대." },
     { L"The player hides and the clock shows in its spot until music plays again.", L"Програвач ховається, а на його місці показується годинник, доки знову не заграє музика.", L"Плеер скрывается, а на его месте показываются часы, пока снова не заиграет музыка.", L"Der Player wird ausgeblendet und die Uhr erscheint an seiner Stelle, bis wieder Musik läuft.", L"प्लेयर छिप जाता है और संगीत फिर से चलने तक उसकी जगह घड़ी दिखती है।", L"播放器隐藏，时钟显示在它的位置，直到再次播放音乐。", L"播放器隱藏，時鐘顯示在它的位置，直到再次播放音樂。", L"El reproductor se oculta y el reloj aparece en su lugar hasta que vuelva a sonar música.", L"Le lecteur se masque et l'horloge s'affiche à sa place jusqu'à ce que la musique reprenne.", L"O player se oculta e o relógio aparece no lugar dele até a música tocar de novo.", L"Il lettore si nasconde e l'orologio appare al suo posto finché la musica non riprende.", L"Odtwarzacz się chowa, a na jego miejscu pokazuje się zegar, dopóki muzyka znów nie zagra.", L"Oynatıcı gizlenir ve müzik yeniden çalana kadar yerinde saat görünür.", L"音楽が再び流れるまで、プレーヤーが隠れてその場所に時計が表示されます。", L"음악이 다시 재생될 때까지 플레이어가 숨고 그 자리에 시계가 표시됩니다." },
 };
 
@@ -24473,6 +24759,16 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.ProgressBarSettings.progressBarTrackColor", 6401, false, L"MainSettings.ProgressBarSettings.showProgressBar", L"true" },
     { L"MainSettings.ProgressBarSettings.progressBarTrackOpacity", 6402, false, L"MainSettings.ProgressBarSettings.showProgressBar", L"true" },
     { L"MainSettings.ProgressBarSettings.progressBarHideIdle", 6403, false, L"MainSettings.ProgressBarSettings.showProgressBar", L"true" },
+    { L"MainSettings.ProgressBarSettings.progressBarGradient", 6420, false, L"MainSettings.ProgressBarSettings.showProgressBar", L"true" },
+    { L"MainSettings.ProgressBarSettings.progressBarViz", 6421, false, L"MainSettings.ProgressBarSettings.showProgressBar", L"true" },
+    { L"MainSettings.ProgressBarSettings.progressBarTwoColors", 6423, false, L"MainSettings.ProgressBarSettings.showProgressBar", L"true" },
+    { L"MainSettings.ProgressBarSettings.progressBarColor2", 6424, false, L"MainSettings.ProgressBarSettings.showProgressBar", L"true" },
+    { L"MainSettings.ProgressBarSettings.progressBarColor2", 6424, false, L"MainSettings.ProgressBarSettings.progressBarTwoColors", L"true" },
+    { L"PlayerMenuSettings.miniPlayerSeekBarColor2", 6425, false, L"PlayerMenuSettings.miniPlayerSeekBarTwoColors", L"true" },
+    { L"PlayerMenuSettings.miniPlayerSeekBarTrackColor", 6426, false, L"PlayerMenuSettings.miniPlayerSeekViz", L"true" },
+    { L"PlayerMenuSettings.miniPlayerSeekBarTrackOpacity", 6427, false, L"PlayerMenuSettings.miniPlayerSeekViz", L"true" },
+    { L"MainSettings.ProgressBarSettings.progressBarVizHeight", 6422, false, L"MainSettings.ProgressBarSettings.showProgressBar", L"true" },
+    { L"MainSettings.ProgressBarSettings.progressBarVizHeight", 6422, false, L"MainSettings.ProgressBarSettings.progressBarViz", L"true" },
     { L"MainSettings.ProgressBarSettings.progressBarOnHover", 6404, false, L"MainSettings.ProgressBarSettings.showProgressBar", L"true" },
     { L"MainSettings.ProgressBarSettings.progressBarHoverHeight", 6406, false, L"MainSettings.ProgressBarSettings.showProgressBar", L"true" },
     { L"MainSettings.AlbumArtSetting.albumArtOrder", 11, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
@@ -24715,6 +25011,11 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.ClockWidgetSetting.clockWidgetOnlyWhenIdle", 6706, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetOnlyWhenIdle", 6707, false, L"MainSettings.ClockWidgetSetting.clockWidgetReplacesPlayer", L"false" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetReplacesPlayer", 6708, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetAlign", 6709, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetTimeFontWeight", 6710, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetTimeFontWeight", 6710, false, L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both|time" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetDateFontWeight", 6711, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetDateFontWeight", 6711, false, L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both|date" },
     { L"MainSettings.VisualizerFunctionsSettings.vizStyle", 93, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
     { L"MainSettings.VisualizerFunctionsSettings.vizShape", 94, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
     { L"MainSettings.VisualizerFunctionsSettings.vizEQ", 95, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
@@ -27182,13 +27483,17 @@ static wuxc::Border MakeLpPlaceholder(int part, double w, double h, bool live) {
                 if ((i == 0 && show == L"date") || (i == 1 && show == L"time") || (i == 1 && ih < 18 && show != L"date")) continue;
                 wuxc::TextBlock t;
                 t.Text(winrt::hstring{ ClockWidgetText(i == 0, year) });
-                t.FontSize(std::max(i ? 6.0 : 7.0, ih * (show == L"time" || show == L"date" ? 0.5 : i ? 0.3 : 0.36)));
-                if (i == 0) t.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
-                else t.Opacity(0.75);
-                t.HorizontalAlignment(wux::HorizontalAlignment::Center);
+                t.FontSize(ih * (show == L"time" || show == L"date" ? 0.45 : 0.3));
+                const std::wstring side = RuleCurrentValue(L"MainSettings.ClockWidgetSetting.clockWidgetAlign");
+                t.HorizontalAlignment(side == L"left" ? wux::HorizontalAlignment::Left
+                                    : side == L"center" ? wux::HorizontalAlignment::Center : wux::HorizontalAlignment::Right);
                 two.Children().Append(t);
             }
-            row.Children().Append(two);
+            wuxc::Viewbox fit;   // shrinks to its box, like the stand-in for Windows' clock
+            fit.StretchDirection(wuxc::StretchDirection::DownOnly);
+            fit.MaxWidth(std::max(8.0, w - 8));
+            fit.Child(two);
+            row.Children().Append(fit);
             break;
         }
         default: row.Children().Append(viz()); break;
@@ -27798,16 +28103,20 @@ static wux::FrameworkElement MakeLpItem(const LpItem& it, double w, double ih,
         }
         case LpClock: {
             wuxc::StackPanel two;
-            two.VerticalAlignment(wux::VerticalAlignment::Center);
-            two.HorizontalAlignment(wux::HorizontalAlignment::Right);
-            two.Margin(wux::Thickness{ 0, 0, ih * 0.15, 0 });
             auto a = label(timeText, ih * 0.3); a.HorizontalAlignment(wux::HorizontalAlignment::Right);
             two.Children().Append(a);
             if (w >= ih * 1.9) {
                 auto d = label(dateText, ih * 0.3); d.HorizontalAlignment(wux::HorizontalAlignment::Right);
                 two.Children().Append(d);
             }
-            box.Child(two);
+            // Wider than its box, text spills right, over the next one: it shrinks instead.
+            wuxc::Viewbox fit;
+            fit.StretchDirection(wuxc::StretchDirection::DownOnly);
+            fit.VerticalAlignment(wux::VerticalAlignment::Center);
+            fit.HorizontalAlignment(wux::HorizontalAlignment::Right);
+            fit.Margin(wux::Thickness{ ih * 0.1, 0, ih * 0.15, 0 });
+            fit.Child(two);
+            box.Child(fit);
             break;
         }
         case LpShowDesktop: {
@@ -27921,6 +28230,7 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
         const double s = avail / snap.width;
         std::vector<std::pair<double, double>> solid;   // [start, end) of what's drawn, merged
         for (const auto& it : snap.items) if (it.kind != LpApp) solid.push_back({ it.x, it.x + it.w });
+        for (const auto& p : snap.parts) solid.push_back({ p.x, p.x + p.w });
         std::sort(solid.begin(), solid.end());
         std::vector<std::pair<double, double>> merged;
         for (auto& iv : solid) {
@@ -27975,6 +28285,13 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
         for (const LpItem& it : snap.items) {
             if (it.kind == LpApp) continue;
             auto el = MakeLpItem(it, MW(it.x, it.w), ih, timeText, dateText);
+            if (auto b = el.try_as<wuxc::Border>()) {
+                const auto ac = AccentTargetColor();
+                b.BorderThickness(wux::Thickness{ 1, 1, 1, 1 });
+                b.BorderBrush(Brush(0x70, ac.R, ac.G, ac.B));
+                b.CornerRadius(wux::CornerRadius{ 5, 5, 5, 5 });
+                if (!b.Background()) b.Background(s_light ? Brush(0x0C, 0, 0, 0) : Brush(0x0E, 255, 255, 255));
+            }
             if (const wchar_t* hideKey = LpNativeHideKey(it.kind)) {
                 if (auto b = el.try_as<wuxc::Border>(); b && !b.Background())
                     b.Background(wuxm::SolidColorBrush(winrt::Windows::UI::Colors::Transparent()));   // something to double-click
@@ -28083,10 +28400,9 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
             strip.pad = pad;
         }
 
-        // Ours: each at a set size worked out from what it holds (the same as
-        // its tiles in the boxes below), so it's always readable; only where
-        // it sits comes from the taskbar (or its spot, when it isn't showing).
-        // Parts that would overlap are moved apart.
+        // Ours: where and as wide as they really are, scaled like Windows' own
+        // things. A part that isn't showing gets the size of its tile in the
+        // boxes below, at its spot. Parts that would overlap are moved apart.
         struct Beside { int part; double x, w; const wchar_t* value; };
         std::vector<Beside> beside;
         struct Spot { const Placed* pl; double x, w; bool live; };
@@ -28094,10 +28410,10 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
         std::map<std::wstring, double> stacked;
         for (const Placed& pl : placed) {
             if (pl.zone != 0 || pl.monitor != m.value) continue;
-            const double w = std::max(ih, pl.part == 1 ? ih : LpDefaultWidth(pl.part, ih));
+            double w = std::max(ih, pl.part == 1 ? ih : LpDefaultWidth(pl.part, ih));
             double x = -1;
             bool live = false;
-            for (auto& r : snap.parts) if (r.part == pl.part) { x = MX(r.x); live = true; break; }
+            for (auto& r : snap.parts) if (r.part == pl.part) { x = MX(r.x); w = std::max(8.0, MW(r.x, r.w)); live = true; break; }
             if (!live) {
                 double sx = -1;
                 for (auto& sl : strip.slots) if (pl.position == sl.value) { sx = sl.x; break; }

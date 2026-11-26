@@ -12,7 +12,7 @@
 
 ### Clock
 
-- **Clock part.** Settings, Custom widgets: the time over the date (17:50 over 26/11) as a part of its own, in Windows' own time and date format, placed anywhere like the other parts. Show both, the time only or the date only (one line alone is drawn bigger), with or without the year, each in its own color. Click it to open the calendar; hover shows the full date.
+- **Clock part.** Settings, Custom widgets: the time over the date (17:50 over 26/11) as a part of its own, in Windows' own time and date format, placed anywhere like the other parts. It's drawn like Windows' own clock, read from the taskbar: the same font and size, fixed-width digits, the same spacing and box. Show both, the time only or the date only (one line alone is drawn bigger), with or without the year, left, centered or right, each in its own color and weight. Click it to open the calendar; hover shows the full date.
 - Like the weather, it can show only when nothing plays or take the player's place, and has its own monitor, background, corner radius and hover effect.
 
 ### Windows buttons
@@ -42,6 +42,9 @@
 - **Show only the cover until hovered.** The player sits as just its album cover and widens to show the text and buttons under the pointer, then shrinks back a moment after you move away (Appearance, Animation). Everything but the cover fades out while it's closed, the progress bar included. The album art has to come first in the player.
 - **Grow on hover.** The player grows a little under the pointer (Appearance, Animation; 100% = off).
 - **Progress bar as a line of the text.** New display mode "In the text, as its own line": the bar sits under the title like a second line, so the title and the bar are centered together. Turn the artist off and the bar takes its place.
+- **Progress bar as visualizer.** The player's progress bar can be drawn as bars that move with the music, like the mini player's seek bar: the played part in full color, the rest dimmed, with its own bar height. Click or drag to seek as before.
+- **Album gradient progress bar.** The bar runs from the album's first color to its second across its whole length, so the played part changes color as the song goes. Works for the line and the visualizer.
+- **Seek bars, your colors.** The progress bar and the mini player's seek bar can be a gradient between two colors of your choice, and as visualizers their unplayed bars take their own color (the progress bar's background color, or the mini player's new "Unplayed color"). The bar the song is in fills smoothly across instead of whole bars switching one at a time, and the number of bars follows the room, so a short title still gets them.
 - **Progress bar options.** A taller bar on hover so it's easier to grab, its own background color, "Hide when nothing is playing", and "Only on hover": the bar fades in while you hover the player, ready to drag.
 - **Text alignment** for the title and artist: left, center or right (Info page).
 - **Upright text on a vertical taskbar.** "Turn the text" (Info, Vertical taskbar) can be turned off for a wide vertical taskbar.
@@ -82,6 +85,8 @@
 
 ### Fixes
 
+- Hovering the player or a part shows the same border as Windows' own taskbar buttons (dark theme), read from the taskbar.
+- Layout page: the parts on the taskbar copy are drawn as wide as they really are and keep their real spacing; a part no longer lands on top of Windows' buttons next to it. Windows' buttons on the copy get an outline like the parts.
 - The soft edges on scrolling text work with emoji and other scripts (Japanese, Chinese, Korean...) in the title. Part of the text used to vanish while it scrolled.
 - An app picked by hand (the session list, or "Switch media app") stays picked until it has played and stopped, or closes. The player used to jump back when another app started.
 - With "Auto-switch to active media session" off, the player stays on its app when other media apps open or close. It used to lose it every time the list of apps changed.
