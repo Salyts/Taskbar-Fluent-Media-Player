@@ -4494,6 +4494,7 @@ static auto AwaitOrCancel(Async const& op) {
 // Mini player popup (Player Menu) state — declared early because DispatchMediaUpdate,
 // RemovePlayerGrid and UpdateVisibility reference it (Salyts 1.6.0).
 static std::atomic<bool> g_miniPlayerFlyoutOpen{false};
+[[clang::no_destroy]] static winrt::Windows::UI::Xaml::Controls::Flyout g_miniPlayerFlyout{nullptr};
 static int    g_miniPlayerAnimAxis = 0;
 static double g_miniPlayerAnimSign = 1.0;
 static std::atomic<bool> g_miniPlayerClosingAnimInProgress{false};
@@ -10833,6 +10834,21 @@ static void ShowMediaContextMenu(FrameworkElement const& target) {
             }));
         }
 
+        // An open mini player on this taskbar holds the one flyout XAML allows
+        // there, and with "Keep menu open" it refuses to close, so the menu
+        // never opened. As its child it may, at the same spot.
+        try {
+            if (g_miniPlayerFlyoutOpen && g_miniPlayerFlyout) {
+                auto inner = g_miniPlayerFlyout.Content().try_as<FrameworkElement>();
+                if (inner && inner.XamlRoot() == target.XamlRoot()) {
+                    Controls::Primitives::FlyoutShowOptions opts;
+                    opts.Position(target.TransformToVisual(inner).TransformPoint({ (float)(target.ActualWidth() / 2), 0.f }));
+                    opts.Placement(Controls::Primitives::FlyoutPlacementMode::Top);
+                    menu.ShowAt(inner, opts);
+                    return;
+                }
+            }
+        } catch (...) { LOG_IGNORED_EXCEPTION(); }
         menu.ShowAt(target);
     } catch (...) {
         Wh_Log(L"ShowMediaContextMenu: exception");
@@ -11838,7 +11854,6 @@ COLD_UNOPTIMIZED static StackPanel BuildButtonsContainer() {
 }
 
 // ---- [UI] Mini player popup ----
-[[clang::no_destroy]] static winrt::Windows::UI::Xaml::Controls::Flyout g_miniPlayerFlyout{nullptr};
 // Its handlers and short fallback timers, so unload can detach and stop them.
 static winrt::event_token g_miniFlyoutOpenedToken{}, g_miniFlyoutClosingToken{}, g_miniFlyoutClosedToken{};
 [[clang::no_destroy]] static winrt::Windows::UI::Xaml::DispatcherTimer g_miniRevealTimer{nullptr};
