@@ -140,7 +140,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
       $description: >-
         Which monitor the player appears on (1, 2, 3...), counted the way Windows
         lists them. -1 hides it. The settings window shows these as buttons.
-    - position: "tray_left"
+    - position: "taskbar_after_widgets_left"
       $name: Media player position
       $options:
       - "taskbar_left_edge": "Taskbar - Left edge (Overlay)"
@@ -1241,7 +1241,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
       - "off":   "Disable hover effect"
     $name: Clock widget
   - NativeWidgetsSetting:
-    - hideNativeWidgetsButton: false
+    - hideNativeWidgetsButton: true
       $name: Hide the weather widget (Windows' Widgets button)
       $description: "Shrinks the real Windows Widgets/Weather taskbar button to nothing and disables it (no click, no hover, no tooltip) instead of putting player content inside it — frees up that spot for the main player's own position setting to use."
     - hideNativeWidgetsScope: "both"
@@ -1280,7 +1280,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - hideShowDesktop: false
       $name: Hide Show desktop
       $description: The thin strip at the far right.
-    - clockHideYear: false
+    - clockHideYear: true
       $name: Hide the year on the clock
       $description: The date on the taskbar clock without the year (15/11/2026 shows as 15/11). Windows' own date format stays as it is everywhere else.
     $name: Windows buttons
@@ -1724,7 +1724,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
   - defaultMediaApp: ""
     $name: App to open when nothing is playing
     $description: An .exe path, an app name or a link like spotify:. Clicking the player with nothing playing opens it instead of doing the usual click action.
-  - hideWhenNoMedia: true
+  - hideWhenNoMedia: false
     $name: Hide when no media is playing
   - hideFullscreen: true
     $name: Hide when a fullscreen app is running
@@ -1780,7 +1780,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - "tr": "Türkçe (Turkish)"
     - "ja": "日本語 (Japanese)"
     - "ko": "한국어 (Korean)"
-  - windowMaterial: "mica"
+  - windowMaterial: "color"
     $name: Settings window material
     $description: Background of this settings window. Mica and Mica Alt pick up your Windows wallpaper. Acrylic and Acrylic Thin show what's behind the window, live wallpapers included. Needs Windows 11 22H2 or newer; on older versions the window keeps a solid background.
     $options:
@@ -1791,24 +1791,24 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - "acrylic_thin": "Acrylic Thin"
     - "album": "Album cover (blurred)"
     - "color": "Custom color"
-  - windowColor: "243 243 243$32 32 32"
+  - windowColor: "243 243 243$13 13 13"
     $name: Settings window color (light$dark, R G B)
     $description: The window's color with "Custom color" as its material.
-  - windowTransparency: 0
+  - windowTransparency: 50
     $name: Acrylic transparency (%)
     $description: 0 is Windows' own look. Only used with Acrylic.
   - windowBlur: 0
     $name: Acrylic extra blur
     $description: 0 is Windows' own blur. More uses more of your graphics card. Only used with Acrylic.
-  - windowTitleBar: "window"
+  - windowTitleBar: "color"
     $name: Settings window title bar
     $options:
     - "window": "Match the window"
     - "default": "Windows default"
     - "color": "Custom color"
-  - windowTitleBarColor: "32 32 32"
+  - windowTitleBarColor: "57 193 253"
     $name: Settings window title bar color (R G B)
-  - accentColor: "-1 -1 -1"
+  - accentColor: "57 193 253"
     #! $showIf: {settingsView: full}
     $name: Accent color (R G B)
     $description: Colour of the sliders and toggles inside this settings window. Leave blank to use the system accent colour.
@@ -1876,7 +1876,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
   - miniPlayerEnabled: true
     $name: Mini player menu
     $description: 'Off turns the mini player off: clicks set to "Open mini player menu" do nothing. Pick another action for them in Behaviour & Clicks.'
-  - placementMode: screen
+  - placementMode: near
     $name: Placement mode
     $description: Choose whether the mini player menu opens near the media player, or at a fixed position on the screen.
     $options:
@@ -2930,7 +2930,7 @@ struct DetachedBackgroundSettings {
 
 struct ModSettings {
     int          monitor              = 1;   // which display (Salyts 1.6)
-    PlayerPosition position           = PlayerPosition::TrayLeft;
+    PlayerPosition position           = PlayerPosition::TaskbarAfterWidgetsLeft;
     std::wstring albumArtLeftClick    = L"none";
     std::wstring albumArtRightClick   = L"none";
     std::wstring albumArtMiddleClick  = L"none";
@@ -3006,7 +3006,7 @@ struct ModSettings {
     int          miniPlayerSeekBarTrackOpacity = 28;
     IconStyle    miniPlayerIconStyle   = IconStyle::FluentFilled;
     bool         showMiniPlayerBorder = false;
-    MiniPlayerPlacementMode miniPlayerPlacementMode = MiniPlayerPlacementMode::Screen;
+    MiniPlayerPlacementMode miniPlayerPlacementMode = MiniPlayerPlacementMode::Near;
     int          miniPlayerHorizontalOffsetAbove = 0;
     MenuVerticalPlacement miniPlayerVerticalPlacementNear = MenuVerticalPlacement::Top;
     MenuHorizontalPlacement miniPlayerHorizontalPlacement = MenuHorizontalPlacement::Right;
@@ -3059,7 +3059,7 @@ struct ModSettings {
     std::wstring artistLineContent    = L"artist";  // artist | album | album_if_no_art
     std::wstring titleFormat          = L"";        // "%title% · %album%"; empty = plain title
     std::wstring artistFormat         = L"";        // empty = artistLineContent
-    bool         hideNativeWidgetsButton = false;
+    bool         hideNativeWidgetsButton = true;
     WidgetsHideScope hideNativeWidgetsScope = WidgetsHideScope::Both;
     bool         showWidgetsWhenIdle  = false;
     bool         hideStartButton      = false;
@@ -3070,7 +3070,7 @@ struct ModSettings {
     bool         hideLanguageButton   = false;
     bool         hideClock            = false;
     bool         hideShowDesktop      = false;
-    bool         clockHideYear        = false;
+    bool         clockHideYear        = true;
     int          infoOrder            = 2;
     bool         infoDetached             = false;
     PlayerPosition infoDetachedPosition     = PlayerPosition::TaskbarLeftEdge;
@@ -3086,7 +3086,7 @@ struct ModSettings {
     bool         showAppIcon          = false;
     AppIconCorner appIconCorner       = AppIconCorner::BottomRight;
     int          appIconSize          = 12;
-    bool         hideWhenNoMedia      = true;
+    bool         hideWhenNoMedia      = false;
     HoverEffect  playerHoverEffectMode = HoverEffect::Auto;
     HoverEffect  mediaButtonsHoverEffectMode = HoverEffect::Auto;
     bool         enableHoverAnimation = true;   // fade hover/press bg (Salyts 1.6)
@@ -3180,16 +3180,16 @@ struct ModSettings {
     bool         showRestartButton    = false;
     bool         showSuccessNotification = false;
     std::wstring settingsLanguage        = L"auto";         // XAML settings-window language code (see ResolveSettingsUiLanguage)
-    std::wstring settingsAccentColor     = L"-1 -1 -1";  // XAML settings-window accent (R G B; blank = system)
+    std::wstring settingsAccentColor     = L"57 193 253";  // XAML settings-window accent (R G B; blank = system)
     bool         settingsAnimations      = true;            // XAML settings-window motion (see MotionOn)
     bool         reportButtonInSidebar   = true;            // XAML settings-window bug button in the sidebar
     bool         sidebarIconsAboveSave   = true;            // XAML settings-window icon row above Save instead of under
-    int          settingsWindowTransparency = 0;
+    int          settingsWindowTransparency = 50;
     int          settingsWindowBlur      = 0;
-    std::wstring settingsTitleBar        = L"window";       // XAML settings-window title bar: window | default | color
-    std::wstring settingsTitleBarColor   = L"32 32 32";
-    std::wstring settingsWindowColor     = L"243 243 243$32 32 32";
-    std::wstring settingsMaterial        = L"mica";         // XAML settings-window backdrop: none | mica | mica_alt | acrylic | acrylic_thin
+    std::wstring settingsTitleBar        = L"color";       // XAML settings-window title bar: window | default | color
+    std::wstring settingsTitleBarColor   = L"57 193 253";
+    std::wstring settingsWindowColor     = L"243 243 243$13 13 13";
+    std::wstring settingsMaterial        = L"color";         // XAML settings-window backdrop: none | mica | mica_alt | acrylic | acrylic_thin
     bool         hideUnsupportedButtons  = false;
     bool         disableAlbumArtClick    = false;
     bool         separateDoubleClick     = false;
@@ -3383,7 +3383,7 @@ static constexpr SettingSpec SList(const wchar_t* key) {
 
 static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"MainSettings.PlayerSetting.monitor"),
-    SStr(L"MainSettings.PlayerSetting.position", L"tray_left"),
+    SStr(L"MainSettings.PlayerSetting.position", L"taskbar_after_widgets_left"),
     SStr(L"MainSettings.PlayerSetting.playerWidth", L"0 0"),
     SStr(L"MainSettings.PlayerSetting.playerHeight", L"40 40"),
     SStr(L"MainSettings.PlayerSetting.playerMargin", L"0 0"),
@@ -3670,7 +3670,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"AnimationSettings.smoothTrackChange", &ModSettings::smoothTrackChange),
     SBool(L"AppearanceSettings.AlbumArtDisplaySettings.morphArtShape", &ModSettings::smoothArtShape),
     SBool(L"NotificationSettings.showSuccessNotification", &ModSettings::showSuccessNotification),
-    SStr(L"PlayerMenuSettings.placementMode", L"screen"),
+    SStr(L"PlayerMenuSettings.placementMode", L"near"),
     SIntRaw(L"PlayerMenuSettings.PlayerMenuSettingsNear.miniPlayerHorizontalOffsetNear"),
     SStr(L"PlayerMenuSettings.PlayerMenuSettingsNear.miniPlayerVerticalPlacementNear", L"top"),
     SStr(L"PlayerMenuSettings.PlayerMenuSettingsScreen.miniPlayerHorizontalPlacement", L"right"),
@@ -3704,16 +3704,16 @@ static constexpr SettingSpec SETTINGS[] = {
     SInt(L"PlayerMenuSettings.miniPlayerSeekBarTrackOpacity", 0, 100, &ModSettings::miniPlayerSeekBarTrackOpacity),
     SStr(L"PlayerMenuSettings.miniPlayerIconStyle", L"fluent_filled"),
     SStr(L"SettingsWindowSettings.settingsLanguage", L"auto", &ModSettings::settingsLanguage),
-    SStr(L"SettingsWindowSettings.accentColor", L"-1 -1 -1"),
+    SStr(L"SettingsWindowSettings.accentColor", L"57 193 253"),
     SBool(L"SettingsWindowSettings.animations", &ModSettings::settingsAnimations),
     SBool(L"SettingsWindowSettings.reportButtonInSidebar", &ModSettings::reportButtonInSidebar),
     SBool(L"SettingsWindowSettings.sidebarIconsAboveSave", &ModSettings::sidebarIconsAboveSave),
-    SStr(L"SettingsWindowSettings.windowMaterial", L"mica", &ModSettings::settingsMaterial),
+    SStr(L"SettingsWindowSettings.windowMaterial", L"color", &ModSettings::settingsMaterial),
     SInt(L"SettingsWindowSettings.windowTransparency", 0, 100, &ModSettings::settingsWindowTransparency),
     SInt(L"SettingsWindowSettings.windowBlur", 0, 100, &ModSettings::settingsWindowBlur),
-    SStr(L"SettingsWindowSettings.windowTitleBar", L"window", &ModSettings::settingsTitleBar),
-    SStr(L"SettingsWindowSettings.windowTitleBarColor", L"32 32 32", &ModSettings::settingsTitleBarColor),
-    SStr(L"SettingsWindowSettings.windowColor", L"243 243 243$32 32 32", &ModSettings::settingsWindowColor),
+    SStr(L"SettingsWindowSettings.windowTitleBar", L"color", &ModSettings::settingsTitleBar),
+    SStr(L"SettingsWindowSettings.windowTitleBarColor", L"57 193 253", &ModSettings::settingsTitleBarColor),
+    SStr(L"SettingsWindowSettings.windowColor", L"243 243 243$13 13 13", &ModSettings::settingsWindowColor),
     SList(L"ContextMenuSettings.contextMenuItems"),
     SStr(L"ContextMenuSettings.repeatStyle", L"submenu"),
     SStr(L"ContextMenuSettings.shuffleStyle", L"toggle"),
@@ -3905,7 +3905,7 @@ COLD_UNOPTIMIZED static void LoadSettings() {
         APP_ICON_CORNERS, AppIconCorner::BottomRight);
     g_settings.hideNativeWidgetsScope = ParseSettingChoice(Str(L"MainSettings.NativeWidgetsSetting.hideNativeWidgetsScope", L"both"),
         WIDGETS_HIDE_SCOPES, WidgetsHideScope::Both);
-    g_settings.miniPlayerPlacementMode = ParseSettingChoice(Str(L"PlayerMenuSettings.placementMode", L"screen"),
+    g_settings.miniPlayerPlacementMode = ParseSettingChoice(Str(L"PlayerMenuSettings.placementMode", L"near"),
         MINI_PLAYER_PLACEMENT_MODES, MiniPlayerPlacementMode::Screen);
     g_settings.miniPlayerBackground = ParseSettingChoice(Str(L"PlayerMenuSettings.miniPlayerBackground", L"acrylic"),
         MINI_PLAYER_BACKGROUNDS, MiniPlayerBackground::Acrylic);
@@ -3939,7 +3939,7 @@ COLD_UNOPTIMIZED static void LoadSettings() {
 
     g_settings.monitor              = GetEffectiveMonitorSetting();
     PublishIgnoredApps(g_settings.ignoredProcesses, g_settings.allowedProcesses);
-    g_settings.position             = ParseSettingChoice(Str(L"MainSettings.PlayerSetting.position", L"tray_left"),
+    g_settings.position             = ParseSettingChoice(Str(L"MainSettings.PlayerSetting.position", L"taskbar_after_widgets_left"),
                                                          PLAYER_POSITIONS, PlayerPosition::TrayLeft);
 
     ParseMargin(L"MainSettings.PlayerSetting.playerMargin", L"0 0", g_settings.playerMarginLeft, g_settings.playerMarginRight);
@@ -4249,7 +4249,7 @@ COLD_UNOPTIMIZED static void LoadSettings() {
     g_settings.mediaButtonsHoverEffectMode = HoverMode(L"AppearanceSettings.BackgroundStyleSettings.enableMediaButtonsHoverEffect");
 
 
-    g_settings.settingsAccentColor = StrAllowEmpty(L"SettingsWindowSettings.accentColor", L"102 207 253");
+    g_settings.settingsAccentColor = StrAllowEmpty(L"SettingsWindowSettings.accentColor", L"57 193 253");
 
 
 
@@ -18229,11 +18229,15 @@ struct TrackingGroup {
     FrameworkElement positionReferenceElement = nullptr;
     // Crash breaker: a layout that never settles loops until XAML takes Explorer
     // down. Stop writing after a burst of passes that all changed something.
-    // Slow changes (the elapsed time changing width each second) don't count.
+    // Slow changes (the elapsed time changing width each second) and the song
+    // change glide (a new width every frame, on purpose) don't count. Stopped,
+    // it tries again after a while: it used to stay stuck mid-glide for good.
     int       unsettledPasses = 0;
     ULONGLONG unsettledSince = 0;
     bool      frozen = false;
+    ULONGLONG frozenSince = 0;
 };
+static constexpr ULONGLONG TRACKING_FROZEN_RETRY_MS = 3000;
 static constexpr int       TRACKING_MAX_UNSETTLED_PASSES = 40;
 static constexpr ULONGLONG TRACKING_UNSETTLED_WINDOW_MS  = 1000;
 [[clang::no_destroy]] static std::optional<std::unordered_map<std::wstring, TrackingGroup>> g_trackingGroups{std::in_place};
@@ -18339,7 +18343,12 @@ static void RecomputeTrackingGroup(const std::wstring& groupKey) {
     auto it = g_trackingGroups->find(groupKey);
     if (it == g_trackingGroups->end()) return;
     auto& grp = it->second;
-    if (!grp.anchorElement || g_unloading || grp.frozen) return;
+    if (!grp.anchorElement || g_unloading) return;
+    if (grp.frozen) {
+        if (GetTickCount64() - grp.frozenSince < TRACKING_FROZEN_RETRY_MS) return;
+        grp.frozen = false;
+        grp.unsettledPasses = 0;
+    }
     try {
         // The button went away (turned off, or recycled by the repeater):
         // give it its own margin back and leave the members where they are
@@ -18431,10 +18440,13 @@ static void RecomputeTrackingGroup(const std::wstring& groupKey) {
             grp.unsettledPasses = 0;  // the last burst was long ago, this is a new change
         if (!changedAny) {
             grp.unsettledPasses = 0;
+        } else if (g_trackChangeSb) {
+            grp.unsettledPasses = 0;
         } else if (grp.unsettledPasses++ == 0) {
             grp.unsettledSince = now;
         } else if (grp.unsettledPasses > TRACKING_MAX_UNSETTLED_PASSES) {
             grp.frozen = true;
+            grp.frozenSince = now;
             auto am = grp.anchorElement.Margin();
             Wh_Log(L"RecomputeTrackingGroup: %s never settled after %d passes, stopped tracking it "
                    L"(anchor %s, margin %.0f,%.0f,%.0f,%.0f, wanted near %.0f far %.0f)",
@@ -23011,7 +23023,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowMonitors(L"Monitor", L"MainSettings.PlayerSetting.monitor"),
         };
         {
-            auto posRows = RowPositionRows(L"Position", L"MainSettings.PlayerSetting.position", L"tray_left", positionAnchors);
+            auto posRows = RowPositionRows(L"Position", L"MainSettings.PlayerSetting.position", L"taskbar_after_widgets_left", positionAnchors);
             card.rows.insert(card.rows.end(), posRows.begin(), posRows.end());
         }
         {
@@ -23264,7 +23276,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         SettingCard windowLook;
         windowLook.title = L"Window appearance";
         windowLook.rows = {
-            WithDesc(RowCombo(L"Window material", L"SettingsWindowSettings.windowMaterial", L"mica", {
+            WithDesc(RowCombo(L"Window material", L"SettingsWindowSettings.windowMaterial", L"color", {
                          {L"none",     L"Off"},
                          {L"mica",     L"Mica"},
                          {L"mica_alt", L"Mica Alt"},
@@ -23274,18 +23286,18 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                          {L"color", L"Custom color"},
                      }),
                      L"Background of this window. Mica follows your Windows wallpaper; Acrylic shows what's behind the window. Needs Windows 11 22H2 or newer; older versions stay solid."),
-            RowColor(L"Window color", L"SettingsWindowSettings.windowColor", L"243 243 243$32 32 32"),
-            WithDesc(RowSlider(L"Transparency", L"SettingsWindowSettings.windowTransparency", L"0", 0, 100),
+            RowColor(L"Window color", L"SettingsWindowSettings.windowColor", L"243 243 243$13 13 13"),
+            WithDesc(RowSlider(L"Transparency", L"SettingsWindowSettings.windowTransparency", L"50", 0, 100),
                      XsTransparencyEnabled() ? L"0 = Windows' own look." : L"Windows' Transparency effects is off (Settings, Personalization, Colors), so the window stays solid."),
             WithDesc(RowSlider(L"Extra blur", L"SettingsWindowSettings.windowBlur", L"0", 0, 100),
                      L"0 = Windows' own blur. More uses more of your graphics card."),
-            RowCombo(L"Title bar", L"SettingsWindowSettings.windowTitleBar", L"window", {
+            RowCombo(L"Title bar", L"SettingsWindowSettings.windowTitleBar", L"color", {
                          {L"window",  L"Match the window"},
                          {L"default", L"Windows default"},
                          {L"color",   L"Custom color"},
                      }),
-            RowColor(L"Title bar color", L"SettingsWindowSettings.windowTitleBarColor", L"32 32 32"),
-            WithDesc(RowColor(L"Accent color", L"SettingsWindowSettings.accentColor", L"102 207 253"),
+            RowColor(L"Title bar color", L"SettingsWindowSettings.windowTitleBarColor", L"57 193 253"),
+            WithDesc(RowColor(L"Accent color", L"SettingsWindowSettings.accentColor", L"57 193 253"),
                      L"Colour of the sliders and toggles here."),
             WithDesc(RowBool(L"Animations", L"SettingsWindowSettings.animations"),
                      L"Off: nothing here moves. Windows' Animation effects switch does the same."),
@@ -27345,7 +27357,7 @@ struct LpPart {
 };
 static const LpPart LP_PARTS[] = {
     { L"Player", nullptr, nullptr, nullptr,
-      L"MainSettings.PlayerSetting.position", L"MainSettings.PlayerSetting.monitor", L"tray_left" },
+      L"MainSettings.PlayerSetting.position", L"MainSettings.PlayerSetting.monitor", L"taskbar_after_widgets_left" },
     { L"Album art", L"MainSettings.AlbumArtSetting.showAlbumArt", nullptr, L"MainSettings.AlbumArtSetting.albumArtDetached",
       L"MainSettings.AlbumArtSetting.albumArtDetachedPosition", L"MainSettings.AlbumArtSetting.albumArtDetachedMonitor", L"taskbar_left_edge" },
     { L"Info", L"MainSettings.TextAreaSetting.showTrackTitle", L"MainSettings.TextAreaSetting.showTrackArtist", L"MainSettings.TextAreaSetting.infoDetached",
@@ -30370,7 +30382,7 @@ static int WantedMaterial() {
     if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(hc), &hc, 0) && (hc.dwFlags & HCF_HIGHCONTRASTON))
         return 1;
     const std::wstring v = GetSettingOverride(L"SettingsWindowSettings.windowMaterial",
-                                              g_settings.settingsMaterial.empty() ? std::wstring(L"mica")
+                                              g_settings.settingsMaterial.empty() ? std::wstring(L"color")
                                                                                   : g_settings.settingsMaterial);
     if (v == L"none") return XS_MATERIAL_NONE;
     if (v == L"mica_alt") return XS_MATERIAL_MICA_ALT;

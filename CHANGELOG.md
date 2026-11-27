@@ -64,6 +64,10 @@
 - **Visualizer source button** in the icon row: switch the visualizer between the app in the player and everything on the PC. It's remembered.
 - Opens away from the taskbar on a vertical or top taskbar ("near the player"), so it stays on the screen.
 
+### New defaults
+
+- A first install puts the player left of the Widgets button, with Windows' Widgets button hidden and no year on its clock. The player stays when nothing plays, the mini player opens next to the player, and the settings window is light blue on a see-through dark color.
+
 ### Settings window
 
 - **Reorganised.** The sidebar is grouped (Player, Around the player, Windows taskbar, App) and starts on a new **Overview** page with every part's switch and a way to its page. Each part's page opens with its **Placement** (on its own: where, which monitor, what background), which used to sit on Layout. The progress bar has a page of its own.
@@ -93,6 +97,7 @@
 
 ### Fixes
 
+- A song change could leave a player placed next to a Windows button stuck behind or in front of the icons until you touched it. The width glide counted as a layout that never settles, which stopped the player from following the button for good.
 - "Taskbar -" positions on Windows builds that wrap the taskbar's frame in another container: the frame is searched a few levels down. Before, the player fell back to the tray's far right without a word; if it still can't be found, the log now says so.
 - The right-click menu opens while the mini player is open, also with "Keep menu open on click-outside". It used to do nothing until the mini player was closed.
 - Hovering the player or a part shows the same border as Windows' own taskbar buttons (dark theme), read from the taskbar: the brighter line along the top, not the bottom.
