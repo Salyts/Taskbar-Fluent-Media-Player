@@ -92,6 +92,7 @@
 
 ### Fixes
 
+- "Taskbar -" positions on Windows builds that wrap the taskbar's frame in another container: the frame is searched a few levels down. Before, the player fell back to the tray's far right without a word; if it still can't be found, the log now says so.
 - The right-click menu opens while the mini player is open, also with "Keep menu open on click-outside". It used to do nothing until the mini player was closed.
 - Hovering the player or a part shows the same border as Windows' own taskbar buttons (dark theme), read from the taskbar: the brighter line along the top, not the bottom.
 - "Show the year" off no longer leaves a slash on Windows' clock (26/11/ is 26/11): Windows' date text has invisible direction marks, which were taken for the separator.

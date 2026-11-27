@@ -17999,19 +17999,26 @@ static const wchar_t* const START_BUTTON_NAMES[] = {
     L"LaunchListButton",
 };
 
+// The taskbar's frame, searched a few levels down: a build that wraps it in one
+// more container (some newer Windows builds) otherwise sent every "Taskbar -"
+// position to the tray's far right.
 static Grid FindTaskbarRootGrid(FrameworkElement const& root) {
     FrameworkElement taskbarFrame = nullptr;
-    int count = VisualTreeHelper::GetChildrenCount(root);
-
-    for (int i = 0; i < count; i++) {
-        auto c = VisualTreeHelper::GetChild(root, i).try_as<FrameworkElement>();
-        if (c) {
-            auto className = winrt::get_class_name(c);
-            if (className == L"Taskbar.TaskbarFrame") {
-                taskbarFrame = c;
-                break;
+    std::vector<DependencyObject> level{ root };
+    for (int depth = 0; depth < 6 && !taskbarFrame && !level.empty(); depth++) {
+        std::vector<DependencyObject> next;
+        for (auto const& node : level) {
+            const int count = VisualTreeHelper::GetChildrenCount(node);
+            for (int i = 0; i < count && !taskbarFrame; i++) {
+                auto child = VisualTreeHelper::GetChild(node, i);
+                if (auto c = child.try_as<FrameworkElement>(); c && winrt::get_class_name(c) == L"Taskbar.TaskbarFrame")
+                    taskbarFrame = c;
+                else
+                    next.push_back(child);
             }
+            if (taskbarFrame) break;
         }
+        level.swap(next);
     }
 
     if (!taskbarFrame) {
@@ -18736,6 +18743,13 @@ static InjectionTarget ResolveInjectionTarget(
     {
         auto rootGrid = FindTaskbarRootGrid(root);
         if (!rootGrid) {
+            // Said once, so a report's log shows why the player sits in the tray.
+            static bool s_said = false;
+            if (!s_said) {
+                s_said = true;
+                Wh_Log(L"Placement: no Taskbar.TaskbarFrame/RootGrid on this taskbar, so \"%s\" goes to the tray's end. "
+                       L"Turn on Debug, \"Dump XAML tree on inject\" and send this log.", PositionKey(position));
+            }
             auto tf2 = FindChildByName(root, L"SystemTrayFrameGrid");
             if (auto tg2 = tf2 ? tf2.try_as<Grid>() : nullptr)
                 return {tg2, (int)tg2.ColumnDefinitions().Size()};
