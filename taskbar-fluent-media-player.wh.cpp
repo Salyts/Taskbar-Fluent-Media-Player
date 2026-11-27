@@ -7138,6 +7138,46 @@ static DWORD GetWindowsAccentColor() {
     return 0xFF0078D4;
 }
 
+// Any usual way of writing a color, as the "R G B" or "#RRGGBB" the readers
+// below know: "54, 191, 255", "rgb(54 191 255)", "54;191;255", "36BFFF",
+// "0x36bfff", "#3BF". Both halves of a light$dark pair. Anything else is
+// returned as it was. Three plain digits ("255") are a number being typed, not hex.
+static std::wstring NormalizeColorText(const std::wstring& v) {
+    if (const size_t d = v.find(L'$'); d != std::wstring::npos)
+        return NormalizeColorText(v.substr(0, d)) + L"$" + NormalizeColorText(v.substr(d + 1));
+    std::wstring s;
+    for (wchar_t c : v)
+        s += (c == L',' || c == L';' || c == L'/' || c == L'(' || c == L')' || iswspace(c)) ? L' ' : (wchar_t)towlower(c);
+    s.erase(0, s.find_first_not_of(L' '));
+    if (s.rfind(L"rgba", 0) == 0) s.erase(0, 4);
+    else if (s.rfind(L"rgb", 0) == 0) s.erase(0, 3);
+    std::vector<std::wstring> tok;
+    for (size_t i = 0; i < s.size();) {
+        const size_t j = std::min(s.find(L' ', i), s.size());
+        if (j > i) tok.push_back(s.substr(i, j - i));
+        i = j + 1;
+    }
+    auto isInt = [](const std::wstring& t) {
+        size_t i = (t[0] == L'-') ? 1 : 0;
+        if (i >= t.size()) return false;
+        for (; i < t.size(); i++) if (!iswdigit(t[i])) return false;
+        return true;
+    };
+    if ((tok.size() == 3 || tok.size() == 4) && isInt(tok[0]) && isInt(tok[1]) && isInt(tok[2]))
+        return tok[0] + L" " + tok[1] + L" " + tok[2];   // a fourth number (alpha) is the opacity setting's job
+    if (tok.size() == 1) {
+        std::wstring h = tok[0];
+        const bool marked = h[0] == L'#' || h.rfind(L"0x", 0) == 0;
+        h.erase(0, h[0] == L'#' ? 1 : h.rfind(L"0x", 0) == 0 ? 2 : 0);
+        const bool hex = !h.empty() && std::all_of(h.begin(), h.end(), [](wchar_t c) { return iswxdigit(c) != 0; });
+        if (hex && (h.size() == 6 || (h.size() == 3 && (marked || !std::all_of(h.begin(), h.end(), [](wchar_t c) { return iswdigit(c) != 0; }))))) {
+            for (auto& c : h) c = (wchar_t)towupper(c);
+            return L"#" + h;
+        }
+    }
+    return v;
+}
+
 // "#1ED760" / "#1D7" colors. Every color setting took only "R G B", so hex
 // was silently ignored.
 static bool TryParseHexColor(std::wstring_view v, BYTE& r, BYTE& g, BYTE& b) {
@@ -7167,7 +7207,8 @@ static bool TryParseHexColor(std::wstring_view v, BYTE& r, BYTE& g, BYTE& b) {
 
 // A real color written as "R G B" (each 0-255) or hex. Special values like
 // -1 -1 -1 aren't plain colors and return false.
-static bool TryParsePlainColor(const std::wstring& v, winrt::Windows::UI::Color& out) {
+static bool TryParsePlainColor(const std::wstring& typed, winrt::Windows::UI::Color& out) {
+    const std::wstring v = NormalizeColorText(typed);
     BYTE hr, hg, hb;
     if (TryParseHexColor(v, hr, hg, hb)) {
         out = {255, hr, hg, hb};
@@ -7197,7 +7238,8 @@ static std::wstring ThemeHalf(const std::wstring& v) {
     return s;
 }
 
-static winrt::Windows::UI::Color ParseColorExceptSettingsAccent(const std::wstring& colorStr, BYTE alpha) {
+static winrt::Windows::UI::Color ParseColorExceptSettingsAccent(const std::wstring& typed, BYTE alpha) {
+    const std::wstring colorStr = NormalizeColorText(typed);
     if (colorStr.find(L'$') != std::wstring::npos) return ParseColorExceptSettingsAccent(ThemeHalf(colorStr), alpha);
     {
         BYTE hr, hg, hb;
@@ -7266,7 +7308,7 @@ static winrt::Windows::UI::Color ParseColorExceptSettingsAccent(const std::wstri
 // before its first use: forward-declared, the -O2 build failed to link it.
 static winrt::Windows::UI::Color AccentColorValue() {
     // A light$dark pair used to reach the parser whole, which read the light half in both themes.
-    std::wstring c = ThemeHalf(GetSettingOverride(L"SettingsWindowSettings.accentColor", g_settings.settingsAccentColor));
+    std::wstring c = NormalizeColorText(ThemeHalf(GetSettingOverride(L"SettingsWindowSettings.accentColor", g_settings.settingsAccentColor)));
     winrt::Windows::UI::Color parsed;
     if (!c.empty() && TryParsePlainColor(c, parsed)) return parsed;
     // Album color and the Windows accent's shades. -3 -3 -3 would mean itself.
@@ -7280,7 +7322,8 @@ static winrt::Windows::UI::Color AccentColorValue() {
     return winrt::Windows::UI::Color{ 255, 0, 120, 212 };
 }
 
-static winrt::Windows::UI::Color ParseColorWithSpecialValues(const std::wstring& colorStr, BYTE alpha = 255) {
+static winrt::Windows::UI::Color ParseColorWithSpecialValues(const std::wstring& typed, BYTE alpha = 255) {
+    const std::wstring colorStr = NormalizeColorText(typed);
     if (colorStr.find(L'$') != std::wstring::npos) return ParseColorWithSpecialValues(ThemeHalf(colorStr), alpha);
     int r = 0, g = 0, b = 0;
     if (swscanf_s(colorStr.c_str(), L"%d %d %d", &r, &g, &b) == 3 && r == -3 && g == -3 && b == -3) {
@@ -26119,7 +26162,8 @@ static wuxc::Button MakeDropdown(std::vector<std::wstring> labels, int sel, std:
 
 // ---- Color picker rows ----
 // A readable name for one color value: "Accent dark 3", "Album color", "#1ED760".
-static std::wstring ColorValueName(const std::wstring& v) {
+static std::wstring ColorValueName(const std::wstring& typed) {
+    const std::wstring v = NormalizeColorText(typed);
     if (v.empty()) return Loc(L"Same as buttons");
     int r = 0, g = 0, b = 0;
     if (swscanf_s(v.c_str(), L"%d %d %d", &r, &g, &b) == 3) {
@@ -26141,7 +26185,8 @@ static std::wstring ColorValueName(const std::wstring& v) {
 }
 
 // The short name under a preset circle: "Accent", "Light 2", "Album"...
-static std::wstring PresetShortName(const std::wstring& v) {
+static std::wstring PresetShortName(const std::wstring& typed) {
+    const std::wstring v = NormalizeColorText(typed);
     if (v.empty()) return Loc(L"Buttons");
     int r = 0, g = 0, b = 0;
     if (swscanf_s(v.c_str(), L"%d %d %d", &r, &g, &b) == 3) {
@@ -26159,7 +26204,8 @@ static std::wstring PresetShortName(const std::wstring& v) {
 }
 
 // "R G B" (special values too) or hex: worth saving while the user types.
-static bool IsColorValue(const std::wstring& v) {
+static bool IsColorValue(const std::wstring& typed) {
+    const std::wstring v = NormalizeColorText(typed);
     int r, g, b;
     BYTE hr, hg, hb;
     return swscanf_s(v.c_str(), L"%d %d %d", &r, &g, &b) == 3 || TryParseHexColor(v, hr, hg, hb);

@@ -74,6 +74,7 @@
 - Window material: Blurred album cover, or a color of your own (with transparency; the window turns light or dark to suit it).
 - Scrolling text fades in and out at the edges, with its own switch and width.
 - The visualizer's "Listen to" is a choice now (the app in the player, or everything on the PC), and its power options sit in a Performance card.
+- **Colors in any form.** Every color takes `54 191 255`, `54, 191, 255`, `rgb(54, 191, 255)`, `#36BFFF`, `36BFFF`, `0x36BFFF` or `#3BF`, in the settings window and in Windhawk.
 
 ### Visualizer
 
