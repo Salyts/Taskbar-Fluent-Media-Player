@@ -19916,13 +19916,17 @@ static FrameworkElement BuildClockContainer() {
     };
     line(L"FluentMedia_ClockTime", g_settings.clockWidgetTimeFontWeight);
     line(L"FluentMedia_ClockDate", g_settings.clockWidgetDateFontWeight);
+    // Upright on a vertical taskbar too, like Windows' own clock: time over date,
+    // centered across the strip (turned, it read sideways along it).
     if (IsSidebarMode()) {
-        Border textBox;
-        textBox.Child(lines);
-        host.Children().Append(WrapSidebarText(textBox));
-    } else {
-        host.Children().Append(lines);
+        lines.Margin({ 0, 0, 0, 0 });
+        for (auto const& el : lines.Children())
+            if (auto t = el.try_as<TextBlock>()) {
+                t.HorizontalAlignment(HorizontalAlignment::Center);
+                t.TextAlignment(TextAlignment::Center);
+            }
     }
+    host.Children().Append(lines);
     host.Tapped([](auto const&, Input::TappedRoutedEventArgs const& e) {
         e.Handled(true);
         PressWinKey('N');   // the calendar, as Windows' own clock opens
