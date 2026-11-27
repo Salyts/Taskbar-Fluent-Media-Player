@@ -1936,12 +1936,15 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     $description: The square where the cover goes folds away in the mini player menu when a song has none.
   - miniPlayerLayout: full
     $name: Mini player layout
-    $description: The shape of the mini player, from the tall Full card to the one-row Bar.
+    $description: The shape of the mini player. Tall ones have the cover on top, wide ones beside the song.
     $options:
     - full: Full
+    - poster: Poster
+    - cover: Cover
     - compact: Compact
+    - tile: Tile
+    - tile_small: Small tile
     - bar: Bar
-    - card: Card
     - pill: Pill
     - wave: Wave
   - miniPlayerSeekViz: false
@@ -2983,9 +2986,12 @@ struct ModSettings {
     bool         miniPlayerHideEmptyArt = false;
     bool         miniPlayerCompact    = false;
     bool         miniPlayerBar        = false;   // one wide row
-    bool         miniPlayerCard       = false;   // cover left, the rest beside it
-    bool         miniPlayerPill       = false;   // Card as a pill, round cover
-    bool         miniPlayerWave       = false;   // Card without a cover, a big waveform seek bar
+    bool         miniPlayerTile       = false;   // cover left, the rest beside it
+    bool         miniPlayerTileSmall  = false;   // Tile, smaller
+    bool         miniPlayerPoster     = false;   // Full with the song on the left, play in a circle
+    bool         miniPlayerCover      = false;   // Full with prev and next beside the cover, play on it
+    bool         miniPlayerPill       = false;   // Tile as a pill, round cover
+    bool         miniPlayerWave       = false;   // Tile without a cover, a big waveform seek bar
     bool         miniPlayerVisualizer = false;
     bool         miniPlayerSeekViz    = false;
     bool         miniPlayerBounce     = false;
@@ -4078,7 +4084,10 @@ COLD_UNOPTIMIZED static void LoadSettings() {
         const std::wstring layout = Str(L"PlayerMenuSettings.miniPlayerLayout", L"full");
         g_settings.miniPlayerCompact = layout == L"compact";
         g_settings.miniPlayerBar     = layout == L"bar";
-        g_settings.miniPlayerCard    = layout == L"card";
+        g_settings.miniPlayerTile    = layout == L"tile" || layout == L"card";   // Card was replaced by Tile
+        g_settings.miniPlayerTileSmall = layout == L"tile_small";
+        g_settings.miniPlayerPoster  = layout == L"poster";
+        g_settings.miniPlayerCover   = layout == L"cover";
         g_settings.miniPlayerPill    = layout == L"pill";
         g_settings.miniPlayerWave    = layout == L"wave";
     }
@@ -13662,13 +13671,18 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
     // Bar: one wide row, cover and title | buttons over the seek bar | the
     // icons. It's built like Compact and laid out in a row at the end.
     const bool bar = g_settings.miniPlayerBar;
-    // Card: the cover on the left at the card's height; beside it a "now
-    // playing" line, the song, the seek bar with its times under it, and the
-    // buttons, play in a circle.
+    // Tile and Small tile: the cover on the left; beside it the song with the
+    // icons at its right, the seek bar between its times, prev / play / next.
+    // Pill and Wave are built the same way. Poster and Cover are Full
+    // rearranged: Poster has the song on the left, the times under the seek bar
+    // and play in a circle; Cover has prev and next beside the cover, play on it.
+    const bool tile = g_settings.miniPlayerTile, tileSmall = g_settings.miniPlayerTileSmall;
     const bool pill = g_settings.miniPlayerPill, wave = g_settings.miniPlayerWave;
-    const bool card = g_settings.miniPlayerCard || pill || wave;   // the three are built alike
+    const bool poster = g_settings.miniPlayerPoster, coverMode = g_settings.miniPlayerCover;
+    const bool card = tile || tileSmall || pill || wave;   // built alike
     const bool compact = g_settings.miniPlayerCompact || bar || card;
-    const double width = bar ? 660 : pill ? 440 : wave ? 460 : card ? 500 : 360;
+    const double width = bar ? 660 : pill ? 440 : wave ? 460 : tile ? 440 : tileSmall ? 360 : poster ? 320 : coverMode ? 340 : 360;
+    const Thickness cardPad = pill ? Thickness{ 16, 14, 28, 14 } : tileSmall ? Thickness{ 12, 12, 14, 12 } : Thickness{ 16, 16, 18, 16 };
     outer.MinWidth(width);
     outer.MaxWidth(width);
     if (!compact) outer.MinHeight(400);
@@ -13745,12 +13759,33 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         return wrapper;
     };
 
+    // The song with the menu's icons at its right end (Tile, Wave, Poster).
+    auto songWithIcons = [&](UIElement const& song) -> Grid {
+        Grid g;
+        ColumnDefinition c0; c0.Width({ 1.0, GridUnitType::Star });
+        ColumnDefinition c1; c1.Width({ 1.0, GridUnitType::Auto });
+        g.ColumnDefinitions().Append(c0);
+        g.ColumnDefinitions().Append(c1);
+        g.Children().Append(song);
+        if (!g_settings.hideMiniPlayerIconTray) {
+            Grid icons = BuildMiniPlayerIconTray(isLight, hasMedia);
+            icons.Background(nullptr);
+            icons.Margin({ 8, -6, -8, 0 });
+            icons.Padding({ 0, 0, 0, 0 });
+            icons.CornerRadius({ 0, 0, 0, 0 });
+            icons.VerticalAlignment(VerticalAlignment::Top);
+            Grid::SetColumn(icons, 1);
+            g.Children().Append(icons);
+        }
+        return g;
+    };
+
     Border artBorder;
     artBorder.Name(L"FluentMediaMiniPlayerArtBorder");
     // The cover fills the popup's width as a square; in the compact layout it's
     // a small square next to the title.
     artBorder.HorizontalAlignment(compact ? HorizontalAlignment::Left : HorizontalAlignment::Stretch);
-    const double artSize = pill ? 72 : card ? 156 : bar ? 56 : compact ? 72 : 300;
+    const double artSize = pill ? 72 : tile ? 112 : tileSmall ? 64 : card ? 112 : bar ? 56 : compact ? 72 : 300;
     if (compact) artBorder.Width(artSize);
     artBorder.Height(artSize);
     artBorder.SizeChanged([](winrt::Windows::Foundation::IInspectable const& sender, SizeChangedEventArgs const& e) {
@@ -13812,8 +13847,8 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
     titleBlock.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
     titleBlock.TextTrimming(TextTrimming::CharacterEllipsis);
     titleBlock.TextWrapping(TextWrapping::NoWrap);
-    titleBlock.HorizontalAlignment(compact ? HorizontalAlignment::Left : HorizontalAlignment::Center);
-    titleBlock.TextAlignment(compact ? TextAlignment::Left : TextAlignment::Center);
+    titleBlock.HorizontalAlignment(compact || poster ? HorizontalAlignment::Left : HorizontalAlignment::Center);
+    titleBlock.TextAlignment(compact || poster ? TextAlignment::Left : TextAlignment::Center);
     titleBlock.Foreground(MakeBrush(MiniTitleColor()));
     titleBlock.Margin({0, 0, 0, 4});
     {
@@ -13827,15 +13862,15 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         }
         titleBlock.Text(winrt::hstring(displayTitle));
     }
-    if (!compact) content.Children().Append(wrapDebugBorder(titleBlock, {0xFF, 0xFF, 0xFF, 0x00}));
+    if (!compact && !poster) content.Children().Append(wrapDebugBorder(titleBlock, {0xFF, 0xFF, 0xFF, 0x00}));
 
     TextBlock artistBlock;
     artistBlock.Name(L"FluentMediaMiniPlayerArtistText");
     artistBlock.FontSize(13);
     artistBlock.TextTrimming(TextTrimming::CharacterEllipsis);
     artistBlock.TextWrapping(TextWrapping::NoWrap);
-    artistBlock.HorizontalAlignment(compact ? HorizontalAlignment::Left : HorizontalAlignment::Center);
-    artistBlock.TextAlignment(compact ? TextAlignment::Left : TextAlignment::Center);
+    artistBlock.HorizontalAlignment(compact || poster ? HorizontalAlignment::Left : HorizontalAlignment::Center);
+    artistBlock.TextAlignment(compact || poster ? TextAlignment::Left : TextAlignment::Center);
     artistBlock.Opacity(0.65);
     artistBlock.Foreground(MakeBrush(MiniArtistColor()));
     artistBlock.Margin({0, 0, 0, 5});
@@ -13858,11 +13893,18 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         Grid::SetColumn(lines, 1);
         header.Children().Append(lines);
         content.Children().Append(header);
+    } else if (poster) {
+        StackPanel song;
+        song.VerticalAlignment(VerticalAlignment::Center);
+        song.Children().Append(wrapDebugBorder(titleBlock, {0xFF, 0xFF, 0xFF, 0x00}));
+        song.Children().Append(wrapDebugBorder(artistBlock, {0xFF, 0x00, 0xFF, 0x00}));
+        content.Children().Append(songWithIcons(song));
     } else {
         content.Children().Append(wrapDebugBorder(artistBlock, {0xFF, 0x00, 0xFF, 0x00}));
     }
 
     // Seek bar: elapsed | slider | duration (Salyts 1.6.1).
+    Grid seekRowRef{ nullptr };
     {
         int64_t initPos      = 0;
         int64_t initDuration = 0;
@@ -14059,6 +14101,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         seekRow.ColumnDefinitions().Append(colDuration);
         seekRow.Margin({0, 4, 0, 0});
         seekRow.VerticalAlignment(VerticalAlignment::Center);
+        seekRowRef = seekRow;
 
         Grid::SetColumn(elapsedBlock, 0);
         Grid::SetColumn(seekSlider,   1);
@@ -14123,6 +14166,27 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         content.Children().Append(seekRow);
     }
 
+    // The seek bar across, its times under its two ends (Pill, Wave, Poster).
+    auto timesUnder = [](Grid const& g) {
+        if (!g) return;
+        RowDefinition r0, r1;
+        r0.Height({ 1.0, GridUnitType::Auto });
+        r1.Height({ 1.0, GridUnitType::Auto });
+        g.RowDefinitions().Append(r0);
+        g.RowDefinitions().Append(r1);
+        for (auto const& el : g.Children()) {
+            auto fe = el.try_as<FrameworkElement>();
+            if (!fe) continue;
+            const int col = Grid::GetColumn(fe);
+            if (col == 1) { Grid::SetRow(fe, 0); Grid::SetColumn(fe, 0); Grid::SetColumnSpan(fe, 3); fe.Margin({ 0, 0, 0, 0 }); }
+            else {
+                Grid::SetRow(fe, 1);
+                fe.HorizontalAlignment(col == 0 ? HorizontalAlignment::Left : HorizontalAlignment::Right);
+                if (auto t = fe.try_as<TextBlock>()) { t.FontSize(11); t.Opacity(0.6); }
+            }
+        }
+    };
+
     StackPanel controlsRow;
     controlsRow.Name(L"FluentMediaMiniPlayerControlsRow");
     controlsRow.Orientation(Orientation::Horizontal);
@@ -14143,8 +14207,8 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
 
         Button btn;
         btn.Name(btnName);
-        btn.Width(bar || card ? 40 : 48);
-        btn.Height(bar || card ? 40 : 48);
+        btn.Width(tileSmall ? 34 : bar || card ? 40 : 48);
+        btn.Height(tileSmall ? 34 : bar || card ? 40 : 48);
         btn.Padding({1,1,1,1});
         btn.CornerRadius({4,4,4,4});
         btn.BorderThickness({0,0,0,0});
@@ -14297,6 +14361,81 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         nextBtn.BorderThickness({1, 1, 1, 1});
     }
 
+    // Play in a filled circle in the title's color, its icon in a color that reads on it.
+    auto playInCircle = [&](double d) {
+        uint32_t at = 0;
+        if (!controlsRow.Children().IndexOf(playBtn, at)) return;
+        controlsRow.Children().RemoveAt(at);
+        Grid circle;
+        winrt::Windows::UI::Xaml::Shapes::Ellipse disc;
+        disc.Width(d); disc.Height(d);
+        const auto fill = MiniTitleColor();
+        disc.Fill(MakeBrush({ 0xFF, fill.R, fill.G, fill.B }));
+        disc.IsHitTestVisible(false);
+        circle.Children().Append(disc);
+        playBtn.Width(d); playBtn.Height(d);
+        playBtn.CornerRadius({ d / 2, d / 2, d / 2, d / 2 });   // its hover shade, round too
+        if (auto icon = playBtn.Content().try_as<TextBlock>()) {
+            const bool lightDisc = (fill.R * 299 + fill.G * 587 + fill.B * 114) / 1000 > 140;
+            icon.Foreground(MakeBrush(lightDisc ? winrt::Windows::UI::Color{ 0xFF, 0x1A, 0x1A, 0x1A }
+                                                : winrt::Windows::UI::Color{ 0xFF, 0xFF, 0xFF, 0xFF }));
+        }
+        circle.Children().Append(playBtn);
+        controlsRow.Children().InsertAt(at, circle);
+    };
+
+    if (poster) {
+        artBorder.CornerRadius({ 10, 10, 10, 10 });
+        artBorder.Margin({ 0, 0, 0, 14 });
+        timesUnder(seekRowRef);
+        controlsRow.Spacing(10);
+        controlsRow.Margin({ 0, 6, 0, 12 });
+        playInCircle(52);
+    }
+
+    // Cover: prev and next beside the cover, play on it in a ring; shuffle and
+    // repeat stay under the seek bar.
+    if (coverMode) {
+        uint32_t at = 0;
+        if (content.Children().IndexOf(artBorder, at)) {
+            content.Children().RemoveAt(at);
+            for (auto b : { prevBtn, playBtn, nextBtn }) {
+                uint32_t i = 0;
+                if (controlsRow.Children().IndexOf(b, i)) controlsRow.Children().RemoveAt(i);
+            }
+            Grid around;
+            around.Margin({ -8, 0, -8, 12 });
+            for (auto w : { GridLength{ 1.0, GridUnitType::Auto }, GridLength{ 1.0, GridUnitType::Star }, GridLength{ 1.0, GridUnitType::Auto } }) {
+                ColumnDefinition col;
+                col.Width(w);
+                around.ColumnDefinitions().Append(col);
+            }
+            artBorder.Margin({ 4, 0, 4, 0 });
+            artBorder.CornerRadius({ 10, 10, 10, 10 });
+            Grid onArt;
+            onArt.Children().Append(artBorder);
+            playBtn.Width(52); playBtn.Height(52);
+            playBtn.CornerRadius({ 26, 26, 26, 26 });
+            playBtn.BorderThickness({ 2, 2, 2, 2 });
+            playBtn.BorderBrush(MakeBrush({ 0xE6, 0xFF, 0xFF, 0xFF }));
+            playBtn.Background(MakeBrush({ 0x40, 0x00, 0x00, 0x00 }));
+            if (auto icon = playBtn.Content().try_as<TextBlock>()) {
+                icon.Foreground(MakeBrush({ 0xFF, 0xFF, 0xFF, 0xFF }));   // white on the cover, whatever the theme
+                icon.FontSize(20);
+            }
+            onArt.Children().Append(playBtn);
+            Grid::SetColumn(prevBtn, 0);
+            Grid::SetColumn(onArt, 1);
+            Grid::SetColumn(nextBtn, 2);
+            around.Children().Append(prevBtn);
+            around.Children().Append(onArt);
+            around.Children().Append(nextBtn);
+            content.Children().InsertAt(at, around);
+            controlsRow.Spacing(16);
+            controlsRow.Margin({ 0, 6, 0, 10 });
+        }
+    }
+
     content.Children().Append(wrapDebugBorder(controlsRow, {0xFF, 0x00, 0x00, 0xFF}));
     if (g_settings.miniPlayerVisualizer && !bar && !card) {
         if (auto bars = BuildMiniPlayerVisualizer()) content.Children().Append(bars);
@@ -14344,7 +14483,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         g_miniPlayerSessionScrollRef = nullptr;
     }
 
-    const bool showIconTray = !g_settings.hideMiniPlayerIconTray && !bar && !card;   // Bar and Card: the icons sit inside
+    const bool showIconTray = !g_settings.hideMiniPlayerIconTray && !bar && !card && !poster;   // these have the icons inside
 
     if (card) {
         FrameworkElement header{ nullptr }, seek{ nullptr }, controls{ nullptr };
@@ -14365,103 +14504,49 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         if (headerGrid && lines) {
             content.Children().Clear();
             headerGrid.Margin({ 0, 0, 0, 0 });
-            artBorder.Margin({ 0, 0, wave ? 0.0 : pill ? 16.0 : 20.0, 0 });
-            const double artR = pill ? artSize / 2 : 10;   // Pill: a round cover
+            artBorder.Margin({ 0, 0, wave ? 0.0 : tileSmall ? 12.0 : 16.0, 0 });
+            const double artR = pill ? artSize / 2 : tileSmall ? 6 : 10;   // Pill: a round cover
             artBorder.CornerRadius({ artR, artR, artR, artR });
             if (wave) artBorder.Visibility(Visibility::Collapsed);
             artBorder.VerticalAlignment(VerticalAlignment::Center);
             lines.VerticalAlignment(VerticalAlignment::Center);
-            titleBlock.FontSize(pill ? 15 : 18);
-            titleBlock.Margin({ 0, 2, 0, 2 });
-            artistBlock.FontSize(12);
-            artistBlock.Margin({ 0, 0, 0, pill ? 4.0 : 10.0 });
+            titleBlock.FontSize(tileSmall ? 14 : pill ? 15 : 16);
+            titleBlock.Margin({ 0, 0, 0, 1 });
+            artistBlock.FontSize(tileSmall ? 11 : 12);
+            artistBlock.Margin({ 0, 0, 0, tileSmall ? 2.0 : pill ? 4.0 : 6.0 });
 
-            // "NOW PLAYING", with the icons at the right end of its line
-            Grid top;
-            top.Margin({ 0, 0, 0, 2 });
-            TextBlock caption;
+            // The song, with the icons at its right (no room for them on the pill).
             {
-                std::wstring text = Loc(L"Now playing");
-                std::wstring upper(text.size() + 8, L'\0');
-                const int n = LCMapStringEx(LOCALE_NAME_USER_DEFAULT, LCMAP_UPPERCASE, text.c_str(), (int)text.size(),
-                                            upper.data(), (int)upper.size(), nullptr, nullptr, 0);
-                caption.Text(winrt::hstring{ n > 0 ? upper.substr(0, n) : text });
+                std::vector<UIElement> song;
+                for (auto const& el : lines.Children()) song.push_back(el);
+                lines.Children().Clear();
+                StackPanel two;
+                two.VerticalAlignment(VerticalAlignment::Center);
+                for (auto const& el : song) two.Children().Append(el);
+                if (pill) lines.Children().Append(two);
+                else lines.Children().Append(songWithIcons(two));
             }
-            caption.FontSize(10);
-            caption.CharacterSpacing(120);
-            caption.Opacity(0.55);
-            caption.Foreground(MakeBrush(MiniArtistColor()));
-            caption.VerticalAlignment(VerticalAlignment::Center);
-            top.Children().Append(caption);
-            if (!g_settings.hideMiniPlayerIconTray) {
-                Grid icons = BuildMiniPlayerIconTray(isLight, hasMedia);
-                icons.Background(nullptr);
-                icons.Margin({ 0, -8, -8, -8 });
-                icons.Padding({ 0, 0, 0, 0 });
-                icons.CornerRadius({ 0, 0, 0, 0 });
-                icons.HorizontalAlignment(HorizontalAlignment::Right);
-                icons.VerticalAlignment(VerticalAlignment::Center);
-                top.Children().Append(icons);
-            }
-            if (!pill) lines.Children().InsertAt(0, top);   // the pill has no room for it
 
-            // The seek bar across, its times under its two ends.
+            // Tiles keep the times beside the seek bar; Pill and Wave put them under it.
             if (seek) {
-                if (auto g = FindChildByName(seek, L"FluentMediaMiniPlayerSeekRow").try_as<Grid>(); g || (g = seek.try_as<Grid>())) {
-                    RowDefinition r0, r1;
-                    r0.Height({ 1.0, GridUnitType::Auto });
-                    r1.Height({ 1.0, GridUnitType::Auto });
-                    g.RowDefinitions().Append(r0);
-                    g.RowDefinitions().Append(r1);
-                    for (auto const& el : g.Children()) {
-                        auto fe = el.try_as<FrameworkElement>();
-                        if (!fe) continue;
-                        const int col = Grid::GetColumn(fe);
-                        if (col == 1) { Grid::SetRow(fe, 0); Grid::SetColumn(fe, 0); Grid::SetColumnSpan(fe, 3); fe.Margin({ 0, 0, 0, 0 }); }
-                        else {
-                            Grid::SetRow(fe, 1);
-                            fe.HorizontalAlignment(col == 0 ? HorizontalAlignment::Left : HorizontalAlignment::Right);
-                            if (auto t = fe.try_as<TextBlock>()) { t.FontSize(11); t.Opacity(0.6); }
-                        }
-                    }
-                }
-                seek.Margin({ 0, 0, 0, 2 });
+                if (pill || wave) timesUnder(seekRowRef);
+                seek.Margin({ 0, tileSmall ? 0.0 : 2.0, 0, 2 });
                 lines.Children().Append(seek);
             }
 
-            // prev, play in a circle, next
             if (controls) {
-                if (!pill && !wave) {   // Card keeps to three
+                if (tile || tileSmall) {   // tiles keep to three
                     shuffleBtn.Visibility(Visibility::Collapsed);
                     repeatBtn.Visibility(Visibility::Collapsed);
+                    if (auto icon = playBtn.Content().try_as<TextBlock>()) icon.FontSize(tileSmall ? 18 : 22);
                 }
-                if (auto row = FindChildByName(controls, L"FluentMediaMiniPlayerControlsRow").try_as<StackPanel>(); row || (row = controls.try_as<StackPanel>())) {
-                    row.Spacing(12);
-                    uint32_t at = 0;
-                    if (row.Children().IndexOf(playBtn, at)) {
-                        row.Children().RemoveAt(at);
-                        Grid circle;
-                        winrt::Windows::UI::Xaml::Shapes::Ellipse disc;
-                        disc.Width(40); disc.Height(40);
-                        const auto fill = MiniTitleColor();
-                        disc.Fill(MakeBrush({ 0xFF, fill.R, fill.G, fill.B }));
-                        disc.IsHitTestVisible(false);
-                        circle.Children().Append(disc);
-                        playBtn.CornerRadius({ 20, 20, 20, 20 });   // its hover shade, round too
-                        if (auto icon = playBtn.Content().try_as<TextBlock>()) {
-                            const bool lightDisc = (fill.R * 299 + fill.G * 587 + fill.B * 114) / 1000 > 140;
-                            icon.Foreground(MakeBrush(lightDisc ? winrt::Windows::UI::Color{ 0xFF, 0x1A, 0x1A, 0x1A }
-                                                                : winrt::Windows::UI::Color{ 0xFF, 0xFF, 0xFF, 0xFF }));
-                        }
-                        circle.Children().Append(playBtn);
-                        row.Children().InsertAt(at, circle);
-                    }
-                }
-                controls.Margin({ 0, 2, 0, 0 });
+                controlsRow.Spacing(tileSmall ? 6 : 12);
+                if (pill || wave) playInCircle(40);
+                controls.Margin({ 0, tileSmall ? 0.0 : 2.0, 0, 0 });
                 lines.Children().Append(controls);
             }
             content.Children().Append(header);
-            bg.Padding(pill ? Thickness{ 16, 14, 28, 14 } : Thickness{ 20, 20, 20, 20 });
+            bg.Padding(cardPad);
         }
     }
 
@@ -14547,7 +14632,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         contentBackground.Margin({-16, -16, -16, 0});
     } else {
         contentBackground.CornerRadius({MiniPlayerCornerRadius(), MiniPlayerCornerRadius(), MiniPlayerCornerRadius(), MiniPlayerCornerRadius()});
-        contentBackground.Margin(bar ? Thickness{-16, -12, -16, -12} : pill ? Thickness{-16, -14, -28, -14} : card ? Thickness{-20, -20, -20, -20} : Thickness{-16, -16, -16, -16});
+        contentBackground.Margin(bar ? Thickness{-16, -12, -16, -12} : card ? Thickness{-cardPad.Left, -cardPad.Top, -cardPad.Right, -cardPad.Bottom} : Thickness{-16, -16, -16, -16});
     }
     Grid::SetRow(contentBackground, 0);
     ApplyMiniPlayerBackground(contentBackground, isLight, thumbBytes, thumbHash);
@@ -22427,9 +22512,10 @@ COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
         WithDesc(RowBool(L"Hide the cover area without a cover", L"PlayerMenuSettings.miniPlayerHideEmptyArt"),
                  L"The cover's square folds away when a song has none."),
         WithDesc(RowCombo(L"Mini player layout", L"PlayerMenuSettings.miniPlayerLayout", L"full",
-                          { {L"full", L"Full"}, {L"compact", L"Compact"}, {L"bar", L"Bar"}, {L"card", L"Card"},
-                            {L"pill", L"Pill"}, {L"wave", L"Wave"} }),
-                 L"Bar is one wide row. Card puts the cover beside the song, Pill is a rounded pill with a round cover, Wave a large waveform seek bar with no cover."),
+                          { {L"full", L"Full"}, {L"poster", L"Poster"}, {L"cover", L"Cover"},
+                            {L"compact", L"Compact"}, {L"tile", L"Tile"}, {L"tile_small", L"Small tile"},
+                            {L"bar", L"Bar"}, {L"pill", L"Pill"}, {L"wave", L"Wave"} }),
+                 L"Tall: Full, Poster (play in a circle), Cover (the buttons on and beside the cover). Wide: Compact, Tile, Small tile, Bar (one row). Pill has a round cover; Wave a large waveform seek bar."),
         WithDesc(RowBool(L"Seek bar as visualizer", L"PlayerMenuSettings.miniPlayerSeekViz"),
                  L"Bars that move with the music. The played part is in full color; drag it to seek."),
         WithDesc(RowBool(L"Visualizer in the mini player", L"PlayerMenuSettings.miniPlayerVisualizer"),
@@ -24653,7 +24739,11 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"The weather from Windows' Widgets button.", L"Погода з кнопки віджетів Windows.", L"Погода с кнопки виджетов Windows.", L"Das Wetter von der Widgets-Schaltfläche von Windows.", L"विंडोज़ के विजेट बटन से मौसम।", L"来自 Windows 小组件按钮的天气。", L"來自 Windows 小工具按鈕的天氣。", L"El tiempo del botón de widgets de Windows.", L"La météo du bouton Widgets de Windows.", L"O clima do botão de widgets do Windows.", L"Il meteo dal pulsante Widget di Windows.", L"Pogoda z przycisku widżetów Windows.", L"Windows'un Widget düğmesindeki hava durumu.", L"Windows のウィジェット ボタンの天気。", L"Windows 위젯 단추의 날씨." },
     { L"Pill", L"Пігулка", L"Пилюля", L"Pille", L"पिल", L"胶囊", L"膠囊", L"Píldora", L"Pilule", L"Pílula", L"Pillola", L"Pigułka", L"Hap", L"ピル", L"알약" },
     { L"Wave", L"Хвиля", L"Волна", L"Welle", L"तरंग", L"波形", L"波形", L"Onda", L"Onde", L"Onda", L"Onda", L"Fala", L"Dalga", L"ウェーブ", L"웨이브" },
-    { L"Bar is one wide row. Card puts the cover beside the song, Pill is a rounded pill with a round cover, Wave a large waveform seek bar with no cover.", L"Смуга — один широкий рядок. Картка — обкладинка біля пісні, Пігулка — заокруглена пігулка з круглою обкладинкою, Хвиля — велика хвиля перемотування без обкладинки.", L"Полоса — одна широкая строка. Карточка — обложка рядом с песней, Пилюля — скруглённая пилюля с круглой обложкой, Волна — большая волна перемотки без обложки.", L"Leiste ist eine breite Zeile. Karte zeigt das Cover neben dem Song, Pille ist eine abgerundete Pille mit rundem Cover, Welle eine große Wellenform-Suchleiste ohne Cover.", L"बार एक चौड़ी पंक्ति है। कार्ड में कवर गाने के पास, पिल गोल कवर वाली गोल गोली, तरंग बिना कवर के बड़ी वेवफ़ॉर्म सीक बार।", L"横条：一整行宽条。卡片：封面在歌曲旁；胶囊：圆角胶囊配圆形封面；波形：无封面的大波形进度条。", L"橫條：一整列寬條。卡片：封面在歌曲旁；膠囊：圓角膠囊配圓形封面；波形：無封面的大波形進度列。", L"Barra es una fila ancha. Tarjeta pone la carátula junto a la canción, Píldora es una píldora redondeada con carátula redonda, Onda una gran barra de onda sin carátula.", L"Barre est une ligne large. Carte met la pochette à côté du morceau, Pilule est une pilule arrondie avec une pochette ronde, Onde une grande barre en forme d'onde sans pochette.", L"Barra é uma linha larga. Cartão põe a capa ao lado da música, Pílula é uma pílula arredondada com capa redonda, Onda uma grande barra de onda sem capa.", L"Barra è una riga larga. Scheda mette la copertina accanto al brano, Pillola è una pillola arrotondata con copertina rotonda, Onda una grande barra a onda senza copertina.", L"Pasek to jeden szeroki wiersz. Karta to okładka obok utworu, Pigułka to zaokrąglona pigułka z okrągłą okładką, Fala to duży pasek fali bez okładki.", L"Çubuk tek geniş bir satırdır. Kart kapağı şarkının yanına koyar, Hap yuvarlak kapaklı yuvarlatılmış bir haptır, Dalga kapaksız büyük bir dalga arama çubuğudur.", L"バーは 1 行の横長表示。カードは曲の横にカバー、ピルは丸いカバー付きの丸いピル、ウェーブはカバーなしの大きな波形シーク バーです。", L"막대는 넓은 한 줄입니다. 카드는 곡 옆에 커버, 알약은 둥근 커버가 있는 둥근 알약, 웨이브는 커버 없는 큰 파형 탐색 막대입니다." },
+    { L"Poster", L"Постер", L"Постер", L"Poster", L"पोस्टर", L"海报", L"海報", L"Póster", L"Affiche", L"Pôster", L"Poster", L"Plakat", L"Poster", L"ポスター", L"포스터" },
+    { L"Cover", L"Обкладинка", L"Обложка", L"Cover", L"कवर", L"封面", L"封面", L"Portada", L"Pochette", L"Capa", L"Copertina", L"Okładka", L"Kapak", L"カバー", L"커버" },
+    { L"Tile", L"Плитка", L"Плитка", L"Kachel", L"टाइल", L"磁贴", L"磚", L"Mosaico", L"Vignette", L"Bloco", L"Riquadro", L"Kafelek", L"Kutucuk", L"タイル", L"타일" },
+    { L"Small tile", L"Мала плитка", L"Маленькая плитка", L"Kleine Kachel", L"छोटी टाइल", L"小磁贴", L"小磚", L"Mosaico pequeño", L"Petite vignette", L"Bloco pequeno", L"Riquadro piccolo", L"Mały kafelek", L"Küçük kutucuk", L"小さいタイル", L"작은 타일" },
+    { L"Tall: Full, Poster (play in a circle), Cover (the buttons on and beside the cover). Wide: Compact, Tile, Small tile, Bar (one row). Pill has a round cover; Wave a large waveform seek bar.", L"Високі: Повний, Постер (відтворення в колі), Обкладинка (кнопки на обкладинці й поруч). Широкі: Компактний, Плитка, Мала плитка, Смуга (один рядок). Пігулка має круглу обкладинку; Хвиля — велику смугу перемотування-хвилю.", L"Высокие: Полный, Постер (воспроизведение в круге), Обложка (кнопки на обложке и рядом). Широкие: Компактный, Плитка, Маленькая плитка, Полоса (одна строка). У Пилюли круглая обложка; у Волны — большая полоса перемотки-волна.", L"Hoch: Voll, Poster (Wiedergabe im Kreis), Cover (die Tasten auf und neben dem Cover). Breit: Kompakt, Kachel, Kleine Kachel, Leiste (eine Zeile). Pille hat ein rundes Cover; Welle eine große Wellenform-Suchleiste.", L"लंबे: पूर्ण, पोस्टर (वृत्त में चलाएँ), कवर (बटन कवर पर और उसके बगल में)। चौड़े: कॉम्पैक्ट, टाइल, छोटी टाइल, बार (एक पंक्ति)। पिल में गोल कवर है; तरंग में बड़ी तरंग वाली सीक बार।", L"竖版：完整、海报（播放键在圆中）、封面（按钮在封面上和两侧）。横版：紧凑、磁贴、小磁贴、横条（一行）。胶囊带圆形封面；波形是大号波形进度条。", L"直版：完整、海報（播放鍵在圓中）、封面（按鈕在封面上和兩側）。橫版：精簡、磚、小磚、橫條（一行）。膠囊有圓形封面；波形是大型波形進度列。", L"Altos: Completo, Póster (reproducir en un círculo), Portada (los botones sobre la portada y a sus lados). Anchos: Compacto, Mosaico, Mosaico pequeño, Barra (una fila). Píldora tiene portada redonda; Onda, una gran barra de búsqueda en forma de onda.", L"Hauts : Complet, Affiche (lecture dans un cercle), Pochette (les boutons sur la pochette et à côté). Larges : Compact, Vignette, Petite vignette, Barre (une ligne). Pilule a une pochette ronde ; Onde, une grande barre de progression en forme d'onde.", L"Altos: Completo, Pôster (reproduzir em um círculo), Capa (os botões sobre a capa e ao lado). Largos: Compacto, Bloco, Bloco pequeno, Barra (uma linha). Pílula tem capa redonda; Onda, uma grande barra de busca em forma de onda.", L"Alti: Completo, Poster (riproduci in un cerchio), Copertina (i pulsanti sulla copertina e ai lati). Larghi: Compatto, Riquadro, Riquadro piccolo, Barra (una riga). Pillola ha la copertina rotonda; Onda una grande barra di avanzamento a forma d'onda.", L"Wysokie: Pełny, Plakat (odtwarzanie w kółku), Okładka (przyciski na okładce i obok). Szerokie: Kompaktowy, Kafelek, Mały kafelek, Pasek (jeden wiersz). Pigułka ma okrągłą okładkę; Fala dużą falę jako pasek przewijania.", L"Uzun: Tam, Poster (oynat bir dairede), Kapak (düğmeler kapağın üstünde ve yanında). Geniş: Kompakt, Kutucuk, Küçük kutucuk, Çubuk (tek satır). Hap yuvarlak kapaklıdır; Dalga büyük bir dalga biçimli arama çubuğudur.", L"縦長: フル、ポスター (再生ボタンを円で表示)、カバー (ボタンをカバーの上と横に配置)。横長: コンパクト、タイル、小さいタイル、バー (1 行)。ピルは丸いカバー、ウェーブは大きな波形のシーク バーです。", L"세로형: 전체, 포스터(재생 버튼이 원 안에), 커버(버튼이 커버 위와 양옆에). 가로형: 컴팩트, 타일, 작은 타일, 바(한 줄). 알약은 둥근 커버, 웨이브는 큰 파형 탐색 막대입니다." },
     { L"Compact is a short card with a small cover next to the title. Bar is one wide row, like a music app's player bar. Card puts the cover on the left and the song, seek bar and buttons beside it.", L"Компактний — невелика картка з маленькою обкладинкою біля назви. Смуга — один широкий рядок, як панель плеєра. Картка — обкладинка ліворуч, а пісня, смуга перемотування й кнопки поруч.", L"Компактный — небольшая карточка с маленькой обложкой рядом с названием. Полоса — одна широкая строка, как панель плеера. Карточка — обложка слева, а песня, полоса перемотки и кнопки рядом.", L"Kompakt ist eine kurze Karte mit kleinem Cover neben dem Titel. Leiste ist eine breite Zeile wie eine Player-Leiste. Karte zeigt das Cover links, Song, Suchleiste und Tasten daneben.", L"कॉम्पैक्ट छोटा कार्ड है, शीर्षक के पास छोटा कवर। बार एक चौड़ी पंक्ति है, प्लेयर बार जैसी। कार्ड में कवर बाईं ओर, और गाना, सीक बार व बटन उसके पास।", L"紧凑：较短的卡片，小封面在标题旁。横条：一整行宽条，像播放栏。卡片：封面在左，歌曲、进度条和按钮在旁边。", L"精簡：較短的卡片，小封面在標題旁。橫條：一整列寬條，像播放列。卡片：封面在左，歌曲、進度列和按鈕在旁邊。", L"Compacto es una tarjeta corta con una carátula pequeña junto al título. Barra es una fila ancha, como una barra de reproducción. Tarjeta pone la carátula a la izquierda y la canción, la barra y los botones al lado.", L"Compact est une carte courte avec une petite pochette à côté du titre. Barre est une ligne large, comme une barre de lecture. Carte met la pochette à gauche, et le morceau, la barre et les boutons à côté.", L"Compacto é um cartão curto com uma capa pequena ao lado do título. Barra é uma linha larga, como uma barra de player. Cartão põe a capa à esquerda e a música, a barra e os botões ao lado.", L"Compatto è una scheda corta con una copertina piccola accanto al titolo. Barra è una riga larga, come una barra del lettore. Scheda mette la copertina a sinistra e brano, barra e pulsanti accanto.", L"Kompaktowy to krótka karta z małą okładką obok tytułu. Pasek to jeden szeroki wiersz, jak pasek odtwarzacza. Karta to okładka po lewej, a obok utwór, pasek przewijania i przyciski.", L"Kompakt, başlığın yanında küçük kapaklı kısa bir karttır. Çubuk, oynatıcı çubuğu gibi tek geniş bir satırdır. Kart, kapağı sola koyar; şarkı, arama çubuğu ve düğmeler yanındadır.", L"コンパクトは、タイトルの横に小さなカバーが付いた短いカードです。バーはプレーヤー バーのような 1 行の横長表示です。カードは左にカバー、その横に曲、シーク バー、ボタンを表示します。", L"간결은 제목 옆에 작은 커버가 있는 짧은 카드입니다. 막대는 플레이어 막대 같은 넓은 한 줄입니다. 카드는 왼쪽에 커버, 그 옆에 곡, 탐색 막대, 버튼을 둡니다." },
     { L"Visualizer in the mini player", L"Візуалізатор у міні-програвачі", L"Визуализатор в мини-плеере", L"Visualizer im Mini-Player", L"मिनी प्लेयर में विज़ुअलाइज़र", L"迷你播放器中的可视化", L"迷你播放器中的視覺化", L"Visualizador en el minirreproductor", L"Visualiseur dans le mini-lecteur", L"Visualizador no miniplayer", L"Visualizzatore nel mini player", L"Wizualizer w mini odtwarzaczu", L"Mini oynatıcıda görselleştirici", L"ミニ プレーヤーにビジュアライザー", L"미니 플레이어의 비주얼라이저" },
     { L"Bars under the buttons that move with the music.", L"Смужки під кнопками, що рухаються в такт музиці.", L"Полоски под кнопками, двигающиеся под музыку.", L"Balken unter den Tasten, die sich mit der Musik bewegen.", L"बटनों के नीचे बार जो संगीत के साथ हिलते हैं।", L"按钮下方随音乐跳动的频谱条。", L"按鈕下方隨音樂跳動的頻譜條。", L"Barras bajo los botones que se mueven con la música.", L"Des barres sous les boutons qui bougent avec la musique.", L"Barras sob os botões que se movem com a música.", L"Barre sotto i pulsanti che si muovono con la musica.", L"Słupki pod przyciskami poruszające się z muzyką.", L"Düğmelerin altında müzikle hareket eden çubuklar.", L"ボタンの下で音楽に合わせて動くバー。", L"버튼 아래에서 음악에 맞춰 움직이는 막대." },

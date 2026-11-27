@@ -54,7 +54,7 @@
 ### Mini player
 
 - **Compact layout.** A short card: a small cover next to the title and artist, then the seek bar and buttons (Mini Player Menu, "Mini player layout").
-- **Card, Pill and Wave layouts for the mini player.** Card: the cover on the left, the song, seek bar and buttons beside it, play in a circle. Pill: a rounded pill with a round cover. Wave: no cover, the song over a large waveform seek bar.
+- **More mini player layouts, sorted tall to wide.** Poster: Full with the song on the left, the times under the seek bar and play in a circle. Cover: prev and next beside the cover and play on it. Tile and Small tile: the cover on the left, the song with the icons at its right, the seek bar between its times, prev, play and next (Tile replaces Card; a saved Card opens as Tile). Pill: a rounded pill with a round cover. Wave: no cover, the song over a large waveform seek bar.
 - **Bar layout for the mini player.** One wide row like a music app's player bar: the cover and title on the left, the buttons over the seek bar in the middle, the icons on the right (Mini player menu, Mini player layout).
 - **Seek bar as visualizer.** The mini player's seek bar can be drawn as bars that move with the music, the played part in full color and the rest dimmed. Click or drag on it to seek.
 - **Visualizer in the mini player.** Bars under the buttons that move with the music. It works even with the player's own visualizer off.
