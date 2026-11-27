@@ -7160,6 +7160,8 @@ static DWORD GetWindowsAccentColor() {
 static std::wstring NormalizeColorText(const std::wstring& v) {
     if (const size_t d = v.find(L'$'); d != std::wstring::npos)
         return NormalizeColorText(v.substr(0, d)) + L"$" + NormalizeColorText(v.substr(d + 1));
+    if (const size_t g = v.find(L'>'); g != std::wstring::npos)
+        return NormalizeColorText(v.substr(0, g)) + L">" + NormalizeColorText(v.substr(g + 1));
     std::wstring s;
     for (wchar_t c : v)
         s += (c == L',' || c == L';' || c == L'/' || c == L'(' || c == L')' || iswspace(c)) ? L' ' : (wchar_t)towlower(c);
@@ -7224,6 +7226,7 @@ static bool TryParseHexColor(std::wstring_view v, BYTE& r, BYTE& g, BYTE& b) {
 // -1 -1 -1 aren't plain colors and return false.
 static bool TryParsePlainColor(const std::wstring& typed, winrt::Windows::UI::Color& out) {
     const std::wstring v = NormalizeColorText(typed);
+    if (v.find(L'>') != std::wstring::npos) return false;   // a gradient isn't one color
     BYTE hr, hg, hb;
     if (TryParseHexColor(v, hr, hg, hb)) {
         out = {255, hr, hg, hb};
@@ -7256,6 +7259,8 @@ static std::wstring ThemeHalf(const std::wstring& v) {
 static winrt::Windows::UI::Color ParseColorExceptSettingsAccent(const std::wstring& typed, BYTE alpha) {
     const std::wstring colorStr = NormalizeColorText(typed);
     if (colorStr.find(L'$') != std::wstring::npos) return ParseColorExceptSettingsAccent(ThemeHalf(colorStr), alpha);
+    if (const size_t g = colorStr.find(L'>'); g != std::wstring::npos)   // a gradient: its first color
+        return ParseColorExceptSettingsAccent(colorStr.substr(0, g), alpha);
     {
         BYTE hr, hg, hb;
         if (TryParseHexColor(colorStr, hr, hg, hb)) return {alpha, hr, hg, hb};
@@ -7295,6 +7300,16 @@ static winrt::Windows::UI::Color ParseColorExceptSettingsAccent(const std::wstri
                     auto c = UISettings().GetColorValue(colorType);
                     return winrt::Windows::UI::Color{alpha, c.R, c.G, c.B};
                 } catch (...) { LOG_IGNORED_EXCEPTION(); }
+            }
+
+            if (r == -5 && g == -5 && b == -5) {   // the album's second color (the album gradient's end)
+                if (g_cachedPaletteHash == 0) {
+                    const DWORD accent = GetWindowsAccentColor();
+                    return winrt::Windows::UI::Color{alpha,
+                        (BYTE)((accent >> 16) & 0xFF), (BYTE)((accent >> 8) & 0xFF), (BYTE)(accent & 0xFF)};
+                }
+                return winrt::Windows::UI::Color{alpha,
+                    g_cachedAlbumPalette.secondary.R, g_cachedAlbumPalette.secondary.G, g_cachedAlbumPalette.secondary.B};
             }
 
             if (r == -2 && g == -2 && b == -2) {
@@ -7340,6 +7355,8 @@ static winrt::Windows::UI::Color AccentColorValue() {
 static winrt::Windows::UI::Color ParseColorWithSpecialValues(const std::wstring& typed, BYTE alpha = 255) {
     const std::wstring colorStr = NormalizeColorText(typed);
     if (colorStr.find(L'$') != std::wstring::npos) return ParseColorWithSpecialValues(ThemeHalf(colorStr), alpha);
+    if (const size_t g = colorStr.find(L'>'); g != std::wstring::npos)   // a gradient: its first color
+        return ParseColorWithSpecialValues(colorStr.substr(0, g), alpha);
     int r = 0, g = 0, b = 0;
     if (swscanf_s(colorStr.c_str(), L"%d %d %d", &r, &g, &b) == 3 && r == -3 && g == -3 && b == -3) {
         auto c = AccentColorValue();
@@ -7350,6 +7367,50 @@ static winrt::Windows::UI::Color ParseColorWithSpecialValues(const std::wstring&
 
 static winrt::Windows::UI::Color ParseColorWithThemeSupport(const std::wstring& colorStr, BYTE alpha) {
     return ParseColorWithSpecialValues(colorStr, alpha);   // takes the theme's half of a light$dark pair itself
+}
+
+// A color setting can be a gradient: "first>second", each end any color form,
+// in each half of a light$dark pair. The album gradient is the album's color to
+// its second color. Readers that take one color get the first end.
+static constexpr wchar_t ALBUM_GRADIENT[] = L"-2 -2 -2>-5 -5 -5";
+
+// The two ends of the theme's half, when it's a gradient.
+static bool ColorSettingEnds(const std::wstring& value, BYTE alpha,
+                             winrt::Windows::UI::Color& first, winrt::Windows::UI::Color& second) {
+    const std::wstring half = ThemeHalf(NormalizeColorText(value));
+    const size_t g = half.find(L'>');
+    if (g == std::wstring::npos) return false;
+    first  = ParseColorWithSpecialValues(half.substr(0, g), alpha);
+    second = ParseColorWithSpecialValues(half.substr(g + 1), alpha);
+    return true;
+}
+
+// What a color setting paints with: one color, or its gradient left to right.
+static Brush ColorSettingBrush(const std::wstring& value, BYTE alpha) {
+    winrt::Windows::UI::Color a, b;
+    if (!ColorSettingEnds(value, alpha, a, b)) return MakeBrush(ParseColorWithSpecialValues(value, alpha));
+    try {
+        winrt::Windows::UI::Xaml::Media::LinearGradientBrush brush;
+        brush.StartPoint({ 0.0f, 0.5f });
+        brush.EndPoint({ 1.0f, 0.5f });
+        winrt::Windows::UI::Xaml::Media::GradientStop s0, s1;
+        s0.Color(a); s0.Offset(0.0);
+        s1.Color(b); s1.Offset(1.0);
+        brush.GradientStops().Append(s0);
+        brush.GradientStops().Append(s1);
+        return brush;
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    return MakeBrush(a);
+}
+
+// Two values joined into one gradient, theme half by theme half.
+static std::wstring JoinGradient(const std::wstring& a, const std::wstring& b) {
+    if (a.find(L'$') == std::wstring::npos && b.find(L'$') == std::wstring::npos) return a + L">" + b;
+    auto half = [](const std::wstring& v, bool dark) {
+        const size_t d = v.find(L'$');
+        return d == std::wstring::npos ? v : dark ? v.substr(d + 1) : v.substr(0, d);
+    };
+    return half(a, false) + L">" + half(b, false) + L"$" + half(a, true) + L">" + half(b, true);
 }
 
 static winrt::Windows::UI::Color TextColor() {
@@ -7365,20 +7426,21 @@ static winrt::Windows::UI::Color ArtistColor() {
 // The mini player always shows the title on top, so it undoes the swap
 // LoadSettings made for the taskbar (see swapTitleArtist there).
 static winrt::Windows::UI::Color MiniTitleColor()  { return g_settings.swapTitleArtist ? ArtistColor() : TextColor(); }
-static winrt::Windows::UI::Color MiniArtistColor() { return g_settings.swapTitleArtist ? TextColor() : ArtistColor(); }
 
 static winrt::Windows::UI::Color ButtonColor() {
     BYTE alpha = (BYTE)((g_settings.buttonColorOpacity / 100.0) * 255);
     return ParseColorWithThemeSupport(g_settings.buttonColor, alpha);
 }
 
-static winrt::Windows::UI::Color ContextMenuIconColor() {
-    BYTE alpha = (BYTE)((g_settings.contextMenuIconOpacity / 100.0) * 255);
-    const std::wstring& clr = g_settings.contextMenuIconColor;
-    if (clr.empty()) {
-        return ParseColorWithThemeSupport(g_settings.buttonColor, alpha);
-    }
-    return ParseColorWithThemeSupport(clr, alpha);
+static BYTE OpacityByte(int percent) { return (BYTE)((std::clamp(percent, 0, 100) / 100.0) * 255); }
+static Brush TextBrush()   { return ColorSettingBrush(g_settings.titleColor, OpacityByte(g_settings.titleColorOpacity)); }
+static Brush ArtistBrush() { return ColorSettingBrush(g_settings.artistColor, OpacityByte(g_settings.artistColorOpacity)); }
+static Brush MiniTitleBrush()  { return g_settings.swapTitleArtist ? ArtistBrush() : TextBrush(); }
+static Brush MiniArtistBrush() { return g_settings.swapTitleArtist ? TextBrush() : ArtistBrush(); }
+static Brush ButtonBrush() { return ColorSettingBrush(g_settings.buttonColor, OpacityByte(g_settings.buttonColorOpacity)); }
+static Brush ContextMenuIconBrush() {
+    const BYTE alpha = OpacityByte(g_settings.contextMenuIconOpacity);
+    return ColorSettingBrush(g_settings.contextMenuIconColor.empty() ? g_settings.buttonColor : g_settings.contextMenuIconColor, alpha);
 }
 
 static IconStyle ContextMenuIconStyle() {
@@ -7606,7 +7668,7 @@ static Brush MakeBackgroundBrushFromParams(const BackgroundStyleParams& p) {
     }
 
     if (t == BackgroundType::Solid) {
-        return MakeBrush(color1);
+        return ColorSettingBrush(p.solidColor, opacity);
     }
 
     if (t == BackgroundType::AlbumArtBlur) {
@@ -9781,6 +9843,7 @@ static void VizApplyFrame(bool rest = false) {
     static winrt::Windows::UI::Color s_gradColor1{255, 255, 255, 255};
     static size_t s_colorPaletteHash = 0;
     static ULONGLONG s_colorParsedAt = 0;
+    static bool s_colorIsGradient = false;   // the bar color is a gradient
     // The album palette after VizEnsureContrast, refreshed with the rest.
     static winrt::Windows::UI::Color s_albumCol0{255, 255, 255, 255};
     static winrt::Windows::UI::Color s_albumCol1{255, 255, 255, 255};
@@ -9788,8 +9851,11 @@ static void VizApplyFrame(bool rest = false) {
     if (g_vizBaseColorDirty || s_colorPaletteHash != g_cachedPaletteHash ||
         nowMs - s_colorParsedAt >= VIZ_COLOR_REFRESH_MS) {
         g_cachedVizBaseColor = ParseColorWithThemeSupport(g_settings.vizColor, 255);
-        s_gradColor0 = ParseColorWithSpecialValues(g_settings.vizColor1, 255);
-        s_gradColor1 = ParseColorWithSpecialValues(g_settings.vizColor2, 255);
+        s_colorIsGradient = ColorSettingEnds(g_settings.vizColor, 255, s_gradColor0, s_gradColor1);
+        if (!s_colorIsGradient) {
+            s_gradColor0 = ParseColorWithSpecialValues(g_settings.vizColor1, 255);
+            s_gradColor1 = ParseColorWithSpecialValues(g_settings.vizColor2, 255);
+        }
         s_albumCol0 = VizEnsureContrast(g_cachedAlbumPalette.primary);
         s_albumCol1 = VizEnsureContrast(g_cachedAlbumPalette.secondary);
         // Bar opacity, for every color mode.
@@ -9881,7 +9947,8 @@ static void VizApplyFrame(bool rest = false) {
             // the bar at the edge part way, so it moves smoothly.
             const float k = std::clamp((float)((songProgress * barCount) - i), 0.f, 1.f);
             c = VizLerpColor(cg1, cg0, k);
-        } else if (g_settings.vizColorMode == VizColorMode::CustomGradient) {
+        } else if (g_settings.vizColorMode == VizColorMode::CustomGradient ||
+                   (g_settings.vizColorMode == VizColorMode::Solid && s_colorIsGradient)) {
             float t = (barCount > 1) ? (float)i / (barCount - 1) : 0.f;
             c = VizLerpColor(cg0, cg1, t);
         } else if (g_settings.vizColorMode == VizColorMode::Acrylic) {
@@ -10298,15 +10365,15 @@ static void RefreshThemeColors() {
         }
 
         if (auto fe = FindMediaChild(TITLE_BLOCK_NAME))
-            if (auto tb = fe.try_as<TextBlock>()) tb.Foreground(MakeBrush(textClr));
+            if (auto tb = fe.try_as<TextBlock>()) tb.Foreground(TextBrush());
 
         if (auto fe = FindMediaChild(ARTIST_BLOCK_NAME))
-            if (auto ab = fe.try_as<TextBlock>()) ab.Foreground(MakeBrush(artistClr));
+            if (auto ab = fe.try_as<TextBlock>()) ab.Foreground(ArtistBrush());
 
         for (const wchar_t* name : {PREV_BTN_NAME, PLAY_BTN_NAME, NEXT_BTN_NAME, REWIND_BTN_NAME, FORWARD_BTN_NAME, SHUFFLE_BTN_NAME, REPEAT_BTN_NAME, SWITCH_SESSIONS_BTN_NAME}) {
             if (auto fe = FindMediaChild(name)) {
                 if (auto btn = fe.try_as<Button>()) {
-                    if (auto ct = btn.Content().try_as<TextBlock>()) ct.Foreground(MakeBrush(buttonClr));
+                    if (auto ct = btn.Content().try_as<TextBlock>()) ct.Foreground(ButtonBrush());
                     ApplyFreshFluentMediaButtonStyle(btn);
                     btn.ApplyTemplate();
                     SetupMediaButtonCommonStates(btn);
@@ -10436,6 +10503,7 @@ static Button MakeControlButton(MediaCommand cmd, bool isPlaying, winrt::Windows
         }
 
         auto iconText = MakeIconText(glyph, (double)g_settings.buttonIconSize, iconColor);
+        iconText.Foreground(ButtonBrush());   // a gradient too
         iconText.Opacity(opacity);
 
         // Stacked down a sidebar, Previous/Next point up and down: turn them 90°.
@@ -10604,7 +10672,7 @@ static MenuFlyoutItem MakeActionContextMenuItem(const wchar_t* glyph, const wcha
                 icon.FontFamily(FontFamily(L"Segoe MDL2 Assets"));
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
         }
-        icon.Foreground(MakeBrush(ContextMenuIconColor()));
+        icon.Foreground(ContextMenuIconBrush());
         icon.Opacity(1.0);
         item.Icon(icon);
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -10670,7 +10738,7 @@ static MenuFlyoutItem MakeMediaContextMenuItem(MediaCommand cmd, const wchar_t* 
                 icon.FontFamily(FontFamily(L"Segoe MDL2 Assets"));
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
         }
-        icon.Foreground(MakeBrush(ContextMenuIconColor()));
+        icon.Foreground(ContextMenuIconBrush());
         icon.Opacity(iconOpacity);
         item.Icon(icon);
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -10721,7 +10789,7 @@ static void ShowMediaContextMenu(FrameworkElement const& target) {
                 try {
                     ic.FontFamily(FontFamily(useFluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets"));
                 } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                ic.Foreground(MakeBrush(ContextMenuIconColor()));
+                ic.Foreground(ContextMenuIconBrush());
                 ic.Opacity(isCurrent ? 1.0 : 0.5);
                 ri.Icon(ic);
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -10765,7 +10833,7 @@ static void ShowMediaContextMenu(FrameworkElement const& target) {
                         try {
                             repeatIcon.FontFamily(FontFamily(useFluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets"));
                         } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                        repeatIcon.Foreground(MakeBrush(ContextMenuIconColor()));
+                        repeatIcon.Foreground(ContextMenuIconBrush());
                         repeatIcon.Opacity(canRepeat ? 1.0 : 0.4);
                         repeatSubMenu.Icon(repeatIcon);
                     } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -10791,7 +10859,7 @@ static void ShowMediaContextMenu(FrameworkElement const& target) {
                         try {
                             shuffleIcon.FontFamily(FontFamily(useFluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets"));
                         } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                        shuffleIcon.Foreground(MakeBrush(ContextMenuIconColor()));
+                        shuffleIcon.Foreground(ContextMenuIconBrush());
                         shuffleIcon.Opacity(canShuffle ? 1.0 : 0.4);
                         shuffleSubMenu.Icon(shuffleIcon);
                     } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -10806,7 +10874,7 @@ static void ShowMediaContextMenu(FrameworkElement const& target) {
                         ic.FontSize((double)g_settings.buttonIconSize);
                         bool useFluent = IsFluentIconStyle(ContextMenuIconStyle());
                         try { ic.FontFamily(FontFamily(useFluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets")); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                        ic.Foreground(MakeBrush(ContextMenuIconColor()));
+                        ic.Foreground(ContextMenuIconBrush());
                         ic.Opacity(!shuffleEnabled ? 1.0 : 0.5);
                         shuffleOffItem.Icon(ic);
                     } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -10829,7 +10897,7 @@ static void ShowMediaContextMenu(FrameworkElement const& target) {
                         ic.FontSize((double)g_settings.buttonIconSize);
                         bool useFluent = IsFluentIconStyle(ContextMenuIconStyle());
                         try { ic.FontFamily(FontFamily(useFluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets")); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                        ic.Foreground(MakeBrush(ContextMenuIconColor()));
+                        ic.Foreground(ContextMenuIconBrush());
                         ic.Opacity(shuffleEnabled ? 1.0 : 0.5);
                         shuffleOnItem.Icon(ic);
                     } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -11508,7 +11576,7 @@ COLD_UNOPTIMIZED static Border BuildTextContainer() {
                 titleBlock.CharacterSpacing(g_settings.titleCharacterSpacing);
             }
 
-            titleBlock.Foreground(MakeBrush(textClr));
+            titleBlock.Foreground(TextBrush());
             titleBlock.TextWrapping(TextWrapping::NoWrap);
             titleBlock.TextTrimming(TextTrimming::CharacterEllipsis);
             titleBlock.TextAlignment(InfoTextAlign());
@@ -11556,7 +11624,7 @@ COLD_UNOPTIMIZED static Border BuildTextContainer() {
                 artistBlock.CharacterSpacing(g_settings.artistCharacterSpacing);
             }
 
-            artistBlock.Foreground(MakeBrush(artistClr));
+            artistBlock.Foreground(ArtistBrush());
             artistBlock.TextWrapping(TextWrapping::NoWrap);
             artistBlock.TextTrimming(TextTrimming::CharacterEllipsis);
             artistBlock.TextAlignment(InfoTextAlign());
@@ -11987,7 +12055,8 @@ static void UpdateMiniSeekThumb() {
 // gradient seek bar" (while there's a cover), its color and second color as
 // a gradient with "Two-color seek bar", otherwise its one color at both.
 static void MiniSeekEndColors(winrt::Windows::UI::Color& left, winrt::Windows::UI::Color& right) {
-    if (g_settings.miniPlayerSeekBarGradient && g_cachedPaletteHash != 0) {
+    if (ColorSettingEnds(g_settings.miniPlayerSeekBarColor, 255, left, right)) {
+    } else if (g_settings.miniPlayerSeekBarGradient && g_cachedPaletteHash != 0) {
         left  = g_cachedAlbumPalette.primary;
         right = g_cachedAlbumPalette.secondary;
     } else {
@@ -12538,7 +12607,7 @@ static void ApplyMiniPlayerBackground(Border const& target, bool isLight,
         target.Child(nullptr);
         switch (g_settings.miniPlayerBackground) {
             case MiniPlayerBackground::Solid:
-                target.Background(MakeBrush(ParseColorWithThemeSupport(g_settings.miniPlayerBackgroundColor, alpha)));
+                target.Background(ColorSettingBrush(g_settings.miniPlayerBackgroundColor, alpha));
                 return;
             case MiniPlayerBackground::AlbumGradient: {
                 if (thumbBytes.empty()) break;
@@ -13860,7 +13929,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
     titleBlock.TextWrapping(TextWrapping::NoWrap);
     titleBlock.HorizontalAlignment(compact || poster ? HorizontalAlignment::Left : HorizontalAlignment::Center);
     titleBlock.TextAlignment(compact || poster ? TextAlignment::Left : TextAlignment::Center);
-    titleBlock.Foreground(MakeBrush(MiniTitleColor()));
+    titleBlock.Foreground(MiniTitleBrush());
     titleBlock.Margin({0, 0, 0, 4});
     {
         std::wstring displayTitle;
@@ -13883,7 +13952,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
     artistBlock.HorizontalAlignment(compact || poster ? HorizontalAlignment::Left : HorizontalAlignment::Center);
     artistBlock.TextAlignment(compact || poster ? TextAlignment::Left : TextAlignment::Center);
     artistBlock.Opacity(0.65);
-    artistBlock.Foreground(MakeBrush(MiniArtistColor()));
+    artistBlock.Foreground(MiniArtistBrush());
     artistBlock.Margin({0, 0, 0, 5});
     artistBlock.Text(artist.empty() ? winrt::hstring(L" ") : winrt::hstring(artist));
     if (compact) {
@@ -13934,7 +14003,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         elapsedBlock.Text(winrt::hstring(FormatMediaTime(initPos)));
         elapsedBlock.VerticalAlignment(VerticalAlignment::Center);
         elapsedBlock.Opacity(0.6);
-        elapsedBlock.Foreground(MakeBrush(MiniTitleColor()));
+        elapsedBlock.Foreground(MiniTitleBrush());
         elapsedBlock.MinWidth(30);
         g_miniPlayerElapsedRef = elapsedBlock;
 
@@ -13946,7 +14015,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         durationBlock.VerticalAlignment(VerticalAlignment::Center);
         durationBlock.TextAlignment(TextAlignment::Right);
         durationBlock.Opacity(0.6);
-        durationBlock.Foreground(MakeBrush(MiniTitleColor()));
+        durationBlock.Foreground(MiniTitleBrush());
         durationBlock.MinWidth(30);
         g_miniPlayerDurationRef = durationBlock;
 
@@ -14241,7 +14310,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         } catch (...) {
             try { iconText.FontFamily(Media::FontFamily(L"Segoe MDL2 Assets")); } catch (...) { LOG_IGNORED_EXCEPTION(); }
         }
-        iconText.Foreground(MakeBrush(iconClr));
+        iconText.Foreground(ButtonBrush());
         iconText.HorizontalAlignment(HorizontalAlignment::Center);
         iconText.VerticalAlignment(VerticalAlignment::Center);
         if (cmd == MediaCommand::Shuffle) iconText.Opacity(g_shuffleEnabled.load() ? 1.0 : 0.40);
@@ -15487,7 +15556,8 @@ static void WirePlayerPeek(Grid const& wrapper) {
 // gradient" (while there's a cover), its color and second color with "Two
 // colors", otherwise its one color at both.
 static void MainProgressColors(winrt::Windows::UI::Color& left, winrt::Windows::UI::Color& right) {
-    if (g_settings.progressBarGradient && g_cachedPaletteHash != 0) {
+    if (ColorSettingEnds(g_settings.progressBarColor, 255, left, right)) {
+    } else if (g_settings.progressBarGradient && g_cachedPaletteHash != 0) {
         left  = g_cachedAlbumPalette.primary;
         right = g_cachedAlbumPalette.secondary;
     } else {
@@ -15632,9 +15702,8 @@ static Border BuildMainProgressBar() {
     }
     // Caller sets VerticalAlignment (Top for "above", Bottom for "under").
     track.IsHitTestVisible(g_settings.progressBarSeekable);
-    track.Background(viz ? MakeBrush({ 0x00, 0, 0, 0 })   // the bars draw their own dimmed rest
-                         : MakeBrush(ParseColorWithSpecialValues(g_settings.progressBarTrackColor,
-                                                                 OpacityToAlpha(g_settings.progressBarTrackOpacity))));
+    track.Background(viz ? static_cast<Brush>(MakeBrush({ 0x00, 0, 0, 0 }))   // the bars draw their own dimmed rest
+                         : ColorSettingBrush(g_settings.progressBarTrackColor, OpacityToAlpha(g_settings.progressBarTrackOpacity)));
     if (g_settings.progressBarOnHover || g_settings.progressBarHoverHeight > (int)h) WireProgressBarHover(track);
 
     Border fill;
@@ -16810,7 +16879,7 @@ static void RefreshTrackText(const PlayerSnapshot& m) {
                     displayTitle = g_settings.emptyTitleText;
                 }
                 tb.Text(winrt::hstring(displayTitle));
-                tb.Foreground(MakeBrush(TextColor()));
+                tb.Foreground(TextBrush());
                 bool visible = g_settings.showTrackTitle && !displayTitle.empty();
                 titleVisible = visible;
                 tb.Visibility(visible ? Visibility::Visible : Visibility::Collapsed);
@@ -16871,7 +16940,7 @@ static void RefreshTrackText(const PlayerSnapshot& m) {
                 bool visible = g_settings.showTrackArtist && !displayArtist.empty();
                 artistVisible = visible;
                 ab.Visibility(visible ? Visibility::Visible : Visibility::Collapsed);
-                ab.Foreground(MakeBrush(ArtistColor()));
+                ab.Foreground(ArtistBrush());
 
                 if (g_settings.showFullTitleOnHover && !artist.empty() && hasSession) {
                     ToolTipService::SetToolTip(ab, winrt::box_value(winrt::hstring(artist)));
@@ -16931,7 +17000,7 @@ static void RefreshMediaButtons(const PlayerSnapshot& m) {
                 if (auto ct = btn.Content().try_as<TextBlock>()) {
                     const wchar_t* glyph = GetGlyph(MediaCommand::PlayPause, isPlaying);
                     ct.Text(winrt::hstring(glyph));
-                    ct.Foreground(MakeBrush(ButtonColor()));
+                    ct.Foreground(ButtonBrush());
                 }
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
 
@@ -16945,10 +17014,10 @@ static void RefreshMediaButtons(const PlayerSnapshot& m) {
                     ct.Text(winrt::hstring(glyph));
                     if (!supported && !g_settings.hideUnsupportedButtons) {
                         ct.Opacity(0.35);
-                        ct.Foreground(MakeBrush(ButtonColor()));
+                        ct.Foreground(ButtonBrush());
                     } else {
                         ct.Opacity(1.0);
-                        ct.Foreground(MakeBrush(ButtonColor()));
+                        ct.Foreground(ButtonBrush());
                     }
                 }
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -16962,7 +17031,7 @@ static void RefreshMediaButtons(const PlayerSnapshot& m) {
                     const wchar_t* glyph = GetGlyph(MediaCommand::Next);
                     ct.Text(winrt::hstring(glyph));
                     ct.Opacity(supported ? 1.0 : 0.35);
-                    ct.Foreground(MakeBrush(ButtonColor()));
+                    ct.Foreground(ButtonBrush());
                 }
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
 
@@ -16975,7 +17044,7 @@ static void RefreshMediaButtons(const PlayerSnapshot& m) {
                     const wchar_t* glyph = GetGlyph(MediaCommand::Rewind5s);
                     ct.Text(winrt::hstring(glyph));
                     ct.Opacity(supported ? 1.0 : 0.35);
-                    ct.Foreground(MakeBrush(ButtonColor()));
+                    ct.Foreground(ButtonBrush());
                 }
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
 
@@ -16988,7 +17057,7 @@ static void RefreshMediaButtons(const PlayerSnapshot& m) {
                     const wchar_t* glyph = GetGlyph(MediaCommand::Forward5s);
                     ct.Text(winrt::hstring(glyph));
                     ct.Opacity(supported ? 1.0 : 0.35);
-                    ct.Foreground(MakeBrush(ButtonColor()));
+                    ct.Foreground(ButtonBrush());
                 }
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
 
@@ -17006,7 +17075,7 @@ static void RefreshMediaButtons(const PlayerSnapshot& m) {
                     } else {
                         ct.Opacity(isEnabled ? 1.0 : 0.4);
                     }
-                    ct.Foreground(MakeBrush(ButtonColor()));
+                    ct.Foreground(ButtonBrush());
                 }
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
 
@@ -17030,7 +17099,7 @@ static void RefreshMediaButtons(const PlayerSnapshot& m) {
                             break;
                     }
                     ct.Text(winrt::hstring(glyph));
-                    ct.Foreground(MakeBrush(ButtonColor()));
+                    ct.Foreground(ButtonBrush());
                     if (!supported && !g_settings.hideUnsupportedButtons) {
                         ct.Opacity(0.35);
                     } else {
@@ -17046,7 +17115,7 @@ static void RefreshMediaButtons(const PlayerSnapshot& m) {
                 ApplyButtonSupport(btn, supported);
                 if (auto ct = btn.Content().try_as<TextBlock>()) {
                     ct.Opacity(supported ? 1.0 : 0.35);
-                    ct.Foreground(MakeBrush(ButtonColor()));
+                    ct.Foreground(ButtonBrush());
                 }
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
 }
@@ -17388,8 +17457,7 @@ static bool RefreshAlbumArt(const PlayerSnapshot& m) {
                                         useFluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets"));
                                     textBlock.FontSize((double)g_settings.emptyIconSize);
                                     BYTE alpha = (BYTE)std::clamp((int)std::round(g_settings.emptyIconOpacity * 255.0 / 100.0), 0, 255);
-                                    auto iconClr = ParseColorWithThemeSupport(g_settings.emptyIconColor, alpha);
-                                    textBlock.Foreground(MakeBrush(iconClr));
+                                    textBlock.Foreground(ColorSettingBrush(g_settings.emptyIconColor, alpha));
                                 }
 
                                 iconBorder.Visibility(Visibility::Visible);
@@ -17422,13 +17490,13 @@ static void ApplyPaletteColors() {
 
         if (auto titleFe = FindMediaChild(TITLE_BLOCK_NAME)) {
             if (auto titleBlock = titleFe.try_as<TextBlock>()) {
-                titleBlock.Foreground(SolidColorBrush(textClr));
+                titleBlock.Foreground(TextBrush());
             }
         }
 
         if (auto artistFe = FindMediaChild(ARTIST_BLOCK_NAME)) {
             if (auto artistBlock = artistFe.try_as<TextBlock>()) {
-                artistBlock.Foreground(SolidColorBrush(artistClr));
+                artistBlock.Foreground(ArtistBrush());
             }
         }
 
@@ -17439,7 +17507,7 @@ static void ApplyPaletteColors() {
                 if (auto btn = btnFe.try_as<Button>()) {
                     if (auto content = btn.Content()) {
                         if (auto icon = content.try_as<TextBlock>()) {
-                            icon.Foreground(SolidColorBrush(buttonClr));
+                            icon.Foreground(ButtonBrush());
                         }
                     }
                 }
@@ -19899,11 +19967,11 @@ static void PaintWeather(FrameworkElement const& host) {
     try {
         if (auto t = FindChildByName(host, L"FluentMedia_WeatherTemp").try_as<TextBlock>()) {
             t.Text(winrt::hstring{ w.temp });
-            t.Foreground(MakeBrush(TextColor()));
+            t.Foreground(TextBrush());
         }
         if (auto t = FindChildByName(host, L"FluentMedia_WeatherCondition").try_as<TextBlock>()) {
             t.Text(winrt::hstring{ w.condition });
-            t.Foreground(MakeBrush(ArtistColor()));
+            t.Foreground(ArtistBrush());
             t.Visibility(g_settings.weatherShowCondition && !w.condition.empty() ? Visibility::Visible : Visibility::Collapsed);
         }
         auto glyph = FindChildByName(host, L"FluentMedia_WeatherGlyph");
@@ -20024,7 +20092,7 @@ static void PaintClock(FrameworkElement const& host) {
             t.Visibility(on ? Visibility::Visible : Visibility::Collapsed);
             if (!on) return;
             t.Text(winrt::hstring{ ClockWidgetText(time, g_settings.clockWidgetShowYear) });
-            t.Foreground(MakeBrush(ParseColorWithThemeSupport(color, (BYTE)(std::clamp(opacity, 0, 100) * 255 / 100))));
+            t.Foreground(ColorSettingBrush(color, (BYTE)(std::clamp(opacity, 0, 100) * 255 / 100)));
         };
         line(L"FluentMedia_ClockTime", true, show != 2, g_settings.clockWidgetTimeColor, g_settings.clockWidgetTimeColorOpacity);
         line(L"FluentMedia_ClockDate", false, show != 1, g_settings.clockWidgetDateColor, g_settings.clockWidgetDateColorOpacity);
@@ -22553,8 +22621,6 @@ COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
     style.rows = {
         WithDesc(RowCombo(L"Icon style", L"PlayerMenuSettings.miniPlayerIconStyle", L"fluent_filled", miniPlayerIconStyleOptions),
                  L"For the menu's own buttons."),
-        WithDesc(RowBool(L"Album gradient seek bar", L"PlayerMenuSettings.miniPlayerSeekBarGradient"),
-                 L"Two album colors, left to right."),
         RowSlider(L"Menu corner radius", L"PlayerMenuSettings.miniPlayerCornerRadius", L"6", 0, 24),
         WithDesc(RowCombo(L"Menu background", L"PlayerMenuSettings.miniPlayerBackground", L"acrylic",
                           { {L"acrylic", L"Acrylic"}, {L"solid", L"Solid color"},
@@ -22568,12 +22634,8 @@ COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
                  L"For Acrylic and Mica. 0 is Windows' own look."),
         WithDesc(RowBool(L"Seek bar hover effect", L"PlayerMenuSettings.miniPlayerSeekBarHoverEffect"),
                  L"Off keeps the exact color on hover."),
-        WithDesc(RowColorAlpha(L"Seek bar color", L"PlayerMenuSettings.miniPlayerSeekBarColor", L"-3 -3 -3",
-                               L"Seek bar opacity", L"PlayerMenuSettings.miniPlayerSeekBarOpacity"),
-                 L"The album color by default."),
-        WithDesc(RowBool(L"Two-color seek bar", L"PlayerMenuSettings.miniPlayerSeekBarTwoColors"),
-                 L"A gradient from the color to a second one. The album gradient wins while there's a cover."),
-        RowColor(L"Seek bar second color", L"PlayerMenuSettings.miniPlayerSeekBarColor2", L"255 255 255"),
+        RowColorAlpha(L"Seek bar color", L"PlayerMenuSettings.miniPlayerSeekBarColor", L"-3 -3 -3",
+                      L"Seek bar opacity", L"PlayerMenuSettings.miniPlayerSeekBarOpacity"),
         WithDesc(RowColorAlpha(L"Unplayed color", L"PlayerMenuSettings.miniPlayerSeekBarTrackColor", L"-2 -2 -2",
                                L"Unplayed opacity", L"PlayerMenuSettings.miniPlayerSeekBarTrackOpacity", L"28"),
                  L"The bars still to play, when the seek bar is a visualizer."),
@@ -22588,7 +22650,42 @@ COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
     return cat;
 }
 
+// Before gradients were a color of their own: "Album gradient", or "Two colors"
+// with a second color, and the visualizer's "Custom gradient" mode with its two
+// colors. They fold into the color itself, saved with the next Save.
+static void FoldLegacyGradients() {
+    auto str = [](const wchar_t* k, const wchar_t* def) { return GetSettingOverride(k, RawFetchStr(k, def)); };
+    auto on = [](const wchar_t* k) { return GetSettingOverride(k, RawFetchInt(k) ? L"1" : L"0") == L"1"; };
+    struct Legacy { const wchar_t* color; const wchar_t* def; const wchar_t* album; const wchar_t* two; const wchar_t* second; };
+    static const Legacy LEGACY[] = {
+        { L"MainSettings.ProgressBarSettings.progressBarColor", L"-1 -1 -1", L"MainSettings.ProgressBarSettings.progressBarGradient",
+          L"MainSettings.ProgressBarSettings.progressBarTwoColors", L"MainSettings.ProgressBarSettings.progressBarColor2" },
+        { L"PlayerMenuSettings.miniPlayerSeekBarColor", L"-3 -3 -3", L"PlayerMenuSettings.miniPlayerSeekBarGradient",
+          L"PlayerMenuSettings.miniPlayerSeekBarTwoColors", L"PlayerMenuSettings.miniPlayerSeekBarColor2" },
+    };
+    for (const auto& l : LEGACY) {
+        const std::wstring color = str(l.color, l.def);
+        if (color.find(L'>') != std::wstring::npos) continue;
+        std::wstring merged;
+        if (on(l.album)) merged = ALBUM_GRADIENT;
+        else if (on(l.two)) merged = JoinGradient(color, str(l.second, L"255 255 255"));
+        if (merged.empty()) continue;
+        SetSettingOverrideRaw(l.color, merged);
+        SetSettingOverrideRaw(l.album, L"0");
+        SetSettingOverrideRaw(l.two, L"0");
+    }
+    const wchar_t* MODE = L"AppearanceSettings.VisualizerStyleSettings.vizColorMode";
+    const wchar_t* VIZ = L"AppearanceSettings.VisualizerStyleSettings.vizColor";
+    const std::wstring mode = str(MODE, L"solid");
+    if ((mode == L"custom_gradient" || mode == L"progress") && str(VIZ, L"0 0 0$255 255 255").find(L'>') == std::wstring::npos) {
+        SetSettingOverrideRaw(VIZ, JoinGradient(str(L"AppearanceSettings.VisualizerStyleSettings.vizColor1", L"30 215 96"),
+                                                str(L"AppearanceSettings.VisualizerStyleSettings.vizColor2", L"0 180 255")));
+        if (mode == L"custom_gradient") SetSettingOverrideRaw(MODE, L"solid");
+    }
+}
+
 COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay() {
+    FoldLegacyGradients();
     std::vector<SettingCategory> cats;
     cats.reserve(11);
 
@@ -22650,7 +22747,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
     };
     const std::vector<ComboOption> vizColorModeOptions = {
         {L"solid", L"Solid"}, {L"dynamic_album", L"Dynamic album color"}, {L"dynamic_gradient", L"Dynamic gradient"},
-        {L"custom_gradient", L"Custom gradient"}, {L"acrylic", L"Acrylic"}, {L"outline", L"Outline (no fill)"},
+        {L"acrylic", L"Acrylic"}, {L"outline", L"Outline (no fill)"},
         {L"progress", L"Song progress"}
     };
     const std::vector<ComboOption> hideWidgetsScopeOptions = {
@@ -22743,11 +22840,6 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             WithDesc(RowColorAlpha(L"Background color", L"MainSettings.ProgressBarSettings.progressBarTrackColor", L"128 128 128",
                                    L"Background opacity", L"MainSettings.ProgressBarSettings.progressBarTrackOpacity"),
                      L"The part of the bar that isn't filled yet."),
-            WithDesc(RowBool(L"Album gradient", L"MainSettings.ProgressBarSettings.progressBarGradient"),
-                     L"The album's two colors from left to right, so the played part changes color as the song goes."),
-            WithDesc(RowBool(L"Two colors", L"MainSettings.ProgressBarSettings.progressBarTwoColors"),
-                     L"A gradient from the color to a second one. The album gradient wins while there's a cover."),
-            RowColor(L"Second color", L"MainSettings.ProgressBarSettings.progressBarColor2", L"255 255 255"),
             WithDesc(RowBool(L"As a visualizer", L"MainSettings.ProgressBarSettings.progressBarViz"),
                      L"Bars that move with the music, the played part in full color. Click or drag to seek."),
             RowSlider(L"Visualizer bar height", L"MainSettings.ProgressBarSettings.progressBarVizHeight", L"12", 4, 40),
@@ -23062,10 +23154,6 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             WithDesc(RowCombo(L"Color mode", L"AppearanceSettings.VisualizerStyleSettings.vizColorMode", L"solid", vizColorModeOptions),
                      L"How the bars are coloured"),
             RowColorAlpha(L"Color", L"AppearanceSettings.VisualizerStyleSettings.vizColor", L"0 0 0$255 255 255",
-                          L"Bar opacity", L"AppearanceSettings.VisualizerStyleSettings.vizColorOpacity"),
-            RowColorAlpha(L"Gradient color 1", L"AppearanceSettings.VisualizerStyleSettings.vizColor1", L"30 215 96",
-                          L"Bar opacity", L"AppearanceSettings.VisualizerStyleSettings.vizColorOpacity"),
-            RowColorAlpha(L"Gradient color 2", L"AppearanceSettings.VisualizerStyleSettings.vizColor2", L"0 180 255",
                           L"Bar opacity", L"AppearanceSettings.VisualizerStyleSettings.vizColorOpacity"),
             RowBool(L"Hide when nothing is playing", L"MainSettings.VisualizerFunctionsSettings.vizHideWhenPaused"),
         };
@@ -24512,6 +24600,9 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Extra light", L"Дуже світлий", L"Очень светлый", L"Extraleicht", L"अतिरिक्त हल्का", L"特细", L"特細", L"Extra ligera", L"Extra-légère", L"Extra leve", L"Extra leggero", L"Bardzo lekka", L"Ekstra hafif", L"エクストラ ライト", L"아주 얇게" },
     { L"Dark", L"Темна", L"Тёмная", L"Dunkel", L"डार्क", L"深色", L"深色", L"Oscuro", L"Sombre", L"Escuro", L"Scuro", L"Ciemny", L"Koyu", L"ダーク", L"어둡게" },
     { L"Both themes", L"Обидві теми", L"Обе темы", L"Beide Designs", L"दोनों थीम", L"两种主题", L"兩種主題", L"Ambos temas", L"Les deux thèmes", L"Ambos os temas", L"Entrambi i temi", L"Oba motywy", L"İki tema", L"両方のテーマ", L"두 테마 모두" },
+    { L"Fill", L"Заливка", L"Заливка", L"Füllung", L"भराव", L"填充", L"填滿", L"Relleno", L"Remplissage", L"Preenchimento", L"Riempimento", L"Wypełnienie", L"Dolgu", L"塗りつぶし", L"채우기" },
+    { L"Start color", L"Початковий колір", L"Начальный цвет", L"Startfarbe", L"आरंभ रंग", L"起始颜色", L"起始色彩", L"Color inicial", L"Couleur de début", L"Cor inicial", L"Colore iniziale", L"Kolor początkowy", L"Başlangıç rengi", L"開始色", L"시작 색" },
+    { L"End color", L"Кінцевий колір", L"Конечный цвет", L"Endfarbe", L"अंत रंग", L"结束颜色", L"結束色彩", L"Color final", L"Couleur de fin", L"Cor final", L"Colore finale", L"Kolor końcowy", L"Bitiş rengi", L"終了色", L"끝 색" },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
@@ -26292,6 +26383,9 @@ static wuxc::Button MakeDropdown(std::vector<std::wstring> labels, int sel, std:
 static std::wstring ColorValueName(const std::wstring& typed) {
     const std::wstring v = NormalizeColorText(typed);
     if (v.empty()) return Loc(L"Same as buttons");
+    if (v == ALBUM_GRADIENT) return Loc(L"Album gradient");
+    if (const size_t g = v.find(L'>'); g != std::wstring::npos)
+        return ColorValueName(v.substr(0, g)) + L" \u2192 " + ColorValueName(v.substr(g + 1));
     int r = 0, g = 0, b = 0;
     if (swscanf_s(v.c_str(), L"%d %d %d", &r, &g, &b) == 3) {
         if (r == -1 && g == -1) {
@@ -26300,6 +26394,7 @@ static std::wstring ColorValueName(const std::wstring& typed) {
             if (b <= -5 && b >= -7) return Loc(L"Accent darker") + L" " + std::to_wstring(-4 - b);
         }
         if (r == -2 && g == -2 && b == -2) return Loc(L"Album color");
+        if (r == -5 && g == -5 && b == -5) return Loc(L"Album color") + L" 2";
         if (r == -3 && g == -3 && b == -3) return Loc(L"Settings accent");
     }
     winrt::Windows::UI::Color c;
@@ -26315,6 +26410,7 @@ static std::wstring ColorValueName(const std::wstring& typed) {
 static std::wstring PresetShortName(const std::wstring& typed) {
     const std::wstring v = NormalizeColorText(typed);
     if (v.empty()) return Loc(L"Buttons");
+    if (v == ALBUM_GRADIENT) return Loc(L"Gradient");
     int r = 0, g = 0, b = 0;
     if (swscanf_s(v.c_str(), L"%d %d %d", &r, &g, &b) == 3) {
         if (r == -1 && g == -1) {
@@ -26333,6 +26429,8 @@ static std::wstring PresetShortName(const std::wstring& typed) {
 // "R G B" (special values too) or hex: worth saving while the user types.
 static bool IsColorValue(const std::wstring& typed) {
     const std::wstring v = NormalizeColorText(typed);
+    if (const size_t g = v.find(L'>'); g != std::wstring::npos)
+        return IsColorValue(v.substr(0, g)) && IsColorValue(v.substr(g + 1));
     int r, g, b;
     BYTE hr, hg, hb;
     return swscanf_s(v.c_str(), L"%d %d %d", &r, &g, &b) == 3 || TryParseHexColor(v, hr, hg, hb);
@@ -26353,6 +26451,22 @@ static void PaintColorDot(wuxc::Border const& dot, const std::wstring& value) {
     const size_t d = v.find(L'$');
     winrt::Windows::UI::Color c;
     const std::wstring part = d == std::wstring::npos ? v : s_light ? v.substr(0, d) : v.substr(d + 1);
+    if (const size_t g = part.find(L'>'); g != std::wstring::npos) {   // a gradient, corner to corner
+        winrt::Windows::UI::Color a, b;
+        if (!ResolveDisplayColor(part.substr(0, g), a)) a = ParseColorWithSpecialValues(L"-1 -1 -1", 255);
+        if (!ResolveDisplayColor(part.substr(g + 1), b)) b = a;
+        wuxm::LinearGradientBrush brush;
+        brush.StartPoint({ 0.0f, 0.0f });
+        brush.EndPoint({ 1.0f, 1.0f });
+        wuxm::GradientStop s0, s1;
+        s0.Color({ 255, a.R, a.G, a.B }); s0.Offset(0.0);
+        s1.Color({ 255, b.R, b.G, b.B }); s1.Offset(1.0);
+        brush.GradientStops().Append(s0);
+        brush.GradientStops().Append(s1);
+        dot.Background(brush);
+        dot.Child(nullptr);
+        return;
+    }
     if (ResolveDisplayColor(part, c)) {
         dot.Background(Brush(255, c.R, c.G, c.B));
         dot.Child(nullptr);
@@ -26466,6 +26580,13 @@ struct ColorPickerState {
     winrt::weak_ref<wuxc::Border>      boxDot;
     std::vector<std::pair<std::wstring, winrt::weak_ref<wuxc::Border>>> chips;  // preset value, its ring
     std::vector<winrt::weak_ref<wuxc::Border>> segments;                        // both, light, dark
+    // Solid or gradient. A gradient's two ends are dots on a bar; the controls edit `end`.
+    bool gradientAllowed = true;
+    int  end = 0;
+    std::vector<winrt::weak_ref<wuxc::Border>> fillSegments;   // solid, gradient
+    winrt::weak_ref<wuxc::Grid>   gradientRow;
+    winrt::weak_ref<wuxc::Border> gradientBar;
+    std::vector<winrt::weak_ref<wuxc::Border>> endDots;        // first, second (each is the ring; its child the dot)
 };
 
 static std::wstring EditedHalf(const ColorPickerState& st) {
@@ -26475,6 +26596,16 @@ static std::wstring EditedHalf(const ColorPickerState& st) {
 }
 
 static int SelectedSegment(const ColorPickerState& st) { return !st.dual ? 0 : st.editingDark ? 2 : 1; }
+
+static bool EditedIsGradient(const ColorPickerState& st) { return EditedHalf(st).find(L'>') != std::wstring::npos; }
+
+// The color the controls edit: the half's one color, or the picked end of its gradient.
+static std::wstring EditedEnd(const ColorPickerState& st) {
+    const std::wstring half = EditedHalf(st);
+    const size_t g = half.find(L'>');
+    if (g == std::wstring::npos) return half;
+    return st.end == 0 ? half.substr(0, g) : half.substr(g + 1);
+}
 
 // Repaints every part of the panel and its button from st.value.
 static void RepaintColorPicker(ColorPickerState& st) {
@@ -26488,9 +26619,35 @@ static void RepaintColorPicker(ColorPickerState& st) {
             t.Foreground(i == sel ? AccentForegroundBrush()
                                   : s_light ? Brush(255, 26, 26, 26) : Brush(255, 255, 255, 255));
     }
-    const std::wstring half = EditedHalf(st);
-    for (auto& [value, weakRing] : st.chips)
-        if (auto ring = weakRing.get()) ring.BorderBrush(value == half ? AccentBrush() : Brush(0, 0, 0, 0));
+    const std::wstring whole = EditedHalf(st);
+    const std::wstring half = EditedEnd(st);
+    const bool gradient = EditedIsGradient(st);
+    for (auto& [value, weakRing] : st.chips) {
+        const bool picked = value.find(L'>') != std::wstring::npos ? value == whole : value == half;
+        if (auto ring = weakRing.get()) ring.BorderBrush(picked ? AccentBrush() : Brush(0, 0, 0, 0));
+    }
+    for (int i = 0; i < (int)st.fillSegments.size(); i++) {
+        auto seg = st.fillSegments[i].get();
+        if (!seg) continue;
+        const bool sel = (i == 1) == gradient;
+        seg.Background(sel ? AccentBrush() : Brush(0, 0, 0, 0));
+        if (auto t = seg.Child().try_as<wuxc::TextBlock>())
+            t.Foreground(sel ? AccentForegroundBrush() : s_light ? Brush(255, 26, 26, 26) : Brush(255, 255, 255, 255));
+    }
+    if (auto row = st.gradientRow.get()) row.Visibility(gradient ? wux::Visibility::Visible : wux::Visibility::Collapsed);
+    if (gradient) {
+        if (auto bar = st.gradientBar.get()) {
+            PaintColorDot(bar, whole);   // corner to corner there; the bar runs left to right
+            if (auto lg = bar.Background().try_as<wuxm::LinearGradientBrush>()) { lg.StartPoint({ 0.0f, 0.5f }); lg.EndPoint({ 1.0f, 0.5f }); }
+        }
+        const size_t g = whole.find(L'>');
+        for (int i = 0; i < (int)st.endDots.size() && i < 2; i++) {
+            auto ring = st.endDots[i].get();
+            if (!ring) continue;
+            ring.BorderBrush(i == st.end ? AccentBrush() : Brush(0xE6, 255, 255, 255));
+            if (auto dot = ring.Child().try_as<wuxc::Border>()) PaintColorDot(dot, i == 0 ? whole.substr(0, g) : whole.substr(g + 1));
+        }
+    }
     st.syncing = true;
     try {
         if (auto box = st.box.get(); box && std::wstring{ box.Text() } != half) box.Text(winrt::hstring{ half });
@@ -26520,6 +26677,20 @@ static void CommitColorValue(ColorPickerState& st, const std::wstring& v) {
     std::wstring dark  = d == std::wstring::npos ? st.value : st.value.substr(d + 1);
     (st.editingDark ? dark : light) = half;
     CommitColorValue(st, light + L"$" + dark);
+}
+
+// A color for the edited end: inside a gradient it replaces that end; a whole
+// gradient (a preset) replaces the half.
+[[maybe_unused]] static void CommitColorEnd(ColorPickerState& st, const std::wstring& v) {
+    std::wstring half = EditedHalf(st);
+    const size_t g = half.find(L'>');
+    if (g != std::wstring::npos && v.find(L'>') == std::wstring::npos) {
+        half = st.end == 0 ? v + half.substr(g) : half.substr(0, g + 1) + v;
+    } else {
+        half = v;
+        st.end = 0;
+    }
+    CommitColorHalf(st, half);
 }
 
 // The small number field used by sliders, pairs and short numeric rows: one
@@ -27142,6 +27313,8 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
     st->dual = st->value.find(L'$') != std::wstring::npos;
     st->editingDark = st->dual && !s_light;  // start on the half for the current theme
     st->btn = toggleBtn;
+    // Windows draws these (title bar, the window's own colors): one color only.
+    st->gradientAllowed = key.rfind(L"SettingsWindowSettings.", 0) != 0;
 
     auto caption = [](const wchar_t* text) {
         wuxc::TextBlock t;
@@ -27180,7 +27353,7 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
     cp.ColorChanged([st](auto const&, wuxc::ColorChangedEventArgs const& e) {
         if (st->syncing) return;
         auto c = e.NewColor();
-        CommitColorHalf(*st, std::to_wstring(c.R) + L" " + std::to_wstring(c.G) + L" " + std::to_wstring(c.B));
+        CommitColorEnd(*st, std::to_wstring(c.R) + L" " + std::to_wstring(c.G) + L" " + std::to_wstring(c.B));
     });
     st->cp = cp;
     root.Children().Append(cp);
@@ -27238,13 +27411,92 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
         side.Children().Append(track);
     }
 
+    if (st->gradientAllowed) {
+        side.Children().Append(caption(L"Fill"));
+        wuxc::Border track;
+        track.CornerRadius(wux::CornerRadius{ 6, 6, 6, 6 });
+        track.Background(s_light ? Brush(255, 230, 230, 230) : Brush(255, 50, 50, 50));
+        track.Padding(wux::Thickness{ 2, 2, 2, 2 });
+        track.HorizontalAlignment(wux::HorizontalAlignment::Left);
+        wuxc::StackPanel segs;
+        segs.Orientation(wuxc::Orientation::Horizontal);
+        const wchar_t* labels[] = { L"Solid", L"Gradient" };
+        for (int i = 0; i < 2; i++) {
+            wuxc::Border seg;
+            seg.CornerRadius(wux::CornerRadius{ 4, 4, 4, 4 });
+            seg.Padding(wux::Thickness{ 12, 4, 12, 5 });
+            wuxc::TextBlock t;
+            t.Text(hstring{ Loc(labels[i]) });
+            t.FontSize(12);
+            seg.Child(t);
+            seg.Tapped([st, i](auto const&, auto const&) {
+                const bool gradient = EditedIsGradient(*st);
+                if ((i == 1) == gradient) return;
+                if (i == 0) {   // one color again: the end being edited
+                    const std::wstring keep = EditedEnd(*st);
+                    st->end = 0;
+                    CommitColorHalf(*st, keep);
+                    return;
+                }
+                const std::wstring first = EditedHalf(*st);
+                const std::wstring second = first == L"-1 -1 -1" ? L"255 255 255" : L"-1 -1 -1";
+                st->end = 1;   // the new end is the one to pick
+                CommitColorHalf(*st, first + L">" + second);
+            });
+            seg.PointerEntered([st, i](auto const& sender, auto const&) {
+                if ((i == 1) != EditedIsGradient(*st))
+                    sender.template as<wuxc::Border>().Background(s_light ? Brush(18, 0, 0, 0) : Brush(22, 255, 255, 255));
+            });
+            seg.PointerExited([st, i](auto const& sender, auto const&) {
+                if ((i == 1) != EditedIsGradient(*st)) sender.template as<wuxc::Border>().Background(Brush(0, 0, 0, 0));
+            });
+            st->fillSegments.push_back(seg);
+            segs.Children().Append(seg);
+        }
+        track.Child(segs);
+        side.Children().Append(track);
+
+        // The gradient: a pill from one color to the other, a dot at each end.
+        // Click a dot to pick its color with the controls here.
+        wuxc::Grid row;
+        row.Width(260);
+        row.Height(32);
+        row.HorizontalAlignment(wux::HorizontalAlignment::Left);
+        row.Margin(wux::Thickness{ 0, 6, 0, 8 });
+        wuxc::Border bar;
+        bar.Height(14);
+        bar.Margin(wux::Thickness{ 14, 0, 14, 0 });
+        bar.CornerRadius(wux::CornerRadius{ 7, 7, 7, 7 });
+        bar.VerticalAlignment(wux::VerticalAlignment::Center);
+        bar.IsHitTestVisible(false);
+        row.Children().Append(bar);
+        st->gradientBar = bar;
+        for (int i = 0; i < 2; i++) {
+            wuxc::Border ring;   // white, or the accent on the end being edited
+            ring.Width(32);
+            ring.Height(32);
+            ring.CornerRadius(wux::CornerRadius{ 16, 16, 16, 16 });
+            ring.BorderThickness(wux::Thickness{ 2, 2, 2, 2 });
+            ring.Padding(wux::Thickness{ 2, 2, 2, 2 });
+            ring.Background(Brush(0, 0, 0, 0));
+            ring.HorizontalAlignment(i == 0 ? wux::HorizontalAlignment::Left : wux::HorizontalAlignment::Right);
+            ring.Child(MakeColorDot(24, L""));
+            wuxc::ToolTipService::SetToolTip(ring, winrt::box_value(hstring{ Loc(i == 0 ? L"Start color" : L"End color") }));
+            ring.Tapped([st, i](auto const&, auto const&) { st->end = i; RepaintColorPicker(*st); });
+            st->endDots.push_back(ring);
+            row.Children().Append(ring);
+        }
+        st->gradientRow = row;
+        side.Children().Append(row);
+    }
+
     // Presets: the Windows accent and its shades, then the other special colors.
     {
         static const wchar_t* const ROW_CAPTIONS[] = { L"Windows accent", L"Other" };
         int rowIndex = 0;
         static const wchar_t* const ROWS[][7] = {
             { L"-1 -1 -1", L"-1 -1 -2", L"-1 -1 -3", L"-1 -1 -4", L"-1 -1 -5", L"-1 -1 -6", L"-1 -1 -7" },
-            { L"-2 -2 -2", L"-3 -3 -3", L"255 255 255", L"0 0 0", L"", nullptr, nullptr },
+            { L"-2 -2 -2", ALBUM_GRADIENT, L"-3 -3 -3", L"255 255 255", L"0 0 0", L"", nullptr },
         };
         for (auto& rowValues : ROWS) {
             side.Children().Append(caption(ROW_CAPTIONS[rowIndex++]));
@@ -27255,6 +27507,7 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
             for (const wchar_t* pv : rowValues) {
                 if (!pv) break;
                 if (!*pv && !ColorAllowsEmpty(st->key)) continue;  // "match the buttons"
+                if (wcschr(pv, L'>') && !st->gradientAllowed) continue;
                 const std::wstring value = pv;
                 wuxc::Border ring;  // accent ring around the selected preset
                 ring.Width(30);
@@ -27277,7 +27530,7 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
                 chip.Children().Append(ring);
                 chip.Children().Append(name);
                 wuxc::ToolTipService::SetToolTip(chip, winrt::box_value(hstring{ ColorValueName(value) }));
-                chip.Tapped([st, value](auto const&, auto const&) { CommitColorHalf(*st, value); });
+                chip.Tapped([st, value](auto const&, auto const&) { CommitColorEnd(*st, value); });
                 st->chips.emplace_back(value, ring);
                 row.Children().Append(chip);
             }
@@ -27293,7 +27546,7 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
         wuxc::StackPanel row;
         row.Orientation(wuxc::Orientation::Horizontal);
         row.Spacing(8);
-        auto dot = MakeColorDot(26, EditedHalf(*st));
+        auto dot = MakeColorDot(26, EditedEnd(*st));
         st->boxDot = dot;
         wuxc::TextBox box;
         StyleTextBox(box);
@@ -27303,7 +27556,7 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
         box.TextChanged([st](auto const& s, auto const&) {
             if (st->syncing) return;
             std::wstring v{ s.template as<wuxc::TextBox>().Text() };
-            if (IsColorValue(v) || (v.empty() && ColorAllowsEmpty(st->key))) CommitColorHalf(*st, v);
+            if (IsColorValue(v) || (v.empty() && ColorAllowsEmpty(st->key))) CommitColorEnd(*st, v);
         });
         st->box = box;
         row.Children().Append(dot);
