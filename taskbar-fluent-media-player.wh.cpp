@@ -14218,8 +14218,9 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
 
         Button btn;
         btn.Name(btnName);
-        btn.Width(tileSmall ? 34 : bar || card ? 40 : 48);
-        btn.Height(tileSmall ? 34 : bar || card ? 40 : 48);
+        // Poster's five, play's circle included, fill its width with room to hover.
+        btn.Width(tileSmall ? 34 : bar || card || poster ? 40 : 48);
+        btn.Height(tileSmall ? 34 : bar || card || poster ? 40 : 48);
         btn.Padding({1,1,1,1});
         btn.CornerRadius({4,4,4,4});
         btn.BorderThickness({0,0,0,0});
@@ -14399,7 +14400,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         artBorder.CornerRadius({ 10, 10, 10, 10 });
         artBorder.Margin({ 0, 0, 0, 14 });
         timesUnder(seekRowRef);
-        controlsRow.Spacing(10);
+        controlsRow.Spacing(12);
         controlsRow.Margin({ 0, 6, 0, 12 });
         playInCircle(52);
     }
@@ -14425,14 +14426,21 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
             artBorder.CornerRadius({ 10, 10, 10, 10 });
             Grid onArt;
             onArt.Children().Append(artBorder);
+            // The ring is drawn under the button: the button's own states repaint its border and fill.
+            winrt::Windows::UI::Xaml::Shapes::Ellipse ring;
+            ring.Width(56); ring.Height(56);
+            ring.Fill(MakeBrush({ 0x59, 0x00, 0x00, 0x00 }));
+            ring.Stroke(MakeBrush({ 0xE6, 0xFF, 0xFF, 0xFF }));
+            ring.StrokeThickness(2);
+            ring.HorizontalAlignment(HorizontalAlignment::Center);
+            ring.VerticalAlignment(VerticalAlignment::Center);
+            ring.IsHitTestVisible(false);
+            onArt.Children().Append(ring);
             playBtn.Width(52); playBtn.Height(52);
             playBtn.CornerRadius({ 26, 26, 26, 26 });
-            playBtn.BorderThickness({ 2, 2, 2, 2 });
-            playBtn.BorderBrush(MakeBrush({ 0xE6, 0xFF, 0xFF, 0xFF }));
-            playBtn.Background(MakeBrush({ 0x40, 0x00, 0x00, 0x00 }));
             if (auto icon = playBtn.Content().try_as<TextBlock>()) {
                 icon.Foreground(MakeBrush({ 0xFF, 0xFF, 0xFF, 0xFF }));   // white on the cover, whatever the theme
-                icon.FontSize(20);
+                icon.FontSize(22);
             }
             onArt.Children().Append(playBtn);
             Grid::SetColumn(prevBtn, 0);
