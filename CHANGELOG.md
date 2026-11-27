@@ -55,6 +55,7 @@
 
 - **Compact layout.** A short card: a small cover next to the title and artist, then the seek bar and buttons (Mini Player Menu, "Mini player layout").
 - **More mini player layouts, sorted tall to wide.** Poster: Full with the song on the left, the times under the seek bar and play in a circle. Cover: prev and next beside the cover and play on it. Tile and Small tile: the cover on the left, the song with the icons at its right, the seek bar between its times, prev, play and next (Tile replaces Card; a saved Card opens as Tile). Pill: a rounded pill with a round cover. Wave: no cover, the song over a large waveform seek bar.
+- **Mini player transparency for Acrylic and Mica.** A Menu transparency slider (0 is Windows' own look) for the two materials, which had no way to see more through them.
 - **Bar layout for the mini player.** One wide row like a music app's player bar: the cover and title on the left, the buttons over the seek bar in the middle, the icons on the right (Mini player menu, Mini player layout).
 - **Seek bar as visualizer.** The mini player's seek bar can be drawn as bars that move with the music, the played part in full color and the rest dimmed. Click or drag on it to seek.
 - **Visualizer in the mini player.** Bars under the buttons that move with the music. It works even with the player's own visualizer off.
@@ -66,7 +67,7 @@
 
 ### New defaults
 
-- A first install puts the player left of the Widgets button, with Windows' Widgets button hidden and no year on its clock. The player stays when nothing plays, the mini player opens next to the player, and the settings window is light blue on a see-through dark color.
+- A first install puts the player left of the Widgets button, with Windows' Widgets button hidden and no year on its clock. The player stays when nothing plays, the mini player opens next to the player, stays open on a click elsewhere and has an album-colored seek bar, and the settings window is Mica with a light blue accent and title bar.
 
 ### Settings window
 
@@ -97,6 +98,7 @@
 
 ### Fixes
 
+- Settings window: the folded cards (Debug, fallback texts, band sensitivity) open from a row with a small chevron button, like every other card that opens, instead of a full-width button with its own gray hover box.
 - A song change could leave a player placed next to a Windows button stuck behind or in front of the icons until you touched it. The width glide counted as a layout that never settles, which stopped the player from following the button for good.
 - "Taskbar -" positions on Windows builds that wrap the taskbar's frame in another container: the frame is searched a few levels down. Before, the player fell back to the tray's far right without a word; if it still can't be found, the log now says so.
 - The right-click menu opens while the mini player is open, also with "Keep menu open on click-outside". It used to do nothing until the mini player was closed.

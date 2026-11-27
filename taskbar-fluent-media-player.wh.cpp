@@ -1780,7 +1780,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - "tr": "Türkçe (Turkish)"
     - "ja": "日本語 (Japanese)"
     - "ko": "한국어 (Korean)"
-  - windowMaterial: "color"
+  - windowMaterial: "mica"
     $name: Settings window material
     $description: Background of this settings window. Mica and Mica Alt pick up your Windows wallpaper. Acrylic and Acrylic Thin show what's behind the window, live wallpapers included. Needs Windows 11 22H2 or newer; on older versions the window keeps a solid background.
     $options:
@@ -1923,7 +1923,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     $name: Placement on the screen
     #! $showIf: {placementMode: screen}
 
-  - keepMiniPlayerOpen: false
+  - keepMiniPlayerOpen: true
     $name: Keep mini player menu open
   - hideMediaSessionsList: false
     $name: Hide media sessions list
@@ -1956,13 +1956,13 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
   - miniPlayerBounce: false
     $name: Bouncy opening
     $description: The mini player overshoots a little and settles as it opens.
-  - miniPlayerSeekBarGradient: false
+  - miniPlayerSeekBarGradient: true
     $name: Album gradient seek bar
     $description: Color the seek bar with two colors from the album cover, the first on the left end and the second on the right. Overrides the seek bar color while there's album art.
   - miniPlayerSeekBarHoverEffect: false
     $name: Seek bar hover effect
     $description: Lighten the seek bar (darken on a light theme) while it's hovered or dragged. Off keeps it exactly the chosen color.
-  - miniPlayerSeekBarColor: "-1 -1 -3"
+  - miniPlayerSeekBarColor: "-3 -3 -3"
     $name: Seek bar color (R G B; -1 -1 -1 = Windows accent color; -2 -2 -2 = album color; -3 -3 -3 = settings accent color)
   - miniPlayerSeekBarOpacity: 100
     $name: Seek bar opacity (%)
@@ -2006,6 +2006,10 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
   - miniPlayerBackgroundOpacity: 100
     #! $showIf: {miniPlayerBackground: [solid, album_gradient]}
     $name: Menu background opacity (0-100)
+  - miniPlayerMaterialTransparency: 0
+    #! $showIf: {miniPlayerBackground: [acrylic, mica, mica_alt]}
+    $name: Menu transparency (0-100)
+    $description: For Acrylic and Mica. 0 is Windows' own look, more shows more of what's behind.
   #! $hideIf: {settingsView: window}
   $name: Mini Player Menu Settings
 
@@ -2980,7 +2984,7 @@ struct ModSettings {
     int          progressBarOpacity   = 100;
     // Mini player popup (Player Menu) — merged from Salyts 1.6.0.
     bool         miniPlayerEnabled    = true;
-    bool         keepMiniPlayerOpen   = false;
+    bool         keepMiniPlayerOpen   = true;
     bool         hideMediaSessionsList = false;
     bool         hideMiniPlayerIconTray = false;
     bool         miniPlayerHideEmptyArt = false;
@@ -2998,13 +3002,14 @@ struct ModSettings {
     int          playerHoverScale     = 100;
     bool         playerPeek           = false;
     int          progressBarHoverHeight = 0;
-    bool         miniPlayerSeekBarGradient = false;
+    bool         miniPlayerSeekBarGradient = true;
     bool         miniPlayerSeekBarHoverEffect = false;
     int          miniPlayerCornerRadius = 6;
     MiniPlayerBackground miniPlayerBackground = MiniPlayerBackground::Acrylic;
     std::wstring miniPlayerBackgroundColor   = L"242 242 242$36 36 36";
     int          miniPlayerBackgroundOpacity = 100;
-    std::wstring miniPlayerSeekBarColor = L"-1 -1 -3";
+    int          miniPlayerMaterialTransparency = 0;   // Acrylic and Mica: 0 = Windows' own look
+    std::wstring miniPlayerSeekBarColor = L"-3 -3 -3";
     int          miniPlayerSeekBarOpacity = 100;
     bool         miniPlayerSeekBarTwoColors = false;
     std::wstring miniPlayerSeekBarColor2 = L"255 255 255";
@@ -3195,7 +3200,7 @@ struct ModSettings {
     std::wstring settingsTitleBar        = L"color";       // XAML settings-window title bar: window | default | color
     std::wstring settingsTitleBarColor   = L"57 193 253";
     std::wstring settingsWindowColor     = L"243 243 243$13 13 13";
-    std::wstring settingsMaterial        = L"color";         // XAML settings-window backdrop: none | mica | mica_alt | acrylic | acrylic_thin
+    std::wstring settingsMaterial        = L"mica";         // XAML settings-window backdrop: none | mica | mica_alt | acrylic | acrylic_thin
     bool         hideUnsupportedButtons  = false;
     bool         disableAlbumArtClick    = false;
     bool         separateDoubleClick     = false;
@@ -3702,7 +3707,8 @@ static constexpr SettingSpec SETTINGS[] = {
     SStr(L"PlayerMenuSettings.miniPlayerBackground", L"acrylic"),
     SStr(L"PlayerMenuSettings.miniPlayerBackgroundColor", L"242 242 242$36 36 36", &ModSettings::miniPlayerBackgroundColor),
     SInt(L"PlayerMenuSettings.miniPlayerBackgroundOpacity", 0, 100, &ModSettings::miniPlayerBackgroundOpacity),
-    SStr(L"PlayerMenuSettings.miniPlayerSeekBarColor", L"-1 -1 -3", &ModSettings::miniPlayerSeekBarColor),
+    SInt(L"PlayerMenuSettings.miniPlayerMaterialTransparency", 0, 100, &ModSettings::miniPlayerMaterialTransparency),
+    SStr(L"PlayerMenuSettings.miniPlayerSeekBarColor", L"-3 -3 -3", &ModSettings::miniPlayerSeekBarColor),
     SInt(L"PlayerMenuSettings.miniPlayerSeekBarOpacity", 0, 100, &ModSettings::miniPlayerSeekBarOpacity),
     SBool(L"PlayerMenuSettings.miniPlayerSeekBarTwoColors", &ModSettings::miniPlayerSeekBarTwoColors),
     SStr(L"PlayerMenuSettings.miniPlayerSeekBarColor2", L"255 255 255", &ModSettings::miniPlayerSeekBarColor2),
@@ -3714,7 +3720,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"SettingsWindowSettings.animations", &ModSettings::settingsAnimations),
     SBool(L"SettingsWindowSettings.reportButtonInSidebar", &ModSettings::reportButtonInSidebar),
     SBool(L"SettingsWindowSettings.sidebarIconsAboveSave", &ModSettings::sidebarIconsAboveSave),
-    SStr(L"SettingsWindowSettings.windowMaterial", L"color", &ModSettings::settingsMaterial),
+    SStr(L"SettingsWindowSettings.windowMaterial", L"mica", &ModSettings::settingsMaterial),
     SInt(L"SettingsWindowSettings.windowTransparency", 0, 100, &ModSettings::settingsWindowTransparency),
     SInt(L"SettingsWindowSettings.windowBlur", 0, 100, &ModSettings::settingsWindowBlur),
     SStr(L"SettingsWindowSettings.windowTitleBar", L"color", &ModSettings::settingsTitleBar),
@@ -12463,6 +12469,11 @@ static std::vector<std::shared_ptr<std::atomic<bool>>> g_miniSessionCurrentFlags
 // Acrylic is the look the menu always had. The album modes follow the track
 // and fall back to acrylic when there's no cover.
 
+// How much of Acrylic's and Mica's tint stays: 1 at 0 transparency.
+static double MiniPlayerMaterialKeep() {
+    return 1.0 - std::clamp(g_settings.miniPlayerMaterialTransparency, 0, 100) / 100.0;
+}
+
 static Brush MiniPlayerAcrylicBrush(bool isLight) {
     const winrt::Windows::UI::Color tint = isLight
         ? winrt::Windows::UI::Color{0xFF, 0xF2, 0xF2, 0xF2}
@@ -12471,8 +12482,8 @@ static Brush MiniPlayerAcrylicBrush(bool isLight) {
         AcrylicBrush acrylic;
         acrylic.BackgroundSource(AcrylicBackgroundSource::Backdrop);
         acrylic.TintColor(tint);
-        acrylic.TintOpacity(isLight ? 0.0 : 0.5);
-        acrylic.TintLuminosityOpacity(isLight ? 0.9 : 0.96);
+        acrylic.TintOpacity((isLight ? 0.0 : 0.5) * MiniPlayerMaterialKeep());
+        acrylic.TintLuminosityOpacity((isLight ? 0.9 : 0.96) * MiniPlayerMaterialKeep());
         acrylic.FallbackColor(tint);
         return acrylic;
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -12490,8 +12501,8 @@ static Brush MiniPlayerMicaBrush(bool isLight, bool alt) {
         AcrylicBrush mica;
         mica.BackgroundSource(AcrylicBackgroundSource::Backdrop);
         mica.TintColor(tint);
-        mica.TintOpacity(0.8);
-        mica.TintLuminosityOpacity(1.0);
+        mica.TintOpacity(0.8 * MiniPlayerMaterialKeep());
+        mica.TintLuminosityOpacity(MiniPlayerMaterialKeep());
         mica.FallbackColor(tint);
         return mica;
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -13358,8 +13369,8 @@ static Grid BuildMiniPlayerIconTray(bool isLight, bool hasMedia) {
         AcrylicBrush acrylic;
         acrylic.BackgroundSource(AcrylicBackgroundSource::Backdrop);
         acrylic.TintColor(barColor);
-        acrylic.TintOpacity(isLight ? 0.00 : 0.50);
-        acrylic.TintLuminosityOpacity(isLight ? 0.90 : 0.96);
+        acrylic.TintOpacity((isLight ? 0.00 : 0.50) * MiniPlayerMaterialKeep());
+        acrylic.TintLuminosityOpacity((isLight ? 0.90 : 0.96) * MiniPlayerMaterialKeep());
         acrylic.FallbackColor(barColor);
         bar.Background(acrylic);
     } catch (...) {
@@ -22545,9 +22556,11 @@ COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
         WithDesc(RowColorAlpha(L"Menu background color", L"PlayerMenuSettings.miniPlayerBackgroundColor", L"242 242 242$36 36 36",
                                L"Menu background opacity", L"PlayerMenuSettings.miniPlayerBackgroundOpacity"),
                  L"For \"Solid color\"."),
+        WithDesc(RowSlider(L"Menu transparency", L"PlayerMenuSettings.miniPlayerMaterialTransparency", L"0", 0, 100),
+                 L"For Acrylic and Mica. 0 is Windows' own look."),
         WithDesc(RowBool(L"Seek bar hover effect", L"PlayerMenuSettings.miniPlayerSeekBarHoverEffect"),
                  L"Off keeps the exact color on hover."),
-        WithDesc(RowColorAlpha(L"Seek bar color", L"PlayerMenuSettings.miniPlayerSeekBarColor", L"-2 -2 -2",
+        WithDesc(RowColorAlpha(L"Seek bar color", L"PlayerMenuSettings.miniPlayerSeekBarColor", L"-3 -3 -3",
                                L"Seek bar opacity", L"PlayerMenuSettings.miniPlayerSeekBarOpacity"),
                  L"The album color by default."),
         WithDesc(RowBool(L"Two-color seek bar", L"PlayerMenuSettings.miniPlayerSeekBarTwoColors"),
@@ -23362,7 +23375,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         SettingCard windowLook;
         windowLook.title = L"Window appearance";
         windowLook.rows = {
-            WithDesc(RowCombo(L"Window material", L"SettingsWindowSettings.windowMaterial", L"color", {
+            WithDesc(RowCombo(L"Window material", L"SettingsWindowSettings.windowMaterial", L"mica", {
                          {L"none",     L"Off"},
                          {L"mica",     L"Mica"},
                          {L"mica_alt", L"Mica Alt"},
@@ -24606,6 +24619,8 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Window appearance", L"Вигляд вікна", L"Внешний вид окна", L"Fensterdarstellung", L"विंडो का रूप", L"窗口外观", L"視窗外觀", L"Apariencia de la ventana", L"Apparence de la fenêtre", L"Aparência da janela", L"Aspetto della finestra", L"Wygląd okna", L"Pencere görünümü", L"ウィンドウの外観", L"창 모양" },
     { L"Transparency", L"Прозорість", L"Прозрачность", L"Transparenz", L"पारदर्शिता", L"透明度", L"透明度", L"Transparencia", L"Transparence", L"Transparência", L"Trasparenza", L"Przezroczystość", L"Saydamlık", L"透明度", L"투명도" },
     { L"Windows' Transparency effects is off (Settings, Personalization, Colors), so the window stays solid.", L"Прозорість Windows вимкнено (Параметри, Персоналізація, Кольори), тому вікно непрозоре.", L"Эффекты прозрачности Windows выключены (Параметры, Персонализация, Цвета), поэтому окно непрозрачное.", L"Die Transparenzeffekte von Windows sind aus (Einstellungen, Personalisierung, Farben), daher bleibt das Fenster deckend.", L"Windows के पारदर्शिता प्रभाव बंद हैं (सेटिंग्स, वैयक्तिकरण, रंग), इसलिए विंडो ठोस रहती है।", L"Windows 的透明效果已关闭（设置、个性化、颜色），因此窗口保持不透明。", L"Windows 的透明效果已關閉（設定、個人化、色彩），因此視窗保持不透明。", L"Los efectos de transparencia de Windows están desactivados (Configuración, Personalización, Colores), así que la ventana queda opaca.", L"Les effets de transparence de Windows sont désactivés (Paramètres, Personnalisation, Couleurs), la fenêtre reste donc opaque.", L"Os efeitos de transparência do Windows estão desativados (Configurações, Personalização, Cores), então a janela fica opaca.", L"Gli effetti di trasparenza di Windows sono disattivati (Impostazioni, Personalizzazione, Colori), quindi la finestra resta opaca.", L"Efekty przezroczystości Windows są wyłączone (Ustawienia, Personalizacja, Kolory), więc okno jest nieprzezroczyste.", L"Windows'un saydamlık efektleri kapalı (Ayarlar, Kişiselleştirme, Renkler), bu yüzden pencere opak kalır.", L"Windows の透明効果がオフです (設定、個人用設定、色)。そのためウィンドウは不透明のままです。", L"Windows 투명 효과가 꺼져 있습니다(설정, 개인 설정, 색). 그래서 창이 불투명하게 유지됩니다." },
+    { L"Menu transparency", L"Прозорість меню", L"Прозрачность меню", L"Menütransparenz", L"मेनू पारदर्शिता", L"菜单透明度", L"選單透明度", L"Transparencia del menú", L"Transparence du menu", L"Transparência do menu", L"Trasparenza del menu", L"Przezroczystość menu", L"Menü saydamlığı", L"メニューの透明度", L"메뉴 투명도" },
+    { L"For Acrylic and Mica. 0 is Windows' own look.", L"Для Acrylic і Mica. 0 — стандартний вигляд Windows.", L"Для Acrylic и Mica. 0 — стандартный вид Windows.", L"Für Acrylic und Mica. 0 ist das Aussehen von Windows.", L"Acrylic और Mica के लिए। 0 Windows का अपना रूप है।", L"用于亚克力和云母。0 为 Windows 默认外观。", L"用於壓克力和雲母。0 為 Windows 預設外觀。", L"Para Acrílico y Mica. 0 es el aspecto propio de Windows.", L"Pour Acrylique et Mica. 0 est l'apparence de Windows.", L"Para Acrílico e Mica. 0 é a aparência do próprio Windows.", L"Per Acrilico e Mica. 0 è l'aspetto di Windows.", L"Dla Acrylic i Mica. 0 to wygląd Windows.", L"Akrilik ve Mika için. 0, Windows'un kendi görünümüdür.", L"アクリルとマイカ用。0 は Windows 標準の外観です。", L"아크릴 및 Mica용. 0은 Windows 기본 모양입니다." },
     { L"0 = Windows' own look.", L"0 = стандартний вигляд Windows.", L"0 = стандартный вид Windows.", L"0 = das Aussehen von Windows.", L"0 = Windows का अपना रूप।", L"0 = Windows 默认外观。", L"0 = Windows 預設外觀。", L"0 = el aspecto propio de Windows.", L"0 = l'apparence de Windows.", L"0 = a aparência do próprio Windows.", L"0 = l'aspetto di Windows.", L"0 = wygląd Windows.", L"0 = Windows'un kendi görünümü.", L"0 = Windows 標準の外観。", L"0 = Windows 기본 모양." },
     { L"Extra blur", L"Додаткове розмиття", L"Дополнительное размытие", L"Zusätzliche Unschärfe", L"अतिरिक्त धुंधलापन", L"额外模糊", L"額外模糊", L"Desenfoque adicional", L"Flou supplémentaire", L"Desfoque extra", L"Sfocatura aggiuntiva", L"Dodatkowe rozmycie", L"Ek bulanıklık", L"追加のぼかし", L"추가 흐림" },
     { L"0 = Windows' own blur. More uses more of your graphics card.", L"0 = розмиття Windows. Більше значення сильніше навантажує відеокарту.", L"0 = размытие Windows. Большее значение сильнее нагружает видеокарту.", L"0 = die Unschärfe von Windows. Mehr belastet die Grafikkarte stärker.", L"0 = Windows का अपना धुंधलापन। अधिक मान ग्राफ़िक्स कार्ड का अधिक उपयोग करता है।", L"0 = Windows 自身的模糊。数值越大，显卡占用越高。", L"0 = Windows 本身的模糊。數值越大，顯示卡使用量越高。", L"0 = el desenfoque de Windows. Más valor usa más la tarjeta gráfica.", L"0 = le flou de Windows. Une valeur plus élevée sollicite davantage la carte graphique.", L"0 = o desfoque do Windows. Valores maiores usam mais a placa de vídeo.", L"0 = la sfocatura di Windows. Valori più alti usano di più la scheda grafica.", L"0 = rozmycie Windows. Większa wartość bardziej obciąża kartę graficzną.", L"0 = Windows'un kendi bulanıklığı. Daha yüksek değer grafik kartını daha çok kullanır.", L"0 = Windows 標準のぼかし。値を上げるとグラフィックス カードの負荷が増えます。", L"0 = Windows 기본 흐림. 값이 클수록 그래픽 카드를 더 많이 사용합니다." },
@@ -25638,6 +25653,7 @@ static const RowRule ROW_RULES[] = {
     { L"PlayerMenuSettings.PlayerMenuSettingsScreen.", 136, false, L"PlayerMenuSettings.placementMode", L"screen" },
     { L"PlayerMenuSettings.miniPlayerBackgroundColor", 137, false, L"PlayerMenuSettings.miniPlayerBackground", L"solid" },
     { L"PlayerMenuSettings.miniPlayerBackgroundOpacity", 138, false, L"PlayerMenuSettings.miniPlayerBackground", L"solid|album_gradient" },
+    { L"PlayerMenuSettings.miniPlayerMaterialTransparency", 6430, false, L"PlayerMenuSettings.miniPlayerBackground", L"acrylic|mica|mica_alt" },
     { L"AppearanceSettings.AlbumArtDisplaySettings.morphArtShape", 6407, true, L"AppearanceSettings.AlbumArtDisplaySettings.albumArtDisc", L"true" },
     { L"AppearanceSettings.AlbumArtDisplaySettings.albumArtCornerRadius", 6408, true, L"AppearanceSettings.AlbumArtDisplaySettings.albumArtDisc", L"true" },
 };
@@ -29815,42 +29831,52 @@ static void BuildPage(const SettingCategory& cat, bool animate = false) {
             const std::wstring foldKey = L"__fold:" + card.title;
             auto saved = s_expanderOpen.find(foldKey);
             const bool open = saved != s_expanderOpen.end() && saved->second;
-            wuxc::Button head;
-            StyleButton(head, ButtonLook::Subtle);
-            head.HorizontalAlignment(wux::HorizontalAlignment::Stretch);
-            head.HorizontalContentAlignment(wux::HorizontalAlignment::Stretch);
+            wuxc::Grid head;
+            head.Background(Brush(0, 0, 0, 0));
             head.MinHeight(44);
-            head.Padding(wux::Thickness{ 4, 6, 8, 6 });
-            wuxc::Grid hg;
+            head.Padding(wux::Thickness{ 4, 6, 0, 6 });
             wuxc::ColumnDefinition hc0, hc1;
             hc0.Width(wux::GridLength{ 1, wux::GridUnitType::Star });
             hc1.Width(wux::GridLength{ 1, wux::GridUnitType::Auto });
-            hg.ColumnDefinitions().Append(hc0);
-            hg.ColumnDefinitions().Append(hc1);
+            head.ColumnDefinitions().Append(hc0);
+            head.ColumnDefinitions().Append(hc1);
             wuxc::TextBlock ht; ht.Text(hstring{ Loc(card.title) });
             ht.VerticalAlignment(wux::VerticalAlignment::Center);
-            hg.Children().Append(ht);
-            wuxc::TextBlock chev; chev.Text(L"\uE70D");
+            head.Children().Append(ht);
+            wuxc::TextBlock chev; chev.Text(L"\uE972");
             chev.FontFamily(wuxm::FontFamily(L"Segoe Fluent Icons, Segoe MDL2 Assets"));
             chev.FontSize(10);
-            chev.VerticalAlignment(wux::VerticalAlignment::Center);
             chev.RenderTransformOrigin(winrt::Windows::Foundation::Point{ 0.5f, 0.5f });
             wuxm::RotateTransform turn; turn.Angle(open ? 180.0 : 0.0);
             chev.RenderTransform(turn);
-            wuxc::Grid::SetColumn(chev, 1);
-            hg.Children().Append(chev);
-            head.Content(hg);
+            wuxc::Button chevBtn;
+            StyleButton(chevBtn, ButtonLook::Subtle);
+            chevBtn.Content(chev);
+            chevBtn.Width(32);
+            chevBtn.Height(32);
+            chevBtn.Padding(wux::Thickness{ 0, 0, 0, 0 });
+            chevBtn.VerticalAlignment(wux::VerticalAlignment::Center);
+            winrt::Windows::UI::Xaml::Automation::AutomationProperties::SetName(chevBtn, hstring{ Loc(card.title) });
+            wuxc::Grid::SetColumn(chevBtn, 1);
+            head.Children().Append(chevBtn);
             inner.Children().Append(head);
             rowsPanel = wuxc::StackPanel();
             rowsPanel.Visibility(open ? wux::Visibility::Visible : wux::Visibility::Collapsed);
             inner.Children().Append(rowsPanel);
-            winrt::Windows::UI::Xaml::Automation::AutomationProperties::SetName(head, hstring{ Loc(card.title) });
-            head.Click([rowsPanel, turn, foldKey](winrt::Windows::Foundation::IInspectable const&, wux::RoutedEventArgs const&) {
+            auto toggle = [rowsPanel, turn, foldKey]() {
                 const bool opening = rowsPanel.Visibility() != wux::Visibility::Visible;
                 s_expanderOpen[foldKey] = opening;
                 AnimateTo(turn, L"Angle", opening ? 180.0 : 0.0, 200);
                 rowsPanel.Visibility(opening ? wux::Visibility::Visible : wux::Visibility::Collapsed);
                 if (opening) AnimateTo(rowsPanel, L"Opacity", 1.0, 180, 0.0);
+            };
+            chevBtn.Click([toggle](winrt::Windows::Foundation::IInspectable const&, wux::RoutedEventArgs const&) { toggle(); });
+            // The whole row opens it too, as in Windows' Settings.
+            head.Tapped([toggle](winrt::Windows::Foundation::IInspectable const& sender, wux::Input::TappedRoutedEventArgs const& e) {
+                for (auto d = e.OriginalSource().try_as<wux::DependencyObject>(); d && d != sender.as<wux::DependencyObject>();
+                     d = wuxm::VisualTreeHelper::GetParent(d))
+                    if (d.try_as<wuxc::Button>()) return;
+                toggle();
             });
         }
         for (size_t ri = 0; ri < shown.size(); ri++) {
@@ -30472,7 +30498,7 @@ static int WantedMaterial() {
     if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(hc), &hc, 0) && (hc.dwFlags & HCF_HIGHCONTRASTON))
         return 1;
     const std::wstring v = GetSettingOverride(L"SettingsWindowSettings.windowMaterial",
-                                              g_settings.settingsMaterial.empty() ? std::wstring(L"color")
+                                              g_settings.settingsMaterial.empty() ? std::wstring(L"mica")
                                                                                   : g_settings.settingsMaterial);
     if (v == L"none") return XS_MATERIAL_NONE;
     if (v == L"mica_alt") return XS_MATERIAL_MICA_ALT;
