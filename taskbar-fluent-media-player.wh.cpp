@@ -27946,9 +27946,11 @@ static double LpDefaultWidth(int part, double h) {
         case 1: return h;   // a square, the cover 4 px in from every side
         case 2: return LpTextWidth(ih) + 18;
         case 3: return ih * 2.3 + 20;
-        case LP_WEATHER: return ih * 3.2 + 20;
-        case LP_CLOCK: return ih * 2.2 + 20;
-        default: return ih * 1.2 + 20;
+        default: {   // weather, clock, bars: as wide as what they show, with the same room at both ends
+            auto row = MakeLpPlaceholder(part, 1000, h, false).Child();
+            row.Measure({ 1000, (float)h });
+            return std::ceil(row.DesiredSize().Width) + 2 * std::max(6.0, ih * 0.4);
+        }
     }
 }
 
