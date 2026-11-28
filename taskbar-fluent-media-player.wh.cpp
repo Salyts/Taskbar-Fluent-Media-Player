@@ -10445,16 +10445,23 @@ static double CurrentPlaybackRatio() {
 // nothing else. Synced lyrics come as LRC, "[mm:ss.xx] line".
 struct LyricLine { int ms; std::wstring text; };
 enum class LyricsStatus { None, Loading, Synced, Plain, Instrumental, NotFound };
+struct LrclibHit { double duration = -1; bool instrumental = false; std::string synced, plain; };
 struct LyricsState {
     std::wstring key;
     LyricsStatus status = LyricsStatus::None;
     std::vector<LyricLine> lines;   // synced, in time order
     std::wstring plain;
+    // LRCLIB's versions of the song (one per length) and the length the pick
+    // was made for: right after a song change Windows can still give the old
+    // song's length, which picked a version with another intro (16 s off).
+    std::vector<LrclibHit> hits;
+    double pickedFor = 0;
 };
 [[clang::no_destroy]] static LyricsState g_lyrics;
 [[clang::no_destroy]] static std::map<std::wstring, LyricsState> g_lyricsCache;
 static std::mutex g_lyricsMtx;   // both of the above
 static std::atomic<int> g_lyricsGen{0};
+static std::atomic<int> g_lyricsVersion{0};   // bumped whenever g_lyrics changes
 
 // The mini player's lyrics button: shown or hidden, for this session. Unset
 // follows the layout ("Lyrics beside" has them).
@@ -10532,7 +10539,6 @@ static bool LrclibGet(const std::wstring& path, std::string& body) {
 }
 
 // Just enough JSON for LRCLIB's answers: an array of tracks (search) or one.
-struct LrclibHit { double duration = -1; bool instrumental = false; std::string synced, plain; };
 struct LrclibJson {
     const std::string& s;
     size_t i = 0;
@@ -10745,7 +10751,15 @@ static bool FetchLyrics(const std::wstring& title, const std::wstring& artistIn,
         std::string body;
         if (!LrclibGet(path, body)) continue;
         answered = true;
-        out = PickLyrics(ParseLrclib(body), songSec);
+        std::vector<LrclibHit> all = ParseLrclib(body), kept;
+        for (auto& h : all) {   // one per length: the rest are copies
+            bool seen = false;
+            for (auto& k : kept) seen = seen || std::fabs(k.duration - h.duration) < 0.5;
+            if (!seen && (!h.synced.empty() || !h.plain.empty() || h.instrumental)) kept.push_back(std::move(h));
+        }
+        out = PickLyrics(kept, songSec);
+        out.hits = std::move(kept);
+        out.pickedFor = songSec;
         if (out.status != LyricsStatus::NotFound) return true;
     }
     out.status = LyricsStatus::NotFound;
@@ -10756,16 +10770,31 @@ static bool FetchLyrics(const std::wstring& title, const std::wstring& artistIn,
 static void UpdateLyricsSong() {
     std::wstring title, artist;
     bool hasMedia = false;
+    double songSec = 0;
     if (LyricsWanted()) {
         std::lock_guard<std::mutex> lk(g_mediaMtx);
         title = g_media.title;
         artist = g_media.artist;
         hasMedia = g_media.hasMedia;
+        songSec = (double)g_media.durationTicks / 1e7;
     }
     const std::wstring key = hasMedia && !title.empty() ? artist + L'\x1f' + title : L"";
     {
         std::lock_guard<std::mutex> lk(g_lyricsMtx);
-        if (key == g_lyrics.key) return;
+        if (key == g_lyrics.key) {
+            // The same song: pick again if its length came in or changed.
+            if (key.empty() || g_lyrics.hits.empty() || songSec <= 0 || std::fabs(songSec - g_lyrics.pickedFor) < 1.5) return;
+            LyricsState again = PickLyrics(g_lyrics.hits, songSec);
+            again.key = key;
+            again.hits = std::move(g_lyrics.hits);
+            again.pickedFor = songSec;
+            g_lyrics = std::move(again);
+            g_lyricsCache[key] = g_lyrics;
+            ++g_lyricsVersion;
+            g_needsUiUpdate = true;
+            return;
+        }
+        ++g_lyricsVersion;
         g_lyrics = {};
         g_lyrics.key = key;
         if (!key.empty()) {
@@ -10797,7 +10826,10 @@ static void UpdateLyricsSong() {
                 if (g_lyricsCache.size() > 60) g_lyricsCache.clear();
                 g_lyricsCache[key] = st;
             }
-            if (g_lyrics.key == key) g_lyrics = std::move(st);
+            if (g_lyrics.key == key) {
+                g_lyrics = std::move(st);
+                ++g_lyricsVersion;
+            }
         }
         Wh_Log(L"Lyrics: %s (%d lines)", answered ? L"answered" : L"no answer", (int)st.lines.size());
         g_needsUiUpdate = true;
@@ -15051,6 +15083,7 @@ static FrameworkElement BuildMiniLyricsPanel(double height, double fontSize = 18
         bool online = false;
         bool drawn = false;   // nothing yet: the first tick always draws
         int index = -2, settle = 0;
+        int version = -1;
         std::vector<int> times;
     };
     auto shown = std::make_shared<Shown>();
@@ -15100,14 +15133,17 @@ static FrameworkElement BuildMiniLyricsPanel(double height, double fontSize = 18
             if (!v || !l || !n) return;
             std::wstring key;
             LyricsStatus status;
+            int version;
             {
                 std::lock_guard<std::mutex> lk(g_lyricsMtx);
                 key = g_lyrics.key;
                 status = g_lyrics.status;
+                version = g_lyricsVersion;
             }
             const bool online = g_settings.lyricsOnline;
-            if (!shown->drawn || key != shown->key || status != shown->status || online != shown->online) {
+            if (!shown->drawn || version != shown->version || key != shown->key || status != shown->status || online != shown->online) {
                 shown->drawn = true;
+                shown->version = version;
                 shown->key = key;
                 shown->status = status;
                 shown->online = online;
