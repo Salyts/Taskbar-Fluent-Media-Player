@@ -4727,6 +4727,8 @@ namespace Playback {
 struct AlbumPalette {
     winrt::Windows::UI::Color primary;
     winrt::Windows::UI::Color secondary;
+    // The cover's own color along each side: top, bottom, left, right ("-6 -6 -1".."-6 -6 -4").
+    winrt::Windows::UI::Color edges[4]{ primary, primary, primary, primary };
 };
 
 struct MediaState {
@@ -7321,7 +7323,40 @@ static AlbumPalette ExtractAlbumPalette(const std::vector<BYTE>& thumbBytes) {
             }
         }
 
-        return {primary, secondary};
+        AlbumPalette out{ primary, secondary };
+        // Each side's color: the outer third of the cover there, the same "most
+        // there, a little vivid" pick as above, so it's a color on the cover and
+        // not a muddy average of it.
+        auto sideColor = [&](int x0, int y0, int x1, int y1) -> winrt::Windows::UI::Color {
+            Bucket side[8][8][8]{};
+            uint32_t sr = 0, sg = 0, sb = 0, sn = 0;
+            for (int y = y0; y < y1; y += 2)
+                for (int x = x0; x < x1; x += 2) {
+                    const size_t idx = ((size_t)y * w + x) * 4;
+                    if (idx + 4 > pixels.size()) continue;
+                    const BYTE pb = pixels[idx], pg = pixels[idx + 1], pr = pixels[idx + 2];
+                    sr += pr; sg += pg; sb += pb; sn++;
+                    auto& bk = side[pr >> 5][pg >> 5][pb >> 5];
+                    bk.r += pr; bk.g += pg; bk.b += pb; bk.n++;
+                }
+            if (!sn) return primary;
+            float best = -1;
+            winrt::Windows::UI::Color pick{ 255, (BYTE)(sr / sn), (BYTE)(sg / sn), (BYTE)(sb / sn) };
+            for (auto& plane : side) for (auto& line : plane) for (auto& bk : line) {
+                if (bk.n < 3) continue;
+                const float fr = bk.r / (float)bk.n, fg = bk.g / (float)bk.n, fb = bk.b / (float)bk.n;
+                const float mx = std::max({ fr, fg, fb }), mn = std::min({ fr, fg, fb });
+                const float wgt = bk.n * (0.3f + (mx > 0 ? (mx - mn) / mx : 0.f));
+                if (wgt > best) { best = wgt; pick = { 255, (BYTE)fr, (BYTE)fg, (BYTE)fb }; }
+            }
+            return pick;
+        };
+        const int bw = std::max(1, w * 3 / 10), bh = std::max(1, h * 3 / 10);
+        out.edges[0] = sideColor(0, 0, w, bh);
+        out.edges[1] = sideColor(0, h - bh, w, h);
+        out.edges[2] = sideColor(0, 0, bw, h);
+        out.edges[3] = sideColor(w - bw, 0, w, h);
+        return out;
     } catch (...) {
         return {fallbackPrimary, fallbackSecondary};
     }
@@ -7483,6 +7518,16 @@ static winrt::Windows::UI::Color ParseColorExceptSettingsAccent(const std::wstri
                     auto c = UISettings().GetColorValue(colorType);
                     return winrt::Windows::UI::Color{alpha, c.R, c.G, c.B};
                 } catch (...) { LOG_IGNORED_EXCEPTION(); }
+            }
+
+            if (r == -6 && g == -6 && b <= -1 && b >= -4) {   // the cover's color along one side
+                if (g_cachedPaletteHash == 0) {
+                    const DWORD accent = GetWindowsAccentColor();
+                    return winrt::Windows::UI::Color{alpha,
+                        (BYTE)((accent >> 16) & 0xFF), (BYTE)((accent >> 8) & 0xFF), (BYTE)(accent & 0xFF)};
+                }
+                const auto c = g_cachedAlbumPalette.edges[-1 - b];
+                return winrt::Windows::UI::Color{alpha, c.R, c.G, c.B};
             }
 
             if (r == -5 && g == -5 && b == -5) {   // the album's second color (the album gradient's end)
@@ -25159,6 +25204,10 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"0 is none.", L"0 — без тіні.", L"0 — без тени.", L"0 ist keiner.", L"0 का अर्थ कोई नहीं।", L"0 为无。", L"0 為無。", L"0 es ninguna.", L"0 = aucune.", L"0 é nenhuma.", L"0 è nessuna.", L"0 to brak.", L"0 yok demektir.", L"0 で影なし。", L"0은 없음입니다." },
     { L"Made covers for browsers", L"Створені обкладинки для браузерів", L"Созданные обложки для браузеров", L"Erstellte Cover für Browser", L"ब्राउज़र के लिए बने कवर", L"为浏览器生成封面", L"為瀏覽器產生封面", L"Portadas creadas para navegadores", L"Pochettes créées pour les navigateurs", L"Capas criadas para navegadores", L"Copertine create per i browser", L"Utworzone okładki dla przeglądarek", L"Tarayıcılar için yapılmış kapaklar", L"ブラウザー用に作ったカバー", L"브라우저용으로 만든 커버" },
     { L"A cover made from the song instead of a video frame or a site's logo.", L"Обкладинка з пісні замість кадру відео або логотипа сайту.", L"Обложка из песни вместо кадра видео или логотипа сайта.", L"Ein Cover aus dem Song statt eines Videobilds oder Website-Logos.", L"वीडियो फ़्रेम या साइट के लोगो के बजाय गाने से बना कवर।", L"用根据歌曲生成的封面代替视频画面或网站徽标。", L"用根據歌曲產生的封面取代影片畫面或網站標誌。", L"Una portada hecha de la canción en lugar de un fotograma o el logotipo del sitio.", L"Une pochette créée à partir du titre au lieu d'une image de vidéo ou du logo du site.", L"Uma capa feita da música em vez de um quadro do vídeo ou do logotipo do site.", L"Una copertina creata dal brano invece di un fotogramma o del logo del sito.", L"Okładka utworzona z utworu zamiast klatki wideo lub logo witryny.", L"Video karesi veya site logosu yerine şarkıdan yapılmış bir kapak.", L"動画のコマやサイトのロゴの代わりに、曲から作ったカバー。", L"동영상 장면이나 사이트 로고 대신 노래로 만든 커버." },
+    { L"Album top", L"Верх альбому", L"Верх альбома", L"Album oben", L"एल्बम ऊपर", L"专辑顶部", L"專輯頂部", L"Álbum arriba", L"Album haut", L"Álbum topo", L"Album sopra", L"Album góra", L"Albüm üst", L"アルバム上", L"앨범 위" },
+    { L"Album bottom", L"Низ альбому", L"Низ альбома", L"Album unten", L"एल्बम नीचे", L"专辑底部", L"專輯底部", L"Álbum abajo", L"Album bas", L"Álbum base", L"Album sotto", L"Album dół", L"Albüm alt", L"アルバム下", L"앨범 아래" },
+    { L"Album left", L"Ліва частина альбому", L"Левая часть альбома", L"Album links", L"एल्बम बाएँ", L"专辑左侧", L"專輯左側", L"Álbum izquierda", L"Album gauche", L"Álbum esquerda", L"Album sinistra", L"Album lewo", L"Albüm sol", L"アルバム左", L"앨범 왼쪽" },
+    { L"Album right", L"Права частина альбому", L"Правая часть альбома", L"Album rechts", L"एल्बम दाएँ", L"专辑右侧", L"專輯右側", L"Álbum derecha", L"Album droite", L"Álbum direita", L"Album destra", L"Album prawo", L"Albüm sağ", L"アルバム右", L"앨범 오른쪽" },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
@@ -26956,6 +27005,10 @@ static std::wstring ColorValueName(const std::wstring& typed) {
         }
         if (r == -2 && g == -2 && b == -2) return Loc(L"Album color");
         if (r == -5 && g == -5 && b == -5) return Loc(L"Album color") + L" 2";
+        if (r == -6 && g == -6 && b <= -1 && b >= -4) {
+            static const wchar_t* const SIDES[] = { L"Album top", L"Album bottom", L"Album left", L"Album right" };
+            return Loc(SIDES[-1 - b]);
+        }
         if (r == -3 && g == -3 && b == -3) return Loc(L"Settings accent");
     }
     winrt::Windows::UI::Color c;
@@ -26972,6 +27025,10 @@ static std::wstring PresetShortName(const std::wstring& typed) {
     const std::wstring v = NormalizeColorText(typed);
     if (v.empty()) return Loc(L"Buttons");
     if (v == ALBUM_GRADIENT) return Loc(L"Gradient");
+    if (v == L"-6 -6 -1") return Loc(L"Top");
+    if (v == L"-6 -6 -2") return Loc(L"Bottom");
+    if (v == L"-6 -6 -3") return Loc(L"Left");
+    if (v == L"-6 -6 -4") return Loc(L"Right");
     int r = 0, g = 0, b = 0;
     if (swscanf_s(v.c_str(), L"%d %d %d", &r, &g, &b) == 3) {
         if (r == -1 && g == -1) {
@@ -28047,11 +28104,12 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
 
     // Presets: the Windows accent and its shades, then the other special colors.
     {
-        static const wchar_t* const ROW_CAPTIONS[] = { L"Windows accent", L"Other" };
+        static const wchar_t* const ROW_CAPTIONS[] = { L"Windows accent", L"Album", L"Other" };
         int rowIndex = 0;
         static const wchar_t* const ROWS[][7] = {
             { L"-1 -1 -1", L"-1 -1 -2", L"-1 -1 -3", L"-1 -1 -4", L"-1 -1 -5", L"-1 -1 -6", L"-1 -1 -7" },
-            { L"-2 -2 -2", ALBUM_GRADIENT, L"-3 -3 -3", L"255 255 255", L"0 0 0", L"", nullptr },
+            { L"-2 -2 -2", L"-6 -6 -1", L"-6 -6 -2", L"-6 -6 -3", L"-6 -6 -4", ALBUM_GRADIENT, nullptr },
+            { L"-3 -3 -3", L"255 255 255", L"0 0 0", L"", nullptr, nullptr, nullptr },
         };
         for (auto& rowValues : ROWS) {
             side.Children().Append(caption(ROW_CAPTIONS[rowIndex++]));
