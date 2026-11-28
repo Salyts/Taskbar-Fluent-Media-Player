@@ -36,7 +36,7 @@
 - Fixed: some songs showed another song's lyrics (Japanese lines in Chris Brown's "Kiss Kiss"). A found song now has to have the same title and, when the player gives one, the same artist; otherwise it says there are no lyrics.
 - **Lyrics timing.** Moves the lyrics earlier or later when they don't match the song.
 
-- **Success notification** now shows above the middle of the taskbar, not over the player, and shows even when the player is hidden.
+- **Success notification** now shows above the middle of the taskbar, not over the player, and shows even when the player is hidden; its check mark sits on the settings window's accent color (a green when that is near black).
 ### Windows buttons
 
 - **Windows Buttons page** (was Native Widgets). Hide Start, Search, Task View and the weather widget, and in the tray the hidden icons arrow, network/volume/battery, language, the clock and Show desktop. They come back when the switch or the mod is turned off. A hidden button keeps its spot, so a part set next to a hidden Start button still sits right next to the apps.

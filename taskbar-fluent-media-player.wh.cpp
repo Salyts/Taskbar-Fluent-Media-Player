@@ -9628,11 +9628,12 @@ static void ShowSuccessNotification() {
                     c.Width({ 1.0, w });
                     body.ColumnDefinitions().Append(c);
                 }
-                Border mark;   // a check in the accent color
+                Border mark;   // a check in the settings window's accent; green if that's near black
                 mark.Width(28); mark.Height(28);
                 mark.CornerRadius({ 14, 14, 14, 14 });
-                const DWORD accent = GetWindowsAccentColor();
-                const winrt::Windows::UI::Color ac{ 255, (BYTE)((accent >> 16) & 0xFF), (BYTE)((accent >> 8) & 0xFF), (BYTE)(accent & 0xFF) };
+                winrt::Windows::UI::Color ac = AccentColorValue();
+                ac.A = 255;
+                if ((ac.R * 299 + ac.G * 587 + ac.B * 114) / 1000 < 50) ac = { 255, 0x1E, 0xD7, 0x60 };
                 mark.Background(MakeBrush(ac));
                 mark.VerticalAlignment(VerticalAlignment::Center);
                 FontIcon check;
