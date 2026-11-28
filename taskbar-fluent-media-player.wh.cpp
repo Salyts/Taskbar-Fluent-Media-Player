@@ -11,7 +11,7 @@
 // @license             MIT
 // @include             explorer.exe
 // @architecture        x86-64
-// @compilerOptions     -lole32 -loleaut32 -lruntimeobject -luuid -luser32 -lwindowsapp -lshell32 -lgdi32 -lgdiplus -lshlwapi -lwindowscodecs -ldwmapi -lshcore -lksuser -ladvapi32 -lpowrprof -lwinmm
+// @compilerOptions     -lole32 -loleaut32 -lruntimeobject -luuid -luser32 -lwindowsapp -lshell32 -lgdi32 -lgdiplus -lshlwapi -lwindowscodecs -ldwmapi -lshcore -lksuser -ladvapi32 -lpowrprof -lwinmm -lwinhttp
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -1268,6 +1268,110 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
       - "white": "White"
       - "off":   "Disable hover effect"
     $name: Clock widget
+  - LyricsSetting:
+    - lyricsEnabled: false
+      $name: Show lyrics
+      $description: The line being sung, with the next one under it, as a part of its own, placed wherever you like. Needs "Get lyrics from LRCLIB".
+    - lyricsOnline: false
+      $name: Get lyrics from LRCLIB
+      $description: Looks up the song's lyrics on lrclib.net, a free lyrics site. The song's title, artist and length are sent there; nothing else. Off, the mod never goes online for lyrics.
+    - lyricsShowNext: true
+      #! $showIf: {lyricsEnabled: true}
+      $name: Show the next line
+    - lyricsWidth: 260
+      #! $showIf: {lyricsEnabled: true}
+      $name: Lyrics width (120-600 px)
+    - lyricsOffset: 0
+      $name: Lyrics timing (ms)
+      $description: Moves the lyrics earlier (minus) or later (plus) when they don't match the song. The mini player's Lyrics layout has buttons for it.
+    - lyricsPosition: "tray_left"
+      #! $showIf: {lyricsEnabled: true}
+      $name: Lyrics position
+      $options:
+      - "taskbar_left_edge": "Taskbar - Left edge (Overlay)"
+      - "taskbar_center_edge": "Taskbar - Center (Overlay)"
+      - "taskbar_right_edge": "Taskbar - Right edge (Overlay)"
+      - "taskbar_left_start": "Taskbar - Left of Start button"
+      - "taskbar_right_start": "Taskbar - Right of Start button"
+      - "taskbar_after_search_left": "Taskbar - Left of Search button"
+      - "taskbar_after_search_right": "Taskbar - Right of Search button"
+      - "taskbar_after_taskview_left": "Taskbar - Left of Task View button"
+      - "taskbar_after_taskview_right": "Taskbar - Right of Task View button"
+      - "taskbar_after_widgets_left": "Taskbar - Left of Widgets button"
+      - "taskbar_after_widgets_right": "Taskbar - Right of Widgets button"
+      - "tray_left": "Tray - Far left"
+      - "tray_right": "Tray - Far right"
+      - "tray_before_clock": "Tray - Left of Clock"
+      - "tray_after_clock": "Tray - Right of Clock"
+      - "tray_before_omni_left": "Tray - Left of Network/Volume button"
+      - "tray_before_omni_right": "Tray - Right of Network/Volume button"
+      - "tray_language_left": "Tray - Left of Language button"
+      - "tray_language_right": "Tray - Right of Language button"
+      - "tray_icons_left": "Tray - Left of Tray Icons"
+      - "tray_icons_right": "Tray - Right of Tray Icons"
+      - "tray_hidden_icons_left": "Tray - Left of Hidden icons button"
+      - "tray_hidden_icons_right": "Tray - Right of Hidden icons button"
+      - "tray_after_showdesktop_left": "Tray - Left of Show Desktop"
+      - "tray_after_showdesktop_right": "Tray - Right of Show Desktop"
+    - lyricsMonitor: 1
+      #! $showIf: {lyricsEnabled: true}
+      $name: Lyrics monitor
+      $description: >-
+        Which monitor to show the lyrics on (1, 2, 3...),
+        independent of the main player's own monitor. If that monitor isn't
+        currently connected, it falls back one monitor at a time (2 -> 1)
+        rather than jumping straight to an arbitrary display. -1 hides it.
+    - lyricsBackgroundType: "inherit"
+      #! $showIf: {lyricsEnabled: true}
+      $name: Lyrics background type
+      $description: "'inherit' makes the lyrics look exactly like the main player. Choose a different value to give it its own independent theme."
+      $options:
+      - "inherit":        "Inherit (same as main player)"
+      - "none":           "None (transparent)"
+      - "solid":          "Solid color"
+      - "gradient":       "Gradient"
+      - "acrylic":        "Acrylic"
+      - "mica":           "Mica"
+      - "mica_alt":       "Mica Alt"
+      - "glass":          "Glass"
+    - lyricsBackgroundColor: "35 35 35"
+      #! $showIf: {lyricsEnabled: true, lyricsBackgroundType: [solid, acrylic, mica, mica_alt]}
+      $name: Lyrics background color (RGB)
+    - lyricsBackgroundColor2: "35 35 35"
+      #! $showIf: {lyricsEnabled: true, lyricsBackgroundType: [gradient]}
+      $name: Lyrics gradient color 1 (RGB)
+    - lyricsBackgroundGradientColor2: "128 128 128"
+      #! $showIf: {lyricsEnabled: true, lyricsBackgroundType: [gradient]}
+      $name: Lyrics gradient color 2 (RGB)
+    - lyricsBackgroundOpacity: 100
+      #! $showIf: {lyricsEnabled: true, lyricsBackgroundType: [solid, gradient]}
+      $name: Lyrics background opacity (0-100)
+    - lyricsBackgroundGradientAngle: 50
+      #! $showIf: {lyricsEnabled: true, lyricsBackgroundType: [gradient]}
+      $name: Lyrics gradient angle (0-360)
+    - lyricsBackgroundGradientBalance: 50
+      #! $showIf: {lyricsEnabled: true, lyricsBackgroundType: [gradient]}
+      $name: Lyrics gradient balance (0-100)
+    - lyricsBackgroundAcrylicOpacity: 50
+      #! $showIf: {lyricsEnabled: true, lyricsBackgroundType: [acrylic]}
+      $name: Lyrics acrylic tint opacity (0-100)
+    - lyricsBackgroundMicaOpacity: 50
+      #! $showIf: {lyricsEnabled: true, lyricsBackgroundType: [mica, mica_alt]}
+      $name: Lyrics Mica/Mica Alt opacity (0-100)
+    - lyricsBackgroundCornerRadius: "4"
+      #! $showIf: {lyricsEnabled: true}
+      #! $hideIf: {lyricsBackgroundType: inherit}
+      $name: Lyrics corner radius
+    - lyricsBackgroundHoverEffect: "auto"
+      #! $showIf: {lyricsEnabled: true}
+      #! $hideIf: {lyricsBackgroundType: inherit}
+      $name: Lyrics hover effect
+      $options:
+      - "auto":  "Auto (theme changes automatically)"
+      - "black": "Black"
+      - "white": "White"
+      - "off":   "Disable hover effect"
+    $name: Lyrics
   - NativeWidgetsSetting:
     - hideNativeWidgetsButton: true
       $name: Hide the weather widget (Windows' Widgets button)
@@ -2154,6 +2258,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
 #include <commoncontrols.h>
 #include <wincodec.h>
 #include <mmsystem.h>
+#include <winhttp.h>
 #include <propsys.h>
 #include <dwmapi.h>
 #include <sddl.h>
@@ -2472,6 +2577,7 @@ struct DetachedWidgetState {
 [[clang::no_destroy]] static DetachedWidgetState g_detachedViz{ .markerName = L"FluentMediaDetachedViz" };
 [[clang::no_destroy]] static DetachedWidgetState g_detachedWeather{ .markerName = L"FluentMediaDetachedWeather" };
 [[clang::no_destroy]] static DetachedWidgetState g_detachedClock{ .markerName = L"FluentMediaDetachedClock" };
+[[clang::no_destroy]] static DetachedWidgetState g_detachedLyrics{ .markerName = L"FluentMediaDetachedLyrics" };
 static bool WeatherAvailable();   // with the weather part, below
 
 } // namespace Taskbar
@@ -3078,6 +3184,7 @@ struct ModSettings {
     bool         miniPlayerBar        = false;   // one wide row
     bool         miniPlayerTile       = false;   // cover left, the rest beside it
     bool         miniPlayerTileSmall  = false;   // Tile, smaller
+    bool         miniPlayerLyrics     = false;   // the song's lyrics under a small header
     bool         miniPlayerPoster     = false;   // Full with the song on the left, play in a circle
     bool         miniPlayerCover      = false;   // Full with prev and next beside the cover, play on it
     bool         miniPlayerPill       = false;   // Tile as a pill, round cover
@@ -3339,6 +3446,14 @@ struct ModSettings {
     PlayerPosition clockWidgetPosition = PlayerPosition::TrayLeft;
     int          clockWidgetMonitor   = 1;
     DetachedBackgroundSettings clockWidgetBg;
+    bool         lyricsEnabled        = false;
+    bool         lyricsOnline         = false;   // LRCLIB: off, nothing goes online
+    bool         lyricsShowNext       = true;
+    int          lyricsWidth          = 260;
+    int          lyricsOffset         = 0;       // ms, plus is later
+    PlayerPosition lyricsPosition     = PlayerPosition::TrayLeft;
+    int          lyricsMonitor        = 1;
+    DetachedBackgroundSettings lyricsBg;
     VizShape     vizShape        = VizShape::Stereo;
     VizStyle     vizStyle        = VizStyle::Bars;
     VizColorMode vizColorMode    = VizColorMode::Solid;
@@ -3682,6 +3797,24 @@ static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundMicaOpacity"),
     SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundCornerRadius", L"4"),
     SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundHoverEffect", L"auto"),
+    SBool(L"MainSettings.LyricsSetting.lyricsEnabled", &ModSettings::lyricsEnabled),
+    SBool(L"MainSettings.LyricsSetting.lyricsOnline", &ModSettings::lyricsOnline),
+    SBool(L"MainSettings.LyricsSetting.lyricsShowNext", &ModSettings::lyricsShowNext),
+    SInt(L"MainSettings.LyricsSetting.lyricsWidth", 120, 600, &ModSettings::lyricsWidth),
+    SInt(L"MainSettings.LyricsSetting.lyricsOffset", -10000, 10000, &ModSettings::lyricsOffset),
+    SStr(L"MainSettings.LyricsSetting.lyricsPosition", L"tray_left"),
+    SIntRaw(L"MainSettings.LyricsSetting.lyricsMonitor"),
+    SStr(L"MainSettings.LyricsSetting.lyricsBackgroundType", L"inherit"),
+    SStr(L"MainSettings.LyricsSetting.lyricsBackgroundColor", L"35 35 35"),
+    SStr(L"MainSettings.LyricsSetting.lyricsBackgroundColor2", L"35 35 35"),
+    SStr(L"MainSettings.LyricsSetting.lyricsBackgroundGradientColor2", L"128 128 128"),
+    SIntRaw(L"MainSettings.LyricsSetting.lyricsBackgroundOpacity"),
+    SIntRaw(L"MainSettings.LyricsSetting.lyricsBackgroundGradientAngle"),
+    SIntRaw(L"MainSettings.LyricsSetting.lyricsBackgroundGradientBalance"),
+    SIntRaw(L"MainSettings.LyricsSetting.lyricsBackgroundAcrylicOpacity"),
+    SIntRaw(L"MainSettings.LyricsSetting.lyricsBackgroundMicaOpacity"),
+    SStr(L"MainSettings.LyricsSetting.lyricsBackgroundCornerRadius", L"4"),
+    SStr(L"MainSettings.LyricsSetting.lyricsBackgroundHoverEffect", L"auto"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizPlacement", L"player"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedPosition", L"taskbar_left_edge"),
     SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizDetachedMonitor"),
@@ -4217,6 +4350,7 @@ COLD_UNOPTIMIZED static void LoadSettings() {
         g_settings.miniPlayerCover   = layout == L"cover";
         g_settings.miniPlayerPill    = layout == L"pill";
         g_settings.miniPlayerWave    = layout == L"wave";
+        g_settings.miniPlayerLyrics  = layout == L"lyrics";
     }
     {
         const std::wstring a = Str(L"MainSettings.ProgressBarSettings.progressBarVizAnchor", L"middle");
@@ -4264,6 +4398,21 @@ COLD_UNOPTIMIZED static void LoadSettings() {
         g_settings.clockWidgetPosition = g_settings.position;
         g_settings.clockWidgetMonitor  = GetEffectiveMonitorSetting();
     }
+    g_settings.lyricsPosition = ParseSettingChoice(Str(L"MainSettings.LyricsSetting.lyricsPosition", L"tray_left"),
+                                                   PLAYER_POSITIONS, PlayerPosition::TrayLeft);
+    g_settings.lyricsMonitor  = NormalizeMonitor(Int(L"MainSettings.LyricsSetting.lyricsMonitor", MONITOR_OFF, 64, 1));
+    g_settings.lyricsBg = LoadDetachedBg(
+        L"MainSettings.LyricsSetting.lyricsBackgroundType",
+        L"MainSettings.LyricsSetting.lyricsBackgroundColor",
+        L"MainSettings.LyricsSetting.lyricsBackgroundColor2",
+        L"MainSettings.LyricsSetting.lyricsBackgroundGradientColor2",
+        L"MainSettings.LyricsSetting.lyricsBackgroundOpacity",
+        L"MainSettings.LyricsSetting.lyricsBackgroundGradientAngle",
+        L"MainSettings.LyricsSetting.lyricsBackgroundGradientBalance",
+        L"MainSettings.LyricsSetting.lyricsBackgroundAcrylicOpacity",
+        L"MainSettings.LyricsSetting.lyricsBackgroundMicaOpacity",
+        L"MainSettings.LyricsSetting.lyricsBackgroundCornerRadius",
+        L"MainSettings.LyricsSetting.lyricsBackgroundHoverEffect");
     g_settings.clockWidgetBg = LoadDetachedBg(
         L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType",
         L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundColor",
@@ -4680,7 +4829,7 @@ static bool WidgetsSwapActive() { return g_settings.hideNativeWidgetsButton && g
 static std::atomic<bool> g_playerIdleHidden{false};
 
 static bool HasAnyDetachedPart() {
-    return g_detachedAlbumArt.grid || g_detachedInfo.grid || g_detachedButtons.grid || g_detachedViz.grid || g_detachedWeather.grid || g_detachedClock.grid;
+    return g_detachedAlbumArt.grid || g_detachedInfo.grid || g_detachedButtons.grid || g_detachedViz.grid || g_detachedWeather.grid || g_detachedClock.grid || g_detachedLyrics.grid;
 }
 // With the main player off (monitor -1) the detached parts still need updates.
 static bool HasAnyPlayerUi() { return g_playerGrid || HasAnyDetachedPart(); }
@@ -9643,7 +9792,7 @@ static void RefreshDetachedBlurs(bool force = false) {
     key = key * 31 + (uint64_t)g_settings.blurOpacity;
     if (!force && key == s_key) return;
     s_key = key;
-    for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather, &g_detachedClock }) {
+    for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather, &g_detachedClock, &g_detachedLyrics }) {
         if (!dw->grid) continue;
         try {
             if (auto fe = FindChildByName(dw->grid, L"FluentMedia_DetachedBlur"))
@@ -10267,6 +10416,404 @@ static double CurrentPlaybackRatio() {
     if (playing && stamp.time_since_epoch().count() != 0)
         pos += (int64_t)(std::chrono::duration<double>(std::chrono::steady_clock::now() - stamp).count() * 10000000.0);
     return std::clamp((double)pos / (double)dur, 0.0, 1.0);
+}
+
+// ---- Lyrics, from LRCLIB (lrclib.net), only with "Get lyrics from LRCLIB"
+// on. One lookup per song (cached): its title, artist and length go out,
+// nothing else. Synced lyrics come as LRC, "[mm:ss.xx] line".
+struct LyricLine { int ms; std::wstring text; };
+enum class LyricsStatus { None, Loading, Synced, Plain, Instrumental, NotFound };
+struct LyricsState {
+    std::wstring key;
+    LyricsStatus status = LyricsStatus::None;
+    std::vector<LyricLine> lines;   // synced, in time order
+    std::wstring plain;
+};
+[[clang::no_destroy]] static LyricsState g_lyrics;
+[[clang::no_destroy]] static std::map<std::wstring, LyricsState> g_lyricsCache;
+static std::mutex g_lyricsMtx;   // both of the above
+static std::atomic<int> g_lyricsGen{0};
+
+static bool LyricsWanted() {
+    return g_settings.lyricsOnline && (g_settings.lyricsEnabled || g_settings.miniPlayerLyrics);
+}
+
+static std::string LyricsUtf8(const std::wstring& w) {
+    if (w.empty()) return {};
+    const int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), nullptr, 0, nullptr, nullptr);
+    std::string out(std::max(0, n), '\0');
+    if (n > 0) WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), out.data(), n, nullptr, nullptr);
+    return out;
+}
+static std::wstring LyricsWide(const std::string& u) {
+    if (u.empty()) return {};
+    const int n = MultiByteToWideChar(CP_UTF8, 0, u.data(), (int)u.size(), nullptr, 0);
+    std::wstring out(std::max(0, n), L'\0');
+    if (n > 0) MultiByteToWideChar(CP_UTF8, 0, u.data(), (int)u.size(), out.data(), n);
+    return out;
+}
+static std::wstring LyricsUrlEncode(const std::wstring& w) {
+    std::wstring out;
+    for (unsigned char c : LyricsUtf8(w)) {
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~') {
+            out += (wchar_t)c;
+        } else {
+            wchar_t b[4];
+            swprintf_s(b, L"%%%02X", c);
+            out += b;
+        }
+    }
+    return out;
+}
+
+// GET https://lrclib.net<path>; false on any failure or a status other than 200.
+static bool LrclibGet(const std::wstring& path, std::string& body) {
+    body.clear();
+    HINTERNET session = WinHttpOpen(L"Taskbar Fluent Media Player/1.7.1 (Windhawk mod)",
+                                    WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!session) return false;
+    WinHttpSetTimeouts(session, 4000, 4000, 5000, 5000);   // an unload waits on this worker
+    bool ok = false;
+    if (HINTERNET conn = WinHttpConnect(session, L"lrclib.net", INTERNET_DEFAULT_HTTPS_PORT, 0)) {
+        if (HINTERNET req = WinHttpOpenRequest(conn, L"GET", path.c_str(), nullptr, WINHTTP_NO_REFERER,
+                                               WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE)) {
+            DWORD code = 0, len = sizeof(code);
+            if (WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
+                WinHttpReceiveResponse(req, nullptr) &&
+                WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
+                                    &code, &len, WINHTTP_NO_HEADER_INDEX) &&
+                code == 200) {
+                for (;;) {
+                    DWORD avail = 0, got = 0;
+                    if (g_unloading || !WinHttpQueryDataAvailable(req, &avail)) break;
+                    if (!avail) { ok = true; break; }
+                    const size_t at = body.size();
+                    body.resize(at + avail);
+                    if (!WinHttpReadData(req, body.data() + at, avail, &got)) break;
+                    body.resize(at + got);
+                    if (body.size() > (4u << 20)) break;
+                }
+            }
+            WinHttpCloseHandle(req);
+        }
+        WinHttpCloseHandle(conn);
+    }
+    WinHttpCloseHandle(session);
+    return ok;
+}
+
+// Just enough JSON for LRCLIB's answers: an array of tracks (search) or one.
+struct LrclibHit { double duration = -1; bool instrumental = false; std::string synced, plain; };
+struct LrclibJson {
+    const std::string& s;
+    size_t i = 0;
+    void Ws() { while (i < s.size() && (s[i] == ' ' || s[i] == '\n' || s[i] == '\r' || s[i] == '\t')) i++; }
+    static void PutUtf8(std::string& o, uint32_t cp) {
+        if (cp < 0x80) { o += (char)cp; return; }
+        const int extra = cp < 0x800 ? 1 : cp < 0x10000 ? 2 : 3;
+        o += (char)((extra == 1 ? 0xC0 : extra == 2 ? 0xE0 : 0xF0) | (cp >> (6 * extra)));
+        for (int k = extra - 1; k >= 0; k--) o += (char)(0x80 | ((cp >> (6 * k)) & 0x3F));
+    }
+    uint32_t Hex4() {
+        if (i + 4 > s.size()) return 0xFFFD;
+        const uint32_t v = (uint32_t)strtoul(s.substr(i, 4).c_str(), nullptr, 16);
+        i += 4;
+        return v;
+    }
+    bool Str(std::string* out) {
+        if (i >= s.size() || s[i] != '"') return false;
+        i++;
+        while (i < s.size()) {
+            const char c = s[i++];
+            if (c == '"') return true;
+            if (c != '\\') { if (out) *out += c; continue; }
+            if (i >= s.size()) return false;
+            const char e = s[i++];
+            if (e == 'u') {
+                uint32_t cp = Hex4();
+                if (cp >= 0xD800 && cp < 0xDC00 && i + 6 <= s.size() && s[i] == '\\' && s[i + 1] == 'u') {
+                    i += 2;
+                    const uint32_t lo = Hex4();
+                    cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+                }
+                if (out) PutUtf8(*out, cp);
+            } else if (out) {
+                *out += e == 'n' ? '\n' : e == 't' ? '\t' : e == 'r' ? '\r' : e == 'b' || e == 'f' ? ' ' : e;
+            }
+        }
+        return false;
+    }
+    bool Skip() {
+        Ws();
+        if (i >= s.size()) return false;
+        const char c = s[i];
+        if (c == '"') return Str(nullptr);
+        if (c == '{' || c == '[') {
+            const char close = c == '{' ? '}' : ']';
+            i++;
+            Ws();
+            if (i < s.size() && s[i] == close) { i++; return true; }
+            for (;;) {
+                if (c == '{') {
+                    Ws();
+                    if (!Str(nullptr)) return false;
+                    Ws();
+                    if (i >= s.size() || s[i] != ':') return false;
+                    i++;
+                }
+                if (!Skip()) return false;
+                Ws();
+                if (i >= s.size()) return false;
+                if (s[i] == ',') { i++; continue; }
+                if (s[i] == close) { i++; return true; }
+                return false;
+            }
+        }
+        while (i < s.size() && s[i] != ',' && s[i] != '}' && s[i] != ']' && s[i] != ' ' && s[i] != '\n' && s[i] != '\r' && s[i] != '\t') i++;
+        return true;
+    }
+    bool Track(LrclibHit& h) {
+        Ws();
+        if (i >= s.size() || s[i] != '{') return false;
+        i++;
+        Ws();
+        if (i < s.size() && s[i] == '}') { i++; return true; }
+        for (;;) {
+            Ws();
+            std::string key;
+            if (!Str(&key)) return false;
+            Ws();
+            if (i >= s.size() || s[i] != ':') return false;
+            i++;
+            Ws();
+            if (key == "duration" && i < s.size() && s[i] != 'n') h.duration = strtod(s.c_str() + i, nullptr);
+            if (key == "instrumental") h.instrumental = s.compare(i, 4, "true") == 0;
+            if ((key == "syncedLyrics" || key == "plainLyrics") && i < s.size() && s[i] == '"') {
+                if (!Str(key == "syncedLyrics" ? &h.synced : &h.plain)) return false;
+            } else if (!Skip()) return false;
+            Ws();
+            if (i >= s.size()) return false;
+            if (s[i] == ',') { i++; continue; }
+            if (s[i] == '}') { i++; return true; }
+            return false;
+        }
+    }
+};
+static std::vector<LrclibHit> ParseLrclib(const std::string& body) {
+    std::vector<LrclibHit> hits;
+    LrclibJson j{ body };
+    j.Ws();
+    if (j.i < body.size() && body[j.i] == '[') {
+        j.i++;
+        for (;;) {
+            j.Ws();
+            if (j.i >= body.size() || body[j.i] == ']') break;
+            LrclibHit h;
+            if (!j.Track(h)) break;
+            hits.push_back(std::move(h));
+            j.Ws();
+            if (j.i < body.size() && body[j.i] == ',') j.i++;
+        }
+    } else {
+        LrclibHit h;
+        if (j.Track(h)) hits.push_back(std::move(h));
+    }
+    return hits;
+}
+
+static std::vector<LyricLine> ParseLrc(const std::wstring& lrc) {
+    std::vector<LyricLine> out;
+    size_t p = 0;
+    while (p < lrc.size()) {
+        size_t e = lrc.find(L'\n', p);
+        if (e == std::wstring::npos) e = lrc.size();
+        std::wstring line = lrc.substr(p, e - p);
+        p = e + 1;
+        std::vector<int> times;
+        size_t q = 0;
+        while (q < line.size() && line[q] == L'[') {   // a line can carry several times
+            const size_t close = line.find(L']', q);
+            if (close == std::wstring::npos) break;
+            int mm = 0;
+            double ss = 0;
+            if (q + 1 < line.size() && iswdigit(line[q + 1]) && swscanf_s(line.c_str() + q + 1, L"%d:%lf", &mm, &ss) == 2)
+                times.push_back((int)std::lround((mm * 60 + ss) * 1000.0));
+            q = close + 1;
+        }
+        if (times.empty()) continue;   // [ar:...] and other tags
+        std::wstring text = line.substr(q);
+        while (!text.empty() && iswspace(text.back())) text.pop_back();
+        while (!text.empty() && iswspace(text.front())) text.erase(text.begin());
+        for (int t : times) out.push_back({ t, text });
+    }
+    std::stable_sort(out.begin(), out.end(), [](const LyricLine& a, const LyricLine& b) { return a.ms < b.ms; });
+    return out;
+}
+
+// The best of LRCLIB's tracks for a song `songSec` long (0: unknown): synced
+// before plain, close in length; one more than 20 s off is another recording.
+static LyricsState PickLyrics(const std::vector<LrclibHit>& hits, double songSec) {
+    LyricsState st;
+    st.status = LyricsStatus::NotFound;
+    const LrclibHit* best = nullptr;
+    double bestScore = 1e18;
+    for (const auto& h : hits) {
+        if (h.synced.empty() && h.plain.empty() && !h.instrumental) continue;
+        const bool timed = songSec > 0 && h.duration > 0;
+        const double off = timed ? std::fabs(h.duration - songSec) : 0.0;
+        if (timed && off > 20) continue;
+        const double score = off + (h.synced.empty() ? 30 : 0) + (h.instrumental ? 60 : 0);
+        if (score < bestScore) { bestScore = score; best = &h; }
+    }
+    if (!best) return st;
+    if (!best->plain.empty()) st.plain = LyricsWide(best->plain);
+    if (!best->synced.empty()) st.lines = ParseLrc(LyricsWide(best->synced));
+    st.status = !st.lines.empty() ? LyricsStatus::Synced
+              : !st.plain.empty() ? LyricsStatus::Plain
+              : best->instrumental ? LyricsStatus::Instrumental : LyricsStatus::NotFound;
+    return st;
+}
+
+// Video titles: "(Official Video)", "[Lyrics]", "(Remastered 2011)" go; the
+// song's own brackets stay.
+static std::wstring LyricsCleanTitle(std::wstring t) {
+    static const wchar_t* JUNK[] = { L"official", L"video", L"audio", L"lyric", L"visuali", L"remaster", L"explicit",
+                                     L"feat", L"ft.", L"hd", L"4k", L"mv", L"m/v", L"live" };
+    size_t from = 0;
+    while (from < t.size()) {
+        const size_t open = t.find_first_of(L"([", from);
+        if (open == std::wstring::npos) break;
+        const size_t close = t.find(t[open] == L'(' ? L')' : L']', open);
+        if (close == std::wstring::npos) break;
+        std::wstring inside = t.substr(open + 1, close - open - 1);
+        for (auto& c : inside) c = towlower(c);
+        bool junk = false;
+        for (auto* j : JUNK) junk = junk || inside.find(j) != std::wstring::npos;
+        if (junk) t.erase(open, close - open + 1);
+        else from = close + 1;
+    }
+    for (size_t sp; (sp = t.find(L"  ")) != std::wstring::npos;) t.erase(sp, 1);
+    while (!t.empty() && iswspace(t.back())) t.pop_back();
+    while (!t.empty() && iswspace(t.front())) t.erase(t.begin());
+    return t;
+}
+
+// false: no answer from LRCLIB at all (nothing to cache).
+static bool FetchLyrics(const std::wstring& title, const std::wstring& artistIn, double songSec, LyricsState& out) {
+    std::wstring artist = artistIn;
+    if (artist.size() > 8 && artist.compare(artist.size() - 8, 8, L" - Topic") == 0) artist.resize(artist.size() - 8);
+    const std::wstring clean = LyricsCleanTitle(title);
+    std::vector<std::pair<std::wstring, std::wstring>> tries;   // track, artist
+    if (!artist.empty()) tries.push_back({ clean, artist });
+    if (const size_t dash = clean.find(L" - "); dash != std::wstring::npos)   // "Artist - Song"
+        tries.push_back({ clean.substr(dash + 3), clean.substr(0, dash) });
+    tries.push_back({ clean, L"" });
+    bool answered = false;
+    for (const auto& [track, by] : tries) {
+        if (track.empty() || g_unloading) continue;
+        std::wstring path = L"/api/search?track_name=" + LyricsUrlEncode(track);
+        if (!by.empty()) path += L"&artist_name=" + LyricsUrlEncode(by);
+        std::string body;
+        if (!LrclibGet(path, body)) continue;
+        answered = true;
+        out = PickLyrics(ParseLrclib(body), songSec);
+        if (out.status != LyricsStatus::NotFound) return true;
+    }
+    out.status = LyricsStatus::NotFound;
+    return answered;
+}
+
+// From the update loop: looks the song up once it changes.
+static void UpdateLyricsSong() {
+    std::wstring title, artist;
+    bool hasMedia = false;
+    if (LyricsWanted()) {
+        std::lock_guard<std::mutex> lk(g_mediaMtx);
+        title = g_media.title;
+        artist = g_media.artist;
+        hasMedia = g_media.hasMedia;
+    }
+    const std::wstring key = hasMedia && !title.empty() ? artist + L'\x1f' + title : L"";
+    {
+        std::lock_guard<std::mutex> lk(g_lyricsMtx);
+        if (key == g_lyrics.key) return;
+        g_lyrics = {};
+        g_lyrics.key = key;
+        if (!key.empty()) {
+            if (auto it = g_lyricsCache.find(key); it != g_lyricsCache.end()) g_lyrics = it->second;
+            else g_lyrics.status = LyricsStatus::Loading;
+        }
+    }
+    g_needsUiUpdate = true;
+    if (key.empty()) return;
+    {
+        std::lock_guard<std::mutex> lk(g_lyricsMtx);
+        if (g_lyrics.status != LyricsStatus::Loading) return;
+    }
+    const int gen = ++g_lyricsGen;
+    SpawnTrackedWorker([key, title, artist, gen]() {
+        // A burst of song changes asks once, and the new length has come in.
+        if (!SleepUnlessUnloading(500) || gen != g_lyricsGen) return;
+        double songSec = 0;
+        {
+            std::lock_guard<std::mutex> lk(g_mediaMtx);
+            if (g_media.title == title) songSec = (double)g_media.durationTicks / 1e7;
+        }
+        LyricsState st;
+        const bool answered = FetchLyrics(title, artist, songSec, st);
+        {
+            std::lock_guard<std::mutex> lk(g_lyricsMtx);
+            st.key = key;
+            if (answered) {
+                if (g_lyricsCache.size() > 60) g_lyricsCache.clear();
+                g_lyricsCache[key] = st;
+            }
+            if (g_lyrics.key == key) g_lyrics = std::move(st);
+        }
+        Wh_Log(L"Lyrics: %s (%d lines)", answered ? L"answered" : L"no answer", (int)st.lines.size());
+        g_needsUiUpdate = true;
+    });
+}
+
+// Where the song is now in ms, with the "Lyrics timing" applied (plus: later).
+static int LyricsNowMs() {
+    int64_t pos = 0;
+    bool playing = false;
+    std::chrono::steady_clock::time_point stamp{};
+    {
+        std::lock_guard<std::mutex> lk(g_mediaMtx);
+        pos = g_media.positionTicks;
+        playing = g_media.isPlaying;
+        stamp = g_mediaPositionTimestamp;
+    }
+    if (playing && stamp.time_since_epoch().count() != 0)
+        pos += (int64_t)(std::chrono::duration<double>(std::chrono::steady_clock::now() - stamp).count() * 10000000.0);
+    return (int)(pos / 10000) - g_settings.lyricsOffset;
+}
+
+// The line being sung at `ms`; -1 before the first.
+static int LyricLineAt(const std::vector<LyricLine>& lines, int ms) {
+    auto it = std::upper_bound(lines.begin(), lines.end(), ms, [](int v, const LyricLine& l) { return v < l.ms; });
+    return (int)(it - lines.begin()) - 1;
+}
+
+// The taskbar part's two lines; empty `now` when there's nothing to show.
+struct LyricsNow { LyricsStatus status; int index; std::wstring now, next; };
+static LyricsNow CurrentLyrics() {
+    const int ms = LyricsNowMs();
+    std::lock_guard<std::mutex> lk(g_lyricsMtx);
+    LyricsNow v{ g_lyrics.status, -1, {}, {} };
+    if (g_lyrics.status == LyricsStatus::Synced) {
+        v.index = LyricLineAt(g_lyrics.lines, ms);
+        v.now = v.index >= 0 ? g_lyrics.lines[v.index].text : L"";
+        if (v.now.empty()) v.now = L"\u266A";   // before the first line, and the song's gaps
+        if (v.index + 1 < (int)g_lyrics.lines.size()) v.next = g_lyrics.lines[v.index + 1].text;
+    }
+    return v;
+}
+static bool LyricsSynced() {
+    std::lock_guard<std::mutex> lk(g_lyricsMtx);
+    return g_lyrics.status == LyricsStatus::Synced;
 }
 
 static void VizApplyFrame(bool rest = false) {
@@ -15467,7 +16014,7 @@ static HWND MiniPlayerWnd() { return (g_miniPlayerHostWnd && IsWindow(g_miniPlay
 static HWND TaskbarWndForElement(FrameworkElement const& el) {
     try {
         for (DependencyObject cur = el; cur; cur = VisualTreeHelper::GetParent(cur)) {
-            for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather, &g_detachedClock })
+            for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather, &g_detachedClock, &g_detachedLyrics })
                 if (dw->grid && dw->injectedOnWnd && IsWindow(dw->injectedOnWnd) && cur == dw->grid) return dw->injectedOnWnd;
         }
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -18498,7 +19045,7 @@ static void UpdateVisibility() {
             if (g_settings.playerPeek && !hidePlayer && !g_playerPeekExpanded && !g_playerPeekSb) ApplyPlayerPeek(false, false);
         }
 
-        for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather, &g_detachedClock }) {
+        for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather, &g_detachedClock, &g_detachedLyrics }) {
             if (!dw->grid) continue;
             // A hidden detached info container vanishes on its own, background
             // and margins included, like it does inline.
@@ -18510,6 +19057,7 @@ static void UpdateVisibility() {
                 (g_settings.clockWidgetOnlyWhenIdle || g_settings.clockWidgetReplacesPlayer) && !weatherIdle;
             const bool hideThis = dw == &g_detachedWeather ? (fullscreenHide || !WeatherAvailable() || playingForWeather)
                                 : dw == &g_detachedClock   ? (fullscreenHide || playingForClock)
+                                : dw == &g_detachedLyrics  ? (hide || !LyricsSynced())
                                                            : (hide || (dw == &g_detachedInfo && !g_infoContainerShown));
             try {
                 dw->grid.Visibility(hideThis ? Visibility::Collapsed : Visibility::Visible);
@@ -21017,12 +21565,89 @@ static void RemoveDetachedClock() {
     RemoveDetachedWidget(g_detachedClock, g_settings.clockWidgetPosition);
 }
 
+// ---- Lyrics: the line being sung over the next one, as a part of its own.
+// Shown only while the song has synced lyrics.
+static FrameworkElement BuildLyricsContainer() {
+    Grid host;
+    host.Name(L"FluentMedia_LyricsHost");
+    host.Background(MakeBrush({ 0x00, 0, 0, 0 }));
+    host.VerticalAlignment(VerticalAlignment::Center);
+    host.Width((double)std::clamp(g_settings.lyricsWidth, 120, 600));
+    StackPanel lines;
+    lines.VerticalAlignment(VerticalAlignment::Center);
+    const bool two = g_settings.lyricsShowNext;
+    auto line = [&](const wchar_t* name, double size, bool bold) {
+        TextBlock t;
+        t.Name(name);
+        t.FontSize(size);
+        if (bold) t.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
+        t.TextTrimming(TextTrimming::CharacterEllipsis);
+        t.TextWrapping(TextWrapping::NoWrap);
+        lines.Children().Append(t);
+        return t;
+    };
+    TextBlock now = line(L"FluentMedia_LyricsNow", two ? 13.0 : 14.0, true);
+    TextBlock next = line(L"FluentMedia_LyricsNext", 11.0, false);
+    now.Foreground(TextBrush());
+    next.Foreground(ArtistBrush());
+    next.Opacity(0.7);
+    next.Visibility(two ? Visibility::Visible : Visibility::Collapsed);
+    host.Children().Append(lines);
+
+    DispatcherTimer timer;
+    timer.Interval(std::chrono::milliseconds(100));
+    auto shown = std::make_shared<int>(-2);
+    auto paint = [weakNow = winrt::make_weak(now), weakNext = winrt::make_weak(next), shown]() {
+        try {
+            auto n = weakNow.get();
+            auto x = weakNext.get();
+            if (!n || !x) return;
+            const LyricsNow v = CurrentLyrics();
+            const int key = v.status == LyricsStatus::Synced ? v.index : -3;
+            if (key == *shown) return;
+            *shown = key;
+            n.Text(winrt::hstring{ v.now });
+            x.Text(winrt::hstring{ v.next });
+            // A new line fades in quickly.
+            Media::Animation::DoubleAnimation a;
+            a.From(0.35);
+            a.To(1.0);
+            a.Duration(DurationHelper::FromTimeSpan(std::chrono::milliseconds(180)));
+            Media::Animation::CubicEase ease;
+            ease.EasingMode(Media::Animation::EasingMode::EaseOut);
+            a.EasingFunction(ease);
+            Media::Animation::Storyboard fade;
+            Media::Animation::Storyboard::SetTarget(a, n);
+            Media::Animation::Storyboard::SetTargetProperty(a, L"Opacity");
+            fade.Children().Append(a);
+            fade.Begin();
+        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    };
+    timer.Tick([paint](auto const&, auto const&) { paint(); });
+    host.Loaded([timer, paint](auto const&, auto const&) { paint(); timer.Start(); });
+    host.Unloaded([timer](auto const&, auto const&) { timer.Stop(); });
+    paint();
+    return host;
+}
+
+static bool InjectDetachedLyrics() {
+    if (!g_settings.lyricsEnabled) return false;
+    return InjectDetachedWidget(
+        []() -> FrameworkElement { return BuildLyricsContainer(); },
+        g_settings.lyricsBg, 6,
+        g_settings.lyricsPosition, g_settings.lyricsMonitor, g_detachedLyrics);
+}
+static void RemoveDetachedLyrics() {
+    RemoveDetachedWidget(g_detachedLyrics, g_settings.lyricsPosition);
+}
+
 static void InjectAllDetachedContainers() {
     struct Part { const wchar_t* keyword; bool (*inject)(); };
     static const Part parts[] = {
         { L"art", InjectDetachedAlbumArt }, { L"info", InjectDetachedInfo },
         { L"buttons", InjectDetachedButtons }, { L"viz", InjectDetachedViz },
         { L"weather", InjectDetachedWeather }, { L"clock", InjectDetachedClock },
+        { L"lyrics", InjectDetachedLyrics },
     };
     bool done[ARRAYSIZE(parts)] = {};
     auto run = [&](size_t i) {
@@ -21043,6 +21668,7 @@ static void RemoveAllDetachedContainers() {
     try { RemoveDetachedViz(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
     try { RemoveDetachedWeather(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
     try { RemoveDetachedClock(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    try { RemoveDetachedLyrics(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
 }
 
 // A monitor turned off/on or renumbered fires no hook; the timer compares
@@ -21057,6 +21683,7 @@ static bool AnyDetachedWidgetMonitorMismatched() {
         {&g_detachedViz,      g_settings.vizDetachedMonitor},
         {&g_detachedWeather,  g_settings.weatherMonitor},
         {&g_detachedClock,    g_settings.clockWidgetMonitor},
+        {&g_detachedLyrics,   g_settings.lyricsMonitor},
     };
     for (auto& c : checks) {
         if (!c.state->injectionParent) continue;
@@ -21088,7 +21715,7 @@ static void ForgetInjectedTreeState() {
     g_miniPlayerFlyoutOpen = false;
     g_miniPlayerSeekDragging.store(false);
 
-    for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather, &g_detachedClock }) {
+    for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather, &g_detachedClock, &g_detachedLyrics }) {
         dw->grid            = nullptr;
         dw->injectionParent = nullptr;
         dw->column          = -1;
@@ -22136,7 +22763,7 @@ static void KeepPartsOnLiveTaskbar(HWND hWnd) {
             };
             bool lost = !attached(g_playerGrid);
             for (DetachedWidgetState* d : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz,
-                                            &g_detachedWeather, &g_detachedClock })
+                                            &g_detachedWeather, &g_detachedClock, &g_detachedLyrics })
                 if (!lost && d->grid && d->injectedOnWnd == g_taskbarWnd && !attached(d->grid)) lost = true;
             if (!lost) return;
             Wh_Log(L"KeepPartsOnLiveTaskbar: the taskbar's tree was replaced under the player, putting it back");
@@ -22309,6 +22936,8 @@ static DWORD WINAPI TimerThreadProc(void*) {
                 if (const bool now = WeatherAvailable(); now != s_available) { s_available = now; g_needsUiUpdate = true; }   // shown or hidden now
             }
         }
+
+        UpdateLyricsSong();
 
         if (g_settings.clockWidgetEnabled && !g_displayOff) {
             static int s_shownMinute = -1;
@@ -22559,7 +23188,8 @@ static void RecoverMissingPlayer(HWND hWnd) {
         (g_settings.buttonsDetached && g_settings.buttonsDetachedMonitor != MONITOR_OFF) ||
         (g_settings.vizDetached && g_settings.vizDetachedMonitor != MONITOR_OFF) ||
         (g_settings.weatherEnabled && g_settings.weatherMonitor != MONITOR_OFF) ||
-        (g_settings.clockWidgetEnabled && g_settings.clockWidgetMonitor != MONITOR_OFF);
+        (g_settings.clockWidgetEnabled && g_settings.clockWidgetMonitor != MONITOR_OFF) ||
+        (g_settings.lyricsEnabled && g_settings.lyricsMonitor != MONITOR_OFF);
     const bool mainWanted = GetEffectiveMonitorSetting() != MONITOR_OFF &&
         (g_settings.sidebarEnabled || !IsVerticalTaskbarEdge(GetTaskbarEdgeForWnd(hWnd)));
     if (!mainWanted && !partWanted) return;
@@ -22633,7 +23263,8 @@ static void KeepTrayPlacement(HWND hWnd) {
         !anchored((bool)g_detachedButtons.grid, g_settings.buttonsDetachedPosition) &&
         !anchored((bool)g_detachedViz.grid, g_settings.vizDetachedPosition) &&
         !anchored((bool)g_detachedWeather.grid, g_settings.weatherPosition) &&
-        !anchored((bool)g_detachedClock.grid, g_settings.clockWidgetPosition))
+        !anchored((bool)g_detachedClock.grid, g_settings.clockWidgetPosition) &&
+        !anchored((bool)g_detachedLyrics.grid, g_settings.lyricsPosition))
         return;
 
     RunFromWindowThread(hWnd, [](void*) {
@@ -22647,7 +23278,8 @@ static void KeepTrayPlacement(HWND hWnd) {
                   TrayPlacementIsOff(g_detachedButtons.grid, g_settings.buttonsDetachedPosition) ||
                   TrayPlacementIsOff(g_detachedViz.grid, g_settings.vizDetachedPosition) ||
                   TrayPlacementIsOff(g_detachedWeather.grid, g_settings.weatherPosition) ||
-                  TrayPlacementIsOff(g_detachedClock.grid, g_settings.clockWidgetPosition);
+                  TrayPlacementIsOff(g_detachedClock.grid, g_settings.clockWidgetPosition) ||
+                  TrayPlacementIsOff(g_detachedLyrics.grid, g_settings.lyricsPosition);
         } catch (...) { LOG_IGNORED_EXCEPTION(); return; }
         if (!off) { s_failedRepairs = 0; g_trayPlacementOkStreak++; return; }
         g_trayPlacementOkStreak = 0;
@@ -22682,7 +23314,7 @@ static void WINAPI TrayUI_StartTaskbar_Hook(void* pThis) {
     // bookkeeping (the hidden Widgets list too).
     ResetTrackingGroupsForTaskbarReinit();
     ForgetHiddenWidgetsBookkeeping();
-    for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather, &g_detachedClock }) {
+    for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather, &g_detachedClock, &g_detachedLyrics }) {
         dw->grid                              = nullptr;
         dw->injectionParent                   = nullptr;
         dw->column                            = -1;
@@ -24411,6 +25043,24 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                 RowColorAlpha(L"Date color", L"MainSettings.ClockWidgetSetting.clockWidgetDateColor", L"0 0 0$255 255 255",
                               L"Color opacity", L"MainSettings.ClockWidgetSetting.clockWidgetDateColorOpacity"),
             });
+        SettingCard lyricsCard;
+        {
+            SettingCard all = BuildDetachedContainerCard(L"Lyrics", L"MainSettings.LyricsSetting.lyricsEnabled",
+                L"MainSettings.LyricsSetting.lyricsPosition", L"MainSettings.LyricsSetting.lyricsMonitor",
+                L"MainSettings.LyricsSetting.lyricsBackground", L"tray_left");
+            lyricsCard = all;
+            lyricsCard.rows = {
+                WithDesc(RowBool(L"Show lyrics", L"MainSettings.LyricsSetting.lyricsEnabled"),
+                         L"The line being sung, with the next one under it, placed anywhere. Shows while the song has synced lyrics."),
+                WithDesc(RowBool(L"Get lyrics from LRCLIB", L"MainSettings.LyricsSetting.lyricsOnline"),
+                         L"Looks the song up on lrclib.net, a free lyrics site. Only its title, artist and length are sent. Also used by the mini player's Lyrics layout."),
+                RowBool(L"Show the next line", L"MainSettings.LyricsSetting.lyricsShowNext"),
+                RowSlider(L"Lyrics width", L"MainSettings.LyricsSetting.lyricsWidth", L"260", 120, 600),
+                WithDesc(RowSlider(L"Lyrics timing (ms)", L"MainSettings.LyricsSetting.lyricsOffset", L"0", -5000, 5000),
+                         L"Minus shows the lyrics earlier, plus later, for when they don't match the song."),
+            };
+            lyricsCard.rows.insert(lyricsCard.rows.end(), all.rows.begin() + 1, all.rows.end());   // rows[0] is the detach switch
+        }
 
         SettingCard sidebarPlayerCard;
         sidebarPlayerCard.expander = true;
@@ -24444,6 +25094,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         }
         widgetCards.push_back(weatherCard);
         widgetCards.push_back(clockCard);
+        widgetCards.push_back(lyricsCard);
         cats.push_back(SettingCategory{ L"Custom widgets", L"\uECA5", widgetCards });
     }
 
@@ -24625,7 +25276,9 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                 for (const auto& card : w->cards)
                     if (card.expander && !card.rows.empty())
                         around.rows.push_back(tile(card.rows[0], L"Custom widgets",
-                            card.title == L"Clock" ? L"The time and date, anywhere on the taskbar." : L"The weather from Windows' Widgets button."));
+                            card.title == L"Clock" ? L"The time and date, anywhere on the taskbar."
+                            : card.title == L"Lyrics" ? L"The song's lyrics, line by line, from LRCLIB."
+                                                      : L"The weather from Windows' Widgets button."));
             cats.push_back(SettingCategory{ L"Overview", L"\uE80F", { parts, around } });
         }
 
@@ -25748,6 +26401,15 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Bars grow from", L"Смуги ростуть від", L"Полосы растут от", L"Balken wachsen von", L"बार यहाँ से बढ़ते हैं", L"条从哪里长", L"條從哪裡長", L"Las barras crecen desde", L"Les barres partent de", L"As barras crescem a partir de", L"Le barre crescono da", L"Słupki rosną od", L"Çubuklar buradan büyür", L"バーが伸びる位置", L"막대가 자라는 위치" },
     { L"Sensitivity (%)", L"Чутливість (%)", L"Чувствительность (%)", L"Empfindlichkeit (%)", L"संवेदनशीलता (%)", L"灵敏度 (%)", L"靈敏度 (%)", L"Sensibilidad (%)", L"Sensibilité (%)", L"Sensibilidade (%)", L"Sensibilità (%)", L"Czułość (%)", L"Hassasiyet (%)", L"感度 (%)", L"감도(%)" },
     { L"How far the bars jump at the same loudness.", L"Наскільки високо стрибають смуги за тієї ж гучності.", L"Насколько высоко прыгают полосы при той же громкости.", L"Wie weit die Balken bei gleicher Lautstärke springen.", L"समान आवाज़ पर बार कितना उछलते हैं।", L"同样响度下条跳多高。", L"同樣響度下條跳多高。", L"Cuánto saltan las barras con el mismo volumen.", L"À quelle hauteur les barres sautent pour un même volume.", L"Quanto as barras sobem com o mesmo volume.", L"Quanto saltano le barre allo stesso volume.", L"Jak wysoko skaczą słupki przy tej samej głośności.", L"Aynı ses seviyesinde çubukların ne kadar sıçradığı.", L"同じ音量でバーがどれだけ跳ねるか。", L"같은 음량에서 막대가 얼마나 튀는지." },
+    { L"Show lyrics", L"Показувати текст пісні", L"Показывать текст песни", L"Songtext anzeigen", L"बोल दिखाएँ", L"显示歌词", L"顯示歌詞", L"Mostrar letra", L"Afficher les paroles", L"Mostrar letra", L"Mostra il testo", L"Pokaż tekst", L"Şarkı sözlerini göster", L"歌詞を表示", L"가사 표시" },
+    { L"Get lyrics from LRCLIB", L"Брати текст з LRCLIB", L"Брать текст с LRCLIB", L"Songtexte von LRCLIB holen", L"LRCLIB से बोल लें", L"从 LRCLIB 获取歌词", L"從 LRCLIB 取得歌詞", L"Obtener letras de LRCLIB", L"Récupérer les paroles sur LRCLIB", L"Obter letras do LRCLIB", L"Prendi i testi da LRCLIB", L"Pobieraj teksty z LRCLIB", L"Sözleri LRCLIB'den al", L"LRCLIB から歌詞を取得", L"LRCLIB에서 가사 가져오기" },
+    { L"Show the next line", L"Показувати наступний рядок", L"Показывать следующую строку", L"Nächste Zeile anzeigen", L"अगली पंक्ति दिखाएँ", L"显示下一行", L"顯示下一行", L"Mostrar la siguiente línea", L"Afficher la ligne suivante", L"Mostrar a próxima linha", L"Mostra la riga successiva", L"Pokaż następną linię", L"Sonraki satırı göster", L"次の行を表示", L"다음 줄 표시" },
+    { L"Lyrics width", L"Ширина тексту", L"Ширина текста", L"Breite des Songtexts", L"बोल की चौड़ाई", L"歌词宽度", L"歌詞寬度", L"Ancho de la letra", L"Largeur des paroles", L"Largura da letra", L"Larghezza del testo", L"Szerokość tekstu", L"Söz genişliği", L"歌詞の幅", L"가사 너비" },
+    { L"Lyrics timing (ms)", L"Зсув тексту (мс)", L"Сдвиг текста (мс)", L"Songtext-Timing (ms)", L"बोल का समय (ms)", L"歌词时间偏移 (毫秒)", L"歌詞時間偏移 (毫秒)", L"Sincronía de la letra (ms)", L"Décalage des paroles (ms)", L"Sincronia da letra (ms)", L"Sincronia del testo (ms)", L"Przesunięcie tekstu (ms)", L"Söz zamanlaması (ms)", L"歌詞のタイミング (ms)", L"가사 타이밍 (ms)" },
+    { L"The line being sung, with the next one under it, placed anywhere. Shows while the song has synced lyrics.", L"Рядок, що звучить, і наступний під ним, будь-де на панелі. Видно, поки в пісні є синхронізований текст.", L"Звучащая строка и следующая под ней, где угодно на панели. Видна, пока у песни есть синхронизированный текст.", L"Die gesungene Zeile, darunter die nächste, frei platzierbar. Sichtbar, solange der Song synchronisierte Texte hat.", L"गाई जा रही पंक्ति, उसके नीचे अगली, कहीं भी। गाने के सिंक बोल होने पर दिखती है।", L"正在唱的一行，下方是下一行，可放在任意位置。歌曲有同步歌词时显示。", L"正在唱的一行，下方是下一行，可放在任意位置。歌曲有同步歌詞時顯示。", L"La línea que suena, con la siguiente debajo, donde quieras. Se ve mientras la canción tenga letra sincronizada.", L"La ligne chantée, la suivante en dessous, où vous voulez. Visible tant que la chanson a des paroles synchronisées.", L"A linha cantada, com a próxima abaixo, onde quiser. Aparece enquanto a música tiver letra sincronizada.", L"La riga cantata, con la successiva sotto, ovunque. Visibile finché la canzone ha il testo sincronizzato.", L"Śpiewana linia, pod nią następna, w dowolnym miejscu. Widoczna, gdy utwór ma zsynchronizowany tekst.", L"Söylenen satır ve altında sonraki, istediğin yerde. Şarkının senkron sözleri varken görünür.", L"歌われている行と、その下に次の行。好きな場所に置けます。同期歌詞がある曲で表示されます。", L"부르는 줄과 그 아래 다음 줄을 원하는 곳에. 동기화된 가사가 있을 때 보입니다." },
+    { L"Looks the song up on lrclib.net, a free lyrics site. Only its title, artist and length are sent. Also used by the mini player's Lyrics layout.", L"Шукає пісню на lrclib.net, безкоштовному сайті з текстами. Надсилаються лише назва, виконавець і тривалість. Також для макета «Текст» міні-плеєра.", L"Ищет песню на lrclib.net, бесплатном сайте с текстами. Отправляются только название, исполнитель и длительность. Также для макета «Текст» мини-плеера.", L"Sucht den Song auf lrclib.net, einer freien Songtext-Seite. Nur Titel, Interpret und Länge werden gesendet. Auch für das Mini-Player-Layout „Songtext“.", L"गाने को lrclib.net पर खोजता है, एक मुफ़्त बोल साइट। केवल शीर्षक, कलाकार और लंबाई भेजी जाती है। मिनी प्लेयर के Lyrics लेआउट में भी।", L"在免费歌词网站 lrclib.net 上查找歌曲。只发送标题、艺术家和时长。迷你播放器的歌词布局也使用它。", L"在免費歌詞網站 lrclib.net 上查找歌曲。只傳送標題、演出者和長度。迷你播放器的歌詞版面也使用它。", L"Busca la canción en lrclib.net, un sitio gratuito de letras. Solo se envían título, artista y duración. También para el diseño Letra del minirreproductor.", L"Cherche la chanson sur lrclib.net, un site de paroles gratuit. Seuls le titre, l'artiste et la durée sont envoyés. Sert aussi à la disposition Paroles du mini-lecteur.", L"Procura a música no lrclib.net, um site de letras gratuito. Só título, artista e duração são enviados. Também usado no layout Letra do miniplayer.", L"Cerca la canzone su lrclib.net, un sito di testi gratuito. Vengono inviati solo titolo, artista e durata. Usato anche dal layout Testo del mini player.", L"Szuka utworu na lrclib.net, darmowej stronie z tekstami. Wysyłane są tylko tytuł, wykonawca i długość. Używane też przez układ Tekst mini odtwarzacza.", L"Şarkıyı ücretsiz söz sitesi lrclib.net'te arar. Yalnızca adı, sanatçısı ve süresi gönderilir. Mini oynatıcının Sözler düzeni de bunu kullanır.", L"無料の歌詞サイト lrclib.net で曲を探します。送るのはタイトル、アーティスト、長さだけです。ミニプレーヤーの歌詞レイアウトでも使います。", L"무료 가사 사이트 lrclib.net에서 노래를 찾습니다. 제목, 아티스트, 길이만 보냅니다. 미니 플레이어의 가사 레이아웃에도 쓰입니다." },
+    { L"Minus shows the lyrics earlier, plus later, for when they don't match the song.", L"Мінус показує текст раніше, плюс пізніше, якщо він не збігається з піснею.", L"Минус показывает текст раньше, плюс позже, если он не совпадает с песней.", L"Minus zeigt den Text früher, Plus später, wenn er nicht zum Song passt.", L"माइनस बोल पहले दिखाता है, प्लस बाद में, जब वे गाने से मेल न खाएँ।", L"负数让歌词提前，正数延后，用于歌词与歌曲不同步时。", L"負數讓歌詞提前，正數延後，用於歌詞與歌曲不同步時。", L"Menos muestra la letra antes, más después, si no coincide con la canción.", L"Moins affiche les paroles plus tôt, plus les retarde, quand elles ne suivent pas la chanson.", L"Menos mostra a letra antes, mais depois, quando não acompanha a música.", L"Meno mostra il testo prima, più dopo, quando non segue la canzone.", L"Minus pokazuje tekst wcześniej, plus później, gdy nie pasuje do utworu.", L"Eksi sözleri daha erken, artı daha geç gösterir; şarkıyla uyuşmadığında.", L"マイナスで歌詞を早く、プラスで遅く表示します。曲とずれているときに。", L"마이너스는 가사를 더 일찍, 플러스는 더 늦게 보여줍니다. 노래와 맞지 않을 때." },
+    { L"The song's lyrics, line by line, from LRCLIB.", L"Текст пісні, рядок за рядком, з LRCLIB.", L"Текст песни, строка за строкой, из LRCLIB.", L"Der Songtext Zeile für Zeile, von LRCLIB.", L"गाने के बोल, पंक्ति दर पंक्ति, LRCLIB से।", L"逐行显示歌词，来自 LRCLIB。", L"逐行顯示歌詞，來自 LRCLIB。", L"La letra, línea a línea, de LRCLIB.", L"Les paroles, ligne par ligne, depuis LRCLIB.", L"A letra, linha por linha, do LRCLIB.", L"Il testo, riga per riga, da LRCLIB.", L"Tekst utworu, linia po linii, z LRCLIB.", L"Şarkı sözleri, satır satır, LRCLIB'den.", L"LRCLIB からの歌詞を1行ずつ。", L"LRCLIB의 가사를 한 줄씩." },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
@@ -26819,6 +27481,31 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundCornerRadius", 6690, true, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"inherit" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundHoverEffect", 6691, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundHoverEffect", 6692, true, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"inherit" },
+    { L"MainSettings.LyricsSetting.lyricsPosition", 6720, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsMonitor", 6721, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundType", 6722, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundColor", 6723, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundColor", 6723, false, L"MainSettings.LyricsSetting.lyricsBackgroundType", L"solid|acrylic|mica|mica_alt" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundColor2", 6724, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundColor2", 6724, false, L"MainSettings.LyricsSetting.lyricsBackgroundType", L"gradient" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundGradientColor2", 6725, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundGradientColor2", 6725, false, L"MainSettings.LyricsSetting.lyricsBackgroundType", L"gradient" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundOpacity", 6726, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundOpacity", 6726, false, L"MainSettings.LyricsSetting.lyricsBackgroundType", L"solid|gradient" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundGradientAngle", 6727, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundGradientAngle", 6727, false, L"MainSettings.LyricsSetting.lyricsBackgroundType", L"gradient" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundGradientBalance", 6728, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundGradientBalance", 6728, false, L"MainSettings.LyricsSetting.lyricsBackgroundType", L"gradient" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundAcrylicOpacity", 6729, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundAcrylicOpacity", 6729, false, L"MainSettings.LyricsSetting.lyricsBackgroundType", L"acrylic" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundMicaOpacity", 6730, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundMicaOpacity", 6730, false, L"MainSettings.LyricsSetting.lyricsBackgroundType", L"mica|mica_alt" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundCornerRadius", 6731, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundCornerRadius", 6732, true, L"MainSettings.LyricsSetting.lyricsBackgroundType", L"inherit" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundHoverEffect", 6733, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundHoverEffect", 6734, true, L"MainSettings.LyricsSetting.lyricsBackgroundType", L"inherit" },
+    { L"MainSettings.LyricsSetting.lyricsShowNext", 6740, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsWidth", 6741, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetShow", 6700, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetShowYear", 6701, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetShowYear", 6701, false, L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both|date" },
@@ -29048,9 +29735,12 @@ static const LpPart LP_PARTS[] = {
       L"MainSettings.WeatherSetting.weatherPosition", L"MainSettings.WeatherSetting.weatherMonitor", L"tray_left" },
     { L"Clock", L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", nullptr, nullptr,
       L"MainSettings.ClockWidgetSetting.clockWidgetPosition", L"MainSettings.ClockWidgetSetting.clockWidgetMonitor", L"tray_left" },
+    { L"Lyrics", L"MainSettings.LyricsSetting.lyricsEnabled", nullptr, nullptr,
+      L"MainSettings.LyricsSetting.lyricsPosition", L"MainSettings.LyricsSetting.lyricsMonitor", L"tray_left" },
 };
 static constexpr int LP_WEATHER = 5;
 static constexpr int LP_CLOCK = 6;
+static constexpr int LP_LYRICS = 7;
 
 static bool LpOn(const wchar_t* key) {
     if (!key) return false;
@@ -29390,6 +30080,7 @@ static void TakeLpSnapOnThread(void* param) {
         part(4, g_detachedViz.grid, g_detachedViz.injectedOnWnd);
         part(LP_WEATHER, g_detachedWeather.grid, g_detachedWeather.injectedOnWnd);
         part(LP_CLOCK, g_detachedClock.grid, g_detachedClock.injectedOnWnd);
+        part(LP_LYRICS, g_detachedLyrics.grid, g_detachedLyrics.injectedOnWnd);
         snap->ok = true;
     } catch (...) {
         LOG_IGNORED_EXCEPTION();
@@ -29466,7 +30157,7 @@ static int LpStackDir(PlayerPosition p) {
     }
 }
 
-static const wchar_t* const LP_PART_KEYWORDS[] = { L"", L"art", L"info", L"buttons", L"viz", L"weather", L"clock" };
+static const wchar_t* const LP_PART_KEYWORDS[] = { L"", L"art", L"info", L"buttons", L"viz", L"weather", L"clock", L"lyrics" };
 static_assert(ARRAYSIZE(LP_PART_KEYWORDS) == ARRAYSIZE(LP_PARTS));
 
 // The order that puts `moved` on `right ? the right : the left` of `besidePart`.
@@ -29721,6 +30412,19 @@ static wuxc::Border MakeLpPlaceholder(int part, double w, double h, bool live) {
             fit.MaxWidth(std::max(8.0, w - 8));
             fit.Child(two);
             row.Children().Append(fit);
+            break;
+        }
+        case LP_LYRICS: {
+            row.Children().Append(LpGlyph(L"\uEC4F", ih * 0.45));
+            wuxc::TextBlock t;
+            const LyricsNow v = CurrentLyrics();
+            t.Text(winrt::hstring{ v.index >= 0 && !v.now.empty() ? v.now : Loc(L"Lyrics") });
+            t.FontSize(std::max(7.0, ih * 0.36));
+            t.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
+            t.TextTrimming(wux::TextTrimming::CharacterEllipsis);
+            t.VerticalAlignment(wux::VerticalAlignment::Center);
+            t.MaxWidth(std::max(10.0, w - ih - 20));
+            row.Children().Append(t);
             break;
         }
         default: row.Children().Append(viz()); break;

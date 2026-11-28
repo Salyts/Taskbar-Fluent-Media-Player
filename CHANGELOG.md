@@ -16,6 +16,12 @@
 - **Clock part.** Settings, Custom widgets: the time over the date (17:50 over 26/11) as a part of its own, in Windows' own time and date format, placed anywhere like the other parts. It's drawn like Windows' own clock, read from the taskbar: the same font and size, fixed-width digits, the same spacing and box. Show both, the time only or the date only (one line alone is drawn bigger), with or without the year, left, centered or right, each in its own color and weight. Click it to open the calendar; hover shows the full date.
 - Like the weather, it can show only when nothing plays or take the player's place, and has its own monitor, background, corner radius and hover effect.
 
+### Lyrics
+
+- **Lyrics part.** Settings, Custom widgets: the line being sung with the next one under it, as a part of its own, placed anywhere like the other parts, with its own width, monitor and background. It shows while the song has synced lyrics and hides otherwise; a new line fades in.
+- **Lyrics from LRCLIB.** "Get lyrics from LRCLIB" looks each song up once on lrclib.net, a free lyrics site (with permission from Windhawk's owner). Only the song's title, artist and length are sent, and it's off until you turn it on. Video titles like "Artist - Song (Official Video)" are cleaned up first, and of the matches the one closest to the song's length wins.
+- **Lyrics timing.** Moves the lyrics earlier or later when they don't match the song.
+
 ### Windows buttons
 
 - **Windows Buttons page** (was Native Widgets). Hide Start, Search, Task View and the weather widget, and in the tray the hidden icons arrow, network/volume/battery, language, the clock and Show desktop. They come back when the switch or the mod is turned off. A hidden button keeps its spot, so a part set next to a hidden Start button still sits right next to the apps.
