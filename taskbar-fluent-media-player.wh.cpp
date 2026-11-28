@@ -19013,24 +19013,38 @@ static void RecomputeTrackingGroup(const std::wstring& groupKey) {
                               std::abs(curFar - totalFar) > 1.0;
         if (changedMargin) { grp.anchorElement.Margin(m); changedAny = true; }
 
-        // Where the anchor will be once the room asked for now is laid out: it
-        // sits where it is now, less the room it has now, plus the new room.
-        // Placing the parts from there in this same pass keeps them in step with
-        // their own width. Placed a pass later from where the anchor was drawn,
-        // during a width glide they were always a frame behind and jittered.
-        const double roomChange = totalNear - curNear;
-
         // Checked live: while Widgets is hidden its inner panel is collapsed and
         // its position unreliable, so use the outer shell.
         bool usePositionRef = grp.positionReferenceElement && !g_settings.hideNativeWidgetsButton;
         FrameworkElement const& posRef = usePositionRef ? grp.positionReferenceElement : grp.anchorElement;
-        double lx = 0, ly = 0;
-        if (!LayoutOffsetWithin(posRef, grp.targetGrid, lx, ly)) {
-            auto point = posRef.TransformToVisual(grp.targetGrid).TransformPoint({0, 0});
-            lx = point.X;
-            ly = point.Y;
+
+        // Where the anchor's content starts once the room asked for now (m) is
+        // laid out: where its layout slot starts, plus that room. Neither depends
+        // on whether the taskbar has laid out since the room last changed. Taken
+        // from where the anchor sat, a size change and the layout pass after it
+        // disagreed for a moment on a song change: the player jumped left by the
+        // change in width, and its position animation slid it back.
+        double anchorStart = 0;
+        bool fromSlot = false;
+        try {
+            auto parent = VisualTreeHelper::GetParent(grp.anchorElement).try_as<FrameworkElement>();
+            double px = 0, py = 0, ix = 0, iy = 0;
+            if (parent && LayoutOffsetWithin(parent, grp.targetGrid, px, py) &&
+                (&posRef == &grp.anchorElement || LayoutOffsetWithin(posRef, grp.anchorElement, ix, iy))) {
+                const auto slot = winrt::Windows::UI::Xaml::Controls::Primitives::LayoutInformation::GetLayoutSlot(grp.anchorElement);
+                anchorStart = vertical ? py + slot.Y + m.Top + iy : px + slot.X + m.Left + ix;
+                fromSlot = true;
+            }
+        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        if (!fromSlot) {   // where it sits now, less the room it has now, plus the new room
+            double lx = 0, ly = 0;
+            if (!LayoutOffsetWithin(posRef, grp.targetGrid, lx, ly)) {
+                auto point = posRef.TransformToVisual(grp.targetGrid).TransformPoint({0, 0});
+                lx = point.X;
+                ly = point.Y;
+            }
+            anchorStart = (vertical ? ly : lx) + (totalNear - curNear);
         }
-        double anchorStart  = (vertical ? ly : lx) + roomChange;
         double anchorExtent = vertical ? posRef.ActualHeight() : posRef.ActualWidth();
         double cumulativeNear = 0.0, cumulativeFar = 0.0;
         for (size_t i = 0; i < grp.members.size(); i++) {
