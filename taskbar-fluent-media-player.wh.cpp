@@ -2586,6 +2586,12 @@ struct DetachedWidgetState {
 [[clang::no_destroy]] static DetachedWidgetState g_detachedWeather{ .markerName = L"FluentMediaDetachedWeather" };
 [[clang::no_destroy]] static DetachedWidgetState g_detachedClock{ .markerName = L"FluentMediaDetachedClock" };
 [[clang::no_destroy]] static DetachedWidgetState g_detachedLyrics{ .markerName = L"FluentMediaDetachedLyrics" };
+// Every part that can sit on the taskbar by itself. Lists of parts read this;
+// what each one is and how it's put in is DETACHED_PART_TABLE (Taskbar).
+static DetachedWidgetState* const DETACHED_PARTS[] = {
+    &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz,
+    &g_detachedWeather, &g_detachedClock, &g_detachedLyrics,
+};
 static bool WeatherAvailable();   // with the weather part, below
 
 } // namespace Taskbar
@@ -4844,7 +4850,7 @@ static bool WidgetsSwapActive() { return g_settings.hideNativeWidgetsButton && g
 static std::atomic<bool> g_playerIdleHidden{false};
 
 static bool HasAnyDetachedPart() {
-    return g_detachedAlbumArt.grid || g_detachedInfo.grid || g_detachedButtons.grid || g_detachedViz.grid || g_detachedWeather.grid || g_detachedClock.grid || g_detachedLyrics.grid;
+    return std::any_of(std::begin(DETACHED_PARTS), std::end(DETACHED_PARTS), [](auto* d) { return (bool)d->grid; });
 }
 // With the main player off (monitor -1) the detached parts still need updates.
 static bool HasAnyPlayerUi() { return g_playerGrid || HasAnyDetachedPart(); }
@@ -9815,7 +9821,7 @@ static void RefreshDetachedBlurs(bool force = false) {
     key = key * 31 + (uint64_t)g_settings.blurOpacity;
     if (!force && key == s_key) return;
     s_key = key;
-    for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather, &g_detachedClock, &g_detachedLyrics }) {
+    for (DetachedWidgetState* dw : DETACHED_PARTS) {
         if (!dw->grid) continue;
         try {
             if (auto fe = FindChildByName(dw->grid, L"FluentMedia_DetachedBlur"))
@@ -16586,7 +16592,7 @@ static HWND MiniPlayerWnd() { return (g_miniPlayerHostWnd && IsWindow(g_miniPlay
 static HWND TaskbarWndForElement(FrameworkElement const& el) {
     try {
         for (DependencyObject cur = el; cur; cur = VisualTreeHelper::GetParent(cur)) {
-            for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather, &g_detachedClock, &g_detachedLyrics })
+            for (DetachedWidgetState* dw : DETACHED_PARTS)
                 if (dw->grid && dw->injectedOnWnd && IsWindow(dw->injectedOnWnd) && cur == dw->grid) return dw->injectedOnWnd;
         }
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -19654,7 +19660,7 @@ static void UpdateVisibility() {
             if (g_settings.playerPeek && !hidePlayer && !g_playerPeekExpanded && !g_playerPeekSb) ApplyPlayerPeek(false, false);
         }
 
-        for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather, &g_detachedClock, &g_detachedLyrics }) {
+        for (DetachedWidgetState* dw : DETACHED_PARTS) {
             if (!dw->grid) continue;
             // A hidden detached info container vanishes on its own, background
             // and margins included, like it does inline.
@@ -21734,49 +21740,9 @@ static FrameworkElement WrapDetachedContent(FrameworkElement content, const Deta
     return wrapper;
 }
 
-static bool InjectDetachedAlbumArt() {
-    if (!g_settings.showAlbumArt || !g_settings.albumArtDetached) return false;
-    return InjectDetachedWidget(
-        []() -> FrameworkElement { return WrapSidebarAlbumArt(BuildAlbumArtContainer()); },
-        g_settings.albumArtDetachedBg, 0,
-        g_settings.albumArtDetachedPosition, g_settings.albumArtDetachedMonitor, g_detachedAlbumArt);
-}
-static void RemoveDetachedAlbumArt() {
-    RemoveDetachedWidget(g_detachedAlbumArt, g_settings.albumArtDetachedPosition);
-}
 
-static bool InjectDetachedInfo() {
-    if (!(g_settings.showTrackTitle || g_settings.showTrackArtist) || !g_settings.infoDetached) return false;
-    return InjectDetachedWidget(
-        []() -> FrameworkElement { return WrapSidebarText(BuildTextContainer()); },
-        g_settings.infoDetachedBg, 1,
-        g_settings.infoDetachedPosition, g_settings.infoDetachedMonitor, g_detachedInfo);
-}
-static void RemoveDetachedInfo() {
-    RemoveDetachedWidget(g_detachedInfo, g_settings.infoDetachedPosition);
-}
 
-static bool InjectDetachedButtons() {
-    if (!g_settings.showMediaButtons || !g_settings.buttonsDetached) return false;
-    return InjectDetachedWidget(
-        []() -> FrameworkElement { return BuildButtonsContainer(); },
-        g_settings.buttonsDetachedBg, 2,
-        g_settings.buttonsDetachedPosition, g_settings.buttonsDetachedMonitor, g_detachedButtons);
-}
-static void RemoveDetachedButtons() {
-    RemoveDetachedWidget(g_detachedButtons, g_settings.buttonsDetachedPosition);
-}
 
-static bool InjectDetachedViz() {
-    if (!g_settings.vizEnabled || !g_settings.vizDetached) return false;
-    return InjectDetachedWidget(
-        []() -> FrameworkElement { return BuildVisualizerElement(false, false); },
-        g_settings.vizDetachedBg, 3,
-        g_settings.vizDetachedPosition, g_settings.vizDetachedMonitor, g_detachedViz);
-}
-static void RemoveDetachedViz() {
-    RemoveDetachedWidget(g_detachedViz, g_settings.vizDetachedPosition);
-}
 
 // In "Detached part order": parts sharing a spot line up in the order they go in.
 // ---- Weather: what Windows' Widgets button shows, read from it (nothing goes
@@ -22058,16 +22024,6 @@ static FrameworkElement BuildWeatherContainer() {
     return host;
 }
 
-static bool InjectDetachedWeather() {
-    if (!g_settings.weatherEnabled) return false;
-    return InjectDetachedWidget(
-        []() -> FrameworkElement { return BuildWeatherContainer(); },
-        g_settings.weatherBg, 4,
-        g_settings.weatherPosition, g_settings.weatherMonitor, g_detachedWeather);
-}
-static void RemoveDetachedWeather() {
-    RemoveDetachedWidget(g_detachedWeather, g_settings.weatherPosition);
-}
 
 // ---- Clock: the time over the date, in Windows' own formats, as a part of
 // its own. The timer repaints it when the minute changes.
@@ -22163,16 +22119,6 @@ static FrameworkElement BuildClockContainer() {
     return host;
 }
 
-static bool InjectDetachedClock() {
-    if (!g_settings.clockWidgetEnabled) return false;
-    return InjectDetachedWidget(
-        []() -> FrameworkElement { return BuildClockContainer(); },
-        g_settings.clockWidgetBg, 5,
-        g_settings.clockWidgetPosition, g_settings.clockWidgetMonitor, g_detachedClock);
-}
-static void RemoveDetachedClock() {
-    RemoveDetachedWidget(g_detachedClock, g_settings.clockWidgetPosition);
-}
 
 // ---- Lyrics: the line being sung, big, in a box that rolls to the next
 // one: the old line slides up and out, the new one comes up from below. A line
@@ -22328,66 +22274,88 @@ static FrameworkElement BuildLyricsContainer() {
     return host;
 }
 
-static bool InjectDetachedLyrics() {
-    if (!g_settings.lyricsEnabled || !g_settings.lyricsDetached || IsSidebarMode()) return false;
-    return InjectDetachedWidget(
-        []() -> FrameworkElement { return BuildLyricsContainer(); },
-        g_settings.lyricsBg, 6,
-        g_settings.lyricsPosition, g_settings.lyricsMonitor, g_detachedLyrics);
-}
-static void RemoveDetachedLyrics() {
-    RemoveDetachedWidget(g_detachedLyrics, g_settings.lyricsPosition);
-}
 
+// ---- The parts of their own, in one table -----------------------------------
+// Each part that can sit on the taskbar by itself: its word in "partOrder", its
+// state, whether it's wanted on its own now, what it's built from, its
+// background, where it goes and on which monitor. Its place in the table is its
+// container tag (0 art, 1 info, 2 buttons, 3 viz: the progress bar can go under
+// those). Putting them in, taking them out, the monitor and tray checks and the
+// startup safety net all go through this: a new part is one more line here,
+// and its state in DETACHED_PARTS.
+struct DetachedPart {
+    const wchar_t* keyword;
+    DetachedWidgetState* state;
+    bool (*wanted)();
+    FrameworkElement (*build)();
+    DetachedBackgroundSettings ModSettings::* bg;
+    PlayerPosition ModSettings::* position;
+    int ModSettings::* monitor;
+};
+static const DetachedPart DETACHED_PART_TABLE[] = {
+    { L"art", &g_detachedAlbumArt,
+      [] { return g_settings.showAlbumArt && g_settings.albumArtDetached; },
+      []() -> FrameworkElement { return WrapSidebarAlbumArt(BuildAlbumArtContainer()); },
+      &ModSettings::albumArtDetachedBg, &ModSettings::albumArtDetachedPosition, &ModSettings::albumArtDetachedMonitor },
+    { L"info", &g_detachedInfo,
+      [] { return (g_settings.showTrackTitle || g_settings.showTrackArtist) && g_settings.infoDetached; },
+      []() -> FrameworkElement { return WrapSidebarText(BuildTextContainer()); },
+      &ModSettings::infoDetachedBg, &ModSettings::infoDetachedPosition, &ModSettings::infoDetachedMonitor },
+    { L"buttons", &g_detachedButtons,
+      [] { return g_settings.showMediaButtons && g_settings.buttonsDetached; },
+      []() -> FrameworkElement { return BuildButtonsContainer(); },
+      &ModSettings::buttonsDetachedBg, &ModSettings::buttonsDetachedPosition, &ModSettings::buttonsDetachedMonitor },
+    { L"viz", &g_detachedViz,
+      [] { return g_settings.vizEnabled && g_settings.vizDetached; },
+      []() -> FrameworkElement { return BuildVisualizerElement(false, false); },
+      &ModSettings::vizDetachedBg, &ModSettings::vizDetachedPosition, &ModSettings::vizDetachedMonitor },
+    { L"weather", &g_detachedWeather,
+      [] { return g_settings.weatherEnabled; },
+      []() -> FrameworkElement { return BuildWeatherContainer(); },
+      &ModSettings::weatherBg, &ModSettings::weatherPosition, &ModSettings::weatherMonitor },
+    { L"clock", &g_detachedClock,
+      [] { return g_settings.clockWidgetEnabled; },
+      []() -> FrameworkElement { return BuildClockContainer(); },
+      &ModSettings::clockWidgetBg, &ModSettings::clockWidgetPosition, &ModSettings::clockWidgetMonitor },
+    { L"lyrics", &g_detachedLyrics,
+      [] { return g_settings.lyricsEnabled && g_settings.lyricsDetached && !IsSidebarMode(); },
+      []() -> FrameworkElement { return BuildLyricsContainer(); },
+      &ModSettings::lyricsBg, &ModSettings::lyricsPosition, &ModSettings::lyricsMonitor },
+};
+static_assert(ARRAYSIZE(DETACHED_PART_TABLE) == ARRAYSIZE(DETACHED_PARTS), "a part missing from one of the lists");
+
+// In "partOrder" first, then the rest.
 static void InjectAllDetachedContainers() {
-    struct Part { const wchar_t* keyword; bool (*inject)(); };
-    static const Part parts[] = {
-        { L"art", InjectDetachedAlbumArt }, { L"info", InjectDetachedInfo },
-        { L"buttons", InjectDetachedButtons }, { L"viz", InjectDetachedViz },
-        { L"weather", InjectDetachedWeather }, { L"clock", InjectDetachedClock },
-        { L"lyrics", InjectDetachedLyrics },
-    };
-    bool done[ARRAYSIZE(parts)] = {};
+    bool done[ARRAYSIZE(DETACHED_PART_TABLE)] = {};
     auto run = [&](size_t i) {
         if (done[i]) return;
         done[i] = true;
-        try { parts[i].inject(); } catch (...) { Wh_Log(L"InjectAllDetachedContainers: Exception in %s", parts[i].keyword); }
+        const DetachedPart& p = DETACHED_PART_TABLE[i];
+        try {
+            if (p.wanted())
+                InjectDetachedWidget(p.build, g_settings.*p.bg, (int)i, g_settings.*p.position, g_settings.*p.monitor, *p.state);
+        } catch (...) { Wh_Log(L"InjectAllDetachedContainers: Exception in %s", p.keyword); }
     };
     for (const auto& kw : SplitCommaList(g_settings.partOrder))
-        for (size_t i = 0; i < ARRAYSIZE(parts); i++)
-            if (kw == parts[i].keyword) run(i);
-    for (size_t i = 0; i < ARRAYSIZE(parts); i++) run(i);
+        for (size_t i = 0; i < ARRAYSIZE(DETACHED_PART_TABLE); i++)
+            if (kw == DETACHED_PART_TABLE[i].keyword) run(i);
+    for (size_t i = 0; i < ARRAYSIZE(DETACHED_PART_TABLE); i++) run(i);
 }
 
 static void RemoveAllDetachedContainers() {
-    try { RemoveDetachedAlbumArt(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    try { RemoveDetachedInfo(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    try { RemoveDetachedButtons(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    try { RemoveDetachedViz(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    try { RemoveDetachedWeather(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    try { RemoveDetachedClock(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    try { RemoveDetachedLyrics(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    for (const DetachedPart& p : DETACHED_PART_TABLE)
+        try { RemoveDetachedWidget(*p.state, g_settings.*p.position); } catch (...) { LOG_IGNORED_EXCEPTION(); }
 }
 
 // A monitor turned off/on or renumbered fires no hook; the timer compares
 // what each detached part is injected into with what its own monitor
 // setting resolves to now.
 static bool AnyDetachedWidgetMonitorMismatched() {
-    struct Check { DetachedWidgetState* state; int monitor; };
-    Check checks[] = {
-        {&g_detachedAlbumArt, g_settings.albumArtDetachedMonitor},
-        {&g_detachedInfo,     g_settings.infoDetachedMonitor},
-        {&g_detachedButtons,  g_settings.buttonsDetachedMonitor},
-        {&g_detachedViz,      g_settings.vizDetachedMonitor},
-        {&g_detachedWeather,  g_settings.weatherMonitor},
-        {&g_detachedClock,    g_settings.clockWidgetMonitor},
-        {&g_detachedLyrics,   g_settings.lyricsMonitor},
-    };
-    for (auto& c : checks) {
-        if (!c.state->injectionParent) continue;
-        HWND desired = FindTaskbarWndForMonitorWithHopBack(c.monitor);
+    for (const DetachedPart& p : DETACHED_PART_TABLE) {
+        if (!p.state->injectionParent) continue;
+        HWND desired = FindTaskbarWndForMonitorWithHopBack(g_settings.*p.monitor);
         if (!desired) continue;
-        if (desired != c.state->injectedOnWnd || !IsWindow(c.state->injectedOnWnd)) return true;
+        if (desired != p.state->injectedOnWnd || !IsWindow(p.state->injectedOnWnd)) return true;
     }
     return false;
 }
@@ -22413,7 +22381,7 @@ static void ForgetInjectedTreeState() {
     g_miniPlayerFlyoutOpen = false;
     g_miniPlayerSeekDragging.store(false);
 
-    for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather, &g_detachedClock, &g_detachedLyrics }) {
+    for (DetachedWidgetState* dw : DETACHED_PARTS) {
         dw->grid            = nullptr;
         dw->injectionParent = nullptr;
         dw->column          = -1;
@@ -22449,10 +22417,8 @@ static std::array<LONG, 12> DisplayFingerprint(HWND taskbar) {
 
 static void CheckMonitorTopologyChanged() {
     if (g_unloading || g_applyingSettings.load()) return;
-    const bool partInjected = g_detachedAlbumArt.injectionParent || g_detachedInfo.injectionParent ||
-                              g_detachedButtons.injectionParent || g_detachedViz.injectionParent ||
-                              g_detachedWeather.injectionParent || g_detachedClock.injectionParent ||
-                              g_detachedLyrics.injectionParent;
+    const bool partInjected = std::any_of(std::begin(DETACHED_PARTS), std::end(DETACHED_PARTS),
+                                          [](auto* d) { return (bool)d->injectionParent; });
     if (!g_playerGrid && !g_injectionParent && !partInjected) return;  // nothing injected yet — the init/retry paths own that
 
     // The full check walks every window and monitor. Skip it while nothing it
@@ -23461,8 +23427,7 @@ static void KeepPartsOnLiveTaskbar(HWND hWnd) {
                 return false;
             };
             bool lost = !attached(g_playerGrid);
-            for (DetachedWidgetState* d : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz,
-                                            &g_detachedWeather, &g_detachedClock, &g_detachedLyrics })
+            for (DetachedWidgetState* d : DETACHED_PARTS)
                 if (!lost && d->grid && d->injectedOnWnd == g_taskbarWnd && !attached(d->grid)) lost = true;
             if (!lost) return;
             Wh_Log(L"KeepPartsOnLiveTaskbar: the taskbar's tree was replaced under the player, putting it back");
@@ -23869,9 +23834,7 @@ static void RecoverMissingPlayer(HWND hWnd) {
     static constexpr ULONGLONG FIRST_RETRY_MS = 4000;
     static ULONGLONG s_nextTry = 0;
     static ULONGLONG s_delay   = FIRST_RETRY_MS;
-    const bool anythingInjected = g_playerGrid || g_detachedAlbumArt.grid || g_detachedInfo.grid ||
-                                  g_detachedButtons.grid || g_detachedViz.grid || g_detachedWeather.grid ||
-                                  g_detachedClock.grid || g_detachedLyrics.grid;
+    const bool anythingInjected = g_playerGrid || HasAnyDetachedPart();
     if (anythingInjected) {
         s_nextTry = 0;
         s_delay   = FIRST_RETRY_MS;
@@ -23881,14 +23844,8 @@ static void RecoverMissingPlayer(HWND hWnd) {
 
     // Nothing is missing when it's all been turned off on purpose: the monitor
     // set to off, or a vertical taskbar with "show on a vertical taskbar" off.
-    const bool partWanted =
-        (g_settings.albumArtDetached && g_settings.albumArtDetachedMonitor != MONITOR_OFF) ||
-        (g_settings.infoDetached && g_settings.infoDetachedMonitor != MONITOR_OFF) ||
-        (g_settings.buttonsDetached && g_settings.buttonsDetachedMonitor != MONITOR_OFF) ||
-        (g_settings.vizDetached && g_settings.vizDetachedMonitor != MONITOR_OFF) ||
-        (g_settings.weatherEnabled && g_settings.weatherMonitor != MONITOR_OFF) ||
-        (g_settings.clockWidgetEnabled && g_settings.clockWidgetMonitor != MONITOR_OFF) ||
-        (g_settings.lyricsEnabled && g_settings.lyricsDetached && g_settings.lyricsMonitor != MONITOR_OFF);
+    const bool partWanted = std::any_of(std::begin(DETACHED_PART_TABLE), std::end(DETACHED_PART_TABLE),
+        [](const DetachedPart& p) { return p.wanted() && g_settings.*p.monitor != MONITOR_OFF; });
     const bool mainWanted = GetEffectiveMonitorSetting() != MONITOR_OFF &&
         (g_settings.sidebarEnabled || !IsVerticalTaskbarEdge(GetTaskbarEdgeForWnd(hWnd)));
     if (!mainWanted && !partWanted) return;
@@ -23957,13 +23914,8 @@ static void KeepTrayPlacement(HWND hWnd) {
     if (g_unloading || g_applyingSettings) return;
     auto anchored = [](bool used, PlayerPosition p) { return used && TrayAnchorOf(p).name; };
     if (!anchored((bool)g_playerGrid, g_settings.position) &&
-        !anchored((bool)g_detachedAlbumArt.grid, g_settings.albumArtDetachedPosition) &&
-        !anchored((bool)g_detachedInfo.grid, g_settings.infoDetachedPosition) &&
-        !anchored((bool)g_detachedButtons.grid, g_settings.buttonsDetachedPosition) &&
-        !anchored((bool)g_detachedViz.grid, g_settings.vizDetachedPosition) &&
-        !anchored((bool)g_detachedWeather.grid, g_settings.weatherPosition) &&
-        !anchored((bool)g_detachedClock.grid, g_settings.clockWidgetPosition) &&
-        !anchored((bool)g_detachedLyrics.grid, g_settings.lyricsPosition))
+        std::none_of(std::begin(DETACHED_PART_TABLE), std::end(DETACHED_PART_TABLE),
+                     [&](const DetachedPart& p) { return anchored((bool)p.state->grid, g_settings.*p.position); }))
         return;
 
     RunFromWindowThread(hWnd, [](void*) {
@@ -23971,14 +23923,9 @@ static void KeepTrayPlacement(HWND hWnd) {
         if (g_unloading || g_applyingSettings || g_miniPlayerFlyoutOpen) return;
         bool off = false;
         try {
-            off = TrayPlacementIsOff(g_playerGrid, g_settings.position) ||
-                  TrayPlacementIsOff(g_detachedAlbumArt.grid, g_settings.albumArtDetachedPosition) ||
-                  TrayPlacementIsOff(g_detachedInfo.grid, g_settings.infoDetachedPosition) ||
-                  TrayPlacementIsOff(g_detachedButtons.grid, g_settings.buttonsDetachedPosition) ||
-                  TrayPlacementIsOff(g_detachedViz.grid, g_settings.vizDetachedPosition) ||
-                  TrayPlacementIsOff(g_detachedWeather.grid, g_settings.weatherPosition) ||
-                  TrayPlacementIsOff(g_detachedClock.grid, g_settings.clockWidgetPosition) ||
-                  TrayPlacementIsOff(g_detachedLyrics.grid, g_settings.lyricsPosition);
+            off = TrayPlacementIsOff(g_playerGrid, g_settings.position);
+            for (const DetachedPart& p : DETACHED_PART_TABLE)
+                off = off || TrayPlacementIsOff(p.state->grid, g_settings.*p.position);
         } catch (...) { LOG_IGNORED_EXCEPTION(); return; }
         if (!off) { s_failedRepairs = 0; g_trayPlacementOkStreak++; return; }
         g_trayPlacementOkStreak = 0;
@@ -24013,7 +23960,7 @@ static void WINAPI TrayUI_StartTaskbar_Hook(void* pThis) {
     // bookkeeping (the hidden Widgets list too).
     ResetTrackingGroupsForTaskbarReinit();
     ForgetHiddenWidgetsBookkeeping();
-    for (DetachedWidgetState* dw : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz, &g_detachedWeather, &g_detachedClock, &g_detachedLyrics }) {
+    for (DetachedWidgetState* dw : DETACHED_PARTS) {
         dw->grid                              = nullptr;
         dw->injectionParent                   = nullptr;
         dw->column                            = -1;
@@ -30807,13 +30754,9 @@ static void TakeLpSnapOnThread(void* param) {
             if (g && on == snap->hwnd && rectOf(g, x, w)) snap->parts.push_back({ idx, x, w });
         };
         part(0, g_playerGrid, g_playerInjectedOnWnd);
-        part(1, g_detachedAlbumArt.grid, g_detachedAlbumArt.injectedOnWnd);
-        part(2, g_detachedInfo.grid, g_detachedInfo.injectedOnWnd);
-        part(3, g_detachedButtons.grid, g_detachedButtons.injectedOnWnd);
-        part(4, g_detachedViz.grid, g_detachedViz.injectedOnWnd);
-        part(LP_WEATHER, g_detachedWeather.grid, g_detachedWeather.injectedOnWnd);
-        part(LP_CLOCK, g_detachedClock.grid, g_detachedClock.injectedOnWnd);
-        part(LP_LYRICS, g_detachedLyrics.grid, g_detachedLyrics.injectedOnWnd);
+        static_assert(ARRAYSIZE(LP_PARTS) == ARRAYSIZE(DETACHED_PARTS) + 1, "the preview's parts are the player, then DETACHED_PARTS");
+        for (int i = 0; i < (int)ARRAYSIZE(DETACHED_PARTS); i++)
+            part(i + 1, DETACHED_PARTS[i]->grid, DETACHED_PARTS[i]->injectedOnWnd);
         snap->ok = true;
     } catch (...) {
         LOG_IGNORED_EXCEPTION();
