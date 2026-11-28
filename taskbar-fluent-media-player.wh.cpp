@@ -31719,7 +31719,8 @@ static void SetMicaActive(bool active) {
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
 }
 
-// The title bar shows neither name nor icon; both stay for the taskbar and Alt+Tab.
+// The title bar shows the name and version ("Taskbar Fluent Media Player 1.7.1")
+// but no icon; the icon stays for the taskbar and Alt+Tab.
 static void HideTitleBarText(HWND hwnd) {
     using SetAttributeFn = HRESULT(WINAPI*)(HWND, int, void*, DWORD);
     static const SetAttributeFn setAttribute = [] {
@@ -31727,7 +31728,7 @@ static void HideTitleBarText(HWND hwnd) {
         return theme ? reinterpret_cast<SetAttributeFn>(GetProcAddress(theme, "SetWindowThemeAttribute")) : nullptr;
     }();
     if (!setAttribute) return;
-    struct { DWORD flags, mask; } options{ 3, 3 };  // WTA_OPTIONS: WTNCA_NODRAWCAPTION | WTNCA_NODRAWICON
+    struct { DWORD flags, mask; } options{ 2, 3 };  // WTA_OPTIONS: WTNCA_NODRAWICON, the caption drawn
     setAttribute(hwnd, 1 /*WTA_NONCLIENT*/, &options, sizeof(options));
 }
 
@@ -32052,7 +32053,12 @@ static DWORD WINAPI ThreadProc(void*) {
     int x = mi.rcWork.left + ((mi.rcWork.right - mi.rcWork.left) - width) / 2;
     int y = mi.rcWork.top + ((mi.rcWork.bottom - mi.rcWork.top) - height) / 2;
 
-    s_hostWnd = CreateWindowExW(WS_EX_APPWINDOW, s_windowClass, L"Taskbar Fluent Media Player",
+#ifdef WH_MOD_VERSION
+    const std::wstring windowTitle = std::wstring(L"Taskbar Fluent Media Player ") + WH_MOD_VERSION;
+#else
+    const std::wstring windowTitle = L"Taskbar Fluent Media Player";
+#endif
+    s_hostWnd = CreateWindowExW(WS_EX_APPWINDOW, s_windowClass, windowTitle.c_str(),
                              WS_OVERLAPPEDWINDOW, x, y, width, height,
                              nullptr, nullptr, s_classModule, nullptr);
     if (!s_hostWnd) { try { s_mgr.Close(); } catch (...) { LOG_IGNORED_EXCEPTION(); } s_mgr = nullptr; winrt::uninit_apartment(); return 0; }
