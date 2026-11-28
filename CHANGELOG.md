@@ -24,6 +24,10 @@
 - **Lyrics beside.** Another lyrics mini player, wide like Spotify's and Apple Music's lyrics view: the Full player (cover, song, seek bar, buttons) on the left, and the lyrics on the right in bigger text, as tall as the player, following the song and fading out at the top and bottom edges.
 - **Lyrics button.** A lyrics button in the mini player's icons shows or hides the lyrics in any layout: beside the player in Full, Poster and Cover, under it in the wide ones. The menu opens again at the same spot, sized for them.
 - The timing buttons say what they are ("Lyrics timing"), and clicking the number puts it back to 0.
+- **Roll to the next line** (lyrics card): off, the lyrics part changes lines in place instead of rolling.
+- The lyrics in the mini player fade out toward the top and bottom edges, also while scrolling.
+- Fixed: Explorer crashed when the mod was turned on, updated or turned off while lyrics were showing. Their timers kept running after the mod was unloaded; unload now waits for every one of them to stop.
+- Overview and sidebar: Lyrics sits with the player's parts, the Mini player menu with what's around the player.
 - **Lyrics timing.** Moves the lyrics earlier or later when they don't match the song.
 
 - **Success notification** now shows above the middle of the taskbar, not over the player, and shows even when the player is hidden.
