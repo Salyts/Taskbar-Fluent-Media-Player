@@ -1347,6 +1347,22 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - blurOpacity: 65
       #! $showIf: {backgroundType: album_art_blur}
       $name: Album art blur opacity (0-100)
+    - blurOverlay: none
+      #! $showIf: {backgroundType: album_art_blur}
+      $name: Blur overlay
+      $description: A dark or light layer over the cover so the text stays readable. Auto picks it from the text's color and makes it stronger the more the cover would fight the text.
+      $options:
+      - none: None
+      - dark: Dark
+      - light: Light
+      - auto: Auto
+    - blurOverlayStrength: 40
+      #! $showIf: {backgroundType: album_art_blur}
+      $name: Blur overlay strength (0-100)
+    - blurOverSolid: false
+      #! $showIf: {backgroundType: album_art_blur}
+      $name: Solid color under the blur
+      $description: The solid color fills the player and the cover is mixed over it at the blur opacity, so nothing behind the taskbar shows through.
     - blurRadius: 11
       #! $showIf: {backgroundType: album_art_blur}
       $name: Album art blur strength (1-50)
@@ -3171,6 +3187,9 @@ struct ModSettings {
     int          idleHideSeconds      = 0;
     BackgroundType backgroundType     = BackgroundType::None;
     int          blurOpacity          = 65;
+    int          blurOverlay          = 0;    // 0 none, 1 dark, 2 light, 3 auto
+    int          blurOverlayStrength  = 40;
+    bool         blurOverSolid        = false;
     int          blurRadius           = 11;
     double       cornerRadiusTL       = 4;
     double       cornerRadiusTR       = 4;
@@ -3672,6 +3691,9 @@ static constexpr SettingSpec SETTINGS[] = {
     SInt(L"AppearanceSettings.BackgroundStyleSettings.acrylicStrength", 0, 100, &ModSettings::acrylicStrength),
     SInt(L"AppearanceSettings.BackgroundStyleSettings.micaOpacity", 0, 100, &ModSettings::micaOpacity),
     SInt(L"AppearanceSettings.BackgroundStyleSettings.blurOpacity", 0, 100, &ModSettings::blurOpacity),
+    SStr(L"AppearanceSettings.BackgroundStyleSettings.blurOverlay", L"none"),
+    SInt(L"AppearanceSettings.BackgroundStyleSettings.blurOverlayStrength", 0, 100, &ModSettings::blurOverlayStrength),
+    SBool(L"AppearanceSettings.BackgroundStyleSettings.blurOverSolid", &ModSettings::blurOverSolid),
     SInt(L"AppearanceSettings.BackgroundStyleSettings.blurRadius", 0, 50, &ModSettings::blurRadius),
     SBool(L"AppearanceSettings.BackgroundStyleSettings.playerGlow", &ModSettings::playerGlow),
     SInt(L"AppearanceSettings.BackgroundStyleSettings.materialOpacity", 0, 100, &ModSettings::materialOpacity),
@@ -4162,6 +4184,10 @@ COLD_UNOPTIMIZED static void LoadSettings() {
         g_settings.miniPlayerCover   = layout == L"cover";
         g_settings.miniPlayerPill    = layout == L"pill";
         g_settings.miniPlayerWave    = layout == L"wave";
+    }
+    {
+        const std::wstring overlay = Str(L"AppearanceSettings.BackgroundStyleSettings.blurOverlay", L"none");
+        g_settings.blurOverlay = overlay == L"dark" ? 1 : overlay == L"light" ? 2 : overlay == L"auto" ? 3 : 0;
     }
     {
         const std::wstring look = Str(L"MainSettings.WeatherSetting.weatherLook", L"full");
@@ -7735,8 +7761,14 @@ static IconStyle MiniPlayerIconStyle() {
     return g_settings.miniPlayerIconStyle;
 }
 
+// The blurred cover layer's opacity: whole when a solid color is under it (the
+// cover is mixed over that color in the picture instead).
+static double PlayerBlurOpacity() { return g_settings.blurOverSolid ? 1.0 : g_settings.blurOpacity / 100.0; }
+
+// `forPlayer`: the taskbar player's and its parts' layer, which gets "Solid
+// color under the blur" and the overlay mixed into its pixels.
 static Brush MakeAlbumBlurBrush(const std::vector<BYTE>& thumbBytes,
-                                  int panelW, int panelH)
+                                  int panelW, int panelH, bool forPlayer = false)
 {
     if (!UpdateAlbumBlurBgCache(thumbBytes, panelW, panelH) ||
         g_blurBgCache.blurredPixels.empty())
@@ -7757,6 +7789,37 @@ static Brush MakeAlbumBlurBrush(const std::vector<BYTE>& thumbBytes,
         byteAccess->Buffer(&pixels);
         if (pixels)
             memcpy(pixels, g_blurBgCache.blurredPixels.data(), bytesNeeded);
+        if (pixels && forPlayer && (g_settings.blurOverSolid || (g_settings.blurOverlay && g_settings.blurOverlayStrength > 0))) {
+            const size_t count = (size_t)bmpW * bmpH;
+            // Overlay: black or white; Auto goes against the text's color, as
+            // strong as the cover is close to that text's own brightness.
+            double luma = 0;
+            for (size_t i = 0; i < count; i += 7)
+                luma += (pixels[i * 4 + 2] * 0.299 + pixels[i * 4 + 1] * 0.587 + pixels[i * 4] * 0.114) / 255.0;
+            luma /= std::max<size_t>(1, (count + 6) / 7);
+            double o = std::clamp(g_settings.blurOverlayStrength, 0, 100) / 100.0;
+            bool dark = g_settings.blurOverlay == 1;
+            if (g_settings.blurOverlay == 3) {
+                const auto t = TextColor();
+                dark = (t.R * 0.299 + t.G * 0.587 + t.B * 0.114) / 255.0 > 0.5;   // light text wants a darker cover
+                o *= std::clamp(dark ? (luma - 0.25) / 0.45 : (0.75 - luma) / 0.45, 0.0, 1.0);
+            }
+            if (!g_settings.blurOverlay) o = 0;
+            const double ov = dark ? 0.0 : 255.0;
+            const double a = g_settings.blurOverSolid ? std::clamp(g_settings.blurOpacity, 0, 100) / 100.0 : 1.0;
+            const auto under = ParseColorWithThemeSupport(g_settings.solidColor, 255);
+            for (size_t i = 0; i < count; i++) {
+                BYTE* px = pixels + i * 4;
+                const double under3[3] = { (double)under.B, (double)under.G, (double)under.R };
+                for (int k = 0; k < 3; k++) {
+                    double v = px[k];
+                    if (g_settings.blurOverSolid) v = under3[k] * (1 - a) + v * a;
+                    v = v * (1 - o) + ov * o;
+                    px[k] = (BYTE)std::lround(std::clamp(v, 0.0, 255.0));
+                }
+                if (g_settings.blurOverSolid) px[3] = 255;
+            }
+        }
         buf.Length(static_cast<uint32_t>(bytesNeeded));
         wb.Invalidate();
         ImageBrush brush;
@@ -9527,9 +9590,9 @@ static void PaintDetachedBlur(Border const& b) {
             b.Background(MakeBrush(IsSystemLightTheme() ? winrt::Windows::UI::Color{0xCC, 0xF3, 0xF3, 0xF3}
                                                         : winrt::Windows::UI::Color{0xCC, 0x20, 0x20, 0x20}));
         } else {
-            b.Background(MakeAlbumBlurBrush(cover, std::max(1, (int)b.ActualWidth()), std::max(1, (int)b.ActualHeight())));
+            b.Background(MakeAlbumBlurBrush(cover, std::max(1, (int)b.ActualWidth()), std::max(1, (int)b.ActualHeight()), true));
         }
-        b.Opacity(g_settings.blurOpacity / 100.0);
+        b.Opacity(PlayerBlurOpacity());
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
 }
 
@@ -10680,7 +10743,7 @@ static void RefreshThemeColors() {
                         int w = (int)bgBorder.ActualWidth();
                         int h = (int)bgBorder.ActualHeight();
                         if (w > 0 && h > 0) {
-                            bgBorder.Background(MakeAlbumBlurBrush(g_cachedThumbnailBytes, w, h));
+                            bgBorder.Background(MakeAlbumBlurBrush(g_cachedThumbnailBytes, w, h, true));
                         }
                     } else {
                         auto fallbackCol = IsSystemLightTheme()
@@ -10689,7 +10752,7 @@ static void RefreshThemeColors() {
                         bgBorder.Background(MakeBrush(fallbackCol));
                     }
                     bgBorder.Visibility(Visibility::Visible);
-                    bgBorder.Opacity(g_settings.blurOpacity / 100.0);
+                    bgBorder.Opacity(PlayerBlurOpacity());
                 } else if (IsPaintedBackground(bgType)) {
                     bgBorder.Background(MakeBackgroundBrush());
                     bgBorder.Visibility(Visibility::Visible);
@@ -17703,8 +17766,8 @@ static bool RefreshAlbumArt(const PlayerSnapshot& m) {
                             const int w = (int)bgBorder.ActualWidth(), h = (int)bgBorder.ActualHeight();
                             if (w <= 0 || h <= 0) return false;
                             g_blurBgCache.Invalidate();
-                            bgBorder.Background(MakeAlbumBlurBrush(bytes, w, h));
-                            bgBorder.Opacity(g_settings.blurOpacity / 100.0);
+                            bgBorder.Background(MakeAlbumBlurBrush(bytes, w, h, true));
+                            bgBorder.Opacity(PlayerBlurOpacity());
                             bgBorder.Visibility(Visibility::Visible);
                             return true;
                         } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -17828,15 +17891,15 @@ static bool RefreshAlbumArt(const PlayerSnapshot& m) {
                             try {
                                 g_blurBgCache.Invalidate();
                                 bgBorder.Visibility(Visibility::Visible);
-                                bgBorder.Opacity(g_settings.blurOpacity / 100.0);
+                                bgBorder.Opacity(PlayerBlurOpacity());
                                 auto applyBlur = [bgBorder, thumbBytesSnap = thumbBytes]() {
                                     try {
                                         int w = (int)bgBorder.ActualWidth();
                                         int h = (int)bgBorder.ActualHeight();
                                         if (w <= 0 || h <= 0) return;
                                         g_blurBgCache.Invalidate();
-                                        bgBorder.Background(MakeAlbumBlurBrush(thumbBytesSnap, w, h));
-                                        bgBorder.Opacity(g_settings.blurOpacity / 100.0);
+                                        bgBorder.Background(MakeAlbumBlurBrush(thumbBytesSnap, w, h, true));
+                                        bgBorder.Opacity(PlayerBlurOpacity());
                                         bgBorder.Visibility(Visibility::Visible);
                                     } catch (...) { LOG_IGNORED_EXCEPTION(); }
                                 };
@@ -23614,6 +23677,12 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             WithDesc(RowSlider(L"Mica strength", L"AppearanceSettings.BackgroundStyleSettings.micaOpacity", L"50", 0, 100),
                      L"How much of Mica's color covers the blur. 0 = just the blur."),
             RowSlider(L"Blur opacity", L"AppearanceSettings.BackgroundStyleSettings.blurOpacity", L"65", 0, 100),
+            WithDesc(RowCombo(L"Blur overlay", L"AppearanceSettings.BackgroundStyleSettings.blurOverlay", L"none",
+                              { {L"none", L"None"}, {L"dark", L"Dark"}, {L"light", L"Light"}, {L"auto", L"Auto"} }),
+                     L"Keeps the text readable on a very bright or very dark cover. Auto picks dark or light and how much."),
+            RowSlider(L"Blur overlay strength", L"AppearanceSettings.BackgroundStyleSettings.blurOverlayStrength", L"40", 0, 100),
+            WithDesc(RowBool(L"Solid color under the blur", L"AppearanceSettings.BackgroundStyleSettings.blurOverSolid"),
+                     L"The solid color fills the player and the cover is mixed over it, so nothing behind shows through."),
             RowSlider(L"Blur radius", L"AppearanceSettings.BackgroundStyleSettings.blurRadius", L"11", 0, 50),
             WithDesc(RowBool(L"Glow while playing", L"AppearanceSettings.BackgroundStyleSettings.playerGlow"),
                      L"An outline in the album's color that breathes while music plays."),
@@ -25501,6 +25570,11 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Seek bar thickness", L"Товщина смуги перемотування", L"Толщина полосы перемотки", L"Dicke der Suchleiste", L"सीक बार की मोटाई", L"进度条粗细", L"進度列粗細", L"Grosor de la barra de búsqueda", L"Épaisseur de la barre de progression", L"Espessura da barra de busca", L"Spessore della barra di avanzamento", L"Grubość paska przewijania", L"Arama çubuğu kalınlığı", L"シーク バーの太さ", L"탐색 막대 두께" },
     { L"0 is Windows' own.", L"0 — як у Windows.", L"0 — как в Windows.", L"0 ist die von Windows.", L"0 Windows का अपना है।", L"0 为 Windows 默认。", L"0 為 Windows 預設。", L"0 es el de Windows.", L"0 correspond à celle de Windows.", L"0 é o do Windows.", L"0 è quello di Windows.", L"0 to ustawienie Windows.", L"0 Windows'un kendisidir.", L"0 で Windows 標準。", L"0은 Windows 기본값입니다." },
     { L"Move to monitor", L"Перемістити на монітор", L"Переместить на монитор", L"Auf Monitor verschieben", L"मॉनिटर पर ले जाएँ", L"移到显示器", L"移至顯示器", L"Mover al monitor", L"Déplacer vers l'écran", L"Mover para o monitor", L"Sposta sul monitor", L"Przenieś na monitor", L"Monitöre taşı", L"モニターへ移動", L"모니터로 이동" },
+    { L"Blur overlay", L"Шар поверх розмиття", L"Слой поверх размытия", L"Überlagerung der Unschärfe", L"ब्लर ओवरले", L"模糊叠加层", L"模糊重疊層", L"Capa sobre el desenfoque", L"Calque sur le flou", L"Camada sobre o desfoque", L"Livello sopra la sfocatura", L"Nakładka na rozmycie", L"Bulanıklık katmanı", L"ぼかしの上のレイヤー", L"흐림 위 레이어" },
+    { L"Keeps the text readable on a very bright or very dark cover. Auto picks dark or light and how much.", L"Текст лишається читабельним на дуже світлій або темній обкладинці. Авто вибирає темний чи світлий шар і його силу.", L"Текст остаётся читаемым на очень светлой или тёмной обложке. Авто выбирает тёмный или светлый слой и его силу.", L"Hält den Text auf sehr hellen oder dunklen Covern lesbar. Auto wählt dunkel oder hell und wie stark.", L"बहुत चमकीले या गहरे कवर पर टेक्स्ट पढ़ने योग्य रखता है। ऑटो गहरा या हल्का और कितना, चुनता है।", L"让文字在很亮或很暗的封面上依然清晰。自动会选择深色或浅色以及强度。", L"讓文字在很亮或很暗的封面上依然清晰。自動會選擇深色或淺色以及強度。", L"Mantiene el texto legible sobre portadas muy claras u oscuras. Automático elige oscuro o claro y cuánto.", L"Garde le texte lisible sur une pochette très claire ou très sombre. Auto choisit sombre ou clair et l'intensité.", L"Mantém o texto legível em capas muito claras ou escuras. Automático escolhe escuro ou claro e quanto.", L"Mantiene leggibile il testo su copertine molto chiare o scure. Automatico sceglie scuro o chiaro e quanto.", L"Zachowuje czytelność tekstu na bardzo jasnej lub ciemnej okładce. Auto wybiera ciemną lub jasną warstwę i jej siłę.", L"Çok parlak ya da çok koyu kapakta metni okunur tutar. Otomatik koyu ya da açığı ve ne kadarını seçer.", L"とても明るい/暗いカバーでも文字を読みやすくします。自動は暗いか明るいかと強さを選びます。", L"아주 밝거나 어두운 커버에서도 글자가 잘 보이게 합니다. 자동은 어둡게/밝게와 강도를 고릅니다." },
+    { L"Blur overlay strength", L"Сила шару", L"Сила слоя", L"Stärke der Überlagerung", L"ओवरले की तीव्रता", L"叠加层强度", L"重疊層強度", L"Intensidad de la capa", L"Intensité du calque", L"Intensidade da camada", L"Intensità del livello", L"Siła nakładki", L"Katman gücü", L"レイヤーの強さ", L"레이어 강도" },
+    { L"Solid color under the blur", L"Суцільний колір під розмиттям", L"Сплошной цвет под размытием", L"Volltonfarbe unter der Unschärfe", L"ब्लर के नीचे ठोस रंग", L"模糊下方的纯色", L"模糊下方的純色", L"Color sólido bajo el desenfoque", L"Couleur unie sous le flou", L"Cor sólida sob o desfoque", L"Colore pieno sotto la sfocatura", L"Jednolity kolor pod rozmyciem", L"Bulanıklığın altında düz renk", L"ぼかしの下に単色", L"흐림 아래 단색" },
+    { L"The solid color fills the player and the cover is mixed over it, so nothing behind shows through.", L"Суцільний колір заповнює плеєр, а обкладинка змішується поверх, тож нічого позаду не просвічує.", L"Сплошной цвет заполняет плеер, а обложка смешивается поверх, поэтому ничего сзади не просвечивает.", L"Die Volltonfarbe füllt den Player und das Cover wird darüber gemischt, nichts dahinter scheint durch.", L"ठोस रंग प्लेयर भरता है और कवर उसके ऊपर मिलता है, इसलिए पीछे का कुछ नहीं दिखता।", L"纯色填满播放器，封面叠加其上，后面的内容不会透出来。", L"純色填滿播放器，封面疊加其上，後方內容不會透出。", L"El color sólido llena el reproductor y la portada se mezcla encima, así no se transparenta nada.", L"La couleur unie remplit le lecteur et la pochette s'y mélange, rien derrière ne transparaît.", L"A cor sólida preenche o player e a capa é misturada por cima, nada atrás aparece.", L"Il colore pieno riempie il lettore e la copertina si mescola sopra, nulla dietro traspare.", L"Jednolity kolor wypełnia odtwarzacz, a okładka jest nakładana na niego, nic z tyłu nie prześwituje.", L"Düz renk oynatıcıyı doldurur ve kapak üstüne karışır, arkadaki hiçbir şey görünmez.", L"単色でプレーヤーを塗り、その上にカバーを重ねるので、背後が透けません。", L"단색이 플레이어를 채우고 커버가 그 위에 섞여 뒤가 비치지 않습니다." },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
@@ -26628,6 +26702,10 @@ static const RowRule ROW_RULES[] = {
     { L"AppearanceSettings.BackgroundStyleSettings.materialOpacity", 6501, true, L"MainSettings.WeatherSetting.weatherBackgroundType", L"inherit|none|solid|gradient|album_art_blur" },
     { L"AppearanceSettings.BackgroundStyleSettings.materialOpacity", 6501, true, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"inherit|none|solid|gradient|album_art_blur" },
     { L"AppearanceSettings.BackgroundStyleSettings.blurOpacity", 119, false, L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"album_art_blur" },
+    { L"AppearanceSettings.BackgroundStyleSettings.blurOverlay", 6433, false, L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"album_art_blur" },
+    { L"AppearanceSettings.BackgroundStyleSettings.blurOverlayStrength", 6434, false, L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"album_art_blur" },
+    { L"AppearanceSettings.BackgroundStyleSettings.blurOverlayStrength", 6434, false, L"AppearanceSettings.BackgroundStyleSettings.blurOverlay", L"dark|light|auto" },
+    { L"AppearanceSettings.BackgroundStyleSettings.blurOverSolid", 6435, false, L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"album_art_blur" },
     { L"AppearanceSettings.BackgroundStyleSettings.blurRadius", 120, false, L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"album_art_blur" },
     { L"AppearanceSettings.TitleTextStyleSettings.titleFontFamily", 121, false, L"AppearanceSettings.TitleTextStyleSettings.titleFont", L"custom" },
     { L"AppearanceSettings.ArtistTextStyleSettings.artistFontFamily", 122, false, L"AppearanceSettings.ArtistTextStyleSettings.artistFont", L"custom" },

@@ -82,6 +82,7 @@
 
 ### Settings window
 
+- **Readable text on a blurred cover.** The "Blurred album cover" background has an overlay (None, Dark, Light or Auto, with a strength) so very bright or very dark covers don't swallow the text; Auto picks dark or light from the text's color and gets stronger the more the cover fights it. "Solid color under the blur" fills the player with the solid color and mixes the cover over it, so nothing behind the taskbar shows through.
 - Corner radius is a slider everywhere (player, detached parts, buttons, album art), 0 to 24, so a typo can't bend the shapes.
 - **A nicer "loaded" notice.** "Show success notification" is a small bubble over the player with a check mark that goes away by itself, instead of a message box with an alert sound. Its sound: Windows' notification chime, none, or your own .wav file.
 - The taskbar copy on the Layout page shows your tray's real app icons instead of gray squares, photographed from the taskbar while the window is open.
