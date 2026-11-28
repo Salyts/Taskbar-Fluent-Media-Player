@@ -24363,8 +24363,33 @@ COLD_UNOPTIMIZED static std::wstring BuildSettingsExportYaml() {
         }
     };
 
-    std::wstring section, group;
+    // One block per section and per group, in the order each first appears,
+    // whatever order the SETTINGS table lists them in. Written as they came,
+    // a section or group showed up twice, and Windhawk's YAML editor refuses
+    // that ("duplicated mapping key"), so a copied export couldn't be used.
+    struct Placed { const SettingSpec* spec; size_t sec, grp; };
+    std::vector<std::wstring> secOrder, grpOrder;   // grpOrder holds "section.group"
+    std::vector<Placed> ordered;
+    auto indexOf = [](std::vector<std::wstring>& list, const std::wstring& v) {
+        for (size_t i = 0; i < list.size(); i++) if (list[i] == v) return i;
+        list.push_back(v);
+        return list.size() - 1;
+    };
     for (const auto& spec : SETTINGS) {
+        const std::wstring key = spec.key;
+        const size_t dot1 = key.find(L'.');
+        const size_t dot2 = key.find(L'.', dot1 + 1);
+        const std::wstring sec = key.substr(0, dot1);
+        const std::wstring grp = dot2 == std::wstring::npos ? L"" : key.substr(dot1 + 1, dot2 - dot1 - 1);
+        ordered.push_back({ &spec, indexOf(secOrder, sec), indexOf(grpOrder, sec + L"." + grp) });
+    }
+    std::stable_sort(ordered.begin(), ordered.end(), [](const Placed& l, const Placed& r) {
+        return l.sec != r.sec ? l.sec < r.sec : l.grp < r.grp;
+    });
+
+    std::wstring section, group;
+    for (const Placed& placed : ordered) {
+        const SettingSpec& spec = *placed.spec;
         const std::wstring key = spec.key;
         const size_t dot1 = key.find(L'.');
         const size_t dot2 = key.find(L'.', dot1 + 1);
