@@ -39,6 +39,7 @@
 
 ### Playback, clicks and album art
 
+- **Move to monitor.** With a taskbar on more than one monitor, the right-click menu has "Move to monitor": the player goes there and stays there.
 - **Made covers for browsers.** Browsers send a video frame or the site's logo as the cover: this swaps it for a cover made from the song.
 - **A cover made from the song.** A new choice for songs without album art: a cover of two colors and soft lights picked from the title and artist, so each song has its own and keeps it, and the album-color features have colors to use. (An idea from Island Media Controls by usho, MIT.)
 - **No empty flash between songs.** Apps often send a song's details before its cover: from the same app, the last cover stays through that gap (up to 2.5 s, or as long as it's the same song) and is checked again after it.

@@ -2500,7 +2500,11 @@ namespace SettingsUI {
     static void ShowXamlSettingsWindow();  // native WinUI-style settings (XAML Islands)
     static void RefreshOpenSettingsWindow();  // shows the current values, if it's open
     static void SaveSingleSetting(const std::wstring& key, const std::wstring& value);
+    static void ApplySettingsLiveNow();
 } // namespace SettingsUI
+namespace Taskbar {
+    static HWND FindTaskbarWndForMonitor(HMONITOR targetMonitor);
+}
 namespace Runtime {
     static void RecoverMissingPlayer(HWND hWnd);
     static void KeepTrayPlacement(HWND hWnd);
@@ -11353,6 +11357,43 @@ static void ShowMediaContextMenu(FrameworkElement const& target) {
             menu.Items().Append(MakeActionContextMenuItem(L"\uEA86", Loc(L"Open Windhawk").c_str(), []() {
                 OpenWindhawk();
             }));
+        }
+
+        // "Move to monitor": with a taskbar on more than one monitor, the player
+        // goes to another, saved, like picking it in the settings window.
+        {
+            std::vector<HMONITOR> monitors;
+            EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR m, HDC, LPRECT, LPARAM lp) CALLBACK -> BOOL {
+                reinterpret_cast<std::vector<HMONITOR>*>(lp)->push_back(m);
+                return TRUE;
+            }, reinterpret_cast<LPARAM>(&monitors));
+            std::vector<int> withTaskbar;   // 1-based, as the setting stores them
+            for (size_t i = 0; i < monitors.size(); i++)
+                if (Taskbar::FindTaskbarWndForMonitor(monitors[i])) withTaskbar.push_back((int)i + 1);
+            if (withTaskbar.size() > 1) {
+                ensureSeparator();
+                MenuFlyoutSubItem move;
+                move.Text(winrt::hstring{ Loc(L"Move to monitor") });
+                FontIcon icon;
+                icon.Glyph(L"\uE7F4");
+                move.Icon(icon);
+                const int current = GetEffectiveMonitorSetting();
+                for (int n : withTaskbar) {
+                    ToggleMenuFlyoutItem item;
+                    item.Text(winrt::hstring{ Loc(L"Monitor") + L" " + std::to_wstring(n) });
+                    item.IsChecked(n == current);
+                    item.Click([n](auto const&, auto const&) {
+                        if (n == GetEffectiveMonitorSetting()) return;
+                        SettingsUI::SaveSingleSetting(L"MainSettings.PlayerSetting.monitor", std::to_wstring(n));
+                        // After the menu is gone: the player it was opened from is rebuilt.
+                        SpawnTrackedWorker([]() {
+                            if (SleepUnlessUnloading(120)) SettingsUI::ApplySettingsLiveNow();
+                        });
+                    });
+                    move.Items().Append(item);
+                }
+                menu.Items().Append(move);
+            }
         }
 
         if (g_settings.showSettingsButton) {
@@ -25396,6 +25437,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"0 keeps each layout's own width.", L"0 — власна ширина кожного макета.", L"0 — собственная ширина каждого макета.", L"0 behält die Breite des jeweiligen Layouts.", L"0 हर लेआउट की अपनी चौड़ाई रखता है।", L"0 保持每种布局自己的宽度。", L"0 保持每種版面配置自己的寬度。", L"0 mantiene el ancho propio de cada diseño.", L"0 garde la largeur propre à chaque disposition.", L"0 mantém a largura própria de cada layout.", L"0 mantiene la larghezza di ogni layout.", L"0 zachowuje szerokość danego układu.", L"0 her düzenin kendi genişliğini korur.", L"0 で各レイアウト本来の幅になります。", L"0이면 각 레이아웃의 기본 너비를 사용합니다." },
     { L"Seek bar thickness", L"Товщина смуги перемотування", L"Толщина полосы перемотки", L"Dicke der Suchleiste", L"सीक बार की मोटाई", L"进度条粗细", L"進度列粗細", L"Grosor de la barra de búsqueda", L"Épaisseur de la barre de progression", L"Espessura da barra de busca", L"Spessore della barra di avanzamento", L"Grubość paska przewijania", L"Arama çubuğu kalınlığı", L"シーク バーの太さ", L"탐색 막대 두께" },
     { L"0 is Windows' own.", L"0 — як у Windows.", L"0 — как в Windows.", L"0 ist die von Windows.", L"0 Windows का अपना है।", L"0 为 Windows 默认。", L"0 為 Windows 預設。", L"0 es el de Windows.", L"0 correspond à celle de Windows.", L"0 é o do Windows.", L"0 è quello di Windows.", L"0 to ustawienie Windows.", L"0 Windows'un kendisidir.", L"0 で Windows 標準。", L"0은 Windows 기본값입니다." },
+    { L"Move to monitor", L"Перемістити на монітор", L"Переместить на монитор", L"Auf Monitor verschieben", L"मॉनिटर पर ले जाएँ", L"移到显示器", L"移至顯示器", L"Mover al monitor", L"Déplacer vers l'écran", L"Mover para o monitor", L"Sposta sul monitor", L"Przenieś na monitor", L"Monitöre taşı", L"モニターへ移動", L"모니터로 이동" },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
