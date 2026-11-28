@@ -20004,6 +20004,10 @@ static void PaintWeather(FrameworkElement const& host) {
         }
         if (auto box = FindChildByName(host, L"FluentMedia_WeatherText"))
             box.Visibility(look == 2 ? Visibility::Collapsed : Visibility::Visible);
+        if (auto row = FindChildByName(host, L"FluentMedia_WeatherRow").try_as<StackPanel>(); row && !IsSidebarMode()) {
+            row.Spacing(look == 2 ? 0 : 8);
+            row.Margin(look == 2 ? Thickness{ 0, 0, 0, 0 } : Thickness{ 2, 0, 4, 0 });
+        }
         ToolTipService::SetToolTip(host, winrt::box_value(winrt::hstring{
             w.temp.empty() ? Loc(L"Weather") : w.condition.empty() ? w.temp : w.temp + L"  " + w.condition }));
         auto glyph = FindChildByName(host, L"FluentMedia_WeatherGlyph");
@@ -20055,6 +20059,7 @@ static FrameworkElement BuildWeatherContainer() {
     host.Background(MakeBrush({ 0x00, 0, 0, 0 }));   // the whole part takes the click
     host.VerticalAlignment(VerticalAlignment::Center);
     StackPanel row;
+    row.Name(L"FluentMedia_WeatherRow");
     row.Orientation(Orientation::Horizontal);
     row.Spacing(8);
     row.VerticalAlignment(VerticalAlignment::Center);
@@ -20089,10 +20094,11 @@ static FrameworkElement BuildWeatherContainer() {
     Border textBox;
     textBox.Name(L"FluentMedia_WeatherText");
     textBox.Child(text);
-    if (g_settings.weatherLook == 2) {   // icon only: a little bigger, and square room around it
+    if (g_settings.weatherLook == 2) {   // icon only: a little bigger, as wide as a taskbar button with the part's padding
         icon.Width(28); icon.Height(28);
         sun.FontSize(18);
-        row.Margin({ 2, 0, 2, 0 });
+        row.Spacing(0);   // the gap stays after a hidden child too
+        row.Margin({ 0, 0, 0, 0 });
         textBox.Visibility(Visibility::Collapsed);
     }
     if (IsSidebarMode()) {
