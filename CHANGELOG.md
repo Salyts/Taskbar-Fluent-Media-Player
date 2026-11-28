@@ -30,6 +30,7 @@
 
 ### Animation
 
+- **A shake when the app says no.** Previous, play and next give a short shake (on the taskbar, a detached button row and the mini player) when the app turns the press down, like next at the end of a playlist, instead of looking ignored. Off with Windows' animation effects. (An idea from Island Media Controls by usho, MIT.)
 - **Smooth track changes.** On a new song the text fades in and the player glides to its new width instead of jumping (Appearance, Animation; on by default).
 - **Morph album art between shapes.** When the cover changes shape (a square cover, then a wide video thumbnail), the new cover fades in first, then the art stretches into its shape, and back the same way. Album Art page, off by default.
 

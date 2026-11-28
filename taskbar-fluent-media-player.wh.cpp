@@ -2374,6 +2374,7 @@ static std::atomic<bool> g_displayOff{false};           // the screen is off
 static std::atomic<bool> g_vizPowerPaused{false};       // "On battery" pauses the visualizer
 static std::atomic<bool> g_animationsSuspended{false};  // the text is hidden or the screen is off
 static std::atomic<bool> g_refetchMediaProps{false};    // a setting changed what the cover shows
+static std::atomic<int>  g_turnedDownCommand{0};        // 1 previous, 2 play/pause, 3 next: the app said no
 static std::atomic<bool> g_weatherReadSoon{false};      // read the weather on the next tick
 
 } // namespace UI
@@ -4854,17 +4855,21 @@ static void SendMediaCommandAsync(MediaCommand cmd) {
             { std::lock_guard<std::mutex> lk(g_sessionMtx); session = g_currentSession; }
             if (session) {
                 switch (cmd) {
-                    case MediaCommand::Previous: AwaitOrCancel(session.TrySkipPreviousAsync());    break;
+                    case MediaCommand::Previous:
+                        if (!AwaitOrCancel(session.TrySkipPreviousAsync())) { g_turnedDownCommand = 1; if (g_timerUpdateEvent) SetEvent(g_timerUpdateEvent); }
+                        break;
                     case MediaCommand::PlayPause: {
                         // Explicit play or pause: the toggle missed half the pauses in Zen/Firefox (GitHub #26).
                         auto info = session.GetPlaybackInfo();
                         const bool playing = info &&
                             info.PlaybackStatus() == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
-                        if (playing) AwaitOrCancel(session.TryPauseAsync());
-                        else         AwaitOrCancel(session.TryPlayAsync());
+                        const bool ok = playing ? AwaitOrCancel(session.TryPauseAsync()) : AwaitOrCancel(session.TryPlayAsync());
+                        if (!ok) { g_turnedDownCommand = 2; if (g_timerUpdateEvent) SetEvent(g_timerUpdateEvent); }
                         break;
                     }
-                    case MediaCommand::Next: AwaitOrCancel(session.TrySkipNextAsync());        break;
+                    case MediaCommand::Next:
+                        if (!AwaitOrCancel(session.TrySkipNextAsync())) { g_turnedDownCommand = 3; if (g_timerUpdateEvent) SetEvent(g_timerUpdateEvent); }
+                        break;
                     case MediaCommand::Stop:
                         try {
                             Wh_Log(L"SendMediaCommandAsync: Attempting to stop playback");
@@ -21550,6 +21555,46 @@ static void KeepPartsOnLiveTaskbar(HWND hWnd) {
     }, nullptr);
 }
 
+// A press the app turned down (next at the end of a playlist, play in an app
+// that can't) gives the button a short shake instead of looking ignored. On
+// its own composition layer, so nothing around it moves. (Island Media
+// Controls answers failed actions with motion too.)
+static void ShakeElement(UIElement const& el) {
+    try {
+        if (!el || !winrt::Windows::UI::ViewManagement::UISettings().AnimationsEnabled()) return;
+        winrt::Windows::UI::Xaml::Hosting::ElementCompositionPreview::SetIsTranslationEnabled(el, true);
+        auto visual = winrt::Windows::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(el);
+        auto shake = visual.Compositor().CreateScalarKeyFrameAnimation();
+        shake.InsertKeyFrame(0.15f, -4.f);
+        shake.InsertKeyFrame(0.35f, 4.f);
+        shake.InsertKeyFrame(0.55f, -3.f);
+        shake.InsertKeyFrame(0.75f, 2.f);
+        shake.InsertKeyFrame(1.f, 0.f);
+        shake.Duration(std::chrono::milliseconds(320));
+        visual.StartAnimation(L"Translation.X", shake);
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+}
+
+static void ShakeTurnedDownButtons(HWND hWnd) {
+    static std::atomic<int> s_which{0};
+    s_which = g_turnedDownCommand.exchange(0);
+    if (!s_which) return;
+    RunFromWindowThread(hWnd, [](void*) {
+        const int which = s_which.load();
+        const wchar_t* inPlayer = which == 1 ? PREV_BTN_NAME : which == 3 ? NEXT_BTN_NAME : PLAY_BTN_NAME;
+        const wchar_t* inMenu = which == 1 ? L"FluentMediaMiniPlayerPreviousButton"
+                              : which == 3 ? L"FluentMediaMiniPlayerNextButton" : L"FluentMediaMiniPlayerPlayPauseButton";
+        try {
+            if (auto b = FindMediaChild(inPlayer)) ShakeElement(b);
+            if (g_detachedButtons.grid && g_detachedButtons.injectedOnWnd == g_taskbarWnd)
+                if (auto b = FindChildByName(g_detachedButtons.grid, inPlayer)) ShakeElement(b);
+            if (g_miniPlayerFlyoutOpen && g_miniPlayerFlyout)
+                if (auto content = g_miniPlayerFlyout.Content().try_as<FrameworkElement>())
+                    if (auto b = FindChildByName(content, inMenu)) ShakeElement(b);
+        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    }, nullptr);
+}
+
 static DWORD WINAPI TimerThreadProc(void*) {
     static bool lastThemeWasLight = IsSystemLightTheme();
     // The media timeline is read from here (RefreshMiniPlayerTimeline).
@@ -21593,6 +21638,7 @@ static DWORD WINAPI TimerThreadProc(void*) {
 
         RecoverMissingPlayer(hWnd);
         KeepPartsOnLiveTaskbar(hWnd);
+        ShakeTurnedDownButtons(hWnd);
         KeepTrayPlacement(hWnd);
 
         if (themeKeyChanged) {
