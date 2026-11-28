@@ -101,6 +101,9 @@
 
 ### Fixes
 
+- "Tray -" positions find the tray on a build that renames it, from the clock, Show desktop or quick settings button inside it, instead of leaving the part out.
+- When Explorer rebuilds part of the taskbar under the player (an update, a theme, the tray restarting), the player and its parts are put back within a few seconds instead of staying gone until a restart.
+- Monitors are numbered 1, 2... by their place, as the setting stores them. They used Windows' device number, which can be anything (one showed as 6).
 - "Taskbar -" positions stuck at the tray's right end on some new Windows builds: the taskbar's frame is now found by name as well as by type and deeper down, then by the grid around its buttons, then by any RootGrid, instead of giving up after six levels.
 - Weather part: with Windows' Widgets button hidden by the mod, it stopped updating and went away after 2 hours. The reader skipped the see-through button the mod hides Widgets with, which still holds the live weather.
 - Weather part: it shows Windows' own weather picture (on the main taskbar) instead of a sun whatever the weather, and never an old picture once the weather changes.

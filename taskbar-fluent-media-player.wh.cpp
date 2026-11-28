@@ -18222,6 +18222,32 @@ static const wchar_t* const START_BUTTON_NAMES[] = {
     L"LaunchListButton",
 };
 
+// The tray's row of buttons. By name first; a build that renames it is found
+// from what it holds (the clock, Show desktop, the quick settings button): the
+// nearest Grid or StackPanel above one of them with the tray's other items in it.
+[[clang::no_destroy]] static winrt::weak_ref<FrameworkElement> g_trayFrameByContent;   // found the second way
+static FrameworkElement FindTrayFrameGrid(FrameworkElement const& under) {
+    if (!under) return nullptr;
+    if (auto f = FindChildByName(under, L"SystemTrayFrameGrid")) return f;
+    for (const wchar_t* inner : { L"NotificationCenterButton", L"ClockButton", L"ShowDesktopStack", L"ControlCenterButton" }) {
+        auto el = FindChildByName(under, inner);
+        if (!el) continue;
+        for (auto up = VisualTreeHelper::GetParent(el); up; up = VisualTreeHelper::GetParent(up)) {
+            auto panel = up.try_as<Panel>();
+            if (!panel || !(up.try_as<Grid>() || up.try_as<StackPanel>()) || panel.Children().Size() < 3) continue;
+            static bool s_logged = false;
+            if (!s_logged) { s_logged = true; Wh_Log(L"FindTrayFrameGrid: no SystemTrayFrameGrid, using the panel around %s", inner); }
+            g_trayFrameByContent = winrt::make_weak(panel.as<FrameworkElement>());
+            return panel.as<FrameworkElement>();
+        }
+    }
+    return nullptr;
+}
+
+static bool IsTrayFrameGrid(FrameworkElement const& el) {
+    return el && (el.Name() == L"SystemTrayFrameGrid" || g_trayFrameByContent.get() == el);
+}
+
 // The taskbar's frame and its RootGrid. Builds move and rename things: one
 // wrapped the frame a level deeper, and when nothing matched, every "Taskbar -"
 // position went to the tray's far right. So, in order: the frame by class or by
@@ -18912,7 +18938,7 @@ static bool TrayPlacementIsOff(FrameworkElement const& element, PlayerPosition p
     if (!a.name || !element) return false;
     auto parent = VisualTreeHelper::GetParent(element);
     auto tray = parent ? parent.try_as<Panel>() : nullptr;
-    if (!tray || tray.Name() != L"SystemTrayFrameGrid") return false;
+    if (!tray || !IsTrayFrameGrid(tray)) return false;
     auto anchor = TrayDirectChild(tray, FindChildByName(tray, a.name));
     if (!anchor) return false;
     int mine = 0, theirs = 0;
@@ -18933,7 +18959,7 @@ static InjectionTarget ResolveInjectionTarget(
     FrameworkElement const& root,
     PlayerPosition position)
 {
-    auto trayFrame = FindChildByName(root, L"SystemTrayFrameGrid");
+    auto trayFrame = FindTrayFrameGrid(root);
     auto trayGrid  = trayFrame ? trayFrame.try_as<Grid>() : nullptr;
     auto trayStack = trayFrame ? trayFrame.try_as<StackPanel>() : nullptr;
     if (!IsTaskbarPosition(position) && (trayGrid || trayStack)) {
@@ -19004,7 +19030,7 @@ static InjectionTarget ResolveInjectionTarget(
                 Wh_Log(L"Placement: no Taskbar.TaskbarFrame/RootGrid on this taskbar, so \"%s\" goes to the tray's end. "
                        L"Turn on Debug, \"Dump XAML tree on inject\" and send this log.", PositionKey(position));
             }
-            auto tf2 = FindChildByName(root, L"SystemTrayFrameGrid");
+            auto tf2 = FindTrayFrameGrid(root);
             if (auto tg2 = tf2 ? tf2.try_as<Grid>() : nullptr)
                 return {tg2, (int)tg2.ColumnDefinitions().Size()};
             if (auto ts2 = tf2 ? tf2.try_as<StackPanel>() : nullptr) {
@@ -19096,7 +19122,7 @@ static TaskbarPlacement PlaceInTaskbar(HWND hWnd, FrameworkElement const& root, 
     Grid targetGrid = target.grid;
     // Forced false in sidebar mode: this branch is the column surgery that
     // crashes on a vertical tree (see InjectPlayerGrid's guard).
-    bool isTrayGrid = !g_sidebarMode && (targetGrid.Name() == L"SystemTrayFrameGrid");
+    bool isTrayGrid = !g_sidebarMode && IsTrayFrameGrid(targetGrid);
     if (isTrayGrid) {
         InsertGridColumn(targetGrid, insertCol);
         element.Margin({(double)g_settings.playerMarginLeft, 0,
@@ -19109,7 +19135,7 @@ static TaskbarPlacement PlaceInTaskbar(HWND hWnd, FrameworkElement const& root, 
     }
 
     auto repeater  = FindChildByName(targetGrid, L"TaskbarFrameRepeater");
-    auto trayFrame = FindChildByName(targetGrid, L"SystemTrayFrameGrid");
+    auto trayFrame = FindTrayFrameGrid(targetGrid);
     bool isEdgePosition     = IsEdgePosition(position);
     bool isTrackingPosition = IsAnchorPosition(position);
 
@@ -20759,7 +20785,7 @@ static void ApplyClockYearOnThread(FrameworkElement const& root) {
     }
     if (!want || !root) return;
     try {
-        auto trayFrame = FindChildByName(root, L"SystemTrayFrameGrid");
+        auto trayFrame = FindTrayFrameGrid(root);
         if (!trayFrame) return;
         std::vector<TextBlock> texts;
         for (const wchar_t* name : { L"NotificationCenterButton", L"ClockButton" })
@@ -20869,7 +20895,7 @@ static void ApplyNativeButtonHidingOnThread(void* param) {
                 if (auto el = VisualTreeHelper::GetChild(repeater, i).try_as<FrameworkElement>())
                     if (const int kind = NativeButtonKind(el)) present.push_back({ el, kind });
         }
-        auto trayFrame = root ? FindChildByName(root, L"SystemTrayFrameGrid") : nullptr;
+        auto trayFrame = root ? FindTrayFrameGrid(root) : nullptr;
         if (auto tray = trayFrame ? trayFrame.try_as<Panel>() : nullptr) {
             for (const auto& t : TRAY_NATIVE_BUTTONS) {
                 auto el = TrayDirectChild(tray, FindChildByName(tray, t.name));
@@ -21356,6 +21382,47 @@ static bool PowerWantsVizPaused() {
     return g_settings.vizOnBattery == 2 && ps.ACLineStatus == 0;
 }
 
+// Explorer can rebuild part of the taskbar (an update, a theme, a restart of
+// the tray) and drop the player with it: still "injected", in no live tree, so
+// nothing shows and nothing put it back. Every few seconds the player, and the
+// parts on the same taskbar, are checked to still be under its XAML root;
+// lost, the old tree is forgotten and everything goes in again.
+static void KeepPartsOnLiveTaskbar(HWND hWnd) {
+    static ULONGLONG s_next = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (now < s_next || g_unloading || g_applyingSettings || !g_playerGrid) return;
+    s_next = now + 3000;
+    RunFromWindowThread(hWnd, [](void*) {
+        if (g_unloading || g_applyingSettings || !g_playerGrid) return;
+        try {
+            auto xr = GetTaskbarXamlRoot(g_taskbarWnd);
+            auto content = xr ? xr.Content() : nullptr;
+            if (!content) return;   // XAML not up: nothing to compare with
+            auto attached = [&](FrameworkElement const& el) {
+                for (DependencyObject up = el; up; up = VisualTreeHelper::GetParent(up))
+                    if (up == content) return true;
+                return false;
+            };
+            bool lost = !attached(g_playerGrid);
+            for (DetachedWidgetState* d : { &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz,
+                                            &g_detachedWeather, &g_detachedClock })
+                if (!lost && d->grid && d->injectedOnWnd == g_taskbarWnd && !attached(d->grid)) lost = true;
+            if (!lost) return;
+            Wh_Log(L"KeepPartsOnLiveTaskbar: the taskbar's tree was replaced under the player, putting it back");
+            CloseMiniPlayerBeforeRebuild();
+            StopVizTimer();
+            StopScrollTimer();
+            g_vizCurrentlyVisible = false;
+            ForgetInjectedTreeState();
+            InjectPlayerGrid();
+            InjectAllDetachedContainers();
+            if (g_settings.enableTitleScrolling || g_settings.enableArtistScrolling) StartScrollTimer();
+            g_needsUiUpdate = true;
+            if (g_timerUpdateEvent) SetEvent(g_timerUpdateEvent);
+        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    }, nullptr);
+}
+
 static DWORD WINAPI TimerThreadProc(void*) {
     static bool lastThemeWasLight = IsSystemLightTheme();
     // The media timeline is read from here (RefreshMiniPlayerTimeline).
@@ -21398,6 +21465,7 @@ static DWORD WINAPI TimerThreadProc(void*) {
         }
 
         RecoverMissingPlayer(hWnd);
+        KeepPartsOnLiveTaskbar(hWnd);
         KeepTrayPlacement(hWnd);
 
         if (themeKeyChanged) {
@@ -21669,7 +21737,7 @@ static void ApplySettingsWithRetry(FrameworkElement xamlRootContent,
     // else uses TaskbarFrame -> RootGrid, which both orientations have.
     bool trayReady = false;
     if (auto systemTrayFrame = FindChildByClassName(xamlRootContent, L"SystemTray.SystemTrayFrame")) {
-        auto trayFrameGrid = FindChildByName(systemTrayFrame, L"SystemTrayFrameGrid");
+        auto trayFrameGrid = FindTrayFrameGrid(systemTrayFrame);
         trayReady = (bool)trayFrameGrid;
     }
     bool rootGridReady = (bool)FindTaskbarRootGrid(xamlRootContent);
@@ -28088,7 +28156,7 @@ static void TakeLpSnapOnThread(void* param) {
         };
 
         double trayX = W, trayR = W;
-        auto trayFrame = FindChildByName(root, L"SystemTrayFrameGrid");
+        auto trayFrame = FindTrayFrameGrid(root);
         if (trayFrame) { double x, w; if (rectOf(trayFrame, x, w)) { trayX = x; trayR = x + w; } }
 
         auto repeater = FindChildByName(rootGrid, L"TaskbarFrameRepeater");
