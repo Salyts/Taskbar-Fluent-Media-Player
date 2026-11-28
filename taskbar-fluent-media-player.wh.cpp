@@ -4741,8 +4741,9 @@ namespace Playback {
 struct AlbumPalette {
     winrt::Windows::UI::Color primary;
     winrt::Windows::UI::Color secondary;
-    // The cover's own color along each side: top, bottom, left, right ("-6 -6 -1".."-6 -6 -4").
-    winrt::Windows::UI::Color edges[4]{ primary, primary, primary, primary };
+    // The cover's own color along each side and in its middle: top, bottom,
+    // left, right, middle ("-6 -6 -1".."-6 -6 -5").
+    winrt::Windows::UI::Color edges[5]{ primary, primary, primary, primary, primary };
 };
 
 struct MediaState {
@@ -7370,6 +7371,7 @@ static AlbumPalette ExtractAlbumPalette(const std::vector<BYTE>& thumbBytes) {
         out.edges[1] = sideColor(0, h - bh, w, h);
         out.edges[2] = sideColor(0, 0, bw, h);
         out.edges[3] = sideColor(w - bw, 0, w, h);
+        out.edges[4] = sideColor(bw, bh, w - bw, h - bh);
         return out;
     } catch (...) {
         return {fallbackPrimary, fallbackSecondary};
@@ -7534,7 +7536,7 @@ static winrt::Windows::UI::Color ParseColorExceptSettingsAccent(const std::wstri
                 } catch (...) { LOG_IGNORED_EXCEPTION(); }
             }
 
-            if (r == -6 && g == -6 && b <= -1 && b >= -4) {   // the cover's color along one side
+            if (r == -6 && g == -6 && b <= -1 && b >= -5) {   // the cover's color along one side, or its middle
                 if (g_cachedPaletteHash == 0) {
                     const DWORD accent = GetWindowsAccentColor();
                     return winrt::Windows::UI::Color{alpha,
@@ -25348,6 +25350,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"My own sound file", L"Мій звуковий файл", L"Мой звуковой файл", L"Eigene Sounddatei", L"मेरी अपनी ध्वनि फ़ाइल", L"我自己的声音文件", L"我自己的音效檔", L"Mi propio archivo de sonido", L"Mon propre fichier son", L"Meu próprio arquivo de som", L"Il mio file audio", L"Własny plik dźwiękowy", L"Kendi ses dosyam", L"自分のサウンド ファイル", L"내 소리 파일" },
     { L"Sound file (.wav)", L"Звуковий файл (.wav)", L"Звуковой файл (.wav)", L"Sounddatei (.wav)", L"ध्वनि फ़ाइल (.wav)", L"声音文件 (.wav)", L"音效檔 (.wav)", L"Archivo de sonido (.wav)", L"Fichier son (.wav)", L"Arquivo de som (.wav)", L"File audio (.wav)", L"Plik dźwiękowy (.wav)", L"Ses dosyası (.wav)", L"サウンド ファイル (.wav)", L"소리 파일(.wav)" },
     { L"The full path to a .wav file.", L"Повний шлях до файлу .wav.", L"Полный путь к файлу .wav.", L"Der vollständige Pfad zu einer .wav-Datei.", L".wav फ़ाइल का पूरा पथ।", L".wav 文件的完整路径。", L".wav 檔的完整路徑。", L"La ruta completa a un archivo .wav.", L"Le chemin complet d'un fichier .wav.", L"O caminho completo de um arquivo .wav.", L"Il percorso completo di un file .wav.", L"Pełna ścieżka do pliku .wav.", L"Bir .wav dosyasının tam yolu.", L".wav ファイルのフル パス。", L".wav 파일의 전체 경로입니다." },
+    { L"Album middle", L"Середина альбому", L"Середина альбома", L"Album Mitte", L"एल्बम मध्य", L"专辑中间", L"專輯中間", L"Álbum centro", L"Album centre", L"Álbum centro", L"Album centro", L"Album środek", L"Albüm orta", L"アルバム中央", L"앨범 가운데" },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
@@ -27148,8 +27151,8 @@ static std::wstring ColorValueName(const std::wstring& typed) {
         }
         if (r == -2 && g == -2 && b == -2) return Loc(L"Album color");
         if (r == -5 && g == -5 && b == -5) return Loc(L"Album color") + L" 2";
-        if (r == -6 && g == -6 && b <= -1 && b >= -4) {
-            static const wchar_t* const SIDES[] = { L"Album top", L"Album bottom", L"Album left", L"Album right" };
+        if (r == -6 && g == -6 && b <= -1 && b >= -5) {
+            static const wchar_t* const SIDES[] = { L"Album top", L"Album bottom", L"Album left", L"Album right", L"Album middle" };
             return Loc(SIDES[-1 - b]);
         }
         if (r == -3 && g == -3 && b == -3) return Loc(L"Settings accent");
@@ -27172,6 +27175,7 @@ static std::wstring PresetShortName(const std::wstring& typed) {
     if (v == L"-6 -6 -2") return Loc(L"Bottom");
     if (v == L"-6 -6 -3") return Loc(L"Left");
     if (v == L"-6 -6 -4") return Loc(L"Right");
+    if (v == L"-6 -6 -5") return Loc(L"Middle");
     int r = 0, g = 0, b = 0;
     if (swscanf_s(v.c_str(), L"%d %d %d", &r, &g, &b) == 3) {
         if (r == -1 && g == -1) {
@@ -28251,8 +28255,8 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
         int rowIndex = 0;
         static const wchar_t* const ROWS[][7] = {
             { L"-1 -1 -1", L"-1 -1 -2", L"-1 -1 -3", L"-1 -1 -4", L"-1 -1 -5", L"-1 -1 -6", L"-1 -1 -7" },
-            { L"-2 -2 -2", L"-6 -6 -1", L"-6 -6 -2", L"-6 -6 -3", L"-6 -6 -4", ALBUM_GRADIENT, nullptr },
-            { L"-3 -3 -3", L"255 255 255", L"0 0 0", L"", nullptr, nullptr, nullptr },
+            { L"-6 -6 -5", L"-6 -6 -1", L"-6 -6 -2", L"-6 -6 -3", L"-6 -6 -4", nullptr, nullptr },
+            { L"-2 -2 -2", ALBUM_GRADIENT, L"-3 -3 -3", L"255 255 255", L"0 0 0", L"", nullptr },
         };
         for (auto& rowValues : ROWS) {
             side.Children().Append(caption(ROW_CAPTIONS[rowIndex++]));
