@@ -5694,6 +5694,28 @@ static void FetchMediaPropertiesAsync() {
                     return;
                 }
 
+                // The new song's name goes up now, its cover when it's read. In one
+                // go, the title waited for the cover (and its colors), which Spotify
+                // can take seconds to hand over: the song had been playing a while
+                // before the player changed. The last cover stays meanwhile.
+                {
+                    const std::wstring t = props.Title().c_str(), a = props.Artist().c_str();
+                    bool early = false;
+                    if (!(t.empty() && a.empty()) && StillCurrentSession(session)) {
+                        std::lock_guard<std::mutex> lk(g_mediaMtx);
+                        if (myGen >= g_mediaPropsWrittenGen && (t != g_media.title || a != g_media.artist)) {
+                            g_mediaPropsWrittenGen = myGen;
+                            g_media.title          = t;
+                            g_media.artist         = a;
+                            g_media.album          = props.AlbumTitle().c_str();
+                            g_media.hasMedia       = true;
+                            g_media.appUserModelId = aumid;
+                            early = true;
+                        }
+                    }
+                    if (early) DispatchMediaUpdate();
+                }
+
                 std::vector<BYTE> thumbBytes;
                 uint64_t          thumbHash = 0;
 

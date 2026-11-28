@@ -110,6 +110,7 @@
 
 ### Fixes
 
+- Skipping to the next song: the player shows the new title and artist as soon as the app reports them, and the cover when it's read. They used to wait for the cover and its colors, which some apps take seconds to hand over.
 - Settings exported or copied from the settings window list each section and group once, so they paste into Windhawk's YAML editor; it refused them with "duplicated mapping key" when a group showed up twice.
 - A player next to a Windows button could jump on a song change and stay out of place until clicked. Its place is now worked out from the button's layout, not where it's drawn, and looked at again shortly after anything moves, also after the safety stop that freezes a layout fighting itself.
 - "Tray -" positions find the tray on a build that renames it, from the clock, Show desktop or quick settings button inside it, instead of leaving the part out.
