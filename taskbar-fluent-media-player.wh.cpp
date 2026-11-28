@@ -1551,6 +1551,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
       - "show":          "Show area"
       - "hide":          "Hide area"
       - "show_icon":     "Show area with icon"
+      - "generated":     "A cover made from the song"
     - emptyIconGlyph: "E189"
       #! $showIf: {albumArtEmptyBehavior: show_icon, settingsView: full}
       $name: Icon glyph code (hex)
@@ -2844,11 +2845,12 @@ static constexpr SettingChoice<AlbumArtQuality> ALBUM_ART_QUALITIES[] = {
 };
 
 // What the album art area does while there is no art.
-enum class AlbumArtEmptyBehavior { Show, Hide, ShowIcon };
+enum class AlbumArtEmptyBehavior { Show, Hide, ShowIcon, Generated };
 static constexpr SettingChoice<AlbumArtEmptyBehavior> ALBUM_ART_EMPTY_BEHAVIORS[] = {
     {L"show",      AlbumArtEmptyBehavior::Show},
     {L"hide",      AlbumArtEmptyBehavior::Hide},
     {L"show_icon", AlbumArtEmptyBehavior::ShowIcon},
+    {L"generated", AlbumArtEmptyBehavior::Generated},
 };
 
 enum class EmptyIconFont { SegoeFluent, SegoeMdl2 };
@@ -5597,7 +5599,8 @@ static std::vector<BYTE> FetchAppIconAsCover(const std::wstring& aumid) {
 }
 
 } // namespace Playback
-namespace Graphics { static AlbumPalette ExtractAlbumPalette(const std::vector<BYTE>& thumbBytes); }
+namespace Graphics { static AlbumPalette ExtractAlbumPalette(const std::vector<BYTE>& thumbBytes);
+                     static std::vector<BYTE> MakeGeneratedCover(const std::wstring& seed); }
 namespace Playback {
 
 // Each fetch is numbered when it's asked for: a slow one (a big cover, or a
@@ -5652,6 +5655,46 @@ static void FetchMediaPropertiesAsync() {
                         thumbHash = thumbHash * 31 + thumbBytes[i];
                     // Mixing in the size keeps two covers that happen to share
                     // every sampled byte from looking identical.
+                    if (!thumbBytes.empty()) thumbHash = thumbHash * 31 + thumbBytes.size();
+                }
+                // Apps often send a new song's details first and its cover a moment
+                // later: from the same app, for the same song or within 2.5 s, the
+                // last cover stays instead of flashing the empty one. Looked at
+                // again after that. (Island Media Controls does the same.)
+                const std::wstring songTitle = props.Title().c_str(), songArtist = props.Artist().c_str();
+                {
+                    static std::mutex s_coverMtx;
+                    static std::wstring s_coverApp, s_coverSong;
+                    static std::vector<BYTE> s_coverBytes;
+                    static uint64_t s_coverHash = 0;
+                    static ULONGLONG s_coverAt = 0;
+                    const std::wstring song = songTitle + L"\x1f" + songArtist;
+                    const ULONGLONG nowMs = GetTickCount64();
+                    bool recheck = false;
+                    {
+                        std::lock_guard<std::mutex> lk(s_coverMtx);
+                        if (!thumbBytes.empty()) {
+                            s_coverApp = aumid; s_coverSong = song; s_coverBytes = thumbBytes; s_coverHash = thumbHash; s_coverAt = nowMs;
+                        } else if (!s_coverBytes.empty() && aumid == s_coverApp &&
+                                   (song == s_coverSong || nowMs - s_coverAt <= 2500)) {
+                            thumbBytes = s_coverBytes;
+                            thumbHash = s_coverHash;
+                            recheck = song != s_coverSong;
+                        }
+                    }
+                    if (recheck && !g_unloading)
+                        SpawnTrackedWorker([]() {
+                            if (!SleepUnlessUnloading(2700)) return;
+                            g_refetchMediaProps = true;
+                            if (g_timerUpdateEvent) SetEvent(g_timerUpdateEvent);
+                        });
+                }
+                if (thumbBytes.empty() && g_settings.albumArtSource == 0 &&
+                    g_settings.albumArtEmptyBehavior == AlbumArtEmptyBehavior::Generated &&
+                    !(songTitle.empty() && songArtist.empty())) {
+                    thumbBytes = MakeGeneratedCover(songTitle + L"\x1f" + songArtist);
+                    for (size_t i = 0; i < thumbBytes.size(); i += 1024)
+                        thumbHash = thumbHash * 31 + thumbBytes[i];
                     if (!thumbBytes.empty()) thumbHash = thumbHash * 31 + thumbBytes.size();
                 }
                 // "Album art shows": the app's icon, or no picture at all (the
@@ -6891,6 +6934,90 @@ static const wchar_t* ImageBytesFormatName(const std::vector<BYTE>& b) {
         return false;
     outW = (int)dstW; outH = (int)dstH;
     return true;
+}
+
+// BGRA pixels as PNG bytes, what the cover code takes from an app.
+static std::vector<BYTE> EncodePngBGRA(const std::vector<BYTE>& pixels, int w, int h) {
+    std::vector<BYTE> out;
+    if (w <= 0 || h <= 0 || pixels.size() < (size_t)w * h * 4) return out;
+    IWICImagingFactory* factory = nullptr;
+    IStream* stream = nullptr;
+    IWICBitmapEncoder* encoder = nullptr;
+    IWICBitmapFrameEncode* frame = nullptr;
+    do {
+        if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                    IID_PPV_ARGS(&factory)))) break;
+        if (FAILED(CreateStreamOnHGlobal(nullptr, TRUE, &stream))) break;
+        if (FAILED(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder))) break;
+        if (FAILED(encoder->Initialize(stream, WICBitmapEncoderNoCache))) break;
+        if (FAILED(encoder->CreateNewFrame(&frame, nullptr))) break;
+        if (FAILED(frame->Initialize(nullptr)) || FAILED(frame->SetSize(w, h))) break;
+        WICPixelFormatGUID fmt = GUID_WICPixelFormat32bppBGRA;
+        if (FAILED(frame->SetPixelFormat(&fmt)) || fmt != GUID_WICPixelFormat32bppBGRA) break;
+        if (FAILED(frame->WritePixels(h, w * 4, (UINT)(w * h * 4), const_cast<BYTE*>(pixels.data())))) break;
+        if (FAILED(frame->Commit()) || FAILED(encoder->Commit())) break;
+        HGLOBAL mem = nullptr;
+        if (FAILED(GetHGlobalFromStream(stream, &mem)) || !mem) break;
+        STATSTG st{};
+        if (FAILED(stream->Stat(&st, STATFLAG_NONAME))) break;
+        if (const BYTE* p = static_cast<const BYTE*>(GlobalLock(mem))) {
+            out.assign(p, p + (size_t)st.cbSize.QuadPart);
+            GlobalUnlock(mem);
+        }
+    } while (false);
+    if (frame) frame->Release();
+    if (encoder) encoder->Release();
+    if (stream) stream->Release();
+    if (factory) factory->Release();
+    return out;
+}
+
+// "A cover made from the song" (an idea from Island Media Controls): for a song
+// without art, two colors and two soft lights picked from its title and
+// artist, so each song gets its own cover and keeps it.
+static std::vector<BYTE> MakeGeneratedCover(const std::wstring& seed) {
+    uint64_t h = 1469598103934665603ull;
+    for (wchar_t c : seed) { h ^= (uint64_t)c; h *= 1099511628211ull; }
+    auto next = [&h]() { h ^= h >> 33; h *= 0xff51afd7ed558ccdull; h ^= h >> 33; return h; };
+    auto hsv = [](double hue, double sat, double val, double out[3]) {
+        hue = std::fmod(hue, 360.0) / 60.0;
+        const double c = val * sat, x = c * (1 - std::fabs(std::fmod(hue, 2.0) - 1)), m = val - c;
+        double r = 0, g = 0, b = 0;
+        if (hue < 1) { r = c; g = x; } else if (hue < 2) { r = x; g = c; } else if (hue < 3) { g = c; b = x; }
+        else if (hue < 4) { g = x; b = c; } else if (hue < 5) { r = x; b = c; } else { r = c; b = x; }
+        out[0] = r + m; out[1] = g + m; out[2] = b + m;
+    };
+    const double hue = (double)(next() % 360);
+    double a[3], b[3], light1[3], light2[3];
+    hsv(hue, 0.72, 0.62, a);
+    hsv(hue + 25 + (double)(next() % 40), 0.80, 0.26, b);
+    hsv(hue + 40 + (double)(next() % 30), 0.55, 1.00, light1);   // neighbours, not opposites: no grey mix
+    hsv(hue - 45, 0.50, 0.95, light2);
+    const double c1x = 0.2 + (next() % 60) / 100.0, c1y = 0.15 + (next() % 50) / 100.0;
+    const double c2x = 0.1 + (next() % 80) / 100.0, c2y = 0.55 + (next() % 40) / 100.0;
+    constexpr int S = 256;
+    std::vector<BYTE> px((size_t)S * S * 4);
+    for (int y = 0; y < S; y++) {
+        for (int x = 0; x < S; x++) {
+            const double u = x / (double)(S - 1), v = y / (double)(S - 1);
+            const double t = std::clamp(0.65 * u + 0.35 * v, 0.0, 1.0);
+            double col[3];
+            for (int k = 0; k < 3; k++) col[k] = a[k] + (b[k] - a[k]) * t;
+            auto glow = [&](double cx, double cy, double radius, double strength, const double tint[3]) {
+                const double d2 = ((u - cx) * (u - cx) + (v - cy) * (v - cy)) / (radius * radius);
+                const double w = strength * std::exp(-d2);
+                for (int k = 0; k < 3; k++) col[k] = 1.0 - (1.0 - col[k]) * (1.0 - tint[k] * w);   // added like light
+            };
+            glow(c1x, c1y, 0.34, 0.50, light1);
+            glow(c2x, c2y, 0.24, 0.32, light2);
+            BYTE* p = &px[((size_t)y * S + x) * 4];
+            p[0] = (BYTE)std::lround(std::clamp(col[2], 0.0, 1.0) * 255);
+            p[1] = (BYTE)std::lround(std::clamp(col[1], 0.0, 1.0) * 255);
+            p[2] = (BYTE)std::lround(std::clamp(col[0], 0.0, 1.0) * 255);
+            p[3] = 255;
+        }
+    }
+    return EncodePngBGRA(px, S, S);
 }
 
 [[maybe_unused]] static WriteableBitmap MakeWriteableBitmapPBGRA(const std::vector<BYTE>& pixels, int w, int h) {
@@ -22928,7 +23055,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         {L"low", L"Low (faster, less memory)"}, {L"medium", L"Medium (default)"}, {L"high", L"High (best quality)"}
     };
     const std::vector<ComboOption> albumArtEmptyBehaviorOptions = {
-        {L"show", L"Show area"}, {L"hide", L"Hide area"}, {L"show_icon", L"Show area with icon"}
+        {L"show", L"Show area"}, {L"hide", L"Hide area"}, {L"show_icon", L"Show area with icon"},
+        {L"generated", L"A cover made from the song"}
     };
     const std::vector<ComboOption> appIconCornerOptions = {
         {L"top_left", L"Top left"}, {L"top_right", L"Top right"}, {L"bottom_left", L"Bottom left"}, {L"bottom_right", L"Bottom right"}
@@ -24834,6 +24962,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"About", L"Про програму", L"О программе", L"Info", L"परिचय", L"关于", L"關於", L"Acerca de", L"À propos", L"Sobre", L"Informazioni", L"Informacje", L"Hakkında", L"バージョン情報", L"정보" },
     { L"Versions", L"Версії", L"Версии", L"Versionen", L"संस्करण", L"版本", L"版本", L"Versiones", L"Versions", L"Versões", L"Versioni", L"Wersje", L"Sürümler", L"バージョン", L"버전" },
     { L"Copy", L"Копіювати", L"Копировать", L"Kopieren", L"कॉपी करें", L"复制", L"複製", L"Copiar", L"Copier", L"Copiar", L"Copia", L"Kopiuj", L"Kopyala", L"コピー", L"복사" },
+    { L"A cover made from the song", L"Обкладинка з пісні", L"Обложка из песни", L"Ein Cover aus dem Song", L"गाने से बना कवर", L"根据歌曲生成的封面", L"根據歌曲產生的封面", L"Una portada hecha de la canción", L"Une pochette créée à partir du titre", L"Uma capa feita da música", L"Una copertina creata dal brano", L"Okładka utworzona z utworu", L"Şarkıdan yapılmış bir kapak", L"曲から作ったカバー", L"노래로 만든 커버" },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },

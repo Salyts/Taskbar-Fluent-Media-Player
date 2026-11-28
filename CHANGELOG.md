@@ -35,6 +35,8 @@
 
 ### Playback, clicks and album art
 
+- **A cover made from the song.** A new choice for songs without album art: a cover of two colors and soft lights picked from the title and artist, so each song has its own and keeps it, and the album-color features have colors to use. (An idea from Island Media Controls by usho, MIT.)
+- **No empty flash between songs.** Apps often send a song's details before its cover: from the same app, the last cover stays through that gap (up to 2.5 s, or as long as it's the same song) and is checked again after it.
 - **Scroll to skip.** New mouse wheel action "Skip 5 seconds back or forward" for the player and the album art, and the wheel over the mini player's seek bar does the same (#121, #123).
 - **Album art shows** the cover, the icon of the app that plays, or always the stand-in icon (#113, #120).
 - **Glass background.** A clear, lightly frosted background with light catching its top edge.
