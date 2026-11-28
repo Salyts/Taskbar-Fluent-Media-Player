@@ -2119,6 +2119,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - pill: Pill
     - wave: Wave
     - lyrics: Lyrics
+    - lyrics_side: Lyrics beside
   - miniPlayerSeekViz: false
     $name: Seek bar as visualizer
     $description: The mini player's seek bar is drawn as bars that move with the music. The played part is in full color; click or drag on it to seek.
@@ -3191,6 +3192,7 @@ struct ModSettings {
     bool         miniPlayerTile       = false;   // cover left, the rest beside it
     bool         miniPlayerTileSmall  = false;   // Tile, smaller
     bool         miniPlayerLyrics     = false;   // the song's lyrics under a small header
+    bool         miniPlayerLyricsSide = false;   // the lyrics on the left, Full's player on the right
     bool         miniPlayerPoster     = false;   // Full with the song on the left, play in a circle
     bool         miniPlayerCover      = false;   // Full with prev and next beside the cover, play on it
     bool         miniPlayerPill       = false;   // Tile as a pill, round cover
@@ -4359,6 +4361,7 @@ COLD_UNOPTIMIZED static void LoadSettings() {
         g_settings.miniPlayerPill    = layout == L"pill";
         g_settings.miniPlayerWave    = layout == L"wave";
         g_settings.miniPlayerLyrics  = layout == L"lyrics";
+        g_settings.miniPlayerLyricsSide = layout == L"lyrics_side";
     }
     {
         const std::wstring a = Str(L"MainSettings.ProgressBarSettings.progressBarVizAnchor", L"middle");
@@ -10443,7 +10446,7 @@ static std::mutex g_lyricsMtx;   // both of the above
 static std::atomic<int> g_lyricsGen{0};
 
 static bool LyricsWanted() {
-    return g_settings.lyricsOnline && (g_settings.lyricsEnabled || g_settings.miniPlayerLyrics);
+    return g_settings.lyricsOnline && (g_settings.lyricsEnabled || g_settings.miniPlayerLyrics || g_settings.miniPlayerLyricsSide);
 }
 
 static std::string LyricsUtf8(const std::wstring& w) {
@@ -14911,7 +14914,7 @@ static Grid BuildMiniSeekVisualizer(double height = 26.0) {
 // The Lyrics layout's lyrics: every line, the one being sung bright and kept
 // a third of the way down, the rest dim. Click a line to go to it. It follows
 // the song on its own while the menu is open.
-static FrameworkElement BuildMiniLyricsPanel(double height) {
+static FrameworkElement BuildMiniLyricsPanel(double height, double fontSize = 18) {
     Grid host;
     host.Name(L"FluentMediaMiniPlayerLyrics");
     host.Height(height);
@@ -14979,7 +14982,7 @@ static FrameworkElement BuildMiniLyricsPanel(double height) {
         n.Children().Append(on);
     };
     auto tick = [weakSv = winrt::make_weak(sv), weakLines = winrt::make_weak(lines), weakNote = winrt::make_weak(note),
-                 shown, fadeTo, say, height]() {
+                 shown, fadeTo, say, height, fontSize]() {
         try {
             auto v = weakSv.get();
             auto l = weakLines.get();
@@ -15016,7 +15019,7 @@ static FrameworkElement BuildMiniLyricsPanel(double height) {
                     for (const auto& line : got) {
                         TextBlock t;
                         t.Text(winrt::hstring{ line.text.empty() ? std::wstring(L"\u266A") : line.text });
-                        t.FontSize(18);
+                        t.FontSize(fontSize);
                         t.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
                         t.TextWrapping(TextWrapping::Wrap);
                         t.Foreground(MiniTitleBrush());
@@ -15150,7 +15153,8 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
     // Lyrics: Compact's header, the lyrics under it, then the seek bar and buttons.
     const bool lyricsL = g_settings.miniPlayerLyrics;
     const bool compact = g_settings.miniPlayerCompact || bar || card || lyricsL;
-    const double layoutWidth = lyricsL ? 360 : bar ? 660 : pill ? 440 : wave ? 460 : tile ? 440 : tileSmall ? 360 : poster ? 320 : coverMode ? 340 : 360;
+    const bool lyricsSide = g_settings.miniPlayerLyricsSide;
+    const double layoutWidth = lyricsSide ? 720 : lyricsL ? 360 : bar ? 660 : pill ? 440 : wave ? 460 : tile ? 440 : tileSmall ? 360 : poster ? 320 : coverMode ? 340 : 360;
     const double width = g_settings.miniPlayerWidth > 0 ? std::max(280.0, (double)g_settings.miniPlayerWidth) : layoutWidth;
     const Thickness cardPad = pill ? Thickness{ 16, 14, 28, 14 } : tileSmall ? Thickness{ 12, 12, 14, 12 } : Thickness{ 16, 16, 18, 16 };
     outer.MinWidth(width);
@@ -16196,6 +16200,34 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         }
         content.Children().Append(row);
         bg.Padding({ 16, 12, 16, 12 });
+    }
+
+    if (lyricsSide) {
+        StackPanel player;
+        player.Name(L"FluentMediaMiniPlayerSideColumn");
+        player.Width(290);
+        player.VerticalAlignment(VerticalAlignment::Center);
+        std::vector<UIElement> parts;
+        for (auto const& el : content.Children()) parts.push_back(el);
+        content.Children().Clear();
+        for (auto const& el : parts) player.Children().Append(el);
+        StackPanel words;
+        words.VerticalAlignment(VerticalAlignment::Center);
+        words.Children().Append(BuildMiniLyricsPanel(420, 22));
+        words.Children().Append(BuildMiniLyricsTimingRow());
+        Grid row;
+        row.Name(L"FluentMediaMiniPlayerLyricsSideRow");
+        row.ColumnSpacing(28);
+        ColumnDefinition c0; c0.Width({ 1.0, GridUnitType::Star });
+        ColumnDefinition c1; c1.Width({ 1.0, GridUnitType::Auto });
+        row.ColumnDefinitions().Append(c0);
+        row.ColumnDefinitions().Append(c1);
+        Grid::SetColumn(words, 0);
+        Grid::SetColumn(player, 1);
+        row.Children().Append(words);
+        row.Children().Append(player);
+        content.Children().Append(row);
+        bg.Padding({ 24, 20, 20, 0 });
     }
 
     Grid innerGrid;
@@ -24482,8 +24514,9 @@ COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
         WithDesc(RowCombo(L"Mini player layout", L"PlayerMenuSettings.miniPlayerLayout", L"full",
                           { {L"full", L"Full"}, {L"poster", L"Poster"}, {L"cover", L"Cover"},
                             {L"compact", L"Compact"}, {L"tile", L"Tile"}, {L"tile_small", L"Small tile"},
-                            {L"bar", L"Bar"}, {L"pill", L"Pill"}, {L"wave", L"Wave"}, {L"lyrics", L"Lyrics"} }),
-                 L"Tall: Full, Poster (play in a circle), Cover (the buttons on and beside the cover). Wide: Compact, Tile, Small tile, Bar (one row). Pill has a round cover; Wave a large waveform seek bar. Lyrics shows the song's lyrics as it plays."),
+                            {L"bar", L"Bar"}, {L"pill", L"Pill"}, {L"wave", L"Wave"}, {L"lyrics", L"Lyrics"},
+                            {L"lyrics_side", L"Lyrics beside"} }),
+                 L"Tall: Full, Poster (play in a circle), Cover (the buttons on and beside the cover). Wide: Compact, Tile, Small tile, Bar (one row). Pill has a round cover; Wave a large waveform seek bar. Lyrics shows the song's lyrics as it plays; Lyrics beside puts them on the left of a Full player."),
         WithDesc(RowBool(L"Seek bar as visualizer", L"PlayerMenuSettings.miniPlayerSeekViz"),
                  L"Bars that move with the music. The played part is in full color; drag it to seek."),
         WithDesc(RowBool(L"Visualizer in the mini player", L"PlayerMenuSettings.miniPlayerVisualizer"),
@@ -26727,6 +26760,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"No synced lyrics for this song", L"Для цієї пісні немає синхронізованого тексту", L"Для этой песни нет синхронизированного текста", L"Keine synchronisierten Songtexte für diesen Song", L"इस गाने के सिंक बोल नहीं हैं", L"这首歌没有同步歌词", L"這首歌沒有同步歌詞", L"No hay letra sincronizada para esta canción", L"Pas de paroles synchronisées pour cette chanson", L"Sem letra sincronizada para esta música", L"Nessun testo sincronizzato per questa canzone", L"Brak zsynchronizowanego tekstu dla tego utworu", L"Bu şarkının senkron sözleri yok", L"この曲の同期歌詞はありません", L"이 노래의 동기화된 가사가 없습니다" },
     { L"Lyrics on their own", L"Текст окремо", L"Текст отдельно", L"Songtext eigenständig", L"बोल अलग से", L"歌词单独显示", L"歌詞單獨顯示", L"Letra por separado", L"Paroles à part", L"Letra separada", L"Testo a parte", L"Tekst osobno", L"Sözler ayrı", L"歌詞を独立して表示", L"가사 따로 표시" },
     { L"The line being sung, with the next one under it, in the player after the title, or anywhere as a part of its own.", L"Рядок, що звучить, і наступний під ним: у плеєрі після назви або будь-де окремою частиною.", L"Звучащая строка и следующая под ней: в плеере после названия или где угодно отдельной частью.", L"Die gesungene Zeile, darunter die nächste: im Player nach dem Titel oder frei als eigener Teil.", L"गाई जा रही पंक्ति, नीचे अगली: प्लेयर में शीर्षक के बाद, या कहीं भी अलग हिस्से के रूप में।", L"正在唱的一行，下方是下一行：在播放器中标题之后，或作为独立部分放在任意位置。", L"正在唱的一行，下方是下一行：在播放器中標題之後，或作為獨立部分放在任意位置。", L"La línea que suena, con la siguiente debajo: en el reproductor tras el título, o donde quieras como parte propia.", L"La ligne chantée, la suivante en dessous : dans le lecteur après le titre, ou n'importe où comme élément à part.", L"A linha cantada, com a próxima abaixo: no player depois do título, ou em qualquer lugar como parte própria.", L"La riga cantata, con la successiva sotto: nel player dopo il titolo, o ovunque come parte a sé.", L"Śpiewana linia, pod nią następna: w odtwarzaczu po tytule albo gdziekolwiek jako osobna część.", L"Söylenen satır ve altında sonraki: oynatıcıda başlıktan sonra ya da ayrı bir parça olarak istediğin yerde.", L"歌われている行と、その下に次の行。プレーヤー内のタイトルの後、または独立したパーツとして好きな場所に。", L"부르는 줄과 그 아래 다음 줄: 플레이어의 제목 뒤에, 또는 따로 원하는 곳에." },
+    { L"Lyrics beside", L"Текст збоку", L"Текст сбоку", L"Songtext daneben", L"बगल में बोल", L"歌词在旁", L"歌詞在旁", L"Letra al lado", L"Paroles à côté", L"Letra ao lado", L"Testo a lato", L"Tekst obok", L"Yanda sözler", L"歌詞を横に", L"옆에 가사" },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
@@ -26981,7 +27015,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Cover", L"Обкладинка", L"Обложка", L"Cover", L"कवर", L"封面", L"封面", L"Portada", L"Pochette", L"Capa", L"Copertina", L"Okładka", L"Kapak", L"カバー", L"커버" },
     { L"Tile", L"Плитка", L"Плитка", L"Kachel", L"टाइल", L"磁贴", L"磚", L"Mosaico", L"Vignette", L"Bloco", L"Riquadro", L"Kafelek", L"Kutucuk", L"タイル", L"타일" },
     { L"Small tile", L"Мала плитка", L"Маленькая плитка", L"Kleine Kachel", L"छोटी टाइल", L"小磁贴", L"小磚", L"Mosaico pequeño", L"Petite vignette", L"Bloco pequeno", L"Riquadro piccolo", L"Mały kafelek", L"Küçük kutucuk", L"小さいタイル", L"작은 타일" },
-    { L"Tall: Full, Poster (play in a circle), Cover (the buttons on and beside the cover). Wide: Compact, Tile, Small tile, Bar (one row). Pill has a round cover; Wave a large waveform seek bar. Lyrics shows the song's lyrics as it plays.", L"Високі: Повний, Постер (відтворення в колі), Обкладинка (кнопки на обкладинці й поруч). Широкі: Компактний, Плитка, Мала плитка, Смуга (один рядок). Пігулка має круглу обкладинку; Хвиля — велику смугу перемотування-хвилю. Текст показує слова пісні під час відтворення.", L"Высокие: Полный, Постер (воспроизведение в круге), Обложка (кнопки на обложке и рядом). Широкие: Компактный, Плитка, Маленькая плитка, Полоса (одна строка). У Пилюли круглая обложка; у Волны — большая полоса перемотки-волна. Текст показывает слова песни во время воспроизведения.", L"Hoch: Voll, Poster (Wiedergabe im Kreis), Cover (die Tasten auf und neben dem Cover). Breit: Kompakt, Kachel, Kleine Kachel, Leiste (eine Zeile). Pille hat ein rundes Cover; Welle eine große Wellenform-Suchleiste. Songtext zeigt den Text des Songs beim Abspielen.", L"लंबे: पूर्ण, पोस्टर (वृत्त में चलाएँ), कवर (बटन कवर पर और उसके बगल में)। चौड़े: कॉम्पैक्ट, टाइल, छोटी टाइल, बार (एक पंक्ति)। पिल में गोल कवर है; तरंग में बड़ी तरंग वाली सीक बार। Lyrics गाने के बोल साथ-साथ दिखाता है।", L"竖版：完整、海报（播放键在圆中）、封面（按钮在封面上和两侧）。横版：紧凑、磁贴、小磁贴、横条（一行）。胶囊带圆形封面；波形是大号波形进度条。 歌词：播放时显示歌词。", L"直版：完整、海報（播放鍵在圓中）、封面（按鈕在封面上和兩側）。橫版：精簡、磚、小磚、橫條（一行）。膠囊有圓形封面；波形是大型波形進度列。 歌詞：播放時顯示歌詞。", L"Altos: Completo, Póster (reproducir en un círculo), Portada (los botones sobre la portada y a sus lados). Anchos: Compacto, Mosaico, Mosaico pequeño, Barra (una fila). Píldora tiene portada redonda; Onda, una gran barra de búsqueda en forma de onda. Letra muestra la letra mientras suena.", L"Hauts : Complet, Affiche (lecture dans un cercle), Pochette (les boutons sur la pochette et à côté). Larges : Compact, Vignette, Petite vignette, Barre (une ligne). Pilule a une pochette ronde ; Onde, une grande barre de progression en forme d'onde. Paroles affiche les paroles pendant la lecture.", L"Altos: Completo, Pôster (reproduzir em um círculo), Capa (os botões sobre a capa e ao lado). Largos: Compacto, Bloco, Bloco pequeno, Barra (uma linha). Pílula tem capa redonda; Onda, uma grande barra de busca em forma de onda. Letra mostra a letra enquanto toca.", L"Alti: Completo, Poster (riproduci in un cerchio), Copertina (i pulsanti sulla copertina e ai lati). Larghi: Compatto, Riquadro, Riquadro piccolo, Barra (una riga). Pillola ha la copertina rotonda; Onda una grande barra di avanzamento a forma d'onda. Testo mostra il testo durante la riproduzione.", L"Wysokie: Pełny, Plakat (odtwarzanie w kółku), Okładka (przyciski na okładce i obok). Szerokie: Kompaktowy, Kafelek, Mały kafelek, Pasek (jeden wiersz). Pigułka ma okrągłą okładkę; Fala dużą falę jako pasek przewijania. Tekst pokazuje słowa utworu podczas odtwarzania.", L"Uzun: Tam, Poster (oynat bir dairede), Kapak (düğmeler kapağın üstünde ve yanında). Geniş: Kompakt, Kutucuk, Küçük kutucuk, Çubuk (tek satır). Hap yuvarlak kapaklıdır; Dalga büyük bir dalga biçimli arama çubuğudur. Sözler, şarkı çalarken sözlerini gösterir.", L"縦長: フル、ポスター (再生ボタンを円で表示)、カバー (ボタンをカバーの上と横に配置)。横長: コンパクト、タイル、小さいタイル、バー (1 行)。ピルは丸いカバー、ウェーブは大きな波形のシーク バーです。 歌詞：再生中に歌詞を表示します。", L"세로형: 전체, 포스터(재생 버튼이 원 안에), 커버(버튼이 커버 위와 양옆에). 가로형: 컴팩트, 타일, 작은 타일, 바(한 줄). 알약은 둥근 커버, 웨이브는 큰 파형 탐색 막대입니다. 가사: 재생 중에 가사를 보여줍니다." },
+    { L"Tall: Full, Poster (play in a circle), Cover (the buttons on and beside the cover). Wide: Compact, Tile, Small tile, Bar (one row). Pill has a round cover; Wave a large waveform seek bar. Lyrics shows the song's lyrics as it plays; Lyrics beside puts them on the left of a Full player.", L"Високі: Повний, Постер (відтворення в колі), Обкладинка (кнопки на обкладинці й поруч). Широкі: Компактний, Плитка, Мала плитка, Смуга (один рядок). Пігулка має круглу обкладинку; Хвиля — велику смугу перемотування-хвилю. Текст показує слова пісні під час відтворення. Текст збоку: слова ліворуч від повного плеєра.", L"Высокие: Полный, Постер (воспроизведение в круге), Обложка (кнопки на обложке и рядом). Широкие: Компактный, Плитка, Маленькая плитка, Полоса (одна строка). У Пилюли круглая обложка; у Волны — большая полоса перемотки-волна. Текст показывает слова песни во время воспроизведения. Текст сбоку: слова слева от полного плеера.", L"Hoch: Voll, Poster (Wiedergabe im Kreis), Cover (die Tasten auf und neben dem Cover). Breit: Kompakt, Kachel, Kleine Kachel, Leiste (eine Zeile). Pille hat ein rundes Cover; Welle eine große Wellenform-Suchleiste. Songtext zeigt den Text des Songs beim Abspielen. Songtext daneben: der Text links neben einem vollen Player.", L"लंबे: पूर्ण, पोस्टर (वृत्त में चलाएँ), कवर (बटन कवर पर और उसके बगल में)। चौड़े: कॉम्पैक्ट, टाइल, छोटी टाइल, बार (एक पंक्ति)। पिल में गोल कवर है; तरंग में बड़ी तरंग वाली सीक बार। Lyrics गाने के बोल साथ-साथ दिखाता है। बगल में बोल: पूरे प्लेयर के बाईं ओर।", L"竖版：完整、海报（播放键在圆中）、封面（按钮在封面上和两侧）。横版：紧凑、磁贴、小磁贴、横条（一行）。胶囊带圆形封面；波形是大号波形进度条。 歌词：播放时显示歌词。 歌词在旁：歌词在完整播放器左侧。", L"直版：完整、海報（播放鍵在圓中）、封面（按鈕在封面上和兩側）。橫版：精簡、磚、小磚、橫條（一行）。膠囊有圓形封面；波形是大型波形進度列。 歌詞：播放時顯示歌詞。 歌詞在旁：歌詞在完整播放器左側。", L"Altos: Completo, Póster (reproducir en un círculo), Portada (los botones sobre la portada y a sus lados). Anchos: Compacto, Mosaico, Mosaico pequeño, Barra (una fila). Píldora tiene portada redonda; Onda, una gran barra de búsqueda en forma de onda. Letra muestra la letra mientras suena. Letra al lado: la letra a la izquierda de un reproductor completo.", L"Hauts : Complet, Affiche (lecture dans un cercle), Pochette (les boutons sur la pochette et à côté). Larges : Compact, Vignette, Petite vignette, Barre (une ligne). Pilule a une pochette ronde ; Onde, une grande barre de progression en forme d'onde. Paroles affiche les paroles pendant la lecture. Paroles à côté : les paroles à gauche d'un lecteur complet.", L"Altos: Completo, Pôster (reproduzir em um círculo), Capa (os botões sobre a capa e ao lado). Largos: Compacto, Bloco, Bloco pequeno, Barra (uma linha). Pílula tem capa redonda; Onda, uma grande barra de busca em forma de onda. Letra mostra a letra enquanto toca. Letra ao lado: a letra à esquerda de um player completo.", L"Alti: Completo, Poster (riproduci in un cerchio), Copertina (i pulsanti sulla copertina e ai lati). Larghi: Compatto, Riquadro, Riquadro piccolo, Barra (una riga). Pillola ha la copertina rotonda; Onda una grande barra di avanzamento a forma d'onda. Testo mostra il testo durante la riproduzione. Testo a lato: il testo a sinistra di un player completo.", L"Wysokie: Pełny, Plakat (odtwarzanie w kółku), Okładka (przyciski na okładce i obok). Szerokie: Kompaktowy, Kafelek, Mały kafelek, Pasek (jeden wiersz). Pigułka ma okrągłą okładkę; Fala dużą falę jako pasek przewijania. Tekst pokazuje słowa utworu podczas odtwarzania. Tekst obok: słowa po lewej stronie pełnego odtwarzacza.", L"Uzun: Tam, Poster (oynat bir dairede), Kapak (düğmeler kapağın üstünde ve yanında). Geniş: Kompakt, Kutucuk, Küçük kutucuk, Çubuk (tek satır). Hap yuvarlak kapaklıdır; Dalga büyük bir dalga biçimli arama çubuğudur. Sözler, şarkı çalarken sözlerini gösterir. Yanda sözler: sözler tam oynatıcının solunda.", L"縦長: フル、ポスター (再生ボタンを円で表示)、カバー (ボタンをカバーの上と横に配置)。横長: コンパクト、タイル、小さいタイル、バー (1 行)。ピルは丸いカバー、ウェーブは大きな波形のシーク バーです。 歌詞：再生中に歌詞を表示します。 歌詞を横に：フルプレーヤーの左に歌詞。", L"세로형: 전체, 포스터(재생 버튼이 원 안에), 커버(버튼이 커버 위와 양옆에). 가로형: 컴팩트, 타일, 작은 타일, 바(한 줄). 알약은 둥근 커버, 웨이브는 큰 파형 탐색 막대입니다. 가사: 재생 중에 가사를 보여줍니다. 옆에 가사: 전체 플레이어 왼쪽에 가사." },
     { L"Compact is a short card with a small cover next to the title. Bar is one wide row, like a music app's player bar. Card puts the cover on the left and the song, seek bar and buttons beside it.", L"Компактний — невелика картка з маленькою обкладинкою біля назви. Смуга — один широкий рядок, як панель плеєра. Картка — обкладинка ліворуч, а пісня, смуга перемотування й кнопки поруч.", L"Компактный — небольшая карточка с маленькой обложкой рядом с названием. Полоса — одна широкая строка, как панель плеера. Карточка — обложка слева, а песня, полоса перемотки и кнопки рядом.", L"Kompakt ist eine kurze Karte mit kleinem Cover neben dem Titel. Leiste ist eine breite Zeile wie eine Player-Leiste. Karte zeigt das Cover links, Song, Suchleiste und Tasten daneben.", L"कॉम्पैक्ट छोटा कार्ड है, शीर्षक के पास छोटा कवर। बार एक चौड़ी पंक्ति है, प्लेयर बार जैसी। कार्ड में कवर बाईं ओर, और गाना, सीक बार व बटन उसके पास।", L"紧凑：较短的卡片，小封面在标题旁。横条：一整行宽条，像播放栏。卡片：封面在左，歌曲、进度条和按钮在旁边。", L"精簡：較短的卡片，小封面在標題旁。橫條：一整列寬條，像播放列。卡片：封面在左，歌曲、進度列和按鈕在旁邊。", L"Compacto es una tarjeta corta con una carátula pequeña junto al título. Barra es una fila ancha, como una barra de reproducción. Tarjeta pone la carátula a la izquierda y la canción, la barra y los botones al lado.", L"Compact est une carte courte avec une petite pochette à côté du titre. Barre est une ligne large, comme une barre de lecture. Carte met la pochette à gauche, et le morceau, la barre et les boutons à côté.", L"Compacto é um cartão curto com uma capa pequena ao lado do título. Barra é uma linha larga, como uma barra de player. Cartão põe a capa à esquerda e a música, a barra e os botões ao lado.", L"Compatto è una scheda corta con una copertina piccola accanto al titolo. Barra è una riga larga, come una barra del lettore. Scheda mette la copertina a sinistra e brano, barra e pulsanti accanto.", L"Kompaktowy to krótka karta z małą okładką obok tytułu. Pasek to jeden szeroki wiersz, jak pasek odtwarzacza. Karta to okładka po lewej, a obok utwór, pasek przewijania i przyciski.", L"Kompakt, başlığın yanında küçük kapaklı kısa bir karttır. Çubuk, oynatıcı çubuğu gibi tek geniş bir satırdır. Kart, kapağı sola koyar; şarkı, arama çubuğu ve düğmeler yanındadır.", L"コンパクトは、タイトルの横に小さなカバーが付いた短いカードです。バーはプレーヤー バーのような 1 行の横長表示です。カードは左にカバー、その横に曲、シーク バー、ボタンを表示します。", L"간결은 제목 옆에 작은 커버가 있는 짧은 카드입니다. 막대는 플레이어 막대 같은 넓은 한 줄입니다. 카드는 왼쪽에 커버, 그 옆에 곡, 탐색 막대, 버튼을 둡니다." },
     { L"Visualizer in the mini player", L"Візуалізатор у міні-програвачі", L"Визуализатор в мини-плеере", L"Visualizer im Mini-Player", L"मिनी प्लेयर में विज़ुअलाइज़र", L"迷你播放器中的可视化", L"迷你播放器中的視覺化", L"Visualizador en el minirreproductor", L"Visualiseur dans le mini-lecteur", L"Visualizador no miniplayer", L"Visualizzatore nel mini player", L"Wizualizer w mini odtwarzaczu", L"Mini oynatıcıda görselleştirici", L"ミニ プレーヤーにビジュアライザー", L"미니 플레이어의 비주얼라이저" },
     { L"Bars under the buttons that move with the music.", L"Смужки під кнопками, що рухаються в такт музиці.", L"Полоски под кнопками, двигающиеся под музыку.", L"Balken unter den Tasten, die sich mit der Musik bewegen.", L"बटनों के नीचे बार जो संगीत के साथ हिलते हैं।", L"按钮下方随音乐跳动的频谱条。", L"按鈕下方隨音樂跳動的頻譜條。", L"Barras bajo los botones que se mueven con la música.", L"Des barres sous les boutons qui bougent avec la musique.", L"Barras sob os botões que se movem com a música.", L"Barre sotto i pulsanti che si muovono con la musica.", L"Słupki pod przyciskami poruszające się z muzyką.", L"Düğmelerin altında müzikle hareket eden çubuklar.", L"ボタンの下で音楽に合わせて動くバー。", L"버튼 아래에서 음악에 맞춰 움직이는 막대." },
