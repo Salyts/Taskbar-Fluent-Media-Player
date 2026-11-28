@@ -22945,26 +22945,33 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
 
         cats.push_back(SettingCategory{ L"Appearance", L"\uE771", { bg, interaction, animation } });
 
-        // The progress bar: its own page, its switch at the top. rows: 0 show,
-        // 1 seek, 2 position, 3 mode, 4 overlay offset, 5 width, 6 height,
-        // 7 hover height, 8 color, 9 background, 10 album gradient, 11 two
-        // colors, 12 second color, 13 visualizer, 14 its height, 15 hide idle,
-        // 16 only on hover.
+        // The progress bar: its own page, its switch at the top. Rows are
+        // picked by setting, so one taken out of the list above can't shift the rest.
         {
-            const auto& r = progressBar.rows;
+            auto row = [&](const wchar_t* name) {
+                const std::wstring key = std::wstring(L"MainSettings.ProgressBarSettings.") + name;
+                for (const auto& x : progressBar.rows) if (x.key == key) return x;
+                Wh_Log(L"Progress bar page: no row for %s", key.c_str());
+                return SettingRow{};
+            };
+            auto rows = [&](std::initializer_list<const wchar_t*> names) {
+                std::vector<SettingRow> out;
+                for (const wchar_t* n : names) if (auto x = row(n); !x.key.empty()) out.push_back(std::move(x));
+                return out;
+            };
             SettingCard where, look, viz, when;
             where.title = L"Where it shows";
-            where.rows = { r[2], r[3], r[4], r[5] };
+            where.rows = rows({ L"progressBarPosition", L"progressBarDisplayMode", L"progressBarOverlayOffsetY", L"progressBarWidth" });
             look.title = L"Appearance";
-            look.rows = { r[6], r[8], r[9], r[10], r[11], r[12] };
+            look.rows = rows({ L"progressBarHeight", L"progressBarColor", L"progressBarTrackColor" });
             viz.title = L"Visualizer";
-            viz.rows = { r[13], r[14] };
+            viz.rows = rows({ L"progressBarViz", L"progressBarVizHeight" });
             viz.expander = true;
             viz.foldedWhenOff = true;
             when.title = L"When it shows";
-            when.rows = { r[1], r[15], r[16], r[7] };
+            when.rows = rows({ L"progressBarSeekable", L"progressBarHideIdle", L"progressBarOnHover", L"progressBarHoverHeight" });
             cats.push_back(SettingCategory{ L"Progress bar", L"\uE916", { where, look, viz, when } });
-            cats.back().enabledRow = WithDesc(r[0], L"A line that fills as the song plays. Click or drag it to seek.");
+            cats.back().enabledRow = WithDesc(row(L"showProgressBar"), L"A line that fills as the song plays. Click or drag it to seek.");
         }
     }
 
