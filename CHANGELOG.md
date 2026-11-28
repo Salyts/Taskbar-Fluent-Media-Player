@@ -79,6 +79,7 @@
 
 ### Settings window
 
+- **A nicer "loaded" notice.** "Show success notification" is a small bubble over the player with a check mark that goes away by itself, instead of a message box with an alert sound. Its sound: Windows' notification chime, none, or your own .wav file.
 - The taskbar copy on the Layout page shows your tray's real app icons instead of gray squares, photographed from the taskbar while the window is open.
 - **Gradients in every color picker.** Pick Gradient under Fill: a bar from one color to the other with a dot at each end; click a dot and pick its color as usual (presets, spectrum or typed). "Album gradient" is a preset. Text, icons, the progress bar, the seek bar, the visualizer, backgrounds and the clock all draw it; the settings window's own colors, which Windows draws, stay one color. In Windhawk a gradient is written first>second, like 255 0 0>0 0 255. This replaces the separate Album gradient, Two colors and Second color rows, the visualizer's Custom gradient mode and the backgrounds' two gradient colors (Gradient keeps its angle and balance), and settings that used them carry over. The unplayed bars of a visualizer seek bar take a gradient too.
 - **Album colors from four sides.** Besides the album color, every color picker offers the cover's color along its top, bottom, left and right, each the strongest color in that outer third of the cover. They have their own Album row with the gradient.

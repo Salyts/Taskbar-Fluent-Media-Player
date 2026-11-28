@@ -11,7 +11,7 @@
 // @license             MIT
 // @include             explorer.exe
 // @architecture        x86-64
-// @compilerOptions     -lole32 -loleaut32 -lruntimeobject -luuid -luser32 -lwindowsapp -lshell32 -lgdi32 -lgdiplus -lshlwapi -lwindowscodecs -ldwmapi -lshcore -lksuser -ladvapi32 -lpowrprof
+// @compilerOptions     -lole32 -loleaut32 -lruntimeobject -luuid -luser32 -lwindowsapp -lshell32 -lgdi32 -lgdiplus -lshlwapi -lwindowscodecs -ldwmapi -lshcore -lksuser -ladvapi32 -lpowrprof -lwinmm
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -1772,7 +1772,16 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
 - NotificationSettings:
   - showSuccessNotification: false
     $name: Show notification on successful mod load
-    $description: Display a Windows notification when the mod is successfully loaded or reloaded
+    $description: A small bubble over the player when the mod is loaded or reloaded
+  - successSound: "chime"
+    $name: Notification sound
+    $options:
+    - "chime": "Windows' notification chime"
+    - "none": "None"
+    - "custom": "My own sound file"
+  - successSoundFile: ""
+    $name: Sound file (.wav)
+    $description: For "My own sound file". The full path, like C:\Sounds\ready.wav
   $name: Notification Settings
   #! $showIf: {settingsView: full}
 
@@ -2101,6 +2110,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
 #include <shobjidl.h>
 #include <commoncontrols.h>
 #include <wincodec.h>
+#include <mmsystem.h>
 #include <propsys.h>
 #include <dwmapi.h>
 #include <sddl.h>
@@ -3216,6 +3226,8 @@ struct ModSettings {
     bool         showLayoutAnchors    = false;
     bool         showRestartButton    = false;
     bool         showSuccessNotification = false;
+    std::wstring successSound            = L"chime";   // chime | none | custom
+    std::wstring successSoundFile;
     std::wstring settingsLanguage        = L"auto";         // XAML settings-window language code (see ResolveSettingsUiLanguage)
     std::wstring settingsAccentColor     = L"57 193 253";  // XAML settings-window accent (R G B; blank = system)
     bool         settingsAnimations      = true;            // XAML settings-window motion (see MotionOn)
@@ -3719,6 +3731,8 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"AppearanceSettings.AlbumArtDisplaySettings.browserMadeCovers", &ModSettings::browserMadeCovers),
     SBool(L"AppearanceSettings.AlbumArtDisplaySettings.morphArtShape", &ModSettings::smoothArtShape),
     SBool(L"NotificationSettings.showSuccessNotification", &ModSettings::showSuccessNotification),
+    SStr(L"NotificationSettings.successSound", L"chime", &ModSettings::successSound),
+    SStrRaw(L"NotificationSettings.successSoundFile", &ModSettings::successSoundFile),
     SStr(L"PlayerMenuSettings.placementMode", L"near"),
     SIntRaw(L"PlayerMenuSettings.PlayerMenuSettingsNear.miniPlayerHorizontalOffsetNear"),
     SStr(L"PlayerMenuSettings.PlayerMenuSettingsNear.miniPlayerVerticalPlacementNear", L"top"),
@@ -9260,22 +9274,95 @@ static void UpdateVisualizerPeaks() {
 // ===========================================================================
 namespace UI {
 
-// On a worker, not the taskbar's thread. Unload answers it (CloseSuccessNotification).
+// The "loaded" notice: a small bubble over the player with a check mark that
+// goes away by itself, and a sound of its own choosing (Windows' gentle
+// notification chime by default; it used to be a message box with an alert sound).
 static constexpr const wchar_t* SUCCESS_BOX_TITLE = L"Taskbar Fluent Media Player";
-static std::atomic<bool> g_successBoxActive{false};
-static void ShowSuccessNotification() {
-    if (!g_settings.showSuccessNotification) {
+static std::atomic<bool> g_successBoxActive{false};   // kept for unload; the bubble needs no waiting
+[[clang::no_destroy]] static DispatcherTimer g_successWait{nullptr};
+[[clang::no_destroy]] static Flyout g_successFlyout{nullptr};
+
+static void PlaySuccessSound() {
+    const std::wstring& kind = g_settings.successSound;
+    if (kind == L"none") return;
+    if (kind == L"custom" && !g_settings.successSoundFile.empty() &&
+        PlaySoundW(g_settings.successSoundFile.c_str(), nullptr, SND_FILENAME | SND_ASYNC | SND_NODEFAULT))
         return;
-    }
-    SpawnTrackedWorker([]() {
-        g_successBoxActive = true;
-        if (!g_unloading)
-            MessageBoxW(nullptr, L"Media player successfully loaded and ready to use", SUCCESS_BOX_TITLE,
-                        MB_ICONINFORMATION | MB_OK | MB_TOPMOST | MB_SETFOREGROUND);
-        g_successBoxActive = false;
-    });
+    PlaySoundW(L"Notification.Default", nullptr, SND_ALIAS | SND_ASYNC | SND_NODEFAULT);
 }
-// Unload, with g_unloading set: closes the box if it's up, until its worker is done.
+
+// On the taskbar's thread.
+static void ShowSuccessNotification() {
+    if (!g_settings.showSuccessNotification || g_successWait) return;
+    // One bubble at a time: the first-run tip about the settings window has the spot then.
+    if (!Wh_GetIntValue(L"SettingsTipShown", 0)) return;
+    try {
+        DispatcherTimer wait;
+        g_successWait = wait;
+        wait.Interval(std::chrono::milliseconds(1200));   // the player settles in first
+        winrt::weak_ref<DispatcherTimer> weakWait = wait;
+        wait.Tick([weakWait](winrt::Windows::Foundation::IInspectable const&, winrt::Windows::Foundation::IInspectable const&) {
+            if (auto t = weakWait.get()) t.Stop();
+            g_successWait = nullptr;
+            if (g_unloading) return;
+            PlaySuccessSound();
+            try {
+                if (!g_playerGrid || g_playerGrid.Visibility() != Visibility::Visible || g_playerGrid.ActualWidth() <= 0) return;
+                using SettingsUI::Loc;
+                Grid body;
+                body.ColumnSpacing(12);
+                for (auto w : { GridUnitType::Auto, GridUnitType::Star }) {
+                    ColumnDefinition c;
+                    c.Width({ 1.0, w });
+                    body.ColumnDefinitions().Append(c);
+                }
+                Border mark;   // a check in the accent color
+                mark.Width(28); mark.Height(28);
+                mark.CornerRadius({ 14, 14, 14, 14 });
+                const DWORD accent = GetWindowsAccentColor();
+                const winrt::Windows::UI::Color ac{ 255, (BYTE)((accent >> 16) & 0xFF), (BYTE)((accent >> 8) & 0xFF), (BYTE)(accent & 0xFF) };
+                mark.Background(MakeBrush(ac));
+                mark.VerticalAlignment(VerticalAlignment::Center);
+                FontIcon check;
+                check.Glyph(L"\uE73E");
+                check.FontSize(14);
+                const bool lightMark = (ac.R * 299 + ac.G * 587 + ac.B * 114) / 1000 > 150;
+                check.Foreground(MakeBrush(lightMark ? winrt::Windows::UI::Color{ 255, 0, 0, 0 } : winrt::Windows::UI::Color{ 255, 255, 255, 255 }));
+                mark.Child(check);
+                body.Children().Append(mark);
+                StackPanel lines;
+                lines.VerticalAlignment(VerticalAlignment::Center);
+                TextBlock title;
+                title.Text(winrt::hstring{ Loc(L"Ready") });
+                title.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
+                TextBlock text;
+                text.Text(winrt::hstring{ Loc(L"Taskbar Fluent Media Player is loaded.") });
+                text.Opacity(0.75);
+                text.FontSize(12);
+                lines.Children().Append(title);
+                lines.Children().Append(text);
+                Grid::SetColumn(lines, 1);
+                body.Children().Append(lines);
+
+                Flyout bubble;
+                bubble.Content(body);
+                bubble.ShowAt(g_playerGrid);
+                g_successFlyout = bubble;
+                winrt::weak_ref<Flyout> weakBubble = bubble;
+                DispatcherTimer close;
+                close.Interval(std::chrono::milliseconds(3500));
+                winrt::weak_ref<DispatcherTimer> weakClose = close;
+                close.Tick([weakClose, weakBubble](winrt::Windows::Foundation::IInspectable const&, winrt::Windows::Foundation::IInspectable const&) {
+                    if (auto t = weakClose.get()) t.Stop();
+                    if (auto f = weakBubble.get()) f.Hide();
+                });
+                close.Start();
+            } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        });
+        wait.Start();
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+}
+// Unload: an older build's message box, if one is up.
 static void CloseSuccessNotification() {
     while (g_successBoxActive) {
         EnumWindows([](HWND w, LPARAM) -> BOOL {
@@ -24103,7 +24190,12 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                      }),
                      L"Untranslated text stays in English."),
             RowBool(L"Sidebar icons above Save", L"SettingsWindowSettings.sidebarIconsAboveSave"),
-            RowBool(L"Show success notification", L"NotificationSettings.showSuccessNotification"),
+            WithDesc(RowBool(L"Show success notification", L"NotificationSettings.showSuccessNotification"),
+                     L"A small bubble over the player when the mod loads."),
+            RowCombo(L"Notification sound", L"NotificationSettings.successSound", L"chime",
+                     { {L"chime", L"Windows' notification chime"}, {L"none", L"None"}, {L"custom", L"My own sound file"} }),
+            WithDesc(RowText(L"Sound file (.wav)", L"NotificationSettings.successSoundFile", L"", true),
+                     L"The full path to a .wav file."),
         };
 
         SettingCard debug;
@@ -25208,6 +25300,15 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Album bottom", L"Низ альбому", L"Низ альбома", L"Album unten", L"एल्बम नीचे", L"专辑底部", L"專輯底部", L"Álbum abajo", L"Album bas", L"Álbum base", L"Album sotto", L"Album dół", L"Albüm alt", L"アルバム下", L"앨범 아래" },
     { L"Album left", L"Ліва частина альбому", L"Левая часть альбома", L"Album links", L"एल्बम बाएँ", L"专辑左侧", L"專輯左側", L"Álbum izquierda", L"Album gauche", L"Álbum esquerda", L"Album sinistra", L"Album lewo", L"Albüm sol", L"アルバム左", L"앨범 왼쪽" },
     { L"Album right", L"Права частина альбому", L"Правая часть альбома", L"Album rechts", L"एल्बम दाएँ", L"专辑右侧", L"專輯右側", L"Álbum derecha", L"Album droite", L"Álbum direita", L"Album destra", L"Album prawo", L"Albüm sağ", L"アルバム右", L"앨범 오른쪽" },
+    { L"Ready", L"Готово", L"Готово", L"Bereit", L"तैयार", L"就绪", L"就緒", L"Listo", L"Prêt", L"Pronto", L"Pronto", L"Gotowe", L"Hazır", L"準備完了", L"준비됨" },
+    { L"Taskbar Fluent Media Player is loaded.", L"Taskbar Fluent Media Player завантажено.", L"Taskbar Fluent Media Player загружен.", L"Taskbar Fluent Media Player ist geladen.", L"Taskbar Fluent Media Player लोड हो गया है।", L"Taskbar Fluent Media Player 已加载。", L"Taskbar Fluent Media Player 已載入。", L"Taskbar Fluent Media Player está cargado.", L"Taskbar Fluent Media Player est chargé.", L"O Taskbar Fluent Media Player foi carregado.", L"Taskbar Fluent Media Player è caricato.", L"Taskbar Fluent Media Player jest załadowany.", L"Taskbar Fluent Media Player yüklendi.", L"Taskbar Fluent Media Player を読み込みました。", L"Taskbar Fluent Media Player가 로드되었습니다." },
+    { L"A small bubble over the player when the mod loads.", L"Невелика підказка над плеєром, коли мод завантажується.", L"Небольшая подсказка над плеером при загрузке мода.", L"Eine kleine Blase über dem Player, wenn der Mod lädt.", L"मॉड लोड होने पर प्लेयर के ऊपर एक छोटा बबल।", L"模组加载时在播放器上方显示一个小气泡。", L"模組載入時在播放器上方顯示一個小泡泡。", L"Una pequeña burbuja sobre el reproductor cuando se carga el mod.", L"Une petite bulle au-dessus du lecteur quand le mod se charge.", L"Uma pequena bolha sobre o player quando o mod carrega.", L"Un piccolo fumetto sopra il lettore quando la mod si carica.", L"Mały dymek nad odtwarzaczem po załadowaniu moda.", L"Mod yüklendiğinde oynatıcının üstünde küçük bir balon.", L"MOD の読み込み時にプレーヤーの上に小さな吹き出しを表示します。", L"모드가 로드되면 플레이어 위에 작은 말풍선이 표시됩니다." },
+    { L"Notification sound", L"Звук сповіщення", L"Звук уведомления", L"Benachrichtigungston", L"सूचना ध्वनि", L"通知声音", L"通知音效", L"Sonido de notificación", L"Son de notification", L"Som de notificação", L"Suono di notifica", L"Dźwięk powiadomienia", L"Bildirim sesi", L"通知音", L"알림 소리" },
+    { L"Windows' notification chime", L"Звук сповіщень Windows", L"Звук уведомлений Windows", L"Benachrichtigungston von Windows", L"Windows की सूचना ध्वनि", L"Windows 通知提示音", L"Windows 通知提示音", L"Sonido de notificación de Windows", L"Son de notification de Windows", L"Som de notificação do Windows", L"Suono di notifica di Windows", L"Dźwięk powiadomień Windows", L"Windows bildirim sesi", L"Windows の通知音", L"Windows 알림음" },
+    { L"None", L"Немає", L"Нет", L"Keiner", L"कोई नहीं", L"无", L"無", L"Ninguno", L"Aucun", L"Nenhum", L"Nessuno", L"Brak", L"Yok", L"なし", L"없음" },
+    { L"My own sound file", L"Мій звуковий файл", L"Мой звуковой файл", L"Eigene Sounddatei", L"मेरी अपनी ध्वनि फ़ाइल", L"我自己的声音文件", L"我自己的音效檔", L"Mi propio archivo de sonido", L"Mon propre fichier son", L"Meu próprio arquivo de som", L"Il mio file audio", L"Własny plik dźwiękowy", L"Kendi ses dosyam", L"自分のサウンド ファイル", L"내 소리 파일" },
+    { L"Sound file (.wav)", L"Звуковий файл (.wav)", L"Звуковой файл (.wav)", L"Sounddatei (.wav)", L"ध्वनि फ़ाइल (.wav)", L"声音文件 (.wav)", L"音效檔 (.wav)", L"Archivo de sonido (.wav)", L"Fichier son (.wav)", L"Arquivo de som (.wav)", L"File audio (.wav)", L"Plik dźwiękowy (.wav)", L"Ses dosyası (.wav)", L"サウンド ファイル (.wav)", L"소리 파일(.wav)" },
+    { L"The full path to a .wav file.", L"Повний шлях до файлу .wav.", L"Полный путь к файлу .wav.", L"Der vollständige Pfad zu einer .wav-Datei.", L".wav फ़ाइल का पूरा पथ।", L".wav 文件的完整路径。", L".wav 檔的完整路徑。", L"La ruta completa a un archivo .wav.", L"Le chemin complet d'un fichier .wav.", L"O caminho completo de um arquivo .wav.", L"Il percorso completo di un file .wav.", L"Pełna ścieżka do pliku .wav.", L"Bir .wav dosyasının tam yolu.", L".wav ファイルのフル パス。", L".wav 파일의 전체 경로입니다." },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
@@ -26358,6 +26459,9 @@ static const RowRule ROW_RULES[] = {
     { L"PlayerMenuSettings.miniPlayerBackgroundColor", 137, false, L"PlayerMenuSettings.miniPlayerBackground", L"solid" },
     { L"PlayerMenuSettings.miniPlayerBackgroundOpacity", 138, false, L"PlayerMenuSettings.miniPlayerBackground", L"solid|album_gradient" },
     { L"PlayerMenuSettings.miniPlayerMaterialTransparency", 6430, false, L"PlayerMenuSettings.miniPlayerBackground", L"acrylic|mica|mica_alt" },
+    { L"NotificationSettings.successSound", 6431, false, L"NotificationSettings.showSuccessNotification", L"true" },
+    { L"NotificationSettings.successSoundFile", 6432, false, L"NotificationSettings.showSuccessNotification", L"true" },
+    { L"NotificationSettings.successSoundFile", 6432, false, L"NotificationSettings.successSound", L"custom" },
     { L"AppearanceSettings.AlbumArtDisplaySettings.morphArtShape", 6407, true, L"AppearanceSettings.AlbumArtDisplaySettings.albumArtDisc", L"true" },
     { L"AppearanceSettings.AlbumArtDisplaySettings.albumArtCornerRadius", 6408, true, L"AppearanceSettings.AlbumArtDisplaySettings.albumArtDisc", L"true" },
 };
