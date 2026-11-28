@@ -29,7 +29,8 @@
 - Fixed: Explorer crashed when the mod was turned on, updated or turned off while lyrics were showing. Their timers kept running after the mod was unloaded; unload now waits for every one of them to stop.
 - Overview and sidebar: Lyrics sits with the player's parts, the Mini player menu with what's around the player.
 - Fixed: lyrics could run about 15 seconds off. Right after a song change Windows can still give the previous song's length, and LRCLIB has versions of a song with longer intros; the lyrics now pick the right version again as soon as the song's real length comes in, without looking it up again.
-- A lyric line too long for the lyrics part scrolls to its end and back, like the title (same switch, speed and pause). With title scrolling off it ends in "...".
+- A lyric line too long for the lyrics part scrolls once to its end, timed to get there just before the next line (60 px a second or faster), and stays there. "Scroll the title" turns it off; the line then ends in "...".
+- Lyrics width goes up to 1600 px, for wide and big monitors.
 - **Lyrics timing.** Moves the lyrics earlier or later when they don't match the song.
 
 - **Success notification** now shows above the middle of the taskbar, not over the player, and shows even when the player is hidden.

@@ -1285,7 +1285,8 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
       $description: The old line slides up and out as the new one comes up from below. Off, lines change in place.
     - lyricsWidth: 260
       #! $showIf: {lyricsEnabled: true}
-      $name: Lyrics width (120-600 px)
+      $name: Lyrics width (120-1600 px)
+      $description: Up to 1600 for a wide or big monitor; a long line scrolls in whatever room it has.
     - lyricsOffset: 0
       $name: Lyrics timing (ms)
       $description: Moves the lyrics earlier (minus) or later (plus) when they don't match the song. The mini player's Lyrics layout has buttons for it.
@@ -3812,7 +3813,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"MainSettings.LyricsSetting.lyricsDetached", &ModSettings::lyricsDetached),
     SBool(L"MainSettings.LyricsSetting.lyricsRoll", &ModSettings::lyricsRoll),
     SBool(L"MainSettings.LyricsSetting.lyricsOnline", &ModSettings::lyricsOnline),
-    SInt(L"MainSettings.LyricsSetting.lyricsWidth", 120, 600, &ModSettings::lyricsWidth),
+    SInt(L"MainSettings.LyricsSetting.lyricsWidth", 120, 1600, &ModSettings::lyricsWidth),
     SInt(L"MainSettings.LyricsSetting.lyricsOffset", -10000, 10000, &ModSettings::lyricsOffset),
     SStr(L"MainSettings.LyricsSetting.lyricsPosition", L"tray_left"),
     SIntRaw(L"MainSettings.LyricsSetting.lyricsMonitor"),
@@ -10859,7 +10860,7 @@ static int LyricLineAt(const std::vector<LyricLine>& lines, int ms) {
 }
 
 // The lyrics part's two lines. Without synced lyrics, one dim line says why.
-struct LyricsNow { LyricsStatus status; int index; std::wstring now; };
+struct LyricsNow { LyricsStatus status; int index; std::wstring now; int leftMs = 0; };   // leftMs: until the next line (0: unknown)
 static LyricsNow CurrentLyrics() {
     const int ms = LyricsNowMs();
     std::lock_guard<std::mutex> lk(g_lyricsMtx);
@@ -10878,6 +10879,7 @@ static LyricsNow CurrentLyrics() {
         v.index = LyricLineAt(g_lyrics.lines, ms);
         v.now = v.index >= 0 ? g_lyrics.lines[v.index].text : L"";
         if (v.now.empty()) v.now = L"\u266A";   // before the first line, and the song's gaps
+        if (v.index + 1 < (int)g_lyrics.lines.size()) v.leftMs = std::max(0, g_lyrics.lines[v.index + 1].ms - ms);
     }
     return v;
 }
@@ -22110,11 +22112,12 @@ static void RemoveDetachedClock() {
 
 // ---- Lyrics: the line being sung, big, in a box that rolls to the next
 // one: the old line slides up and out, the new one comes up from below. A line
-// too long for the box scrolls to its end and back, like the title ("Scroll
-// the title", its speed and pause); with that off it ends in "...".
+// too long for the box scrolls once to its end, timed to be there just before
+// the next line, at 60 px a second or faster ("Scroll the title" turns it off;
+// it then ends in "...").
 static FrameworkElement BuildLyricsContainer() {
     static constexpr double HEIGHT = 30, TRAVEL = 22;
-    const double width = (double)std::clamp(g_settings.lyricsWidth, 120, 600);
+    const double width = (double)std::clamp(g_settings.lyricsWidth, 120, 1600);
     const bool scroll = g_settings.enableTitleScrolling;
     Grid host;
     host.Name(L"FluentMedia_LyricsHost");
@@ -22131,35 +22134,32 @@ static FrameworkElement BuildLyricsContainer() {
     host.Children().Append(stage);
 
     struct Line { TextBlock text{ nullptr }; CompositeTransform move{ nullptr }; Storyboard marquee{ nullptr }; };
-    struct Roll { std::wstring said; bool drawn = false; int front = 0; Line lines[2]; };
+    struct Roll { std::wstring said; bool drawn = false; int front = 0; int leftMs = 0; Line lines[2]; };
     auto roll = std::make_shared<Roll>();
     // The line in front scrolls when it's wider than the box; the other one stays put.
-    auto marquee = [width, scroll](Line& l, bool front) {
+    auto marquee = [width, scroll](Line& l, bool front, int leftMs) {
         try {
             if (l.marquee) { l.marquee.Stop(); l.marquee = nullptr; }
             l.move.TranslateX(0);
             const double over = l.text.ActualWidth() - width;
             if (!scroll || !front || over <= 1) return;
-            const double speed = 30.0 * std::max(1, g_settings.scrollSpeed);   // px a second, as the title
-            const auto pause = std::chrono::milliseconds(std::max(0, g_settings.scrollPauseDuration));
-            const auto move = std::chrono::milliseconds((int64_t)(over / speed * 1000.0));
+            constexpr int PAUSE = 400, MIN_SPEED = 60;   // ms read first; px a second
+            int moveMs = (int)(over * 1000.0 / MIN_SPEED);
+            if (leftMs > 0) moveMs = std::min(moveMs, std::max(300, leftMs * 4 / 5 - PAUSE));   // at the end before the next line
             Media::Animation::DoubleAnimationUsingKeyFrames an;
-            auto key = [&](std::chrono::milliseconds at, double x) {
+            auto key = [&](int at, double x) {
                 Media::Animation::LinearDoubleKeyFrame k;
-                k.KeyTime(KeyTimeHelper::FromTimeSpan(at));
+                k.KeyTime(KeyTimeHelper::FromTimeSpan(std::chrono::milliseconds(at)));
                 k.Value(x);
                 an.KeyFrames().Append(k);
             };
-            key(std::chrono::milliseconds(0), 0);
-            key(pause, 0);
-            key(pause + move, -over);
-            key(pause * 2 + move, -over);
-            key(pause * 2 + move * 2, 0);
+            key(0, 0);
+            key(PAUSE, 0);
+            key(PAUSE + moveMs, -over);   // and it stays there
             Storyboard sb;
             Storyboard::SetTarget(an, l.move);
             Storyboard::SetTargetProperty(an, L"TranslateX");
             sb.Children().Append(an);
-            sb.RepeatBehavior(RepeatBehaviorHelper::Forever());
             sb.Begin();
             l.marquee = sb;
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -22183,7 +22183,7 @@ static FrameworkElement BuildLyricsContainer() {
             auto r = weakRoll.lock();
             if (!r) return;
             if (auto el = sender.template try_as<UIElement>()) Canvas::SetTop(el, (HEIGHT - e.NewSize().Height) / 2);
-            marquee(r->lines[i], r->front == i);
+            marquee(r->lines[i], r->front == i, r->leftMs);
         });
     }
 
@@ -22195,22 +22195,23 @@ static FrameworkElement BuildLyricsContainer() {
                 // A part the mod moves loses its running animations: scroll again.
                 Line& now = roll->lines[roll->front];
                 if (now.text.ActualWidth() - width > 1 &&
-                    (!now.marquee || now.marquee.GetCurrentState() != Media::Animation::ClockState::Active))
-                    marquee(now, true);
+                    (!now.marquee || now.marquee.GetCurrentState() == Media::Animation::ClockState::Stopped))
+                    marquee(now, true, v.leftMs);
                 return;
             }
             const bool firstDraw = !roll->drawn;
             roll->said = said;
             roll->drawn = true;
+            roll->leftMs = v.leftMs;
             Line& out = roll->lines[roll->front];
             roll->front = 1 - roll->front;
             Line& in = roll->lines[roll->front];
-            marquee(out, false);
+            marquee(out, false, 0);
             const bool sung = v.status == LyricsStatus::Synced;
             in.text.Text(winrt::hstring{ v.now });
             in.text.FontSize(sung ? 16.0 : 12.0);
             in.text.FontWeight(sung ? winrt::Windows::UI::Text::FontWeights::SemiBold() : winrt::Windows::UI::Text::FontWeights::Normal());
-            marquee(in, true);   // again once its new size is known
+            marquee(in, true, v.leftMs);   // again once its new size is known
             const double shown = sung ? 1.0 : 0.6;
             if (firstDraw || !g_settings.lyricsRoll) {
                 out.move.TranslateY(0);
@@ -25672,7 +25673,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                          L"Looks the song up on lrclib.net, a free lyrics site. Only its title, artist and length are sent. Also used by the mini player's Lyrics layout."),
                 WithDesc(RowBool(L"Roll to the next line", L"MainSettings.LyricsSetting.lyricsRoll"),
                          L"The old line slides up and out as the new one comes up from below. Off, lines change in place."),
-                RowSlider(L"Lyrics width", L"MainSettings.LyricsSetting.lyricsWidth", L"260", 120, 600),
+                WithDesc(RowSlider(L"Lyrics width", L"MainSettings.LyricsSetting.lyricsWidth", L"260", 120, 1600),
+                         L"Up to 1600 for a wide or big monitor; a long line scrolls in whatever room it has."),
                 WithDesc(RowSlider(L"Lyrics timing (ms)", L"MainSettings.LyricsSetting.lyricsOffset", L"0", -5000, 5000),
                          L"Minus shows the lyrics earlier, plus later, for when they don't match the song."),
             };
@@ -27043,6 +27045,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Hide lyrics", L"Сховати текст", L"Скрыть текст", L"Songtext ausblenden", L"बोल छिपाएँ", L"隐藏歌词", L"隱藏歌詞", L"Ocultar letra", L"Masquer les paroles", L"Ocultar letra", L"Nascondi il testo", L"Ukryj tekst", L"Sözleri gizle", L"歌詞を隠す", L"가사 숨기기" },
     { L"Roll to the next line", L"Прокручувати до наступного рядка", L"Прокручивать к следующей строке", L"Zur nächsten Zeile rollen", L"अगली पंक्ति पर रोल करें", L"滚动到下一行", L"捲動到下一行", L"Desplazar a la siguiente línea", L"Défiler vers la ligne suivante", L"Rolar para a próxima linha", L"Scorri alla riga successiva", L"Przewijaj do następnej linii", L"Sonraki satıra kaydır", L"次の行へスクロール", L"다음 줄로 넘기기" },
     { L"The old line slides up and out as the new one comes up from below. Off, lines change in place.", L"Старий рядок їде вгору й зникає, новий з'являється знизу. Вимкнено: рядки змінюються на місці.", L"Старая строка уезжает вверх и исчезает, новая появляется снизу. Выключено: строки меняются на месте.", L"Die alte Zeile gleitet nach oben hinaus, die neue kommt von unten. Aus: Zeilen wechseln an Ort und Stelle.", L"पुरानी पंक्ति ऊपर खिसककर गायब होती है, नई नीचे से आती है। बंद: पंक्तियाँ वहीं बदलती हैं।", L"旧行向上滑出，新行从下方出现。关闭时，歌词原地切换。", L"舊行向上滑出，新行從下方出現。關閉時，歌詞原地切換。", L"La línea anterior sube y desaparece mientras la nueva llega desde abajo. Desactivado: cambian en su sitio.", L"L'ancienne ligne glisse vers le haut et disparaît, la nouvelle arrive par le bas. Désactivé : elles changent sur place.", L"A linha antiga sobe e some enquanto a nova vem de baixo. Desligado: as linhas mudam no lugar.", L"La riga vecchia scorre in alto e sparisce mentre la nuova arriva dal basso. Disattivato: cambiano sul posto.", L"Stara linia wyjeżdża w górę, nowa wjeżdża od dołu. Wyłączone: linie zmieniają się w miejscu.", L"Eski satır yukarı kayıp kaybolur, yenisi aşağıdan gelir. Kapalı: satırlar yerinde değişir.", L"古い行が上へ消え、新しい行が下から現れます。オフ：その場で切り替わります。", L"이전 줄은 위로 사라지고 새 줄이 아래에서 올라옵니다. 끄면 그 자리에서 바뀝니다." },
+    { L"Up to 1600 for a wide or big monitor; a long line scrolls in whatever room it has.", L"До 1600 для широкого чи великого монітора; довгий рядок прокручується в доступному місці.", L"До 1600 для широкого или большого монитора; длинная строка прокручивается в доступном месте.", L"Bis 1600 für einen breiten oder großen Monitor; eine lange Zeile scrollt im vorhandenen Platz.", L"चौड़े या बड़े मॉनिटर के लिए 1600 तक; लंबी पंक्ति उपलब्ध जगह में स्क्रॉल होती है।", L"宽屏或大显示器可设到 1600；过长的一行会在可用空间内滚动。", L"寬螢幕或大顯示器可設到 1600；過長的一行會在可用空間內捲動。", L"Hasta 1600 para un monitor ancho o grande; una línea larga se desplaza en el espacio que tenga.", L"Jusqu'à 1600 pour un écran large ou grand ; une ligne longue défile dans la place disponible.", L"Até 1600 para um monitor largo ou grande; uma linha longa rola no espaço que tiver.", L"Fino a 1600 per un monitor largo o grande; una riga lunga scorre nello spazio disponibile.", L"Do 1600 dla szerokiego lub dużego monitora; długa linia przewija się w dostępnym miejscu.", L"Geniş ya da büyük monitör için 1600'e kadar; uzun satır kalan alanda kayar.", L"ワイドや大型モニター向けに最大 1600。長い行は空いた幅でスクロールします。", L"넓거나 큰 모니터용으로 최대 1600. 긴 줄은 남은 공간에서 스크롤됩니다." },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
