@@ -30,12 +30,16 @@
 
 ### Animation
 
+- **Animation speed (%).** The mod's own animations, slower or faster (Appearance, Animation).
+- **Press light.** A soft glow blooms where you press a player or mini player button and fades, in the icons' color. (After Island Media Controls' feedback lighting.)
+- **Menu shadow.** How deep the mini player's shadow is, or none.
 - **A shake when the app says no.** Previous, play and next give a short shake (on the taskbar, a detached button row and the mini player) when the app turns the press down, like next at the end of a playlist, instead of looking ignored. Off with Windows' animation effects. (An idea from Island Media Controls by usho, MIT.)
 - **Smooth track changes.** On a new song the text fades in and the player glides to its new width instead of jumping (Appearance, Animation; on by default).
 - **Morph album art between shapes.** When the cover changes shape (a square cover, then a wide video thumbnail), the new cover fades in first, then the art stretches into its shape, and back the same way. Album Art page, off by default.
 
 ### Playback, clicks and album art
 
+- **Made covers for browsers.** Browsers send a video frame or the site's logo as the cover: this swaps it for a cover made from the song.
 - **A cover made from the song.** A new choice for songs without album art: a cover of two colors and soft lights picked from the title and artist, so each song has its own and keeps it, and the album-color features have colors to use. (An idea from Island Media Controls by usho, MIT.)
 - **No empty flash between songs.** Apps often send a song's details before its cover: from the same app, the last cover stays through that gap (up to 2.5 s, or as long as it's the same song) and is checked again after it.
 - **Scroll to skip.** New mouse wheel action "Skip 5 seconds back or forward" for the player and the album art, and the wheel over the mini player's seek bar does the same (#121, #123).

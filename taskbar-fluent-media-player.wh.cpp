@@ -1545,6 +1545,9 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
       #! $hideIf: {albumArtDisc: true}
       $name: Morph album art between shapes
       $description: When the cover changes shape (a square cover, then a wide video thumbnail), the new cover shows first, then the art stretches into its shape instead of jumping.
+    - browserMadeCovers: false
+      $name: Made covers for browsers
+      $description: Browsers send a video frame or the site's logo as the cover. This shows a cover made from the song instead.
     - albumArtEmptyBehavior: "show"
       $name: Album art behavior when no cover available
       $options:
@@ -1753,6 +1756,12 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
   - smoothTrackChange: true
     $name: Smooth track changes
     $description: On a new song the text fades in and the player glides to its new width instead of jumping.
+  - animationSpeed: 100
+    $name: Animation speed (%)
+    $description: How fast the mod's own animations run. 100 is as designed, 200 twice as fast, 50 half as fast.
+  - pressLight: true
+    $name: Press light
+    $description: A soft glow blooms where you press a button and fades.
   - smoothArtShape: false
     #! $showIf: {settingsView: full}
     $name: Unused (left over from the 1.7.1 alpha)
@@ -1964,6 +1973,9 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
   - miniPlayerBounce: false
     $name: Bouncy opening
     $description: The mini player overshoots a little and settles as it opens.
+  - miniPlayerShadow: 50
+    $name: Menu shadow (0-100)
+    $description: How deep the mini player's shadow is. 0 is none.
   - miniPlayerSeekBarGradient: true
     $name: Album gradient seek bar
     $description: Color the seek bar with two colors from the album cover, the first on the left end and the second on the right. Overrides the seek bar color while there's album art.
@@ -3114,6 +3126,10 @@ struct ModSettings {
     bool         enableSmoothPositionAnimation = true;
     bool         enableAlbumArtFade = true;
     bool         smoothTrackChange  = true;
+    int          animationSpeed     = 100;   // %: the mod's own animations (AnimMs)
+    bool         pressLight         = true;
+    int          miniPlayerShadow   = 50;    // 0-100, 50 = the depth it always had
+    bool         browserMadeCovers  = false;
     bool         smoothArtShape     = false;
     int          playerMarginTop      = 0;
     int          playerOffsetX        = 0;  // drawn offset, takes no room (GitHub #88)
@@ -3274,6 +3290,12 @@ struct ModSettings {
     int          vizPadRight     = 0;
 };
 static ModSettings g_settings;
+
+// A duration of the mod's own animations at "Animation speed" (100 = as designed).
+static std::chrono::milliseconds AnimMs(int ms) {
+    const int speed = std::clamp(g_settings.animationSpeed, 25, 400);
+    return std::chrono::milliseconds(std::max(1, ms * 100 / speed));
+}
 
 static void ParseTwoInts(const std::wstring& s, int& a, int& b) {
     size_t sp = s.find(L' ');
@@ -3691,6 +3713,10 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"AnimationSettings.enableSmoothPositionAnimation", &ModSettings::enableSmoothPositionAnimation),
     SBool(L"AnimationSettings.enableAlbumArtFade", &ModSettings::enableAlbumArtFade),
     SBool(L"AnimationSettings.smoothTrackChange", &ModSettings::smoothTrackChange),
+    SInt(L"AnimationSettings.animationSpeed", 25, 400, &ModSettings::animationSpeed),
+    SBool(L"AnimationSettings.pressLight", &ModSettings::pressLight),
+    SInt(L"PlayerMenuSettings.miniPlayerShadow", 0, 100, &ModSettings::miniPlayerShadow),
+    SBool(L"AppearanceSettings.AlbumArtDisplaySettings.browserMadeCovers", &ModSettings::browserMadeCovers),
     SBool(L"AppearanceSettings.AlbumArtDisplaySettings.morphArtShape", &ModSettings::smoothArtShape),
     SBool(L"NotificationSettings.showSuccessNotification", &ModSettings::showSuccessNotification),
     SStr(L"PlayerMenuSettings.placementMode", L"near"),
@@ -5694,8 +5720,19 @@ static void FetchMediaPropertiesAsync() {
                             if (g_timerUpdateEvent) SetEvent(g_timerUpdateEvent);
                         });
                 }
+                // Browsers send a video frame or the site's logo: with "Made covers
+                // for browsers" the song gets a made cover instead.
+                auto fromBrowser = [](std::wstring id) {
+                    for (auto& ch : id) ch = (wchar_t)towlower(ch);
+                    for (const wchar_t* b : { L"chrome", L"msedge", L"firefox", L"opera", L"brave", L"vivaldi", L"zen",
+                                              L"librewolf", L"waterfox", L"floorp", L"yandex", L"thebrowsercompany" })
+                        if (id.find(b) != std::wstring::npos) return true;
+                    return false;
+                };
+                const bool browserCover = g_settings.browserMadeCovers && fromBrowser(aumid);
+                if (browserCover) { thumbBytes.clear(); thumbHash = 0; }
                 if (thumbBytes.empty() && g_settings.albumArtSource == 0 &&
-                    g_settings.albumArtEmptyBehavior == AlbumArtEmptyBehavior::Generated &&
+                    (browserCover || g_settings.albumArtEmptyBehavior == AlbumArtEmptyBehavior::Generated) &&
                     !(songTitle.empty() && songArtist.empty())) {
                     thumbBytes = MakeGeneratedCover(songTitle + L"\x1f" + songArtist);
                     for (size_t i = 0; i < thumbBytes.size(); i += 1024)
@@ -6577,7 +6614,7 @@ static void SetupCommonStates(
     try {
         if (g_settings.enableHoverAnimation) {
             BrushTransition bt;
-            bt.Duration(winrt::Windows::Foundation::TimeSpan(std::chrono::milliseconds(83)));
+            bt.Duration(winrt::Windows::Foundation::TimeSpan(AnimMs(83)));
             root.BackgroundTransition(bt);
         } else {
             root.BackgroundTransition(nullptr);
@@ -10616,6 +10653,49 @@ static TextBlock MakeIconText(const wchar_t* glyph, double sz, winrt::Windows::U
     return t;
 }
 
+// "Press light": a soft glow blooms where a button is pressed and fades, in the
+// icons' color, on the button's own composition layer. (After Island Media
+// Controls' feedback lighting.)
+static void AttachPressLight(Button const& btn) {
+    if (!btn || !g_settings.pressLight) return;
+    btn.AddHandler(UIElement::PointerPressedEvent(), winrt::box_value(winrt::Windows::UI::Xaml::Input::PointerEventHandler(
+        [](winrt::Windows::Foundation::IInspectable const& sender, winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const& e) {
+        try {
+            namespace wuc = winrt::Windows::UI::Composition;
+            using winrt::Windows::UI::Xaml::Hosting::ElementCompositionPreview;
+            auto b = sender.try_as<Control>();
+            if (!b || !winrt::Windows::UI::ViewManagement::UISettings().AnimationsEnabled()) return;
+            const float w = (float)b.ActualWidth(), h = (float)b.ActualHeight();
+            if (w <= 0 || h <= 0) return;
+            const auto at = e.GetCurrentPoint(b).Position();
+            auto c = ElementCompositionPreview::GetElementVisual(b).Compositor();
+            auto glow = c.CreateRadialGradientBrush();
+            glow.MappingMode(wuc::CompositionMappingMode::Absolute);
+            glow.EllipseCenter({ at.X, at.Y });
+            const float r = std::max(w, h) * 0.85f;
+            glow.EllipseRadius({ r, r });
+            const auto tint = ButtonColor();
+            glow.ColorStops().Append(c.CreateColorGradientStop(0.f, { 0x50, tint.R, tint.G, tint.B }));
+            glow.ColorStops().Append(c.CreateColorGradientStop(1.f, { 0x00, tint.R, tint.G, tint.B }));
+            auto sprite = c.CreateSpriteVisual();
+            sprite.Size({ w, h });
+            sprite.Brush(glow);
+            auto shape = c.CreateRoundedRectangleGeometry();
+            shape.Size({ w, h });
+            const float cr = (float)b.CornerRadius().TopLeft;
+            shape.CornerRadius({ cr, cr });
+            sprite.Clip(c.CreateGeometricClip(shape));
+            ElementCompositionPreview::SetElementChildVisual(b, sprite);
+            auto fade = c.CreateScalarKeyFrameAnimation();
+            fade.InsertKeyFrame(0.f, 1.f);
+            fade.InsertKeyFrame(1.f, 0.f);
+            fade.DelayTime(AnimMs(120));
+            fade.Duration(AnimMs(450));
+            sprite.StartAnimation(L"Opacity", fade);
+        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    })), true);
+}
+
 static Button MakeControlButton(MediaCommand cmd, bool isPlaying, winrt::Windows::UI::Color iconColor) {
     Button btn;
     try {
@@ -10647,6 +10727,7 @@ static Button MakeControlButton(MediaCommand cmd, bool isPlaying, winrt::Windows
 
         auto iconText = MakeIconText(glyph, (double)g_settings.buttonIconSize, iconColor);
         iconText.Foreground(ButtonBrush());   // a gradient too
+        AttachPressLight(btn);
         iconText.Opacity(opacity);
 
         // Stacked down a sidebar, Previous/Next point up and down: turn them 90°.
@@ -11470,7 +11551,7 @@ COLD_UNOPTIMIZED static Grid BuildAlbumArtContainer() {
         if (g_settings.enableHoverAnimation) {
             try {
                 ScalarTransition fade;
-                fade.Duration(winrt::Windows::Foundation::TimeSpan(std::chrono::milliseconds(150)));
+                fade.Duration(winrt::Windows::Foundation::TimeSpan(AnimMs(150)));
                 pauseBorder.OpacityTransition(fade);
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
         }
@@ -12515,7 +12596,7 @@ static void MorphArtBox(FrameworkElement const& box, double fromW) {
         DoubleAnimation grow;
         grow.From(fromW);
         grow.To(toW);
-        grow.Duration(DurationHelper::FromTimeSpan(std::chrono::milliseconds(320)));
+        grow.Duration(DurationHelper::FromTimeSpan(AnimMs(320)));
         // The new cover fades in first, at the old shape; then the box grows or
         // shrinks into the new one.
         if (g_settings.enableAlbumArtFade)
@@ -13110,14 +13191,14 @@ static void AnimateSessionPill(winrt::Windows::UI::Xaml::Shapes::Rectangle const
             DoubleAnimation fadeAnim;
             fadeAnim.From(0.0);
             fadeAnim.To(1.0);
-            fadeAnim.Duration(DurationHelper::FromTimeSpan(std::chrono::milliseconds(100)));
+            fadeAnim.Duration(DurationHelper::FromTimeSpan(AnimMs(100)));
             Storyboard::SetTarget(fadeAnim, pill);
             Storyboard::SetTargetProperty(fadeAnim, L"Opacity");
             sb.Children().Append(fadeAnim);
             DoubleAnimation scaleAnim;
             scaleAnim.From(0.0);
             scaleAnim.To(1.0);
-            scaleAnim.Duration(DurationHelper::FromTimeSpan(std::chrono::milliseconds(350)));
+            scaleAnim.Duration(DurationHelper::FromTimeSpan(AnimMs(350)));
             auto ease = BackEase();
             ease.EasingMode(EasingMode::EaseOut);
             ease.Amplitude(0.6);
@@ -13139,7 +13220,7 @@ static void AnimateSessionPill(winrt::Windows::UI::Xaml::Shapes::Rectangle const
 
             DoubleAnimation scaleAnim;
             scaleAnim.To(0.0);
-            scaleAnim.Duration(DurationHelper::FromTimeSpan(std::chrono::milliseconds(150)));
+            scaleAnim.Duration(DurationHelper::FromTimeSpan(AnimMs(150)));
             auto ease = CircleEase();
             ease.EasingMode(EasingMode::EaseIn);
             scaleAnim.EasingFunction(ease);
@@ -13150,8 +13231,8 @@ static void AnimateSessionPill(winrt::Windows::UI::Xaml::Shapes::Rectangle const
 
             DoubleAnimation fadeAnim;
             fadeAnim.To(0.0);
-            fadeAnim.BeginTime(winrt::Windows::Foundation::TimeSpan(std::chrono::milliseconds(100)));
-            fadeAnim.Duration(DurationHelper::FromTimeSpan(std::chrono::milliseconds(80)));
+            fadeAnim.BeginTime(winrt::Windows::Foundation::TimeSpan(AnimMs(100)));
+            fadeAnim.Duration(DurationHelper::FromTimeSpan(AnimMs(80)));
             Storyboard::SetTarget(fadeAnim, pill);
             Storyboard::SetTargetProperty(fadeAnim, L"Opacity");
             sb.Children().Append(fadeAnim);
@@ -13204,7 +13285,7 @@ static Button BuildSessionRowButton(const MiniSessionInfo& info, bool isCurrent,
     hoverBorder.Padding({0, 0, 12, 0});
     try {
         BrushTransition bt;
-        bt.Duration(std::chrono::milliseconds(83));
+        bt.Duration(AnimMs(83));
         hoverBorder.BackgroundTransition(bt);
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
 
@@ -13954,9 +14035,11 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
 
     try {
         using namespace winrt::Windows::UI::Xaml::Media;
-        ThemeShadow shadow;
-        bg.Shadow(shadow);
-        bg.Translation({0.f, 0.f, 32.f});
+        if (g_settings.miniPlayerShadow > 0) {   // 50 is the depth it always had
+            ThemeShadow shadow;
+            bg.Shadow(shadow);
+            bg.Translation({0.f, 0.f, (float)g_settings.miniPlayerShadow * 0.64f});
+        }
     } catch (...) {
     }
 
@@ -14471,6 +14554,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         }
 
         ApplyFluentMediaButtonStyle(btn);
+        AttachPressLight(btn);
 
         auto isHovered = std::make_shared<bool>(false);
         auto pressLocked = std::make_shared<bool>(false);
@@ -15268,7 +15352,7 @@ static void ShowMiniPlayerFlyout(FrameworkElement const& target) {
                 DoubleAnimation anim;
                 anim.To(endOffset);
                 anim.Duration(winrt::Windows::UI::Xaml::DurationHelper::FromTimeSpan(
-                    std::chrono::milliseconds(250)));
+                    AnimMs(250)));
                 auto ease = CircleEase();
                 ease.EasingMode(EasingMode::EaseIn);
                 anim.EasingFunction(ease);
@@ -15289,7 +15373,7 @@ static void ShowMiniPlayerFlyout(FrameworkElement const& target) {
                 auto closingFallback = DispatcherTimer();
                 g_miniClosingTimer = closingFallback;
                 closingFallback.Interval(winrt::Windows::Foundation::TimeSpan{
-                    std::chrono::milliseconds(350)});
+                    AnimMs(350)});
                 auto closingFallbackToken = std::make_shared<winrt::event_token>();
                 *closingFallbackToken = closingFallback.Tick(
                     [closingFallbackToken, doHide](
@@ -15504,7 +15588,7 @@ static void AnimateHeight(FrameworkElement const& el, double to) {
         Storyboard sb;
         DoubleAnimation a;
         a.To(to);
-        a.Duration(DurationHelper::FromTimeSpan(std::chrono::milliseconds(140)));
+        a.Duration(DurationHelper::FromTimeSpan(AnimMs(140)));
         a.EnableDependentAnimation(true);
         CubicEase ease;
         ease.EasingMode(EasingMode::EaseOut);
@@ -16362,7 +16446,7 @@ COLD_UNOPTIMIZED static Grid BuildPlayerGrid() {
             DoubleAnimation a;
             a.From(0.25);
             a.To(0.95);
-            a.Duration(DurationHelper::FromTimeSpan(std::chrono::milliseconds(1600)));
+            a.Duration(DurationHelper::FromTimeSpan(AnimMs(1600)));
             a.AutoReverse(true);
             a.RepeatBehavior(RepeatBehaviorHelper::Forever());
             SineEase ease;
@@ -16602,7 +16686,7 @@ COLD_UNOPTIMIZED static Grid BuildPlayerGrid() {
                     for (const wchar_t* prop : { L"ScaleX", L"ScaleY" }) {
                         DoubleAnimation a;
                         a.To(to);
-                        a.Duration(DurationHelper::FromTimeSpan(std::chrono::milliseconds(170)));
+                        a.Duration(DurationHelper::FromTimeSpan(AnimMs(170)));
                         CubicEase ease;
                         ease.EasingMode(EasingMode::EaseOut);
                         a.EasingFunction(ease);
@@ -16906,7 +16990,7 @@ static void AnimateTrackChange(FrameworkElement const& box, double fromW, bool f
             DoubleAnimation grow;
             grow.From(fromW);
             grow.To(toW);
-            grow.Duration(DurationHelper::FromTimeSpan(std::chrono::milliseconds(280)));
+            grow.Duration(DurationHelper::FromTimeSpan(AnimMs(280)));
             grow.EasingFunction(ease());
             grow.EnableDependentAnimation(true);
             Storyboard::SetTarget(grow, box);
@@ -16918,7 +17002,7 @@ static void AnimateTrackChange(FrameworkElement const& box, double fromW, bool f
             DoubleAnimation fade;
             fade.From(0.0);
             fade.To(1.0);
-            fade.Duration(DurationHelper::FromTimeSpan(std::chrono::milliseconds(240)));
+            fade.Duration(DurationHelper::FromTimeSpan(AnimMs(240)));
             fade.EasingFunction(ease());
             Storyboard::SetTarget(fade, stack);
             Storyboard::SetTargetProperty(fade, L"Opacity");
@@ -21570,7 +21654,7 @@ static void ShakeElement(UIElement const& el) {
         shake.InsertKeyFrame(0.55f, -3.f);
         shake.InsertKeyFrame(0.75f, 2.f);
         shake.InsertKeyFrame(1.f, 0.f);
-        shake.Duration(std::chrono::milliseconds(320));
+        shake.Duration(AnimMs(320));
         visual.StartAnimation(L"Translation.X", shake);
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
 }
@@ -22951,6 +23035,8 @@ COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
                  L"Bars that move with the music. The played part is in full color; drag it to seek."),
         WithDesc(RowBool(L"Visualizer in the mini player", L"PlayerMenuSettings.miniPlayerVisualizer"),
                  L"Bars under the buttons that move with the music."),
+        WithDesc(RowSlider(L"Menu shadow", L"PlayerMenuSettings.miniPlayerShadow", L"50", 0, 100),
+                 L"0 is none."),
         WithDesc(RowBool(L"Bouncy opening", L"PlayerMenuSettings.miniPlayerBounce"),
                  L"Overshoots a little and settles as it opens."),
     };
@@ -23248,6 +23334,10 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowBool(L"Fade album art on track change", L"AnimationSettings.enableAlbumArtFade"),
             WithDesc(RowBool(L"Smooth track changes", L"AnimationSettings.smoothTrackChange"),
                      L"The text fades in and the player glides to its new width."),
+            WithDesc(RowSlider(L"Animation speed (%)", L"AnimationSettings.animationSpeed", L"100", 50, 300),
+                     L"100 is as designed. Higher is faster."),
+            WithDesc(RowBool(L"Press light", L"AnimationSettings.pressLight"),
+                     L"A soft glow where you press a button."),
         };
 
         cats.push_back(SettingCategory{ L"Appearance", L"\uE771", { bg, interaction, animation } });
@@ -23510,6 +23600,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         emptyCard.title = L"No album art";
         emptyCard.rows = {
             RowCombo(L"Empty behavior", L"AppearanceSettings.AlbumArtDisplaySettings.albumArtEmptyBehavior", L"show", albumArtEmptyBehaviorOptions),
+            WithDesc(RowBool(L"Made covers for browsers", L"AppearanceSettings.AlbumArtDisplaySettings.browserMadeCovers"),
+                     L"A cover made from the song instead of a video frame or a site's logo."),
             RowText(L"Empty icon glyph (hex)", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconGlyph", L"E189"),
             RowSlider(L"Empty icon size", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconSize", L"16", 1, 256),
             RowCombo(L"Empty icon font", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconFont", L"segoe_fluent", emptyIconFontOptions),
@@ -25009,6 +25101,14 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Versions", L"Версії", L"Версии", L"Versionen", L"संस्करण", L"版本", L"版本", L"Versiones", L"Versions", L"Versões", L"Versioni", L"Wersje", L"Sürümler", L"バージョン", L"버전" },
     { L"Copy", L"Копіювати", L"Копировать", L"Kopieren", L"कॉपी करें", L"复制", L"複製", L"Copiar", L"Copier", L"Copiar", L"Copia", L"Kopiuj", L"Kopyala", L"コピー", L"복사" },
     { L"A cover made from the song", L"Обкладинка з пісні", L"Обложка из песни", L"Ein Cover aus dem Song", L"गाने से बना कवर", L"根据歌曲生成的封面", L"根據歌曲產生的封面", L"Una portada hecha de la canción", L"Une pochette créée à partir du titre", L"Uma capa feita da música", L"Una copertina creata dal brano", L"Okładka utworzona z utworu", L"Şarkıdan yapılmış bir kapak", L"曲から作ったカバー", L"노래로 만든 커버" },
+    { L"Animation speed (%)", L"Швидкість анімації (%)", L"Скорость анимации (%)", L"Animationsgeschwindigkeit (%)", L"एनिमेशन गति (%)", L"动画速度 (%)", L"動畫速度 (%)", L"Velocidad de animación (%)", L"Vitesse des animations (%)", L"Velocidade da animação (%)", L"Velocità animazioni (%)", L"Szybkość animacji (%)", L"Animasyon hızı (%)", L"アニメーションの速度 (%)", L"애니메이션 속도(%)" },
+    { L"100 is as designed. Higher is faster.", L"100 — як задумано. Більше — швидше.", L"100 — как задумано. Больше — быстрее.", L"100 ist wie vorgesehen. Höher ist schneller.", L"100 डिज़ाइन के अनुसार है। अधिक मान तेज़ है।", L"100 为设计速度，数值越大越快。", L"100 為設計速度，數值越大越快。", L"100 es lo previsto. Más alto es más rápido.", L"100 correspond à la vitesse prévue. Plus haut, c'est plus rapide.", L"100 é o previsto. Mais alto é mais rápido.", L"100 è la velocità prevista. Più alto è più veloce.", L"100 to zamierzona szybkość. Więcej to szybciej.", L"100 tasarlandığı gibidir. Yüksek değer daha hızlıdır.", L"100 が既定の速さです。大きいほど速くなります。", L"100이 기본 속도입니다. 높을수록 빠릅니다." },
+    { L"Press light", L"Світло при натисканні", L"Подсветка при нажатии", L"Licht beim Drücken", L"दबाने पर रोशनी", L"按下光效", L"按下光效", L"Luz al pulsar", L"Lumière à l'appui", L"Luz ao pressionar", L"Luce alla pressione", L"Światło przy naciśnięciu", L"Basınca ışık", L"押したときの光", L"누를 때 빛" },
+    { L"A soft glow where you press a button.", L"М'яке сяйво там, де ви натискаєте кнопку.", L"Мягкое свечение там, где вы нажимаете кнопку.", L"Ein sanftes Leuchten dort, wo Sie eine Taste drücken.", L"जहाँ आप बटन दबाते हैं वहाँ हल्की चमक।", L"在你按下按钮的位置出现柔和光晕。", L"在你按下按鈕的位置出現柔和光暈。", L"Un brillo suave donde pulsas un botón.", L"Une douce lueur là où vous appuyez sur un bouton.", L"Um brilho suave onde você pressiona um botão.", L"Un bagliore tenue dove premi un pulsante.", L"Delikatna poświata w miejscu naciśnięcia przycisku.", L"Düğmeye bastığınız yerde yumuşak bir parıltı.", L"ボタンを押した場所にやわらかな光が出ます。", L"버튼을 누른 곳에 부드러운 빛이 납니다." },
+    { L"Menu shadow", L"Тінь меню", L"Тень меню", L"Menüschatten", L"मेनू छाया", L"菜单阴影", L"選單陰影", L"Sombra del menú", L"Ombre du menu", L"Sombra do menu", L"Ombra del menu", L"Cień menu", L"Menü gölgesi", L"メニューの影", L"메뉴 그림자" },
+    { L"0 is none.", L"0 — без тіні.", L"0 — без тени.", L"0 ist keiner.", L"0 का अर्थ कोई नहीं।", L"0 为无。", L"0 為無。", L"0 es ninguna.", L"0 = aucune.", L"0 é nenhuma.", L"0 è nessuna.", L"0 to brak.", L"0 yok demektir.", L"0 で影なし。", L"0은 없음입니다." },
+    { L"Made covers for browsers", L"Створені обкладинки для браузерів", L"Созданные обложки для браузеров", L"Erstellte Cover für Browser", L"ब्राउज़र के लिए बने कवर", L"为浏览器生成封面", L"為瀏覽器產生封面", L"Portadas creadas para navegadores", L"Pochettes créées pour les navigateurs", L"Capas criadas para navegadores", L"Copertine create per i browser", L"Utworzone okładki dla przeglądarek", L"Tarayıcılar için yapılmış kapaklar", L"ブラウザー用に作ったカバー", L"브라우저용으로 만든 커버" },
+    { L"A cover made from the song instead of a video frame or a site's logo.", L"Обкладинка з пісні замість кадру відео або логотипа сайту.", L"Обложка из песни вместо кадра видео или логотипа сайта.", L"Ein Cover aus dem Song statt eines Videobilds oder Website-Logos.", L"वीडियो फ़्रेम या साइट के लोगो के बजाय गाने से बना कवर।", L"用根据歌曲生成的封面代替视频画面或网站徽标。", L"用根據歌曲產生的封面取代影片畫面或網站標誌。", L"Una portada hecha de la canción en lugar de un fotograma o el logotipo del sitio.", L"Une pochette créée à partir du titre au lieu d'une image de vidéo ou du logo du site.", L"Uma capa feita da música em vez de um quadro do vídeo ou do logotipo do site.", L"Una copertina creata dal brano invece di un fotogramma o del logo del sito.", L"Okładka utworzona z utworu zamiast klatki wideo lub logo witryny.", L"Video karesi veya site logosu yerine şarkıdan yapılmış bir kapak.", L"動画のコマやサイトのロゴの代わりに、曲から作ったカバー。", L"동영상 장면이나 사이트 로고 대신 노래로 만든 커버." },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
