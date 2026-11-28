@@ -18780,13 +18780,58 @@ static std::wstring PositionAnchorGroupBase(PlayerPosition position) {
     return PositionKey(position);  // not a shared-anchor tracking position — key stays 1:1 with itself
 }
 
+// Where `el` is laid out inside `top`, from the arrange pass alone. Windows
+// slides its taskbar buttons to a new place; TransformToVisual read them mid-slide,
+// so on a song change the player jumped to where the slide was and stayed there
+// (nothing lays out again when a slide ends) until a click.
+static bool LayoutOffsetWithin(FrameworkElement const& el, FrameworkElement const& top, double& x, double& y) {
+    x = y = 0;
+    try {
+        for (DependencyObject cur = el; cur; cur = VisualTreeHelper::GetParent(cur)) {
+            if (cur == top) return true;
+            if (auto u = cur.try_as<UIElement>()) {
+                const auto o = u.ActualOffset();
+                x += o.x;
+                y += o.y;
+            }
+        }
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    return false;
+}
+
+static void RecomputeTrackingGroup(const std::wstring& groupKey);
+// One more look shortly after the parts moved: a move nothing lays out again
+// after (a slide ending, a late size) can't leave them out of place.
+static void SettleTrackingGroupSoon(const std::wstring& groupKey) {
+    thread_local DispatcherTimer t_timer{ nullptr };
+    thread_local std::set<std::wstring> t_keys;
+    t_keys.insert(groupKey);
+    try {
+        if (!t_timer) {
+            t_timer = DispatcherTimer();
+            t_timer.Interval(std::chrono::milliseconds(450));
+            t_timer.Tick([](winrt::Windows::Foundation::IInspectable const&, winrt::Windows::Foundation::IInspectable const&) {
+                t_timer.Stop();
+                auto keys = std::move(t_keys);
+                t_keys.clear();
+                if (g_unloading) return;
+                for (auto const& k : keys) RecomputeTrackingGroup(k);
+            });
+        }
+        t_timer.Stop();
+        t_timer.Start();
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+}
+
 static void RecomputeTrackingGroup(const std::wstring& groupKey) {
     auto it = g_trackingGroups->find(groupKey);
     if (it == g_trackingGroups->end()) return;
     auto& grp = it->second;
     if (!grp.anchorElement || g_unloading) return;
     if (grp.frozen) {
-        if (GetTickCount64() - grp.frozenSince < TRACKING_FROZEN_RETRY_MS) return;
+        // Retried by the settle timer too: waiting for the next layout pass left
+        // it stuck out of place until a click made one.
+        if (GetTickCount64() - grp.frozenSince < TRACKING_FROZEN_RETRY_MS) { SettleTrackingGroupSoon(groupKey); return; }
         grp.frozen = false;
         grp.unsettledPasses = 0;
     }
@@ -18847,9 +18892,13 @@ static void RecomputeTrackingGroup(const std::wstring& groupKey) {
         // its position unreliable, so use the outer shell.
         bool usePositionRef = grp.positionReferenceElement && !g_settings.hideNativeWidgetsButton;
         FrameworkElement const& posRef = usePositionRef ? grp.positionReferenceElement : grp.anchorElement;
-        auto transform = posRef.TransformToVisual(grp.targetGrid);
-        auto point = transform.TransformPoint({0, 0});
-        double anchorStart  = (vertical ? (double)point.Y : (double)point.X) + roomChange;
+        double lx = 0, ly = 0;
+        if (!LayoutOffsetWithin(posRef, grp.targetGrid, lx, ly)) {
+            auto point = posRef.TransformToVisual(grp.targetGrid).TransformPoint({0, 0});
+            lx = point.X;
+            ly = point.Y;
+        }
+        double anchorStart  = (vertical ? ly : lx) + roomChange;
         double anchorExtent = vertical ? posRef.ActualHeight() : posRef.ActualWidth();
         double cumulativeNear = 0.0, cumulativeFar = 0.0;
         for (size_t i = 0; i < grp.members.size(); i++) {
@@ -18876,6 +18925,7 @@ static void RecomputeTrackingGroup(const std::wstring& groupKey) {
             }
         }
 
+        if (changedAny) SettleTrackingGroupSoon(groupKey);
         const ULONGLONG now = GetTickCount64();
         if (changedAny && grp.unsettledPasses > 0 && now - grp.unsettledSince > TRACKING_UNSETTLED_WINDOW_MS)
             grp.unsettledPasses = 0;  // the last burst was long ago, this is a new change
