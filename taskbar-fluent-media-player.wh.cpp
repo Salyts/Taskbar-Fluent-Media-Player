@@ -23510,6 +23510,29 @@ static std::wstring VersionsText() {
     return out;
 }
 
+// Starting points, applied like pasted settings: only what they name changes.
+struct SettingsPreset { const wchar_t* id; const wchar_t* name; const wchar_t* desc; const wchar_t* yaml; };
+static const SettingsPreset SETTINGS_PRESETS[] = {
+    { L"minimal", L"Minimal", L"The cover and the song, nothing else.",
+      L"MainSettings:\n  AlbumArtSetting:\n    showAlbumArt: 1\n  TextAreaSetting:\n    showTrackTitle: 1\n    showTrackArtist: 1\n"
+      L"  MediaButtonsSettings:\n    showMediaButtons: 0\n  VisualizerFunctionsSettings:\n    vizEnabled: 0\n  ProgressBarSettings:\n    showProgressBar: 0\n"
+      L"AppearanceSettings:\n  BackgroundStyleSettings:\n    backgroundType: 'none'\n" },
+    { L"full", L"Full player", L"Cover, song, buttons, visualizer and a progress bar on Acrylic.",
+      L"MainSettings:\n  AlbumArtSetting:\n    showAlbumArt: 1\n  TextAreaSetting:\n    showTrackTitle: 1\n    showTrackArtist: 1\n"
+      L"  MediaButtonsSettings:\n    showMediaButtons: 1\n  VisualizerFunctionsSettings:\n    vizEnabled: 1\n    vizBehindPlayer: 0\n"
+      L"  ProgressBarSettings:\n    showProgressBar: 1\n    progressBarPosition: 'under_both'\n"
+      L"AppearanceSettings:\n  BackgroundStyleSettings:\n    backgroundType: 'acrylic'\n    cornerRadius: '8'\n" },
+    { L"glass", L"Glass", L"A glass player with the visualizer moving behind it.",
+      L"MainSettings:\n  VisualizerFunctionsSettings:\n    vizEnabled: 1\n    vizBehindPlayer: 1\n    vizBehindOpacity: 40\n"
+      L"  ProgressBarSettings:\n    showProgressBar: 1\n    progressBarPosition: 'under_both'\n"
+      L"AppearanceSettings:\n  BackgroundStyleSettings:\n    backgroundType: 'glass'\n    cornerRadius: '12'\n" },
+    { L"album", L"Album colors", L"The blurred cover behind the player and everything in its colors.",
+      L"MainSettings:\n  ProgressBarSettings:\n    showProgressBar: 1\n    progressBarColor: '-2 -2 -2>-5 -5 -5'\n"
+      L"  VisualizerFunctionsSettings:\n    vizEnabled: 1\n"
+      L"AppearanceSettings:\n  BackgroundStyleSettings:\n    backgroundType: 'album_art_blur'\n    blurOverlay: 'auto'\n    blurOverlayStrength: 40\n"
+      L"  VisualizerStyleSettings:\n    vizColor: '-6 -6 -5>-6 -6 -1'\n" },
+};
+
 // Before gradients were a color of their own: "Album gradient", or "Two colors"
 // with a second color, and the visualizer's "Custom gradient" mode with its two
 // colors. They fold into the color itself, saved with the next Save.
@@ -24355,9 +24378,15 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
     }
 
     {
+        SettingCard presets;
+        presets.title = L"Presets";
+        for (const auto& pr : SETTINGS_PRESETS)
+            presets.rows.push_back(WithDesc(RowAction(pr.name, L"Apply", std::wstring(L"preset:") + pr.id), pr.desc));
         SettingCard tools;
         tools.title = L"Tools";
         tools.rows = {
+            WithDesc(RowAction(L"Paste settings", L"Paste", L"paste_settings"),
+                     L"Settings copied with \"Copy settings to clipboard\", from here or from someone else. Only what they name changes; Save keeps them."),
             WithDesc(RowAction(L"Reset to Windhawk's settings", L"Reset", L"reset_settings"),
                      L"Replaces everything here with Windhawk's own settings page."),
         };
@@ -24441,7 +24470,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         SettingCard about;
         about.title = L"About";
         about.rows = { WithDesc(RowAction(L"Versions", L"Copy", L"copy_versions"), VersionsText()) };
-        cats.push_back(SettingCategory{ L"Other", L"\uE713", { windowLook, general, tools, about, debug } });
+        cats.push_back(SettingCategory{ L"Other", L"\uE713", { presets, windowLook, general, tools, about, debug } });
     }
 
     {
@@ -25575,6 +25604,21 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Blur overlay strength", L"Сила шару", L"Сила слоя", L"Stärke der Überlagerung", L"ओवरले की तीव्रता", L"叠加层强度", L"重疊層強度", L"Intensidad de la capa", L"Intensité du calque", L"Intensidade da camada", L"Intensità del livello", L"Siła nakładki", L"Katman gücü", L"レイヤーの強さ", L"레이어 강도" },
     { L"Solid color under the blur", L"Суцільний колір під розмиттям", L"Сплошной цвет под размытием", L"Volltonfarbe unter der Unschärfe", L"ब्लर के नीचे ठोस रंग", L"模糊下方的纯色", L"模糊下方的純色", L"Color sólido bajo el desenfoque", L"Couleur unie sous le flou", L"Cor sólida sob o desfoque", L"Colore pieno sotto la sfocatura", L"Jednolity kolor pod rozmyciem", L"Bulanıklığın altında düz renk", L"ぼかしの下に単色", L"흐림 아래 단색" },
     { L"The solid color fills the player and the cover is mixed over it, so nothing behind shows through.", L"Суцільний колір заповнює плеєр, а обкладинка змішується поверх, тож нічого позаду не просвічує.", L"Сплошной цвет заполняет плеер, а обложка смешивается поверх, поэтому ничего сзади не просвечивает.", L"Die Volltonfarbe füllt den Player und das Cover wird darüber gemischt, nichts dahinter scheint durch.", L"ठोस रंग प्लेयर भरता है और कवर उसके ऊपर मिलता है, इसलिए पीछे का कुछ नहीं दिखता।", L"纯色填满播放器，封面叠加其上，后面的内容不会透出来。", L"純色填滿播放器，封面疊加其上，後方內容不會透出。", L"El color sólido llena el reproductor y la portada se mezcla encima, así no se transparenta nada.", L"La couleur unie remplit le lecteur et la pochette s'y mélange, rien derrière ne transparaît.", L"A cor sólida preenche o player e a capa é misturada por cima, nada atrás aparece.", L"Il colore pieno riempie il lettore e la copertina si mescola sopra, nulla dietro traspare.", L"Jednolity kolor wypełnia odtwarzacz, a okładka jest nakładana na niego, nic z tyłu nie prześwituje.", L"Düz renk oynatıcıyı doldurur ve kapak üstüne karışır, arkadaki hiçbir şey görünmez.", L"単色でプレーヤーを塗り、その上にカバーを重ねるので、背後が透けません。", L"단색이 플레이어를 채우고 커버가 그 위에 섞여 뒤가 비치지 않습니다." },
+    { L"Presets", L"Пресети", L"Пресеты", L"Vorlagen", L"प्रीसेट", L"预设", L"預設集", L"Ajustes predefinidos", L"Préréglages", L"Predefinições", L"Preimpostazioni", L"Ustawienia wstępne", L"Hazır ayarlar", L"プリセット", L"프리셋" },
+    { L"Apply", L"Застосувати", L"Применить", L"Anwenden", L"लागू करें", L"应用", L"套用", L"Aplicar", L"Appliquer", L"Aplicar", L"Applica", L"Zastosuj", L"Uygula", L"適用", L"적용" },
+    { L"Minimal", L"Мінімальний", L"Минимальный", L"Minimal", L"न्यूनतम", L"极简", L"極簡", L"Mínimo", L"Minimal", L"Mínimo", L"Minimale", L"Minimalny", L"Sade", L"ミニマル", L"미니멀" },
+    { L"The cover and the song, nothing else.", L"Лише обкладинка й пісня.", L"Только обложка и песня.", L"Nur Cover und Song.", L"केवल कवर और गाना।", L"只有封面和歌曲。", L"只有封面和歌曲。", L"Solo la portada y la canción.", L"Seulement la pochette et le titre.", L"Só a capa e a música.", L"Solo copertina e brano.", L"Tylko okładka i utwór.", L"Yalnızca kapak ve şarkı.", L"カバーと曲だけ。", L"커버와 노래만." },
+    { L"Full player", L"Повний плеєр", L"Полный плеер", L"Voller Player", L"पूरा प्लेयर", L"完整播放器", L"完整播放器", L"Reproductor completo", L"Lecteur complet", L"Player completo", L"Lettore completo", L"Pełny odtwarzacz", L"Tam oynatıcı", L"フル プレーヤー", L"전체 플레이어" },
+    { L"Cover, song, buttons, visualizer and a progress bar on Acrylic.", L"Обкладинка, пісня, кнопки, візуалізатор і смуга прогресу на Acrylic.", L"Обложка, песня, кнопки, визуализатор и полоса прогресса на Acrylic.", L"Cover, Song, Tasten, Visualizer und Fortschrittsleiste auf Acrylic.", L"Acrylic पर कवर, गाना, बटन, विज़ुअलाइज़र और प्रगति पट्टी।", L"亚克力背景上的封面、歌曲、按钮、可视化和进度条。", L"壓克力背景上的封面、歌曲、按鈕、視覺化和進度列。", L"Portada, canción, botones, visualizador y barra de progreso sobre Acrílico.", L"Pochette, titre, boutons, visualiseur et barre de progression sur Acrylique.", L"Capa, música, botões, visualizador e barra de progresso sobre Acrílico.", L"Copertina, brano, pulsanti, visualizzatore e barra di avanzamento su Acrilico.", L"Okładka, utwór, przyciski, wizualizator i pasek postępu na Acrylic.", L"Akrilik üzerinde kapak, şarkı, düğmeler, görselleştirici ve ilerleme çubuğu.", L"アクリルの上にカバー、曲、ボタン、ビジュアライザー、進行バー。", L"아크릴 위의 커버, 노래, 버튼, 비주얼라이저와 진행 막대." },
+    { L"A glass player with the visualizer moving behind it.", L"Скляний плеєр із візуалізатором позаду.", L"Стеклянный плеер с визуализатором позади.", L"Ein Glas-Player mit dem Visualizer dahinter.", L"पीछे चलते विज़ुअलाइज़र के साथ ग्लास प्लेयर।", L"玻璃播放器，可视化在其后方跳动。", L"玻璃播放器，視覺化在其後方跳動。", L"Un reproductor de cristal con el visualizador detrás.", L"Un lecteur en verre avec le visualiseur derrière.", L"Um player de vidro com o visualizador atrás.", L"Un lettore di vetro con il visualizzatore dietro.", L"Szklany odtwarzacz z wizualizatorem za nim.", L"Arkasında görselleştirici olan cam oynatıcı.", L"後ろでビジュアライザーが動くガラスのプレーヤー。", L"뒤에서 비주얼라이저가 움직이는 유리 플레이어." },
+    { L"Album colors", L"Кольори альбому", L"Цвета альбома", L"Albumfarben", L"एल्बम रंग", L"专辑颜色", L"專輯色彩", L"Colores del álbum", L"Couleurs de l'album", L"Cores do álbum", L"Colori dell'album", L"Kolory albumu", L"Albüm renkleri", L"アルバムの色", L"앨범 색상" },
+    { L"The blurred cover behind the player and everything in its colors.", L"Розмита обкладинка позаду плеєра і все в її кольорах.", L"Размытая обложка за плеером и всё в её цветах.", L"Das unscharfe Cover hinter dem Player und alles in seinen Farben.", L"प्लेयर के पीछे धुंधला कवर और सब कुछ उसके रंगों में।", L"播放器后面是模糊封面，一切都用它的颜色。", L"播放器後方是模糊封面，一切都用它的顏色。", L"La portada desenfocada detrás del reproductor y todo en sus colores.", L"La pochette floutée derrière le lecteur et tout dans ses couleurs.", L"A capa desfocada atrás do player e tudo nas cores dela.", L"La copertina sfocata dietro il lettore e tutto nei suoi colori.", L"Rozmyta okładka za odtwarzaczem i wszystko w jej kolorach.", L"Oynatıcının arkasında bulanık kapak ve her şey onun renklerinde.", L"プレーヤーの後ろにぼかしたカバー、すべてがその色に。", L"플레이어 뒤의 흐린 커버와 그 색으로 된 모든 것." },
+    { L"Paste settings", L"Вставити налаштування", L"Вставить настройки", L"Einstellungen einfügen", L"सेटिंग्स चिपकाएँ", L"粘贴设置", L"貼上設定", L"Pegar configuración", L"Coller les paramètres", L"Colar configurações", L"Incolla impostazioni", L"Wklej ustawienia", L"Ayarları yapıştır", L"設定を貼り付け", L"설정 붙여넣기" },
+    { L"Paste", L"Вставити", L"Вставить", L"Einfügen", L"चिपकाएँ", L"粘贴", L"貼上", L"Pegar", L"Coller", L"Colar", L"Incolla", L"Wklej", L"Yapıştır", L"貼り付け", L"붙여넣기" },
+    { L"Settings copied with \"Copy settings to clipboard\", from here or from someone else. Only what they name changes; Save keeps them.", L"Налаштування, скопійовані кнопкою копіювання, звідси або від когось іншого. Змінюється лише названe; Зберегти залишає їх.", L"Настройки, скопированные кнопкой копирования, отсюда или от кого-то ещё. Меняется только названное; Сохранить оставляет их.", L"Mit dem Kopieren-Knopf kopierte Einstellungen, von hier oder von jemand anderem. Nur Genanntes ändert sich; Speichern behält sie.", L"कॉपी बटन से कॉपी की गई सेटिंग्स, यहाँ से या किसी और से। केवल नामित बदलती हैं; सहेजें उन्हें रखता है।", L"用复制按钮复制的设置，来自这里或别人。只改其中列出的；保存即保留。", L"以複製按鈕複製的設定，來自這裡或別人。只改其中列出的；儲存即保留。", L"Configuración copiada con el botón de copiar, de aquí o de otra persona. Solo cambia lo que nombra; Guardar la conserva.", L"Paramètres copiés avec le bouton de copie, d'ici ou de quelqu'un d'autre. Seul ce qu'ils nomment change ; Enregistrer les garde.", L"Configurações copiadas com o botão de copiar, daqui ou de outra pessoa. Só muda o que elas citam; Salvar as mantém.", L"Impostazioni copiate con il pulsante di copia, da qui o da altri. Cambia solo ciò che nominano; Salva le mantiene.", L"Ustawienia skopiowane przyciskiem kopiowania, stąd lub od kogoś innego. Zmienia się tylko to, co wymieniają; Zapisz je zachowuje.", L"Kopyala düğmesiyle kopyalanan ayarlar, buradan ya da başkasından. Yalnızca adı geçenler değişir; Kaydet onları korur.", L"コピー ボタンでコピーした設定 (ここからでも他の人からでも)。書かれたものだけ変わり、保存で残ります。", L"복사 버튼으로 복사한 설정(여기서 또는 다른 사람에게서). 적힌 것만 바뀌고 저장하면 유지됩니다." },
+    { L"Settings taken:", L"Застосовано налаштувань:", L"Применено настроек:", L"Übernommene Einstellungen:", L"ली गई सेटिंग्स:", L"已采用的设置：", L"已採用的設定：", L"Ajustes aplicados:", L"Paramètres appliqués :", L"Configurações aplicadas:", L"Impostazioni applicate:", L"Zastosowane ustawienia:", L"Alınan ayarlar:", L"取り込んだ設定:", L"적용된 설정:" },
+    { L"Press Save to keep them, or close without saving to undo.", L"Натисніть «Зберегти», щоб залишити їх, або закрийте без збереження, щоб скасувати.", L"Нажмите «Сохранить», чтобы оставить их, или закройте без сохранения, чтобы отменить.", L"Speichern behält sie, Schließen ohne Speichern macht es rückgängig.", L"उन्हें रखने के लिए सहेजें दबाएँ, या बिना सहेजे बंद करके पूर्ववत करें।", L"按保存保留，或不保存直接关闭以撤销。", L"按儲存保留，或不儲存直接關閉以復原。", L"Pulsa Guardar para conservarlos o cierra sin guardar para deshacer.", L"Appuyez sur Enregistrer pour les garder, ou fermez sans enregistrer pour annuler.", L"Pressione Salvar para mantê-las ou feche sem salvar para desfazer.", L"Premi Salva per mantenerle o chiudi senza salvare per annullare.", L"Naciśnij Zapisz, aby je zachować, lub zamknij bez zapisywania, aby cofnąć.", L"Korumak için Kaydet'e basın ya da geri almak için kaydetmeden kapatın.", L"残すには保存を、元に戻すには保存せずに閉じてください。", L"유지하려면 저장을, 되돌리려면 저장하지 않고 닫으세요." },
+    { L"There were no settings of this mod in the clipboard. Copy them with \"Copy settings to clipboard\" first.", L"У буфері обміну немає налаштувань цього мода. Спершу скопіюйте їх кнопкою копіювання.", L"В буфере обмена нет настроек этого мода. Сначала скопируйте их кнопкой копирования.", L"In der Zwischenablage sind keine Einstellungen dieses Mods. Kopieren Sie sie zuerst.", L"क्लिपबोर्ड में इस मॉड की कोई सेटिंग नहीं थी। पहले उन्हें कॉपी करें।", L"剪贴板里没有这个模组的设置。请先复制它们。", L"剪貼簿裡沒有這個模組的設定。請先複製它們。", L"No había ajustes de este mod en el portapapeles. Cópialos primero.", L"Le presse-papiers ne contenait aucun paramètre de ce mod. Copiez-les d'abord.", L"Não havia configurações deste mod na área de transferência. Copie-as primeiro.", L"Negli appunti non c'erano impostazioni di questa mod. Copiale prima.", L"W schowku nie było ustawień tego moda. Najpierw je skopiuj.", L"Panoda bu modun ayarı yoktu. Önce onları kopyalayın.", L"クリップボードにこの MOD の設定がありませんでした。先にコピーしてください。", L"클립보드에 이 모드의 설정이 없었습니다. 먼저 복사하세요." },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
@@ -27163,6 +27207,140 @@ static void AttachBugReportForm(wuxc::Button const& openBtn) {
     });
 }
 
+// Settings in the YAML "Copy settings to clipboard" writes (from this PC or
+// shared by someone), taken as edits: what the text names changes, the rest
+// stays, names this version doesn't know are skipped. Save keeps them; closing
+// without saving drops them. Returns how many settings it took.
+static int ImportSettingsText(const std::wstring& text) {
+    auto trim = [](std::wstring v) {
+        const size_t a = v.find_first_not_of(L" \t\r"), b = v.find_last_not_of(L" \t\r");
+        return a == std::wstring::npos ? std::wstring() : v.substr(a, b - a + 1);
+    };
+    auto unquote = [&](std::wstring v) {
+        v = trim(v);
+        if (v.size() >= 2 && v.front() == L'\'' && v.back() == L'\'') {
+            std::wstring o;
+            for (size_t i = 1; i + 1 < v.size(); i++) { o += v[i]; if (v[i] == L'\'' && v[i + 1] == L'\'') i++; }
+            return o;
+        }
+        if (v.size() >= 2 && v.front() == L'"' && v.back() == L'"') return v.substr(1, v.size() - 2);
+        return v;
+    };
+    std::map<std::wstring, std::wstring> values;
+    std::map<std::wstring, std::vector<std::wstring>> lists;
+    std::map<std::wstring, std::vector<std::array<std::wstring, 3>>> actions;
+    std::vector<std::pair<int, std::wstring>> stack;   // indent, name
+    std::wstring listKey;
+    int listIndent = -1;
+    size_t at = 0;
+    while (at <= text.size()) {
+        const size_t end = std::min(text.find(L'\n', at), text.size());
+        std::wstring line = text.substr(at, end - at);
+        at = end + 1;
+        if (!line.empty() && line.back() == L'\r') line.pop_back();
+        const size_t first = line.find_first_not_of(L' ');
+        if (first == std::wstring::npos || line[first] == L'#') continue;
+        const int indent = (int)first;
+        std::wstring t = line.substr(first);
+        const bool item = t.rfind(L"- ", 0) == 0;
+        if (item) t = trim(t.substr(2));
+        const size_t colon = t.find(L':');
+        if (item && !listKey.empty()) {
+            if (colon != std::wstring::npos && t.substr(0, colon) == L"object") {
+                actions[listKey].push_back({ unquote(t.substr(colon + 1)), L"", L"" });
+            } else if (colon == std::wstring::npos) {
+                lists[listKey].push_back(unquote(t));
+            }
+            continue;
+        }
+        if (item || colon == std::wstring::npos) continue;
+        const std::wstring name = trim(t.substr(0, colon)), value = trim(t.substr(colon + 1));
+        // an action's other fields, under its "- object:" line
+        if (!listKey.empty() && indent > listIndent && (name == L"click" || name == L"action") && !actions[listKey].empty()) {
+            actions[listKey].back()[name == L"click" ? 1 : 2] = unquote(value);
+            continue;
+        }
+        while (!stack.empty() && stack.back().first >= indent) stack.pop_back();
+        std::wstring path;
+        for (auto& [i, n] : stack) path += n + L".";
+        path += name;
+        if (value.empty()) {
+            stack.push_back({ indent, name });
+            listKey = path;
+            listIndent = indent;
+        } else {
+            values[path] = unquote(value);
+            listKey.clear();
+        }
+    }
+
+    int taken = 0;
+    for (const auto& spec : SETTINGS) {
+        if (spec.kind == SettingKind::List) continue;
+        if (auto it = values.find(spec.key); it != values.end()) { SetSettingOverrideRaw(spec.key, it->second); taken++; }
+    }
+    auto takeList = [&](const std::wstring& key, const std::vector<std::wstring>& pool) {
+        auto it = lists.find(key);
+        if (it == lists.end()) return;
+        std::vector<std::wstring> order;
+        for (auto& v : it->second) if (std::find(pool.begin(), pool.end(), v) != pool.end() &&
+                                       std::find(order.begin(), order.end(), v) == order.end()) order.push_back(v);
+        for (auto& v : pool) SetSettingOverrideRaw(key + L".__item." + v, std::find(order.begin(), order.end(), v) != order.end() ? L"1" : L"0");
+        std::vector<std::wstring> full = order;
+        for (auto& v : pool) if (std::find(full.begin(), full.end(), v) == full.end()) full.push_back(v);
+        std::wstring joined;
+        for (auto& v : full) joined += (joined.empty() ? L"" : L",") + v;
+        SetSettingOverrideRaw(key + L".__order", joined);
+        taken++;
+    };
+    {
+        std::vector<std::wstring> buttons;
+        for (const auto& def : g_mediaButtonDefinitions) buttons.push_back(def.keyword);
+        takeList(L"MainSettings.MediaButtonsSettings.mediaButtons", buttons);
+        takeList(L"ContextMenuSettings.contextMenuItems",
+                 { L"repeat", L"shuffle", L"forward", L"rewind", L"next", L"prev", L"switch_sessions", L"open_app" });
+    }
+    auto takeActions = [&](const std::wstring& key, int& cards) {
+        auto it = actions.find(key);
+        if (it == actions.end() || it->second.empty()) return;
+        const int count = std::min<int>((int)it->second.size(), 20);
+        for (int i = 0; i < count; i++) {
+            const auto& a = it->second[i];
+            SetSettingOverrideRaw(key + L"[" + std::to_wstring(i) + L"].object", a[0]);
+            SetSettingOverrideRaw(key + L"[" + std::to_wstring(i) + L"].click", a[1]);
+            SetSettingOverrideRaw(key + L"[" + std::to_wstring(i) + L"].action", a[2]);
+        }
+        cards = count;
+        taken++;
+    };
+    takeActions(L"BehaviorSettings.ClickActionSettings", g_svNumClickActionCards);
+    takeActions(L"BehaviorSettings.MouseWheelActionSettings", g_svNumWheelActionCards);
+    if (taken) g_settingsDraftDirty = true;
+    return taken;
+}
+
+static std::wstring ReadClipboardText(HWND owner) {
+    std::wstring out;
+    if (!OpenClipboard(owner)) return out;
+    if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) {
+        if (const wchar_t* p = static_cast<const wchar_t*>(GlobalLock(h))) { out = p; GlobalUnlock(h); }
+    }
+    CloseClipboard();
+    return out;
+}
+
+// After an import: the player shows it, the window shows it.
+static void AfterSettingsImported(int taken) {
+    if (taken > 0) {
+        ApplySettingsLiveNow();
+        if (s_hostWnd) PostMessageW(s_hostWnd, WM_XS_REFRESH, 0, 0);
+    }
+    const std::wstring msg = taken > 0
+        ? Loc(L"Settings taken:") + L" " + std::to_wstring(taken) + L". " + Loc(L"Press Save to keep them, or close without saving to undo.")
+        : Loc(L"There were no settings of this mod in the clipboard. Copy them with \"Copy settings to clipboard\" first.");
+    MessageBoxW(s_hostWnd, msg.c_str(), Loc(L"Paste settings").c_str(), MB_OK | (taken > 0 ? MB_ICONINFORMATION : MB_ICONWARNING));
+}
+
 // What a Tools row's button does.
 static void WireActionButton(wuxc::Button const& b, const std::wstring& id) {
     using winrt::Windows::Foundation::IInspectable;
@@ -27176,6 +27354,16 @@ static void WireActionButton(wuxc::Button const& b, const std::wstring& id) {
             g_settingsDraftDirty = false;
             ApplySettingsLiveNow();
             if (s_hostWnd) PostMessageW(s_hostWnd, WM_XS_REFRESH, 0, 0);
+        });
+    } else if (id == L"paste_settings") {
+        b.Click([](IInspectable const&, wux::RoutedEventArgs const&) {
+            AfterSettingsImported(ImportSettingsText(ReadClipboardText(s_hostWnd)));
+        });
+    } else if (id.rfind(L"preset:", 0) == 0) {
+        const std::wstring which = id.substr(7);
+        b.Click([which](IInspectable const&, wux::RoutedEventArgs const&) {
+            for (const auto& pr : SETTINGS_PRESETS)
+                if (which == pr.id) AfterSettingsImported(ImportSettingsText(pr.yaml));
         });
     } else if (id == L"copy_versions") {
         b.Click([](IInspectable const& sender, wux::RoutedEventArgs const&) {
