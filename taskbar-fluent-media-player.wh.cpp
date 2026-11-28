@@ -1985,6 +1985,12 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
   - miniPlayerShadow: 50
     $name: Menu shadow (0-100)
     $description: How deep the mini player's shadow is. 0 is none.
+  - miniPlayerWidth: 0
+    $name: Menu width (px)
+    $description: 0 keeps each layout's own width. At least 280.
+  - miniPlayerSeekBarThickness: 0
+    $name: Seek bar thickness (px)
+    $description: 0 is Windows' own (2 px). Up to 10.
   - miniPlayerSeekBarGradient: true
     $name: Album gradient seek bar
     $description: Color the seek bar with two colors from the album cover, the first on the left end and the second on the right. Overrides the seek bar color while there's album art.
@@ -3139,6 +3145,8 @@ struct ModSettings {
     int          animationSpeed     = 100;   // %: the mod's own animations (AnimMs)
     bool         pressLight         = true;
     int          miniPlayerShadow   = 50;    // 0-100, 50 = the depth it always had
+    int          miniPlayerWidth    = 0;     // 0 = the layout's own
+    int          miniPlayerSeekBarThickness = 0;   // 0 = Windows' own
     bool         browserMadeCovers  = false;
     bool         smoothArtShape     = false;
     int          playerMarginTop      = 0;
@@ -3728,6 +3736,8 @@ static constexpr SettingSpec SETTINGS[] = {
     SInt(L"AnimationSettings.animationSpeed", 25, 400, &ModSettings::animationSpeed),
     SBool(L"AnimationSettings.pressLight", &ModSettings::pressLight),
     SInt(L"PlayerMenuSettings.miniPlayerShadow", 0, 100, &ModSettings::miniPlayerShadow),
+    SInt(L"PlayerMenuSettings.miniPlayerWidth", 0, 800, &ModSettings::miniPlayerWidth),
+    SInt(L"PlayerMenuSettings.miniPlayerSeekBarThickness", 0, 10, &ModSettings::miniPlayerSeekBarThickness),
     SBool(L"AppearanceSettings.AlbumArtDisplaySettings.browserMadeCovers", &ModSettings::browserMadeCovers),
     SBool(L"AppearanceSettings.AlbumArtDisplaySettings.morphArtShape", &ModSettings::smoothArtShape),
     SBool(L"NotificationSettings.showSuccessNotification", &ModSettings::showSuccessNotification),
@@ -14142,7 +14152,8 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
     const bool poster = g_settings.miniPlayerPoster, coverMode = g_settings.miniPlayerCover;
     const bool card = tile || tileSmall || pill || wave;   // built alike
     const bool compact = g_settings.miniPlayerCompact || bar || card;
-    const double width = bar ? 660 : pill ? 440 : wave ? 460 : tile ? 440 : tileSmall ? 360 : poster ? 320 : coverMode ? 340 : 360;
+    const double layoutWidth = bar ? 660 : pill ? 440 : wave ? 460 : tile ? 440 : tileSmall ? 360 : poster ? 320 : coverMode ? 340 : 360;
+    const double width = g_settings.miniPlayerWidth > 0 ? std::max(280.0, (double)g_settings.miniPlayerWidth) : layoutWidth;
     const Thickness cardPad = pill ? Thickness{ 16, 14, 28, 14 } : tileSmall ? Thickness{ 12, 12, 14, 12 } : Thickness{ 16, 16, 18, 16 };
     outer.MinWidth(width);
     outer.MaxWidth(width);
@@ -14410,6 +14421,10 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         seekSlider.Maximum(std::max(1.0, initDurSec));
         seekSlider.Value(initPosSec);
         seekSlider.IsThumbToolTipEnabled(false);
+        if (g_settings.miniPlayerSeekBarThickness > 0) try {   // "Seek bar thickness": the template's track height
+            seekSlider.Resources().Insert(winrt::box_value(L"SliderTrackThemeHeight"),
+                                          winrt::box_value((double)std::clamp(g_settings.miniPlayerSeekBarThickness, 1, 10)));
+        } catch (...) { LOG_IGNORED_EXCEPTION(); }
         seekSlider.HorizontalAlignment(HorizontalAlignment::Stretch);
         seekSlider.VerticalAlignment(VerticalAlignment::Center);
         seekSlider.IsEnabled(initCanSeek && initDuration > 0);
@@ -23257,6 +23272,10 @@ COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
                  L"Bars under the buttons that move with the music."),
         WithDesc(RowSlider(L"Menu shadow", L"PlayerMenuSettings.miniPlayerShadow", L"50", 0, 100),
                  L"0 is none."),
+        WithDesc(RowSlider(L"Menu width", L"PlayerMenuSettings.miniPlayerWidth", L"0", 0, 800),
+                 L"0 keeps each layout's own width."),
+        WithDesc(RowSlider(L"Seek bar thickness", L"PlayerMenuSettings.miniPlayerSeekBarThickness", L"0", 0, 10),
+                 L"0 is Windows' own."),
         WithDesc(RowBool(L"Bouncy opening", L"PlayerMenuSettings.miniPlayerBounce"),
                  L"Overshoots a little and settles as it opens."),
     };
@@ -23498,7 +23517,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         SettingCard interaction;
         interaction.section = L"Player";
         interaction.rows = {
-            RowText(L"Corner radius", L"AppearanceSettings.BackgroundStyleSettings.cornerRadius", L"4", true),
+            RowSlider(L"Corner radius", L"AppearanceSettings.BackgroundStyleSettings.cornerRadius", L"4", 0, 24),
             WithDesc(RowCombo(L"Player hover effect", L"AppearanceSettings.BackgroundStyleSettings.enablePlayerHoverEffect", L"auto", hoverOptions),
                      L"Highlight the player on mouse-over"),
         };
@@ -23636,7 +23655,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowCombo(L"Icon style", L"AppearanceSettings.MediaButtonsStyleSettings.iconStyle", L"fluent_outline", mediaIconStyleOptions),
             RowText(L"Button spacing", L"AppearanceSettings.MediaButtonsStyleSettings.buttonSpacing", L"0", true),
             RowSlider(L"Button icon size", L"AppearanceSettings.MediaButtonsStyleSettings.buttonIconSize", L"12", 8, 32),
-            RowText(L"Button corner radius", L"AppearanceSettings.MediaButtonsStyleSettings.buttonCornerRadius", L"4"),
+            RowSlider(L"Button corner radius", L"AppearanceSettings.MediaButtonsStyleSettings.buttonCornerRadius", L"4", 0, 20),
             RowCombo(L"Media buttons hover effect", L"AppearanceSettings.BackgroundStyleSettings.enableMediaButtonsHoverEffect", L"auto", hoverOptions),
             RowColorAlpha(L"Button color", L"AppearanceSettings.MediaButtonsStyleSettings.buttonColor", L"0 0 0$255 255 255",
                           L"Button color opacity", L"AppearanceSettings.MediaButtonsStyleSettings.buttonColorOpacity"),
@@ -23797,7 +23816,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             WithDesc(RowBool(L"Morph album art between shapes", L"AppearanceSettings.AlbumArtDisplaySettings.morphArtShape"),
                      L"A square cover stretches into a wide thumbnail and back."),
             RowSlider(L"Album art opacity", L"AppearanceSettings.AlbumArtDisplaySettings.albumArtOpacity", L"100", 0, 100),
-            RowText(L"Album art corner radius", L"AppearanceSettings.AlbumArtDisplaySettings.albumArtCornerRadius", L"4"),
+            RowSlider(L"Album art corner radius", L"AppearanceSettings.AlbumArtDisplaySettings.albumArtCornerRadius", L"4", 0, 24),
         };
         SettingCard pauseCard;
         pauseCard.title = L"Pause overlay";
@@ -24008,7 +24027,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                     RowSlider(L"Gradient balance", bgBase + L"GradientBalance", L"50", 0, 100),
                     RowSlider(L"Acrylic tint opacity", bgBase + L"AcrylicOpacity", L"50", 0, 100),
                     RowSlider(L"Mica opacity", bgBase + L"MicaOpacity", L"50", 0, 100),
-                    RowText(L"Corner radius", bgBase + L"CornerRadius", L"4", true),
+                    RowSlider(L"Corner radius", bgBase + L"CornerRadius", L"4", 0, 24),
                     RowCombo(L"Hover effect", bgBase + L"HoverEffect", L"auto", hoverOptions),
                 };
                 c.rows.insert(c.rows.end(), rest.begin(), rest.end());
@@ -25373,6 +25392,10 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Sound file (.wav)", L"Звуковий файл (.wav)", L"Звуковой файл (.wav)", L"Sounddatei (.wav)", L"ध्वनि फ़ाइल (.wav)", L"声音文件 (.wav)", L"音效檔 (.wav)", L"Archivo de sonido (.wav)", L"Fichier son (.wav)", L"Arquivo de som (.wav)", L"File audio (.wav)", L"Plik dźwiękowy (.wav)", L"Ses dosyası (.wav)", L"サウンド ファイル (.wav)", L"소리 파일(.wav)" },
     { L"The full path to a .wav file.", L"Повний шлях до файлу .wav.", L"Полный путь к файлу .wav.", L"Der vollständige Pfad zu einer .wav-Datei.", L".wav फ़ाइल का पूरा पथ।", L".wav 文件的完整路径。", L".wav 檔的完整路徑。", L"La ruta completa a un archivo .wav.", L"Le chemin complet d'un fichier .wav.", L"O caminho completo de um arquivo .wav.", L"Il percorso completo di un file .wav.", L"Pełna ścieżka do pliku .wav.", L"Bir .wav dosyasının tam yolu.", L".wav ファイルのフル パス。", L".wav 파일의 전체 경로입니다." },
     { L"Album middle", L"Середина альбому", L"Середина альбома", L"Album Mitte", L"एल्बम मध्य", L"专辑中间", L"專輯中間", L"Álbum centro", L"Album centre", L"Álbum centro", L"Album centro", L"Album środek", L"Albüm orta", L"アルバム中央", L"앨범 가운데" },
+    { L"Menu width", L"Ширина меню", L"Ширина меню", L"Menübreite", L"मेनू चौड़ाई", L"菜单宽度", L"選單寬度", L"Ancho del menú", L"Largeur du menu", L"Largura do menu", L"Larghezza del menu", L"Szerokość menu", L"Menü genişliği", L"メニューの幅", L"메뉴 너비" },
+    { L"0 keeps each layout's own width.", L"0 — власна ширина кожного макета.", L"0 — собственная ширина каждого макета.", L"0 behält die Breite des jeweiligen Layouts.", L"0 हर लेआउट की अपनी चौड़ाई रखता है।", L"0 保持每种布局自己的宽度。", L"0 保持每種版面配置自己的寬度。", L"0 mantiene el ancho propio de cada diseño.", L"0 garde la largeur propre à chaque disposition.", L"0 mantém a largura própria de cada layout.", L"0 mantiene la larghezza di ogni layout.", L"0 zachowuje szerokość danego układu.", L"0 her düzenin kendi genişliğini korur.", L"0 で各レイアウト本来の幅になります。", L"0이면 각 레이아웃의 기본 너비를 사용합니다." },
+    { L"Seek bar thickness", L"Товщина смуги перемотування", L"Толщина полосы перемотки", L"Dicke der Suchleiste", L"सीक बार की मोटाई", L"进度条粗细", L"進度列粗細", L"Grosor de la barra de búsqueda", L"Épaisseur de la barre de progression", L"Espessura da barra de busca", L"Spessore della barra di avanzamento", L"Grubość paska przewijania", L"Arama çubuğu kalınlığı", L"シーク バーの太さ", L"탐색 막대 두께" },
+    { L"0 is Windows' own.", L"0 — як у Windows.", L"0 — как в Windows.", L"0 ist die von Windows.", L"0 Windows का अपना है।", L"0 为 Windows 默认。", L"0 為 Windows 預設。", L"0 es el de Windows.", L"0 correspond à celle de Windows.", L"0 é o do Windows.", L"0 è quello di Windows.", L"0 to ustawienie Windows.", L"0 Windows'un kendisidir.", L"0 で Windows 標準。", L"0은 Windows 기본값입니다." },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },

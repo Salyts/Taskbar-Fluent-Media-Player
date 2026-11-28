@@ -61,6 +61,7 @@
 
 ### Mini player
 
+- **Menu width and seek bar thickness.** A width for the mini player (0 keeps each layout's own, at least 280) and how thick its seek bar is (0 is Windows' own).
 - **Compact layout.** A short card: a small cover next to the title and artist, then the seek bar and buttons (Mini Player Menu, "Mini player layout").
 - **More mini player layouts, sorted tall to wide.** Poster: Full with the song on the left, the times under the seek bar and play in a circle. Cover: prev and next beside the cover and play on it. Tile and Small tile: the cover on the left, the song with the icons at its right, the seek bar between its times, prev, play and next (Tile replaces Card; a saved Card opens as Tile). Pill: a rounded pill with a round cover. Wave: no cover, the song over a large waveform seek bar.
 - **Mini player transparency for Acrylic and Mica.** A Menu transparency slider (0 is Windows' own look) for the two materials, which had no way to see more through them.
@@ -79,6 +80,7 @@
 
 ### Settings window
 
+- Corner radius is a slider everywhere (player, detached parts, buttons, album art), 0 to 24, so a typo can't bend the shapes.
 - **A nicer "loaded" notice.** "Show success notification" is a small bubble over the player with a check mark that goes away by itself, instead of a message box with an alert sound. Its sound: Windows' notification chime, none, or your own .wav file.
 - The taskbar copy on the Layout page shows your tray's real app icons instead of gray squares, photographed from the taskbar while the window is open.
 - **Gradients in every color picker.** Pick Gradient under Fill: a bar from one color to the other with a dot at each end; click a dot and pick its color as usual (presets, spectrum or typed). "Album gradient" is a preset. Text, icons, the progress bar, the seek bar, the visualizer, backgrounds and the clock all draw it; the settings window's own colors, which Windows draws, stay one color. In Windhawk a gradient is written first>second, like 255 0 0>0 0 255. This replaces the separate Album gradient, Two colors and Second color rows, the visualizer's Custom gradient mode and the backgrounds' two gradient colors (Gradient keeps its angle and balance), and settings that used them carry over. The unplayed bars of a visualizer seek bar take a gradient too.
