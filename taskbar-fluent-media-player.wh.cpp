@@ -987,7 +987,14 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - weatherShowCondition: true
       #! $showIf: {weatherEnabled: true}
       $name: Show the condition
-      $description: The line under the temperature ("Mostly cloudy").
+      $description: The line under the temperature ("Mostly cloudy"), when it shows the temperature too.
+    - weatherLook: full
+      #! $showIf: {weatherEnabled: true}
+      $name: What it shows
+      $options:
+      - full: Icon, temperature and condition
+      - temp: Icon and temperature
+      - icon: Icon only
     - weatherPosition: "tray_left"
       #! $showIf: {weatherEnabled: true}
       $name: Weather position
@@ -3221,6 +3228,7 @@ struct ModSettings {
     DetachedBackgroundSettings vizDetachedBg;
     bool         weatherEnabled      = false;
     bool         weatherShowCondition = true;
+    int          weatherLook          = 0;   // 0 icon, temperature and condition; 1 icon and temperature; 2 icon only
     bool         weatherOnlyWhenIdle  = false;
     bool         weatherReplacesPlayer = false;
     PlayerPosition weatherPosition   = PlayerPosition::TrayLeft;
@@ -3532,6 +3540,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"MainSettings.VisualizerFunctionsSettings.vizDetached", &ModSettings::vizDetached),
     SBool(L"MainSettings.WeatherSetting.weatherEnabled", &ModSettings::weatherEnabled),
     SBool(L"MainSettings.WeatherSetting.weatherShowCondition", &ModSettings::weatherShowCondition),
+    SStr(L"MainSettings.WeatherSetting.weatherLook", L"full"),
     SBool(L"MainSettings.WeatherSetting.weatherOnlyWhenIdle", &ModSettings::weatherOnlyWhenIdle),
     SBool(L"MainSettings.WeatherSetting.weatherReplacesPlayer", &ModSettings::weatherReplacesPlayer),
     SStr(L"MainSettings.WeatherSetting.weatherPosition", L"tray_left"),
@@ -4096,6 +4105,11 @@ COLD_UNOPTIMIZED static void LoadSettings() {
         g_settings.miniPlayerCover   = layout == L"cover";
         g_settings.miniPlayerPill    = layout == L"pill";
         g_settings.miniPlayerWave    = layout == L"wave";
+    }
+    {
+        const std::wstring look = Str(L"MainSettings.WeatherSetting.weatherLook", L"full");
+        g_settings.weatherLook = look == L"icon" ? 2 : look == L"temp" ? 1 : 0;
+        if (g_settings.weatherLook == 0 && !g_settings.weatherShowCondition) g_settings.weatherLook = 1;   // the older switch
     }
     {
         const std::wstring align = Str(L"MainSettings.TextAreaSetting.infoTextAlign", L"auto");
@@ -7582,6 +7596,7 @@ static Brush MakeBackgroundBrushFromParams(const BackgroundStyleParams& p) {
     auto color1 = ParseColorWithThemeSupport(p.solidColor, opacity);
     auto color2 = ParseColorWithSpecialValues(p.solidColor2, opacity);
     auto gradientColor2 = ParseColorWithSpecialValues(p.gradientColor2, opacity);
+    ColorSettingEnds(p.solidColor2, opacity, color2, gradientColor2);   // "Gradient" is one gradient color now; older ones had two
 
     if (t == BackgroundType::Gradient) {
         try {
@@ -13586,7 +13601,7 @@ static Grid BuildMiniPlayerVisualizer() {
 // across it instead of whole bars switching. `progress` says how far (0-1).
 // As many bars as fit, one per 5 px (up to `maxCount`): a bar as narrow as a
 // short title had no room for 32 and showed none.
-struct SeekBarColors { winrt::Windows::UI::Color left{}, right{}, rest{}; };
+struct SeekBarColors { winrt::Windows::UI::Color left{}, right{}, rest{}, rest2{}; };   // rest..rest2: the unplayed part, left to right
 static Grid BuildSeekBars(int maxCount, double height, double minBar,
                           std::function<double()> progress, std::function<SeekBarColors()> colors) {
     Grid strip;
@@ -13655,16 +13670,17 @@ static Grid BuildSeekBars(int maxCount, double height, double minBar,
             const double h = std::round((minBar + bar.peak * (height - minBar)) * 2.0) / 2.0;
             const double split = std::round(std::clamp(p * count - i, 0.0, 1.0) * 100.0) / 100.0;
             const auto played = VizLerpColor(c.left, c.right, t);
+            const auto rest = VizLerpColor(c.rest, c.rest2, t);
             try {
                 if (std::abs(bar.r.Height() - h) > 0.4) bar.r.Height(h);
-                if (split != bar.split || played != bar.played || c.rest != bar.rest) {
-                    bar.split = split; bar.played = played; bar.rest = c.rest;
+                if (split != bar.split || played != bar.played || rest != bar.rest) {
+                    bar.split = split; bar.played = played; bar.rest = rest;
                     bar.stops.GetAt(0).Color(played);
                     bar.stops.GetAt(1).Color(played);
                     bar.stops.GetAt(1).Offset(split);
-                    bar.stops.GetAt(2).Color(c.rest);
+                    bar.stops.GetAt(2).Color(rest);
                     bar.stops.GetAt(2).Offset(split);
-                    bar.stops.GetAt(3).Color(c.rest);
+                    bar.stops.GetAt(3).Color(rest);
                 }
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
         }
@@ -13690,7 +13706,9 @@ static Grid BuildMiniSeekVisualizer(double height = 26.0) {
         [] {
             SeekBarColors c;
             MiniSeekEndColors(c.left, c.right);
-            c.rest = ParseColorWithSpecialValues(g_settings.miniPlayerSeekBarTrackColor, OpacityToAlpha(g_settings.miniPlayerSeekBarTrackOpacity));
+            const BYTE a = OpacityToAlpha(g_settings.miniPlayerSeekBarTrackOpacity);
+            if (!ColorSettingEnds(g_settings.miniPlayerSeekBarTrackColor, a, c.rest, c.rest2))
+                c.rest = c.rest2 = ParseColorWithSpecialValues(g_settings.miniPlayerSeekBarTrackColor, a);
             return c;
         });
     strip.Name(L"FluentMediaMiniPlayerSeekVisualizer");
@@ -15613,7 +15631,9 @@ static Grid BuildMainProgressVisualizer(Border const& fill, double height) {
         [] {
             SeekBarColors c;
             MainProgressColors(c.left, c.right);
-            c.rest = ParseColorWithSpecialValues(g_settings.progressBarTrackColor, OpacityToAlpha(g_settings.progressBarTrackOpacity));
+            const BYTE a = OpacityToAlpha(g_settings.progressBarTrackOpacity);
+            if (!ColorSettingEnds(g_settings.progressBarTrackColor, a, c.rest, c.rest2))
+                c.rest = c.rest2 = ParseColorWithSpecialValues(g_settings.progressBarTrackColor, a);
             return c;
         });
     strip.Name(L"FluentMedia_ProgressBarVisualizer");
@@ -19844,6 +19864,11 @@ static void RemoveDetachedViz() {
 struct WeatherInfo { std::wstring temp, condition, icon; int64_t readAt = 0; };   // readAt: Unix time
 static std::mutex g_weatherMtx;
 [[clang::no_destroy]] static WeatherInfo g_weather;
+// The Widgets button's own icon picture. It's online, and mods don't fetch
+// anything, but Windows has loaded it already: a weather part on the same
+// taskbar thread shows that same picture. Elsewhere it gets a glyph.
+[[clang::no_destroy]] static winrt::weak_ref<Media::ImageSource> g_weatherIconSource;
+static DWORD g_weatherIconThread = 0;
 
 static bool WeatherAvailable() {
     static constexpr int64_t MAX_AGE_S = 2 * 3600;   // older than this isn't the weather any more
@@ -19857,8 +19882,11 @@ static bool WeatherAvailable() {
 // only what's inside it is judged.
 static void CollectWeatherTexts(DependencyObject const& n, std::vector<TextBlock>& out, int depth) {
     if (!n || depth > 16 || out.size() >= 16) return;
+    // The panel the mod itself makes see-through to hide Widgets (SetWidgetsHiddenLook)
+    // still holds the live weather: only Windows' own hiding counts.
     if (depth > 0)
-        if (auto el = n.try_as<UIElement>(); el && (el.Visibility() == Visibility::Collapsed || el.Opacity() < 0.01)) return;
+        if (auto el = n.try_as<FrameworkElement>(); el && (el.Visibility() == Visibility::Collapsed ||
+                (el.Opacity() < 0.01 && el.Name() != L"ExperienceToggleButtonRootPanel"))) return;
     if (auto t = n.try_as<TextBlock>()) {
         std::wstring s = t.Text().c_str();
         bool plain = !s.empty();
@@ -19869,18 +19897,23 @@ static void CollectWeatherTexts(DependencyObject const& n, std::vector<TextBlock
     for (int i = 0; i < c && out.size() < 16; i++) CollectWeatherTexts(VisualTreeHelper::GetChild(n, i), out, depth + 1);
 }
 
-static std::wstring FindWeatherIconUri(DependencyObject const& n, int depth) {
+static std::wstring FindWeatherIconUri(DependencyObject const& n, int depth, Media::ImageSource* source = nullptr) {
     if (!n || depth > 16) return {};
     if (auto img = n.try_as<Controls::Image>()) {
         try {
             auto src = img.Source();
-            if (auto bmp = src.try_as<BitmapImage>(); bmp && bmp.UriSource()) return bmp.UriSource().ToString().c_str();
-            if (auto svg = src.try_as<SvgImageSource>(); svg && svg.UriSource()) return svg.UriSource().ToString().c_str();
+            std::wstring uri;
+            if (auto bmp = src.try_as<BitmapImage>(); bmp && bmp.UriSource()) uri = bmp.UriSource().ToString().c_str();
+            else if (auto svg = src.try_as<SvgImageSource>(); svg && svg.UriSource()) uri = svg.UriSource().ToString().c_str();
+            if (!uri.empty()) {
+                if (source) *source = src;
+                return uri;
+            }
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
     }
     const int c = VisualTreeHelper::GetChildrenCount(n);
     for (int i = 0; i < c; i++) {
-        auto r = FindWeatherIconUri(VisualTreeHelper::GetChild(n, i), depth + 1);
+        auto r = FindWeatherIconUri(VisualTreeHelper::GetChild(n, i), depth + 1, source);
         if (!r.empty()) return r;
     }
     return {};
@@ -19915,6 +19948,7 @@ static void LoadLastWeather() {
 static void ReadWeatherOnThread(void*) {
     LoadLastWeather();
     WeatherInfo w;
+    Media::ImageSource iconSource{ nullptr };
     try {
         HWND primary = FindPrimaryTaskbarWnd();
         auto xr = primary ? GetTaskbarXamlRoot(primary) : nullptr;
@@ -19938,7 +19972,7 @@ static void ReadWeatherOnThread(void*) {
                 // Its icon: the image next to it, not a news story's.
                 for (DependencyObject up = VisualTreeHelper::GetParent(texts[i]); up && w.icon.empty();
                      up = VisualTreeHelper::GetParent(up)) {
-                    w.icon = FindWeatherIconUri(up, 0);
+                    w.icon = FindWeatherIconUri(up, 0, &iconSource);
                     if (up == widgets) break;
                 }
                 break;
@@ -19946,6 +19980,11 @@ static void ReadWeatherOnThread(void*) {
         }
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
     if (w.temp.empty()) return;   // showing something else right now: keep the last weather
+    if (iconSource) {
+        std::lock_guard<std::mutex> lk(g_weatherMtx);
+        g_weatherIconSource = winrt::make_weak(iconSource);
+        g_weatherIconThread = GetCurrentThreadId();
+    }
     w.readAt = (int64_t)time(nullptr);
     static int64_t s_savedAt = 0;
     bool save = w.readAt - s_savedAt >= 1800;   // so its age is right after a restart
@@ -19965,6 +20004,7 @@ static void PaintWeather(FrameworkElement const& host) {
     WeatherInfo w;
     { std::lock_guard<std::mutex> lk(g_weatherMtx); w = g_weather; }
     try {
+        const int look = g_settings.weatherLook;
         if (auto t = FindChildByName(host, L"FluentMedia_WeatherTemp").try_as<TextBlock>()) {
             t.Text(winrt::hstring{ w.temp });
             t.Foreground(TextBrush());
@@ -19972,20 +20012,48 @@ static void PaintWeather(FrameworkElement const& host) {
         if (auto t = FindChildByName(host, L"FluentMedia_WeatherCondition").try_as<TextBlock>()) {
             t.Text(winrt::hstring{ w.condition });
             t.Foreground(ArtistBrush());
-            t.Visibility(g_settings.weatherShowCondition && !w.condition.empty() ? Visibility::Visible : Visibility::Collapsed);
+            t.Visibility(look == 0 && !w.condition.empty() ? Visibility::Visible : Visibility::Collapsed);
         }
+        if (auto box = FindChildByName(host, L"FluentMedia_WeatherText"))
+            box.Visibility(look == 2 ? Visibility::Collapsed : Visibility::Visible);
+        ToolTipService::SetToolTip(host, winrt::box_value(winrt::hstring{
+            w.temp.empty() ? Loc(L"Weather") : w.condition.empty() ? w.temp : w.temp + L"  " + w.condition }));
         auto glyph = FindChildByName(host, L"FluentMedia_WeatherGlyph");
         auto img = FindChildByName(host, L"FluentMedia_WeatherIcon").try_as<Controls::Image>();
         if (img) {
+            Media::ImageSource shared{ nullptr };
+            {
+                std::lock_guard<std::mutex> lk(g_weatherMtx);
+                if (g_weatherIconThread == GetCurrentThreadId()) shared = g_weatherIconSource.get();
+            }
             const std::wstring shown = winrt::unbox_value_or<winrt::hstring>(img.Tag(), L"").c_str();
-            // Only a local icon: an online one isn't fetched (mods don't go online).
-            if (w.icon != shown && !w.icon.empty() && w.icon.rfind(L"http", 0) != 0) {
-                img.Tag(winrt::box_value(winrt::hstring{ w.icon }));
-                winrt::Windows::Foundation::Uri uri{ winrt::hstring{ w.icon } };
-                auto weakGlyph = winrt::make_weak(glyph);
-                auto hideGlyph = [weakGlyph](auto const&, auto const&) { if (auto g = weakGlyph.get()) g.Visibility(Visibility::Collapsed); };
-                if (w.icon.find(L".svg") != std::wstring::npos) { SvgImageSource svg(uri); svg.Opened(hideGlyph); img.Source(svg); }
-                else { BitmapImage bmp(uri); bmp.ImageOpened(hideGlyph); img.Source(bmp); }
+            if (shared) {
+                // Widgets' own picture, loaded by Windows already.
+                if (img.Source() != shared) {
+                    img.Tag(winrt::box_value(winrt::hstring{ w.icon }));
+                    img.Source(shared);
+                }
+                const auto bmp = shared.try_as<BitmapImage>();
+                if (!bmp || bmp.PixelWidth() > 0) { if (glyph) glyph.Visibility(Visibility::Collapsed); }
+                else if (w.icon != shown) {
+                    auto weakGlyph = winrt::make_weak(glyph);
+                    bmp.ImageOpened([weakGlyph](auto const&, auto const&) { if (auto g = weakGlyph.get()) g.Visibility(Visibility::Collapsed); });
+                }
+            } else if (!w.icon.empty() && w.icon.rfind(L"http", 0) != 0) {
+                // A local icon file.
+                if (w.icon != shown) {
+                    img.Tag(winrt::box_value(winrt::hstring{ w.icon }));
+                    winrt::Windows::Foundation::Uri uri{ winrt::hstring{ w.icon } };
+                    auto weakGlyph = winrt::make_weak(glyph);
+                    auto hideGlyph = [weakGlyph](auto const&, auto const&) { if (auto g = weakGlyph.get()) g.Visibility(Visibility::Collapsed); };
+                    if (w.icon.find(L".svg") != std::wstring::npos) { SvgImageSource svg(uri); svg.Opened(hideGlyph); img.Source(svg); }
+                    else { BitmapImage bmp(uri); bmp.ImageOpened(hideGlyph); img.Source(bmp); }
+                }
+            } else if (img.Source()) {
+                // Nothing this thread can show: the glyph, not a picture of older weather.
+                img.Source(nullptr);
+                img.Tag(winrt::box_value(winrt::hstring{}));
+                if (glyph) glyph.Visibility(Visibility::Visible);
             }
         }
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -20031,7 +20099,14 @@ static FrameworkElement BuildWeatherContainer() {
     text.Children().Append(temp);
     text.Children().Append(cond);
     Border textBox;
+    textBox.Name(L"FluentMedia_WeatherText");
     textBox.Child(text);
+    if (g_settings.weatherLook == 2) {   // icon only: a little bigger, and square room around it
+        icon.Width(28); icon.Height(28);
+        sun.FontSize(18);
+        row.Margin({ 2, 0, 2, 0 });
+        textBox.Visibility(Visibility::Collapsed);
+    }
     if (IsSidebarMode()) {
         // A vertical taskbar: the icon on top and the text turned like the
         // player's, which wouldn't fit across the strip.
@@ -20049,7 +20124,6 @@ static FrameworkElement BuildWeatherContainer() {
         e.Handled(true);
         OpenWidgetsBoard();
     });
-    ToolTipService::SetToolTip(host, winrt::box_value(winrt::hstring{ Loc(L"Weather") }));
     // Read now if this is the primary taskbar's thread; otherwise the timer does it shortly.
     HWND primary = FindPrimaryTaskbarWnd();
     if (primary && GetWindowThreadProcessId(primary, nullptr) == GetCurrentThreadId()) ReadWeatherOnThread(nullptr);
@@ -22674,6 +22748,26 @@ static void FoldLegacyGradients() {
         SetSettingOverrideRaw(l.album, L"0");
         SetSettingOverrideRaw(l.two, L"0");
     }
+    // Backgrounds' "Gradient": its two colors become one gradient color.
+    static const wchar_t* const GRADIENT_BACKGROUNDS[][2] = {
+        { L"AppearanceSettings.BackgroundStyleSettings.solidColor2", L"AppearanceSettings.BackgroundStyleSettings.gradientColor2" },
+        { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundColor2", L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundGradientColor2" },
+        { L"MainSettings.TextAreaSetting.infoDetachedBackgroundColor2", L"MainSettings.TextAreaSetting.infoDetachedBackgroundGradientColor2" },
+        { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundColor2", L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundGradientColor2" },
+        { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundColor2", L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundGradientColor2" },
+        { L"MainSettings.WeatherSetting.weatherBackgroundColor2", L"MainSettings.WeatherSetting.weatherBackgroundGradientColor2" },
+        { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundColor2", L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientColor2" },
+    };
+    for (auto& pair : GRADIENT_BACKGROUNDS) {
+        const std::wstring first = str(pair[0], L"35 35 35");
+        if (first.find(L'>') == std::wstring::npos)
+            SetSettingOverrideRaw(pair[0], JoinGradient(first, str(pair[1], L"128 128 128")));
+    }
+    // Weather: "Show the condition" off is "Icon and temperature".
+    if (!on(L"MainSettings.WeatherSetting.weatherShowCondition") && str(L"MainSettings.WeatherSetting.weatherLook", L"full") == L"full") {
+        SetSettingOverrideRaw(L"MainSettings.WeatherSetting.weatherLook", L"temp");
+        SetSettingOverrideRaw(L"MainSettings.WeatherSetting.weatherShowCondition", L"1");
+    }
     const wchar_t* MODE = L"AppearanceSettings.VisualizerStyleSettings.vizColorMode";
     const wchar_t* VIZ = L"AppearanceSettings.VisualizerStyleSettings.vizColor";
     const std::wstring mode = str(MODE, L"solid");
@@ -22783,9 +22877,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                      L"Surface style drawn behind the player"),
             RowColorAlpha(L"Solid color", L"AppearanceSettings.BackgroundStyleSettings.solidColor", L"35 35 35",
                           L"Solid opacity", L"AppearanceSettings.BackgroundStyleSettings.solidOpacity"),
-            RowColorAlpha(L"Solid color 2", L"AppearanceSettings.BackgroundStyleSettings.solidColor2", L"35 35 35",
-                          L"Solid opacity", L"AppearanceSettings.BackgroundStyleSettings.solidOpacity"),
-            RowColorAlpha(L"Gradient color 2", L"AppearanceSettings.BackgroundStyleSettings.gradientColor2", L"128 128 128",
+            RowColorAlpha(L"Gradient", L"AppearanceSettings.BackgroundStyleSettings.solidColor2", L"35 35 35>128 128 128",
                           L"Solid opacity", L"AppearanceSettings.BackgroundStyleSettings.solidOpacity"),
             RowSlider(L"Gradient angle", L"AppearanceSettings.BackgroundStyleSettings.gradientAngle", L"50", 0, 360),
             RowSlider(L"Gradient balance", L"AppearanceSettings.BackgroundStyleSettings.gradientBalance", L"50", 0, 100),
@@ -23296,9 +23388,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                     RowCombo(L"Background type", bgBase + L"Type", L"inherit", detachedBgTypeOptions),
                     RowColorAlpha(L"Background color", bgBase + L"Color", L"35 35 35",
                                   L"Background opacity", bgBase + L"Opacity"),
-                    RowColorAlpha(L"Gradient color 1", bgBase + L"Color2", L"35 35 35",
-                                  L"Background opacity", bgBase + L"Opacity"),
-                    RowColorAlpha(L"Gradient color 2", bgBase + L"GradientColor2", L"128 128 128",
+                    RowColorAlpha(L"Gradient", bgBase + L"Color2", L"35 35 35>128 128 128",
                                   L"Background opacity", bgBase + L"Opacity"),
                     RowSlider(L"Gradient angle", bgBase + L"GradientAngle", L"50", 0, 360),
                     RowSlider(L"Gradient balance", bgBase + L"GradientBalance", L"50", 0, 100),
@@ -23350,7 +23440,10 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             WithDesc(RowBool(L"Show weather", L"MainSettings.WeatherSetting.weatherEnabled"),
                      L"The weather from the Widgets button, placed anywhere. Click it to open Widgets."),
             L"The player hides and the weather shows in its spot until music plays again.",
-            { RowBool(L"Show the condition", L"MainSettings.WeatherSetting.weatherShowCondition") });
+            { WithDesc(RowCombo(L"What it shows", L"MainSettings.WeatherSetting.weatherLook", L"full",
+                                { {L"full", L"Icon, temperature and condition"}, {L"temp", L"Icon and temperature"},
+                                  {L"icon", L"Icon only"} }),
+                       L"Hover it for the temperature and condition.") });
         SettingCard clockCard = widgetCard(L"Clock", L"MainSettings.ClockWidgetSetting.clockWidget",
             WithDesc(RowBool(L"Show clock", L"MainSettings.ClockWidgetSetting.clockWidgetEnabled"),
                      L"The time and date in Windows' own format, placed anywhere. Click it to open the calendar."),
@@ -24603,6 +24696,10 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Fill", L"Заливка", L"Заливка", L"Füllung", L"भराव", L"填充", L"填滿", L"Relleno", L"Remplissage", L"Preenchimento", L"Riempimento", L"Wypełnienie", L"Dolgu", L"塗りつぶし", L"채우기" },
     { L"Start color", L"Початковий колір", L"Начальный цвет", L"Startfarbe", L"आरंभ रंग", L"起始颜色", L"起始色彩", L"Color inicial", L"Couleur de début", L"Cor inicial", L"Colore iniziale", L"Kolor początkowy", L"Başlangıç rengi", L"開始色", L"시작 색" },
     { L"End color", L"Кінцевий колір", L"Конечный цвет", L"Endfarbe", L"अंत रंग", L"结束颜色", L"結束色彩", L"Color final", L"Couleur de fin", L"Cor final", L"Colore finale", L"Kolor końcowy", L"Bitiş rengi", L"終了色", L"끝 색" },
+    { L"Icon, temperature and condition", L"Значок, температура й погода", L"Значок, температура и погода", L"Symbol, Temperatur und Wetterlage", L"आइकन, तापमान और मौसम", L"图标、温度和天气", L"圖示、溫度和天氣", L"Icono, temperatura y estado", L"Icône, température et conditions", L"Ícone, temperatura e condição", L"Icona, temperatura e condizioni", L"Ikona, temperatura i warunki", L"Simge, sıcaklık ve hava durumu", L"アイコン、気温、天気", L"아이콘, 온도 및 날씨" },
+    { L"Icon and temperature", L"Значок і температура", L"Значок и температура", L"Symbol und Temperatur", L"आइकन और तापमान", L"图标和温度", L"圖示和溫度", L"Icono y temperatura", L"Icône et température", L"Ícone e temperatura", L"Icona e temperatura", L"Ikona i temperatura", L"Simge ve sıcaklık", L"アイコンと気温", L"아이콘 및 온도" },
+    { L"Icon only", L"Лише значок", L"Только значок", L"Nur Symbol", L"केवल आइकन", L"仅图标", L"僅圖示", L"Solo icono", L"Icône seule", L"Somente ícone", L"Solo icona", L"Tylko ikona", L"Yalnızca simge", L"アイコンのみ", L"아이콘만" },
+    { L"Hover it for the temperature and condition.", L"Наведіть, щоб побачити температуру й погоду.", L"Наведите, чтобы увидеть температуру и погоду.", L"Zeigen Sie darauf für Temperatur und Wetterlage.", L"तापमान और मौसम के लिए उस पर होवर करें।", L"悬停即可查看温度和天气。", L"暫留即可查看溫度和天氣。", L"Pasa el puntero por encima para ver la temperatura y el estado.", L"Survolez-la pour voir la température et les conditions.", L"Passe o ponteiro para ver a temperatura e a condição.", L"Passaci sopra per temperatura e condizioni.", L"Najedź na nią, aby zobaczyć temperaturę i warunki.", L"Sıcaklık ve hava durumu için üzerine gelin.", L"ポイントすると気温と天気が表示されます。", L"마우스를 올리면 온도와 날씨가 표시됩니다." },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
@@ -28298,12 +28395,14 @@ static wuxc::Border MakeLpPlaceholder(int part, double w, double h, bool live) {
             WeatherInfo wi;
             { std::lock_guard<std::mutex> lk(g_weatherMtx); wi = g_weather; }
             row.Children().Append(LpGlyph(L"\uE706", ih * 0.5));
+            const std::wstring look = RuleCurrentValue(L"MainSettings.WeatherSetting.weatherLook");
+            if (look == L"icon") break;
             wuxc::StackPanel two;
             two.VerticalAlignment(wux::VerticalAlignment::Center);
             wuxc::TextBlock a; a.Text(winrt::hstring{ wi.temp.empty() ? std::wstring(L"18\u00B0") : wi.temp });
             a.FontSize(std::max(7.0, ih * 0.36)); a.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
             two.Children().Append(a);
-            if (ih >= 18) {
+            if (ih >= 18 && look != L"temp") {
                 wuxc::TextBlock b2; b2.Text(winrt::hstring{ wi.condition.empty() ? Loc(L"Weather") : wi.condition });
                 b2.FontSize(std::max(6.0, ih * 0.3)); b2.Opacity(0.7); b2.TextTrimming(wux::TextTrimming::CharacterEllipsis);
                 b2.MaxWidth(std::max(10.0, w - ih - 20));

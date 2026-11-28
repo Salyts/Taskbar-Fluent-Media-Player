@@ -4,6 +4,7 @@
 
 ### Weather
 
+- **Icon only.** "What it shows" for the weather part: icon, temperature and condition; icon and temperature; or just the icon, with the rest when you hover it.
 - **Weather part.** Settings, Custom widgets: the icon, temperature and condition from the Windows Widgets button as a part of its own, placed anywhere like the other parts, on any monitor, with its own background. Click it to open Widgets. It reads what the Widgets button shows, so nothing goes online; Widgets has to be on in Windows, and the Custom widgets page has a Turn on button when it isn't. On a vertical taskbar the icon sits on top and the text turns like the player's.
 - **Weather only when nothing plays.** The weather part hides while music plays and comes back when it stops.
 - **Weather takes the player's place.** While nothing plays (for 2.5 seconds, so a skip doesn't count), the player hides and the weather shows in its spot; music brings the player back. It uses the player's position and monitor.
@@ -71,7 +72,7 @@
 
 ### Settings window
 
-- **Gradients in every color picker.** Pick Gradient under Fill: a bar from one color to the other with a dot at each end; click a dot and pick its color as usual (presets, spectrum or typed). "Album gradient" is a preset. Text, icons, the progress bar, the seek bar, the visualizer, backgrounds and the clock all draw it; the settings window's own colors, which Windows draws, stay one color. In Windhawk a gradient is written first>second, like 255 0 0>0 0 255. This replaces the separate Album gradient, Two colors and Second color rows and the visualizer's Custom gradient mode, and settings that used them carry over.
+- **Gradients in every color picker.** Pick Gradient under Fill: a bar from one color to the other with a dot at each end; click a dot and pick its color as usual (presets, spectrum or typed). "Album gradient" is a preset. Text, icons, the progress bar, the seek bar, the visualizer, backgrounds and the clock all draw it; the settings window's own colors, which Windows draws, stay one color. In Windhawk a gradient is written first>second, like 255 0 0>0 0 255. This replaces the separate Album gradient, Two colors and Second color rows, the visualizer's Custom gradient mode and the backgrounds' two gradient colors (Gradient keeps its angle and balance), and settings that used them carry over. The unplayed bars of a visualizer seek bar take a gradient too.
 - **Reorganised.** The sidebar is grouped (Player, Around the player, Windows taskbar, App) and starts on a new **Overview** page with every part's switch and a way to its page. Each part's page opens with its **Placement** (on its own: where, which monitor, what background), which used to sit on Layout. The progress bar has a page of its own.
 - **Find a setting.** A search box above the pages lists every matching setting under its page and card, ready to change.
 - **Windows buttons as chips.** Start, Search, Task View, Widgets and the tray items are tiles: lit is shown, with Shown or Hidden in words.
@@ -99,6 +100,8 @@
 
 ### Fixes
 
+- Weather part: with Windows' Widgets button hidden by the mod, it stopped updating and went away after 2 hours. The reader skipped the see-through button the mod hides Widgets with, which still holds the live weather.
+- Weather part: it shows Windows' own weather picture (on the main taskbar) instead of a sun whatever the weather, and never an old picture once the weather changes.
 - Settings window: the folded cards (Debug, fallback texts, band sensitivity) open from a row with a small chevron button, like every other card that opens, instead of a full-width button with its own gray hover box.
 - A song change could leave a player placed next to a Windows button stuck behind or in front of the icons until you touched it. The width glide counted as a layout that never settles, which stopped the player from following the button for good.
 - "Taskbar -" positions on Windows builds that wrap the taskbar's frame in another container: the frame is searched a few levels down. Before, the player fell back to the tray's far right without a word; if it still can't be found, the log now says so.
