@@ -72,6 +72,7 @@
 
 ### Settings window
 
+- The taskbar copy on the Layout page shows your tray's real app icons instead of gray squares, photographed from the taskbar while the window is open.
 - **Gradients in every color picker.** Pick Gradient under Fill: a bar from one color to the other with a dot at each end; click a dot and pick its color as usual (presets, spectrum or typed). "Album gradient" is a preset. Text, icons, the progress bar, the seek bar, the visualizer, backgrounds and the clock all draw it; the settings window's own colors, which Windows draws, stay one color. In Windhawk a gradient is written first>second, like 255 0 0>0 0 255. This replaces the separate Album gradient, Two colors and Second color rows, the visualizer's Custom gradient mode and the backgrounds' two gradient colors (Gradient keeps its angle and balance), and settings that used them carry over. The unplayed bars of a visualizer seek bar take a gradient too.
 - **Reorganised.** The sidebar is grouped (Player, Around the player, Windows taskbar, App) and starts on a new **Overview** page with every part's switch and a way to its page. Each part's page opens with its **Placement** (on its own: where, which monitor, what background), which used to sit on Layout. The progress bar has a page of its own.
 - **Find a setting.** A search box above the pages lists every matching setting under its page and card, ready to change.

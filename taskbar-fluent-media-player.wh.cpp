@@ -27898,7 +27898,68 @@ enum LpKind {
     LpStart = 1, LpSearchIcon, LpSearchBox, LpTaskView, LpWidgets, LpApp, LpOtherButton, LpWidgetsHidden,
     LpChevron = 10, LpTrayIcons, LpLanguage, LpOmni, LpClock, LpShowDesktop, LpOtherTray,
 };
-struct LpItem { int kind; double x, w; };
+// A picture of one of the taskbar's own icons for the copy: BGRA, premultiplied.
+struct LpPic { int w = 0, h = 0; std::vector<BYTE> px; };
+struct LpItem { int kind; double x, w; std::shared_ptr<const std::vector<LpPic>> pics = nullptr; };
+
+// The tray's app icons, photographed on their taskbar's thread (RenderTargetBitmap)
+// a few seconds apart at most while the copy shows, so it has real logos.
+static std::mutex g_lpPicsMtx;
+[[clang::no_destroy]] static std::map<HWND, std::shared_ptr<const std::vector<LpPic>>> g_lpTrayPics;
+[[clang::no_destroy]] static std::map<HWND, ULONGLONG> g_lpTrayPicsAt;
+static std::atomic<int> g_lpPicRenders{0};   // Wh_ModUninit waits for these
+
+static void FindLpTrayIcons(DependencyObject const& n, std::vector<FrameworkElement>& out, int depth) {
+    if (!n || depth > 12 || out.size() >= 16) return;
+    auto fe = n.try_as<FrameworkElement>();
+    if (fe && fe.Visibility() == Visibility::Collapsed) return;
+    if (fe && fe.Name() == L"NotifyItemIcon" && fe.ActualWidth() > 0) {
+        // The picture inside the button, so the photo is just the icon.
+        std::function<FrameworkElement(DependencyObject const&, int)> image = [&](DependencyObject const& d, int lvl) -> FrameworkElement {
+            if (lvl > 8) return nullptr;
+            if (auto im = d.try_as<Controls::Image>(); im && im.ActualWidth() > 0) return im;
+            const int c = VisualTreeHelper::GetChildrenCount(d);
+            for (int i = 0; i < c; i++) if (auto r = image(VisualTreeHelper::GetChild(d, i), lvl + 1)) return r;
+            return nullptr;
+        };
+        auto im = image(fe, 0);
+        out.push_back(im ? im : fe);
+        return;
+    }
+    const int c = VisualTreeHelper::GetChildrenCount(n);
+    for (int i = 0; i < c; i++) FindLpTrayIcons(VisualTreeHelper::GetChild(n, i), out, depth + 1);
+}
+
+static winrt::fire_and_forget CaptureLpTrayPics(HWND hwnd, std::vector<FrameworkElement> icons) {
+    g_lpPicRenders++;
+    auto pics = std::make_shared<std::vector<LpPic>>();
+    for (auto const& el : icons) {
+        if (g_unloading) break;
+        try {
+            Media::Imaging::RenderTargetBitmap rtb;
+            co_await rtb.RenderAsync(el);
+            auto buf = co_await rtb.GetPixelsAsync();
+            LpPic pic;
+            pic.w = rtb.PixelWidth();
+            pic.h = rtb.PixelHeight();
+            const size_t bytes = (size_t)pic.w * pic.h * 4;
+            if (pic.w > 0 && pic.h > 0 && buf.Length() >= bytes) {
+                pic.px.assign(buf.data(), buf.data() + bytes);
+                pics->push_back(std::move(pic));
+            }
+        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    }
+    bool changed = false;
+    if (!g_unloading) {
+        std::lock_guard<std::mutex> lk(g_lpPicsMtx);
+        auto& old = g_lpTrayPics[hwnd];
+        changed = !old || old->size() != pics->size();   // a blinking icon alone doesn't redraw the page
+        old = pics;
+    }
+    // The settings window draws its copy again with them.
+    if (changed && s_hostWnd) PostMessageW(s_hostWnd, WM_TIMER, SETTLE_TIMER, 0);
+    g_lpPicRenders--;
+}
 
 // A Windows button the mod hides, going by the setting: the copy leaves it out
 // even when it's read a moment before the hide has landed.
@@ -28057,7 +28118,23 @@ static void TakeLpSnapOnThread(void* param) {
                 int kind = LpOtherTray;
                 for (auto& k : known) if (k.first == c) { kind = k.second; break; }
                 if (LpKindHiddenByMod(kind)) continue;
-                snap->items.push_back({ kind, x, w });
+                std::shared_ptr<const std::vector<LpPic>> pics;
+                if (kind == LpTrayIcons) {
+                    bool stale = false;
+                    const ULONGLONG now = GetTickCount64();
+                    {
+                        std::lock_guard<std::mutex> lk(g_lpPicsMtx);
+                        pics = g_lpTrayPics[snap->hwnd];
+                        ULONGLONG& at = g_lpTrayPicsAt[snap->hwnd];
+                        if (now - at > 4000) { at = now; stale = true; }
+                    }
+                    if (stale && !g_unloading) {
+                        std::vector<FrameworkElement> icons;
+                        FindLpTrayIcons(c, icons, 0);
+                        if (!icons.empty()) CaptureLpTrayPics(snap->hwnd, icons);
+                    }
+                }
+                snap->items.push_back({ kind, x, w, pics });
                 if (kind == LpClock && clockX < 0) { clockX = x; clockR = x + w; }
                 if (kind == LpShowDesktop) { sdX = x; sdR = x + w; }
             }
@@ -29026,6 +29103,20 @@ static wux::FrameworkElement MakeLpItem(const LpItem& it, double w, double ih,
         case LpApp: box.Child(icon(ih * 0.6)); break;
         case LpChevron: box.Child(LpGlyph(L"\uE70E", ih * 0.32)); break;
         case LpTrayIcons: {
+            if (it.pics && !it.pics->empty()) {   // the real icons
+                auto r = rowOf(ih * 0.16);
+                for (auto const& pic : *it.pics) {
+                    if (auto wb = MakeWriteableBitmapPBGRA(pic.px, pic.w, pic.h)) {
+                        wuxc::Image im;
+                        im.Source(wb);
+                        im.Height(ih * 0.45);
+                        im.Stretch(wuxm::Stretch::Uniform);
+                        r.Children().Append(im);
+                    }
+                }
+                box.Child(r);
+                break;
+            }
             const int n = std::clamp((int)std::lround(w / (ih * 0.75)), 1, 12);
             auto r = rowOf(ih * 0.18);
             for (int k = 0; k < n; k++) r.Children().Append(icon(ih * 0.4));
@@ -31618,6 +31709,8 @@ void Wh_ModUninit() {
     // First: while open, the window applies settings on the taskbar's thread.
     xs::CloseWindow();
     CloseSuccessNotification();
+    // Tray icon photos still being taken for the layout preview (they finish within a frame or two).
+    for (int i = 0; i < 100 && xs::g_lpPicRenders.load() > 0; i++) Sleep(10);
 
     // Every thread the mod started, with no timeout: the DLL is freed as soon as
     // this returns. New workers are refused from here on. Workers go before the
