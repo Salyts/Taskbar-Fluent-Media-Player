@@ -302,6 +302,25 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - progressBarVizHeight: 12
       #! $showIf: {showProgressBar: true, progressBarViz: true}
       $name: Visualizer bar height (px)
+    - progressBarVizBarWidth: 3
+      #! $showIf: {showProgressBar: true, progressBarViz: true}
+      $name: Visualizer bar width (2-10 px)
+    - progressBarVizGap: 2
+      #! $showIf: {showProgressBar: true, progressBarViz: true}
+      $name: Visualizer bar gap (1-8 px)
+    - progressBarVizRound: 1
+      #! $showIf: {showProgressBar: true, progressBarViz: true}
+      $name: Visualizer bar roundness (0-5)
+    - progressBarVizAnchor: middle
+      #! $showIf: {showProgressBar: true, progressBarViz: true}
+      $name: Visualizer bars grow from
+      $options:
+      - middle: Middle
+      - bottom: Bottom
+      - top: Top
+    - progressBarVizSensitivity: 140
+      #! $showIf: {showProgressBar: true, progressBarViz: true}
+      $name: Visualizer sensitivity (50-300%)
     - progressBarHideIdle: false
       #! $showIf: {showProgressBar: true}
       $name: Hide the progress bar when nothing is playing
@@ -3033,6 +3052,11 @@ struct ModSettings {
     bool         progressBarTwoColors = false;
     std::wstring progressBarColor2    = L"255 255 255";
     int          progressBarVizHeight = 12;
+    int          progressBarVizBarWidth = 3;
+    int          progressBarVizGap      = 2;
+    int          progressBarVizRound    = 1;
+    int          progressBarVizAnchor   = 0;   // 0 middle, 1 bottom, 2 top
+    int          progressBarVizSensitivity = 140;
     bool         progressBarOnHover   = false;
     bool         sidebarRotateText    = true;
     int          infoTextAlign        = -1;   // -1 auto (left, right when mirrored), 0 left, 1 center, 2 right
@@ -3499,6 +3523,11 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"MainSettings.ProgressBarSettings.progressBarTwoColors", &ModSettings::progressBarTwoColors),
     SStr(L"MainSettings.ProgressBarSettings.progressBarColor2", L"255 255 255", &ModSettings::progressBarColor2),
     SInt(L"MainSettings.ProgressBarSettings.progressBarVizHeight", 4, 40, &ModSettings::progressBarVizHeight),
+    SInt(L"MainSettings.ProgressBarSettings.progressBarVizBarWidth", 2, 10, &ModSettings::progressBarVizBarWidth),
+    SInt(L"MainSettings.ProgressBarSettings.progressBarVizGap", 1, 8, &ModSettings::progressBarVizGap),
+    SInt(L"MainSettings.ProgressBarSettings.progressBarVizRound", 0, 5, &ModSettings::progressBarVizRound),
+    SStr(L"MainSettings.ProgressBarSettings.progressBarVizAnchor", L"middle"),
+    SInt(L"MainSettings.ProgressBarSettings.progressBarVizSensitivity", 50, 300, &ModSettings::progressBarVizSensitivity),
     SBool(L"MainSettings.ProgressBarSettings.progressBarOnHover", &ModSettings::progressBarOnHover),
     SBool(L"MainSettings.PlayerSetting.sidebarRotateText", &ModSettings::sidebarRotateText),
     SBool(L"MainSettings.ProgressBarSettings.progressBarSeekable", &ModSettings::progressBarSeekable),
@@ -4188,6 +4217,10 @@ COLD_UNOPTIMIZED static void LoadSettings() {
         g_settings.miniPlayerCover   = layout == L"cover";
         g_settings.miniPlayerPill    = layout == L"pill";
         g_settings.miniPlayerWave    = layout == L"wave";
+    }
+    {
+        const std::wstring a = Str(L"MainSettings.ProgressBarSettings.progressBarVizAnchor", L"middle");
+        g_settings.progressBarVizAnchor = a == L"bottom" ? 1 : a == L"top" ? 2 : 0;
     }
     {
         const std::wstring overlay = Str(L"AppearanceSettings.BackgroundStyleSettings.blurOverlay", L"none");
@@ -14146,10 +14179,15 @@ static Grid BuildMiniPlayerVisualizer() {
 // As many bars as fit, one per 5 px (up to `maxCount`): a bar as narrow as a
 // short title had no room for 32 and showed none.
 struct SeekBarColors { winrt::Windows::UI::Color left{}, right{}, rest{}, rest2{}; };   // rest..rest2: the unplayed part, left to right
+// How a seek bar's bars look: the defaults are the mini player's and the look
+// the progress bar always had.
+struct SeekBarsLook { double width = 3, gap = 2, round = 1.25; int anchor = 0; float gain = 1.4f; };
+
 static Grid BuildSeekBars(int maxCount, double height, double minBar,
-                          std::function<double()> progress, std::function<SeekBarColors()> colors) {
+                          std::function<double()> progress, std::function<SeekBarColors()> colors,
+                          SeekBarsLook look = {}) {
     Grid strip;
-    strip.ColumnSpacing(2);
+    strip.ColumnSpacing(look.gap);
     struct Bar {
         winrt::Windows::UI::Xaml::Shapes::Rectangle r{ nullptr };
         winrt::Windows::Foundation::Collections::IVector<GradientStop> stops{ nullptr };
@@ -14159,7 +14197,7 @@ static Grid BuildSeekBars(int maxCount, double height, double minBar,
     };
     auto bars = std::make_shared<std::vector<Bar>>();
     winrt::weak_ref<Grid> weakStrip = strip;
-    auto build = [weakStrip, bars, minBar](int count) {
+    auto build = [weakStrip, bars, minBar, look](int count) {
         auto s = weakStrip.get();
         if (!s) return;
         s.Children().Clear();
@@ -14171,9 +14209,11 @@ static Grid BuildSeekBars(int maxCount, double height, double minBar,
             s.ColumnDefinitions().Append(col);
             Bar bar;
             bar.r = winrt::Windows::UI::Xaml::Shapes::Rectangle();
-            bar.r.RadiusX(1.25); bar.r.RadiusY(1.25);
+            const double round = std::min(look.round, look.width / 2.0);
+            bar.r.RadiusX(round); bar.r.RadiusY(round);
             bar.r.Height(minBar);
-            bar.r.VerticalAlignment(VerticalAlignment::Center);
+            bar.r.VerticalAlignment(look.anchor == 1 ? VerticalAlignment::Bottom : look.anchor == 2 ? VerticalAlignment::Top
+                                                                                      : VerticalAlignment::Center);
             bar.r.IsHitTestVisible(false);
             LinearGradientBrush fill;   // played | rest, split at one point
             fill.StartPoint({ 0, 0 });
@@ -14190,13 +14230,13 @@ static Grid BuildSeekBars(int maxCount, double height, double minBar,
             bars->push_back(bar);
         }
     };
-    strip.SizeChanged([build, bars, maxCount](winrt::Windows::Foundation::IInspectable const&, SizeChangedEventArgs const& e) {
-        const int fits = std::clamp((int)((e.NewSize().Width + 2) / 5), 4, maxCount);
+    strip.SizeChanged([build, bars, maxCount, look](winrt::Windows::Foundation::IInspectable const&, SizeChangedEventArgs const& e) {
+        const int fits = std::clamp((int)((e.NewSize().Width + look.gap) / (look.width + look.gap)), 4, maxCount);
         if (fits != (int)bars->size()) build(fits);
     });
     DispatcherTimer timer;
     timer.Interval(winrt::Windows::Foundation::TimeSpan{ std::chrono::milliseconds(33) });
-    timer.Tick([bars, height, minBar, progress, colors](winrt::Windows::Foundation::IInspectable const&,
+    timer.Tick([bars, height, minBar, progress, colors, look](winrt::Windows::Foundation::IInspectable const&,
                                                         winrt::Windows::Foundation::IInspectable const&) {
         if (g_displayOff || bars->empty()) return;
         const int count = (int)bars->size();
@@ -14210,7 +14250,7 @@ static Grid BuildSeekBars(int maxCount, double height, double minBar,
             const float pos = t * (VIZ_NUM_BANDS - 1);
             const int lo = (int)pos, hi = std::min(lo + 1, VIZ_NUM_BANDS - 1);
             const float v = bands[lo] * (1.f - (pos - lo)) + bands[hi] * (pos - lo);
-            bar.peak += (std::clamp(v * 1.4f, 0.f, 1.f) - bar.peak) * (v > bar.peak ? 0.6f : 0.2f);
+            bar.peak += (std::clamp(v * look.gain, 0.f, 1.f) - bar.peak) * (v > bar.peak ? 0.6f : 0.2f);
             const double h = std::round((minBar + bar.peak * (height - minBar)) * 2.0) / 2.0;
             const double split = std::round(std::clamp(p * count - i, 0.0, 1.0) * 100.0) / 100.0;
             const auto played = VizLerpColor(c.left, c.right, t);
@@ -16235,7 +16275,13 @@ static void SetMainProgressFill(Border const& fill, double ratio) {
 // a drag. What's still to play is the bar's background color.
 static Grid BuildMainProgressVisualizer(Border const& fill, double height) {
     winrt::weak_ref<Border> weakFill = fill;
-    Grid strip = BuildSeekBars(32, height, 2.0,
+    SeekBarsLook look;
+    look.width = std::clamp(g_settings.progressBarVizBarWidth, 2, 10);
+    look.gap = std::clamp(g_settings.progressBarVizGap, 1, 8);
+    look.round = std::clamp(g_settings.progressBarVizRound, 0, 5) * 1.25;
+    look.anchor = g_settings.progressBarVizAnchor;
+    look.gain = std::clamp(g_settings.progressBarVizSensitivity, 50, 300) / 100.0f;
+    Grid strip = BuildSeekBars(96, height, 2.0,
         [weakFill] {
             if (auto f = weakFill.get())
                 if (auto st = f.RenderTransform().try_as<winrt::Windows::UI::Xaml::Media::ScaleTransform>()) return st.ScaleX();
@@ -16248,7 +16294,7 @@ static Grid BuildMainProgressVisualizer(Border const& fill, double height) {
             if (!ColorSettingEnds(g_settings.progressBarTrackColor, a, c.rest, c.rest2))
                 c.rest = c.rest2 = ParseColorWithSpecialValues(g_settings.progressBarTrackColor, a);
             return c;
-        });
+        }, look);
     strip.Name(L"FluentMedia_ProgressBarVisualizer");
     strip.IsHitTestVisible(false);
     return strip;
@@ -23818,6 +23864,13 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             WithDesc(RowBool(L"As a visualizer", L"MainSettings.ProgressBarSettings.progressBarViz"),
                      L"Bars that move with the music, the played part in full color. Click or drag to seek."),
             RowSlider(L"Visualizer bar height", L"MainSettings.ProgressBarSettings.progressBarVizHeight", L"12", 4, 40),
+            RowSlider(L"Bar width", L"MainSettings.ProgressBarSettings.progressBarVizBarWidth", L"3", 2, 10),
+            RowSlider(L"Bar gap", L"MainSettings.ProgressBarSettings.progressBarVizGap", L"2", 1, 8),
+            RowSlider(L"Roundness", L"MainSettings.ProgressBarSettings.progressBarVizRound", L"1", 0, 5),
+            RowCombo(L"Bars grow from", L"MainSettings.ProgressBarSettings.progressBarVizAnchor", L"middle",
+                     { {L"middle", L"Middle"}, {L"bottom", L"Bottom"}, {L"top", L"Top"} }),
+            WithDesc(RowSlider(L"Sensitivity (%)", L"MainSettings.ProgressBarSettings.progressBarVizSensitivity", L"140", 50, 300),
+                     L"How far the bars jump at the same loudness."),
             WithDesc(RowBool(L"Hide when nothing is playing", L"MainSettings.ProgressBarSettings.progressBarHideIdle"),
                      L"No empty bar without a song."),
             WithDesc(RowBool(L"Only on hover", L"MainSettings.ProgressBarSettings.progressBarOnHover"),
@@ -23864,7 +23917,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             look.title = L"Appearance";
             look.rows = rows({ L"progressBarHeight", L"progressBarColor", L"progressBarTrackColor" });
             viz.title = L"Visualizer";
-            viz.rows = rows({ L"progressBarViz", L"progressBarVizHeight" });
+            viz.rows = rows({ L"progressBarViz", L"progressBarVizHeight", L"progressBarVizBarWidth", L"progressBarVizGap",
+                              L"progressBarVizRound", L"progressBarVizAnchor", L"progressBarVizSensitivity" });
             viz.expander = true;
             viz.foldedWhenOff = true;
             when.title = L"When it shows";
@@ -25688,6 +25742,12 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"There were no settings of this mod in the clipboard. Copy them with \"Copy settings to clipboard\" first.", L"У буфері обміну немає налаштувань цього мода. Спершу скопіюйте їх кнопкою копіювання.", L"В буфере обмена нет настроек этого мода. Сначала скопируйте их кнопкой копирования.", L"In der Zwischenablage sind keine Einstellungen dieses Mods. Kopieren Sie sie zuerst.", L"क्लिपबोर्ड में इस मॉड की कोई सेटिंग नहीं थी। पहले उन्हें कॉपी करें।", L"剪贴板里没有这个模组的设置。请先复制它们。", L"剪貼簿裡沒有這個模組的設定。請先複製它們。", L"No había ajustes de este mod en el portapapeles. Cópialos primero.", L"Le presse-papiers ne contenait aucun paramètre de ce mod. Copiez-les d'abord.", L"Não havia configurações deste mod na área de transferência. Copie-as primeiro.", L"Negli appunti non c'erano impostazioni di questa mod. Copiale prima.", L"W schowku nie było ustawień tego moda. Najpierw je skopiuj.", L"Panoda bu modun ayarı yoktu. Önce onları kopyalayın.", L"クリップボードにこの MOD の設定がありませんでした。先にコピーしてください。", L"클립보드에 이 모드의 설정이 없었습니다. 먼저 복사하세요." },
     { L"Dots", L"Точки", L"Точки", L"Punkte", L"बिंदु", L"圆点", L"圓點", L"Puntos", L"Points", L"Pontos", L"Punti", L"Kropki", L"Noktalar", L"ドット", L"점" },
     { L"Blocks", L"Блоки", L"Блоки", L"Blöcke", L"ब्लॉक", L"方块", L"方塊", L"Bloques", L"Blocs", L"Blocos", L"Blocchi", L"Bloki", L"Bloklar", L"ブロック", L"블록" },
+    { L"Bar width", L"Ширина смуг", L"Ширина полос", L"Balkenbreite", L"बार चौड़ाई", L"条宽", L"條寬", L"Ancho de barra", L"Largeur des barres", L"Largura da barra", L"Larghezza barre", L"Szerokość słupków", L"Çubuk genişliği", L"バーの幅", L"막대 너비" },
+    { L"Bar gap", L"Проміжок між смугами", L"Промежуток между полосами", L"Balkenabstand", L"बार अंतर", L"条间距", L"條間距", L"Espacio entre barras", L"Espace entre barres", L"Espaço entre barras", L"Spazio tra barre", L"Odstęp słupków", L"Çubuk aralığı", L"バーの間隔", L"막대 간격" },
+    { L"Roundness", L"Заокруглення", L"Скругление", L"Rundung", L"गोलाई", L"圆角", L"圓角", L"Redondez", L"Arrondi", L"Arredondamento", L"Arrotondamento", L"Zaokrąglenie", L"Yuvarlaklık", L"丸み", L"둥글기" },
+    { L"Bars grow from", L"Смуги ростуть від", L"Полосы растут от", L"Balken wachsen von", L"बार यहाँ से बढ़ते हैं", L"条从哪里长", L"條從哪裡長", L"Las barras crecen desde", L"Les barres partent de", L"As barras crescem a partir de", L"Le barre crescono da", L"Słupki rosną od", L"Çubuklar buradan büyür", L"バーが伸びる位置", L"막대가 자라는 위치" },
+    { L"Sensitivity (%)", L"Чутливість (%)", L"Чувствительность (%)", L"Empfindlichkeit (%)", L"संवेदनशीलता (%)", L"灵敏度 (%)", L"靈敏度 (%)", L"Sensibilidad (%)", L"Sensibilité (%)", L"Sensibilidade (%)", L"Sensibilità (%)", L"Czułość (%)", L"Hassasiyet (%)", L"感度 (%)", L"감도(%)" },
+    { L"How far the bars jump at the same loudness.", L"Наскільки високо стрибають смуги за тієї ж гучності.", L"Насколько высоко прыгают полосы при той же громкости.", L"Wie weit die Balken bei gleicher Lautstärke springen.", L"समान आवाज़ पर बार कितना उछलते हैं।", L"同样响度下条跳多高。", L"同樣響度下條跳多高。", L"Cuánto saltan las barras con el mismo volumen.", L"À quelle hauteur les barres sautent pour un même volume.", L"Quanto as barras sobem com o mesmo volume.", L"Quanto saltano le barre allo stesso volume.", L"Jak wysoko skaczą słupki przy tej samej głośności.", L"Aynı ses seviyesinde çubukların ne kadar sıçradığı.", L"同じ音量でバーがどれだけ跳ねるか。", L"같은 음량에서 막대가 얼마나 튀는지." },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
@@ -26526,6 +26586,11 @@ static const RowRule ROW_RULES[] = {
     { L"PlayerMenuSettings.miniPlayerSeekBarTrackOpacity", 6427, false, L"PlayerMenuSettings.miniPlayerSeekViz", L"true" },
     { L"MainSettings.ProgressBarSettings.progressBarVizHeight", 6422, false, L"MainSettings.ProgressBarSettings.showProgressBar", L"true" },
     { L"MainSettings.ProgressBarSettings.progressBarVizHeight", 6422, false, L"MainSettings.ProgressBarSettings.progressBarViz", L"true" },
+    { L"MainSettings.ProgressBarSettings.progressBarVizBarWidth", 6440, false, L"MainSettings.ProgressBarSettings.progressBarViz", L"true" },
+    { L"MainSettings.ProgressBarSettings.progressBarVizGap", 6441, false, L"MainSettings.ProgressBarSettings.progressBarViz", L"true" },
+    { L"MainSettings.ProgressBarSettings.progressBarVizRound", 6442, false, L"MainSettings.ProgressBarSettings.progressBarViz", L"true" },
+    { L"MainSettings.ProgressBarSettings.progressBarVizAnchor", 6443, false, L"MainSettings.ProgressBarSettings.progressBarViz", L"true" },
+    { L"MainSettings.ProgressBarSettings.progressBarVizSensitivity", 6444, false, L"MainSettings.ProgressBarSettings.progressBarViz", L"true" },
     { L"MainSettings.ProgressBarSettings.progressBarOnHover", 6404, false, L"MainSettings.ProgressBarSettings.showProgressBar", L"true" },
     { L"MainSettings.ProgressBarSettings.progressBarHoverHeight", 6406, false, L"MainSettings.ProgressBarSettings.showProgressBar", L"true" },
     { L"MainSettings.AlbumArtSetting.albumArtOrder", 11, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },

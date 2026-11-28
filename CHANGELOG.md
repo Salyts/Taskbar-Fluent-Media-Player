@@ -102,6 +102,7 @@
 
 ### Visualizer
 
+- **The progress bar's visualizer, your way.** Bar width, gap, roundness, where the bars grow from (middle, bottom or top) and sensitivity, on the Progress bar page. The defaults are the look it had; the width is now the bars' real width on a wide player too.
 - **Dots and Blocks.** Two more visualizer styles next to Bars and Line: a column of round dots or small squares per bar, lit from the anchor like an LED meter, the rest faint. Every color mode works on them, and a frame only touches the cells that switch on or off.
 - **Song progress color mode.** The bars fill with color 1 from the left as the song plays; the part still to come is in color 2.
 
