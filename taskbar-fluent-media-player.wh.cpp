@@ -20706,7 +20706,12 @@ struct ClockDateHook {
     winrt::weak_ref<TextBlock> tb;
     int64_t token = 0;
     std::shared_ptr<std::wstring> original;   // what Windows last wrote, for putting it back
+    // Without the year the date is short and Windows' button hugs it with about
+    // 4 px a side; the time and date get 4 more each side, like the tray's other buttons.
+    winrt::weak_ref<FrameworkElement> lines;
+    Thickness linesMargin{};
 };
+static constexpr double CLOCK_SHORT_DATE_PAD = 4.0;
 [[clang::no_destroy]] static std::optional<std::vector<ClockDateHook>> g_clockDateHooks{std::in_place};
 
 static void CollectClockTexts(DependencyObject const& n, std::vector<TextBlock>& out, int depth) {
@@ -20729,6 +20734,7 @@ static void ApplyClockYearOnThread(FrameworkElement const& root) {
             if (want) continue;
             tb.UnregisterPropertyChangedCallback(TextBlock::TextProperty(), hooks[i].token);
             if (!hooks[i].original->empty()) tb.Text(winrt::hstring{ *hooks[i].original });   // the year back
+            if (auto lines = hooks[i].lines.get()) lines.Margin(hooks[i].linesMargin);
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
         hooks.erase(hooks.begin() + i);
     }
@@ -20757,7 +20763,17 @@ static void ApplyClockYearOnThread(FrameworkElement const& root) {
                         t.Text(winrt::hstring{ cut });
                     } catch (...) { LOG_IGNORED_EXCEPTION(); }
                 });
-            hooks.push_back({ winrt::make_weak(tb), token, original });
+            ClockDateHook hook{ winrt::make_weak(tb), token, original };
+            FrameworkElement lines{ nullptr };   // what holds both the time and the date
+            for (auto up = VisualTreeHelper::GetParent(tb); up && !lines; up = VisualTreeHelper::GetParent(up))
+                if (auto fe = up.try_as<FrameworkElement>(); fe && FindChildByName(fe, L"TimeInnerTextBlock")) lines = fe;
+            if (lines) {
+                const Thickness m = lines.Margin();
+                hook.lines = winrt::make_weak(lines);
+                hook.linesMargin = m;
+                lines.Margin({ m.Left + CLOCK_SHORT_DATE_PAD, m.Top, m.Right + CLOCK_SHORT_DATE_PAD, m.Bottom });
+            }
+            hooks.push_back(hook);
             tb.Text(winrt::hstring{ stripped });
             Wh_Log(L"Clock: date \"%s\" shown as \"%s\"", now.c_str(), stripped.c_str());
         }
