@@ -101,6 +101,7 @@
 
 ### Fixes
 
+- "Taskbar -" positions stuck at the tray's right end on some new Windows builds: the taskbar's frame is now found by name as well as by type and deeper down, then by the grid around its buttons, then by any RootGrid, instead of giving up after six levels.
 - Weather part: with Windows' Widgets button hidden by the mod, it stopped updating and went away after 2 hours. The reader skipped the see-through button the mod hides Widgets with, which still holds the live weather.
 - Weather part: it shows Windows' own weather picture (on the main taskbar) instead of a sun whatever the weather, and never an old picture once the weather changes.
 - Settings window: the folded cards (Debug, fallback texts, band sensitivity) open from a row with a small chevron button, like every other card that opens, instead of a full-width button with its own gray hover box.

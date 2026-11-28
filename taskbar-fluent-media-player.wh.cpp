@@ -18222,19 +18222,22 @@ static const wchar_t* const START_BUTTON_NAMES[] = {
     L"LaunchListButton",
 };
 
-// The taskbar's frame, searched a few levels down: a build that wraps it in one
-// more container (some newer Windows builds) otherwise sent every "Taskbar -"
-// position to the tray's far right.
+// The taskbar's frame and its RootGrid. Builds move and rename things: one
+// wrapped the frame a level deeper, and when nothing matched, every "Taskbar -"
+// position went to the tray's far right. So, in order: the frame by class or by
+// name, nearest first; the grid around the taskbar's button list; any RootGrid.
 static Grid FindTaskbarRootGrid(FrameworkElement const& root) {
+    if (!root) return nullptr;
     FrameworkElement taskbarFrame = nullptr;
     std::vector<DependencyObject> level{ root };
-    for (int depth = 0; depth < 6 && !taskbarFrame && !level.empty(); depth++) {
+    for (int depth = 0; depth < 16 && !taskbarFrame && !level.empty(); depth++) {
         std::vector<DependencyObject> next;
         for (auto const& node : level) {
             const int count = VisualTreeHelper::GetChildrenCount(node);
             for (int i = 0; i < count && !taskbarFrame; i++) {
                 auto child = VisualTreeHelper::GetChild(node, i);
-                if (auto c = child.try_as<FrameworkElement>(); c && winrt::get_class_name(c) == L"Taskbar.TaskbarFrame")
+                auto c = child.try_as<FrameworkElement>();
+                if (c && (winrt::get_class_name(c) == L"Taskbar.TaskbarFrame" || c.Name() == L"TaskbarFrame"))
                     taskbarFrame = c;
                 else
                     next.push_back(child);
@@ -18243,14 +18246,30 @@ static Grid FindTaskbarRootGrid(FrameworkElement const& root) {
         }
         level.swap(next);
     }
+    if (taskbarFrame)
+        if (auto g = FindChildByName(taskbarFrame, L"RootGrid").try_as<Grid>()) return g;
 
-    if (!taskbarFrame) {
-        return nullptr;
+    // The grid the taskbar's buttons sit in.
+    if (auto repeater = FindChildByName(root, L"TaskbarFrameRepeater")) {
+        Grid nearest{ nullptr };
+        for (auto up = VisualTreeHelper::GetParent(repeater); up; up = VisualTreeHelper::GetParent(up)) {
+            auto g = up.try_as<Grid>();
+            if (!g) continue;
+            if (g.Name() == L"RootGrid") return g;
+            if (!nearest) nearest = g;
+        }
+        if (nearest) {
+            static bool s_logged = false;
+            if (!s_logged) { s_logged = true; Wh_Log(L"FindTaskbarRootGrid: no TaskbarFrame/RootGrid, using the grid around TaskbarFrameRepeater"); }
+            return nearest;
+        }
     }
-
-    auto rootGrid = FindChildByName(taskbarFrame, L"RootGrid");
-
-    return rootGrid ? rootGrid.try_as<Grid>() : nullptr;
+    if (auto g = FindChildByName(root, L"RootGrid").try_as<Grid>()) {
+        static bool s_logged = false;
+        if (!s_logged) { s_logged = true; Wh_Log(L"FindTaskbarRootGrid: no TaskbarFrame, using the first RootGrid"); }
+        return g;
+    }
+    return nullptr;
 }
 
 static FrameworkElement FindElementInRepeater(FrameworkElement const& repeater, const wchar_t* const* names, int nameCount) {
