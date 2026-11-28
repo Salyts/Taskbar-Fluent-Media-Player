@@ -18,12 +18,15 @@
 
 ### Lyrics
 
-- **Lyrics in the player or on their own.** Settings, Custom widgets: the line being sung with the next one under it. By default it sits in the player right after the title; "Lyrics on their own" makes it a part of its own, placed anywhere like the other parts, with its own width, monitor and background. A new line fades in. Without synced lyrics it says why in one dim line (no synced lyrics, instrumental, or LRCLIB turned off) instead of disappearing.
-- **Lyrics from LRCLIB.** "Get lyrics from LRCLIB" looks each song up once on lrclib.net, a free lyrics site (with permission from Windhawk's owner). Only the song's title, artist and length are sent, and it's off until you turn it on. Video titles like "Artist - Song (Official Video)" are cleaned up first, and of the matches the one closest to the song's length wins.
+- **Lyrics in the player or on their own.** Settings, Custom widgets: the line being sung, in big text in a box that rolls to the next line (the old line slides up and fades, the new one comes up from below). By default it sits in the player right after the title; "Lyrics on their own" makes it a part of its own, placed anywhere like the other parts, with its own width, monitor and background. Without synced lyrics it says why in one dim line (no synced lyrics, instrumental, or LRCLIB turned off) instead of disappearing.
+- **Lyrics from LRCLIB.** "Get lyrics from LRCLIB" looks each song up once on lrclib.net, a free lyrics site (with permission from Windhawk's owner), only while lyrics are shown somewhere. Only the song's title, artist and length are sent. On by default; turn it off and the mod never goes online for lyrics. Video titles like "Artist - Song (Official Video)" are cleaned up first, and of the matches the one closest to the song's length wins.
 - **Lyrics mini player.** A new mini player layout, Lyrics: the cover and song on top, every line of the lyrics under it with the one being sung bright and kept in view as the song goes, then the seek bar and the buttons with play in a circle. Click a line to jump to it. Songs with only plain lyrics show them to scroll through. Its - and + buttons move the timing half a second at a time. With LRCLIB off, it says where lyrics come from and has a button to turn it on.
-- **Lyrics beside.** Another lyrics mini player, wide like Spotify's and Apple Music's lyrics view: the lyrics fill the left in bigger text, following the song, and the Full player (cover, song, seek bar, buttons) sits on the right.
+- **Lyrics beside.** Another lyrics mini player, wide like Spotify's and Apple Music's lyrics view: the Full player (cover, song, seek bar, buttons) on the left, and the lyrics on the right in bigger text, as tall as the player, following the song and fading out at the top and bottom edges.
+- **Lyrics button.** A lyrics button in the mini player's icons shows or hides the lyrics in any layout: beside the player in Full, Poster and Cover, under it in the wide ones. The menu opens again at the same spot, sized for them.
+- The timing buttons say what they are ("Lyrics timing"), and clicking the number puts it back to 0.
 - **Lyrics timing.** Moves the lyrics earlier or later when they don't match the song.
 
+- **Success notification** now shows above the middle of the taskbar, not over the player, and shows even when the player is hidden.
 ### Windows buttons
 
 - **Windows Buttons page** (was Native Widgets). Hide Start, Search, Task View and the weather widget, and in the tray the hidden icons arrow, network/volume/battery, language, the clock and Show desktop. They come back when the switch or the mod is turned off. A hidden button keeps its spot, so a part set next to a hidden Start button still sits right next to the apps.

@@ -1271,17 +1271,14 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
   - LyricsSetting:
     - lyricsEnabled: false
       $name: Show lyrics
-      $description: The line being sung, with the next one under it, in the player or as a part of its own. Needs "Get lyrics from LRCLIB".
+      $description: The line being sung, in big text that rolls up to the next line, in the player or as a part of its own. Needs "Get lyrics from LRCLIB".
     - lyricsDetached: false
       #! $showIf: {lyricsEnabled: true}
       $name: Lyrics on their own
       $description: Their own spot on the taskbar, with their own background. Off keeps them in the player, after the title.
-    - lyricsOnline: false
+    - lyricsOnline: true
       $name: Get lyrics from LRCLIB
-      $description: Looks up the song's lyrics on lrclib.net, a free lyrics site. The song's title, artist and length are sent there; nothing else. Off, the mod never goes online for lyrics.
-    - lyricsShowNext: true
-      #! $showIf: {lyricsEnabled: true}
-      $name: Show the next line
+      $description: Looks up the song's lyrics on lrclib.net, a free lyrics site, only while lyrics are shown (the lyrics part or a Lyrics mini player). The song's title, artist and length are sent there; nothing else. Off, the mod never goes online for lyrics.
     - lyricsWidth: 260
       #! $showIf: {lyricsEnabled: true}
       $name: Lyrics width (120-600 px)
@@ -2621,6 +2618,7 @@ namespace UI {
     static void ShowMediaContextMenu(FrameworkElement const& target);
     static void ShowMiniPlayerFlyout(FrameworkElement const& target);  // mini player popup (Salyts 1.6.0)
     static void CloseMiniPlayerBeforeRebuild();
+    static void ReopenMiniPlayer();
     static void RefreshPlayerContents();
     static void UpdateVisibility();
     static bool PlayerHasInlineContent();
@@ -3456,8 +3454,7 @@ struct ModSettings {
     DetachedBackgroundSettings clockWidgetBg;
     bool         lyricsEnabled        = false;
     bool         lyricsDetached       = false;   // off: in the player, after the title
-    bool         lyricsOnline         = false;   // LRCLIB: off, nothing goes online
-    bool         lyricsShowNext       = true;
+    bool         lyricsOnline         = true;    // LRCLIB, only while lyrics are shown
     int          lyricsWidth          = 260;
     int          lyricsOffset         = 0;       // ms, plus is later
     PlayerPosition lyricsPosition     = PlayerPosition::TrayLeft;
@@ -3809,7 +3806,6 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"MainSettings.LyricsSetting.lyricsEnabled", &ModSettings::lyricsEnabled),
     SBool(L"MainSettings.LyricsSetting.lyricsDetached", &ModSettings::lyricsDetached),
     SBool(L"MainSettings.LyricsSetting.lyricsOnline", &ModSettings::lyricsOnline),
-    SBool(L"MainSettings.LyricsSetting.lyricsShowNext", &ModSettings::lyricsShowNext),
     SInt(L"MainSettings.LyricsSetting.lyricsWidth", 120, 600, &ModSettings::lyricsWidth),
     SInt(L"MainSettings.LyricsSetting.lyricsOffset", -10000, 10000, &ModSettings::lyricsOffset),
     SStr(L"MainSettings.LyricsSetting.lyricsPosition", L"tray_left"),
@@ -4819,6 +4815,7 @@ static auto AwaitOrCancel(Async const& op) {
 // RemovePlayerGrid and UpdateVisibility reference it (Salyts 1.6.0).
 static std::atomic<bool> g_miniPlayerFlyoutOpen{false};
 [[clang::no_destroy]] static winrt::Windows::UI::Xaml::Controls::Flyout g_miniPlayerFlyout{nullptr};
+[[clang::no_destroy]] static winrt::weak_ref<winrt::Windows::UI::Xaml::FrameworkElement> g_miniPlayerOpenedFrom;
 static int    g_miniPlayerAnimAxis = 0;
 static double g_miniPlayerAnimSign = 1.0;
 static std::atomic<bool> g_miniPlayerClosingAnimInProgress{false};
@@ -9572,7 +9569,7 @@ static void UpdateVisualizerPeaks() {
 // ===========================================================================
 namespace UI {
 
-// The "loaded" notice: a small bubble over the player with a check mark that
+// The "loaded" notice: a small bubble above the middle of the taskbar, with a check mark that
 // goes away by itself, and a sound of its own choosing (Windows' gentle
 // notification chime by default; it used to be a message box with an alert sound).
 static constexpr const wchar_t* SUCCESS_BOX_TITLE = L"Taskbar Fluent Media Player";
@@ -9605,7 +9602,11 @@ static void ShowSuccessNotification() {
             if (g_unloading) return;
             PlaySuccessSound();
             try {
-                if (!g_playerGrid || g_playerGrid.Visibility() != Visibility::Visible || g_playerGrid.ActualWidth() <= 0) return;
+                // Above the middle of the taskbar the player is on, wherever the player is.
+                XamlRoot root = g_playerGrid ? g_playerGrid.XamlRoot() : nullptr;
+                if (!root) root = Taskbar::GetTaskbarXamlRoot(g_taskbarWnd);
+                auto bar = root ? root.Content().try_as<FrameworkElement>() : nullptr;
+                if (!bar || bar.ActualWidth() <= 0) return;
                 using SettingsUI::Loc;
                 Grid body;
                 body.ColumnSpacing(12);
@@ -9644,7 +9645,11 @@ static void ShowSuccessNotification() {
 
                 Flyout bubble;
                 bubble.Content(body);
-                bubble.ShowAt(g_playerGrid);
+                bubble.ShouldConstrainToRootBounds(false);   // out of the taskbar's own strip, above it
+                Controls::Primitives::FlyoutShowOptions at;
+                at.Placement(Controls::Primitives::FlyoutPlacementMode::Top);
+                at.Position(winrt::Windows::Foundation::Point{ (float)(bar.ActualWidth() / 2), 0.f });
+                bubble.ShowAt(bar, at);
                 g_successFlyout = bubble;
                 winrt::weak_ref<Flyout> weakBubble = bubble;
                 DispatcherTimer close;
@@ -10445,8 +10450,15 @@ struct LyricsState {
 static std::mutex g_lyricsMtx;   // both of the above
 static std::atomic<int> g_lyricsGen{0};
 
+// The mini player's lyrics button: shown or hidden, for this session. Unset
+// follows the layout ("Lyrics beside" has them).
+[[clang::no_destroy]] static std::optional<bool> g_miniLyricsToggle;
+static bool MiniLyricsShown() {
+    return g_settings.miniPlayerLyrics || g_miniLyricsToggle.value_or(g_settings.miniPlayerLyricsSide);
+}
+
 static bool LyricsWanted() {
-    return g_settings.lyricsOnline && (g_settings.lyricsEnabled || g_settings.miniPlayerLyrics || g_settings.miniPlayerLyricsSide);
+    return g_settings.lyricsOnline && (g_settings.lyricsEnabled || MiniLyricsShown());
 }
 
 static std::string LyricsUtf8(const std::wstring& w) {
@@ -10809,11 +10821,11 @@ static int LyricLineAt(const std::vector<LyricLine>& lines, int ms) {
 }
 
 // The lyrics part's two lines. Without synced lyrics, one dim line says why.
-struct LyricsNow { LyricsStatus status; int index; std::wstring now, next; };
+struct LyricsNow { LyricsStatus status; int index; std::wstring now; };
 static LyricsNow CurrentLyrics() {
     const int ms = LyricsNowMs();
     std::lock_guard<std::mutex> lk(g_lyricsMtx);
-    LyricsNow v{ g_lyrics.status, -1, {}, {} };
+    LyricsNow v{ g_lyrics.status, -1, {} };
     switch (g_lyrics.status) {
         case LyricsStatus::None:
             if (!g_settings.lyricsOnline) v.now = SettingsUI::Loc(L"Turn on \"Get lyrics from LRCLIB\" in Settings");
@@ -10828,9 +10840,27 @@ static LyricsNow CurrentLyrics() {
         v.index = LyricLineAt(g_lyrics.lines, ms);
         v.now = v.index >= 0 ? g_lyrics.lines[v.index].text : L"";
         if (v.now.empty()) v.now = L"\u266A";   // before the first line, and the song's gaps
-        if (v.index + 1 < (int)g_lyrics.lines.size()) v.next = g_lyrics.lines[v.index + 1].text;
     }
     return v;
+}
+
+// Runs `tick` every `ms` while `host` is on screen. Unloaded doesn't stop it:
+// when the mod moves a part, its new Loaded can come before the old Unloaded,
+// which stopped it for good (the lyrics froze until the part was moved). It
+// stops itself once `host` has been off screen for 3 s, or is gone.
+template <typename F>
+static void RunWhileShown(FrameworkElement const& host, int ms, F tick) {
+    DispatcherTimer timer;
+    timer.Interval(std::chrono::milliseconds(ms));
+    auto off = std::make_shared<int>(0);
+    const int limit = std::max(1, 3000 / ms);
+    timer.Tick([weak = winrt::make_weak(host), tick, off, limit](winrt::Windows::Foundation::IInspectable const& sender, auto const&) {
+        auto h = weak.get();
+        if (h && h.IsLoaded()) { *off = 0; tick(); return; }
+        if (!h || ++*off >= limit)
+            if (auto t = sender.try_as<DispatcherTimer>()) t.Stop();
+    });
+    host.Loaded([timer, tick](auto const&, auto const&) { tick(); timer.Start(); });
 }
 
 static void VizApplyFrame(bool rest = false) {
@@ -14615,6 +14645,19 @@ static Grid BuildMiniPlayerIconTray(bool isLight, bool hasMedia) {
     openApp.Opacity(hasMedia ? 1.0 : 0.35);
     row.Children().Append(openApp);
 
+    // Shows or hides the lyrics (the Lyrics layout always has them). The menu
+    // opens again at the same spot, sized for them.
+    if (!g_settings.miniPlayerLyrics) {
+        const bool on = MiniLyricsShown();
+        auto lyricsBtn = MakeMiniPlayerTrayIcon(isLight, L"FluentMediaMiniPlayerLyricsButton", L"\uE8BD",
+                                                Loc(on ? L"Hide lyrics" : L"Show lyrics"), []() {
+            g_miniLyricsToggle = !MiniLyricsShown();
+            ReopenMiniPlayer();
+        });
+        if (auto t = lyricsBtn.Content().try_as<TextBlock>()) t.Opacity(on ? 1.0 : 0.5);   // like shuffle: dim when off
+        row.Children().InsertAt(0, lyricsBtn);
+    }
+
     // What the visualizer listens to: the app in the player, or everything on
     // the PC. Not with an audio device set, which listens to that device.
     if (g_settings.vizEnabled && TrimCopy(g_settings.vizAudioDevice).empty()) {
@@ -14911,13 +14954,14 @@ static Grid BuildMiniSeekVisualizer(double height = 26.0) {
     return strip;
 }
 
-// The Lyrics layout's lyrics: every line, the one being sung bright and kept
-// a third of the way down, the rest dim. Click a line to go to it. It follows
-// the song on its own while the menu is open.
+// The mini player's lyrics: every line, the one being sung bright and kept
+// a third of the way down, the rest dim, fading out toward the top and bottom
+// edges. Click a line to go to it. It follows the song on its own while the
+// menu is open. `height` 0: as tall as its box.
 static FrameworkElement BuildMiniLyricsPanel(double height, double fontSize = 18) {
     Grid host;
     host.Name(L"FluentMediaMiniPlayerLyrics");
-    host.Height(height);
+    if (height > 0) host.Height(height);
     host.Margin({ 0, 6, 0, 6 });
     ScrollViewer sv;
     sv.VerticalScrollBarVisibility(ScrollBarVisibility::Hidden);
@@ -14925,9 +14969,35 @@ static FrameworkElement BuildMiniLyricsPanel(double height, double fontSize = 18
     sv.ZoomMode(ZoomMode::Disabled);
     StackPanel lines;
     lines.Spacing(10);
-    lines.Padding({ 0, height * 0.3, 0, height * 0.6 });
+    auto boxH = std::make_shared<double>(height > 0 ? height : 300.0);
+    lines.Padding({ 0, *boxH * 0.3, 0, *boxH * 0.6 });
     sv.Content(lines);
     host.Children().Append(sv);
+    // Lines fade out as they near the top or bottom edge.
+    auto edges = [weakSv = winrt::make_weak(sv), weakLines = winrt::make_weak(lines)]() {
+        try {
+            auto v = weakSv.get();
+            auto l = weakLines.get();
+            if (!v || !l) return;
+            const double vh = v.ViewportHeight();
+            if (vh <= 0) return;
+            const double zone = std::min(64.0, vh * 0.25);
+            for (auto const& child : l.Children()) {
+                auto g = child.try_as<Grid>();
+                if (!g) continue;
+                const double mid = g.TransformToVisual(v).TransformPoint({ 0, 0 }).Y + g.ActualHeight() / 2;
+                g.Opacity(std::clamp(std::min(mid, vh - mid) / zone, 0.0, 1.0));
+            }
+        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    };
+    sv.ViewChanged([edges](auto const&, auto const&) { edges(); });
+    host.SizeChanged([weakLines = winrt::make_weak(lines), boxH, edges](auto const&, SizeChangedEventArgs const& e) {
+        const double h = e.NewSize().Height - 12;   // the margin
+        if (h <= 0 || std::abs(h - *boxH) < 1) return;
+        *boxH = h;
+        if (auto l = weakLines.get(); l && l.Padding().Top > 0) l.Padding({ 0, h * 0.3, 0, h * 0.6 });
+        edges();
+    });
     // What's said instead of lyrics (looking, none, turned off).
     StackPanel note;
     note.VerticalAlignment(VerticalAlignment::Center);
@@ -14982,7 +15052,7 @@ static FrameworkElement BuildMiniLyricsPanel(double height, double fontSize = 18
         n.Children().Append(on);
     };
     auto tick = [weakSv = winrt::make_weak(sv), weakLines = winrt::make_weak(lines), weakNote = winrt::make_weak(note),
-                 shown, fadeTo, say, height, fontSize]() {
+                 shown, fadeTo, say, boxH, fontSize, edges]() {
         try {
             auto v = weakSv.get();
             auto l = weakLines.get();
@@ -15046,6 +15116,9 @@ static FrameworkElement BuildMiniLyricsPanel(double height, double fontSize = 18
                     t.Opacity(0.85);
                     l.Children().Append(t);
                     l.Padding({ 0, 0, 0, 0 });
+                }
+                if (status == LyricsStatus::Synced) {
+                    l.Padding({ 0, *boxH * 0.3, 0, *boxH * 0.6 });
                 } else {
                     const bool off = !online;
                     say(n, off ? SettingsUI::Loc(L"Lyrics come from lrclib.net, a free lyrics site. Only the song's title, artist and length are sent.")
@@ -15072,20 +15145,18 @@ static FrameworkElement BuildMiniLyricsPanel(double height, double fontSize = 18
             }
             if (index >= 0 && index < (int)l.Children().Size()) {
                 auto el = l.Children().GetAt(index).as<FrameworkElement>();
-                const double y = el.TransformToVisual(l).TransformPoint({ 0, 0 }).Y - height * 0.3;
+                const double y = el.TransformToVisual(l).TransformPoint({ 0, 0 }).Y - *boxH * 0.3;
                 v.ChangeView(nullptr, winrt::Windows::Foundation::IReference<double>(std::max(0.0, y)), nullptr, jump);
+                if (jump) edges();
             }
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
     };
-    DispatcherTimer timer;
-    timer.Interval(std::chrono::milliseconds(100));
-    timer.Tick([tick](auto const&, auto const&) { tick(); });
-    host.Loaded([timer, tick](auto const&, auto const&) { tick(); timer.Start(); });
-    host.Unloaded([timer](auto const&, auto const&) { timer.Stop(); });
+    RunWhileShown(host, 100, tick);
     return host;
 }
 
-// "- 0.0 s +": the lyrics earlier or later, saved as "Lyrics timing".
+// "Lyrics timing  - 0.0 s +": the lyrics earlier or later, for when they
+// don't match the song; click the number to put it back. Saved as "Lyrics timing".
 static FrameworkElement BuildMiniLyricsTimingRow() {
     StackPanel row;
     row.Name(L"FluentMediaMiniPlayerLyricsTiming");
@@ -15093,13 +15164,19 @@ static FrameworkElement BuildMiniLyricsTimingRow() {
     row.HorizontalAlignment(HorizontalAlignment::Center);
     row.Spacing(2);
     row.Margin({ 0, 0, 0, 4 });
+    TextBlock label;
+    label.Text(winrt::hstring{ SettingsUI::Loc(L"Lyrics timing") });
+    label.FontSize(12);
+    label.VerticalAlignment(VerticalAlignment::Center);
+    label.Foreground(MiniArtistBrush());
+    label.Opacity(0.6);
+    label.Margin({ 0, 0, 6, 0 });
+    row.Children().Append(label);
     TextBlock value;
     value.FontSize(12);
-    value.MinWidth(44);
     value.TextAlignment(TextAlignment::Center);
     value.VerticalAlignment(VerticalAlignment::Center);
     value.Foreground(MiniArtistBrush());
-    value.Opacity(0.75);
     winrt::Windows::UI::Xaml::Documents::Typography::SetNumeralAlignment(value, FontNumeralAlignment::Tabular);
     auto show = [weak = winrt::make_weak(value)]() {
         if (auto t = weak.get()) {
@@ -15128,8 +15205,20 @@ static FrameworkElement BuildMiniLyricsTimingRow() {
         });
         return b;
     };
+    Button reset;
+    reset.MinWidth(48);
+    reset.Height(28);
+    reset.Padding({ 4, 0, 4, 0 });
+    ApplyFluentMediaButtonStyle(reset);
+    reset.Content(value);
+    ToolTipService::SetToolTip(reset, winrt::box_value(winrt::hstring{ SettingsUI::Loc(L"Back to 0") }));
+    reset.Click([show](auto const&, auto const&) {
+        g_settings.lyricsOffset = 0;
+        SettingsUI::SaveSingleSetting(L"MainSettings.LyricsSetting.lyricsOffset", L"0");
+        show();
+    });
     row.Children().Append(step(L"\uE738", -500, L"Lyrics earlier"));
-    row.Children().Append(value);
+    row.Children().Append(reset);
     row.Children().Append(step(L"\uE710", 500, L"Lyrics later"));
     show();
     return row;
@@ -15153,8 +15242,12 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
     // Lyrics: Compact's header, the lyrics under it, then the seek bar and buttons.
     const bool lyricsL = g_settings.miniPlayerLyrics;
     const bool compact = g_settings.miniPlayerCompact || bar || card || lyricsL;
-    const bool lyricsSide = g_settings.miniPlayerLyricsSide;
-    const double layoutWidth = lyricsSide ? 720 : lyricsL ? 360 : bar ? 660 : pill ? 440 : wave ? 460 : tile ? 440 : tileSmall ? 360 : poster ? 320 : coverMode ? 340 : 360;
+    // The lyrics button (and "Lyrics beside"): tall layouts get the lyrics on
+    // their right, as tall as the player; wide ones get them under.
+    const bool lyricsBeside = !lyricsL && !compact && MiniLyricsShown();
+    const bool lyricsUnder = !lyricsL && compact && MiniLyricsShown();
+    const double baseWidth = lyricsL ? 360 : bar ? 660 : pill ? 440 : wave ? 460 : tile ? 440 : tileSmall ? 360 : poster ? 320 : coverMode ? 340 : 360;
+    const double layoutWidth = lyricsBeside ? baseWidth + 380 : baseWidth;
     const double width = g_settings.miniPlayerWidth > 0 ? std::max(280.0, (double)g_settings.miniPlayerWidth) : layoutWidth;
     const Thickness cardPad = pill ? Thickness{ 16, 14, 28, 14 } : tileSmall ? Thickness{ 12, 12, 14, 12 } : Thickness{ 16, 16, 18, 16 };
     outer.MinWidth(width);
@@ -16202,32 +16295,47 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         bg.Padding({ 16, 12, 16, 12 });
     }
 
-    if (lyricsSide) {
+    if (lyricsBeside) {
         StackPanel player;
         player.Name(L"FluentMediaMiniPlayerSideColumn");
-        player.Width(290);
-        player.VerticalAlignment(VerticalAlignment::Center);
+        player.Width(baseWidth - 32);
+        player.VerticalAlignment(VerticalAlignment::Top);
         std::vector<UIElement> parts;
         for (auto const& el : content.Children()) parts.push_back(el);
         content.Children().Clear();
         for (auto const& el : parts) player.Children().Append(el);
-        StackPanel words;
-        words.VerticalAlignment(VerticalAlignment::Center);
-        words.Children().Append(BuildMiniLyricsPanel(420, 22));
-        words.Children().Append(BuildMiniLyricsTimingRow());
+        // The lyrics take the player's height: they'd grow to all their lines.
+        Grid words;
+        RowDefinition r0; r0.Height({ 1.0, GridUnitType::Star });
+        RowDefinition r1; r1.Height({ 1.0, GridUnitType::Auto });
+        words.RowDefinitions().Append(r0);
+        words.RowDefinitions().Append(r1);
+        words.Height(420);
+        words.VerticalAlignment(VerticalAlignment::Top);
+        auto panel = BuildMiniLyricsPanel(0, 22);
+        auto timing = BuildMiniLyricsTimingRow();
+        Grid::SetRow(timing, 1);
+        words.Children().Append(panel);
+        words.Children().Append(timing);
+        player.SizeChanged([weakWords = winrt::make_weak(words)](auto const&, SizeChangedEventArgs const& e) {
+            if (auto w = weakWords.get(); w && e.NewSize().Height > 0) w.Height(e.NewSize().Height);
+        });
         Grid row;
         row.Name(L"FluentMediaMiniPlayerLyricsSideRow");
         row.ColumnSpacing(28);
-        ColumnDefinition c0; c0.Width({ 1.0, GridUnitType::Star });
-        ColumnDefinition c1; c1.Width({ 1.0, GridUnitType::Auto });
+        ColumnDefinition c0; c0.Width({ 1.0, GridUnitType::Auto });
+        ColumnDefinition c1; c1.Width({ 1.0, GridUnitType::Star });
         row.ColumnDefinitions().Append(c0);
         row.ColumnDefinitions().Append(c1);
-        Grid::SetColumn(words, 0);
-        Grid::SetColumn(player, 1);
-        row.Children().Append(words);
+        Grid::SetColumn(player, 0);
+        Grid::SetColumn(words, 1);
         row.Children().Append(player);
+        row.Children().Append(words);
         content.Children().Append(row);
-        bg.Padding({ 24, 20, 20, 0 });
+        bg.Padding({ 16, 16, 24, 0 });
+    } else if (lyricsUnder) {
+        content.Children().Append(BuildMiniLyricsPanel(200));
+        content.Children().Append(BuildMiniLyricsTimingRow());
     }
 
     Grid innerGrid;
@@ -16467,6 +16575,7 @@ static void ShowMiniPlayerFlyout(FrameworkElement const& target) {
         }
 
         g_miniPlayerHostWnd = TaskbarWndForElement(target);
+        g_miniPlayerOpenedFrom = winrt::make_weak(target);
         Flyout flyout;
         Grid content = BuildMiniPlayerFlyoutContent();
 
@@ -16853,6 +16962,26 @@ static void ShowMiniPlayerFlyout(FrameworkElement const& target) {
         Wh_Log(L"ShowMiniPlayerFlyout: Exception in main try block");
     }
 }
+// Closes the open mini player and opens it again where it was, built anew
+// (the lyrics button). It waits for the close to finish first.
+static void ReopenMiniPlayer() {
+    auto target = g_miniPlayerOpenedFrom.get();
+    if (!g_miniPlayerFlyoutOpen || !g_miniPlayerFlyout || !target) return;
+    g_miniPlayerExplicitCloseRequested.store(true);
+    g_miniPlayerFlyout.Hide();
+    DispatcherTimer wait;
+    wait.Interval(std::chrono::milliseconds(60));
+    auto tries = std::make_shared<int>(0);
+    wait.Tick([weak = winrt::make_weak(target), tries](winrt::Windows::Foundation::IInspectable const& sender, auto const&) {
+        auto t = weak.get();
+        if (!g_miniPlayerFlyoutOpen || !t || ++*tries > 20) {
+            if (auto timer = sender.try_as<DispatcherTimer>()) timer.Stop();
+            if (t && !g_miniPlayerFlyoutOpen && !g_unloading) ShowMiniPlayerFlyout(t);
+        }
+    });
+    wait.Start();
+}
+
 // The taskbar is about to be rebuilt (it moved to another edge): close the
 // mini player while it can still be closed. Kept open ("Keep mini player menu
 // open"), it was otherwise forgotten but left on screen, dead. Only while it
@@ -21897,73 +22026,81 @@ static void RemoveDetachedClock() {
     RemoveDetachedWidget(g_detachedClock, g_settings.clockWidgetPosition);
 }
 
-// ---- Lyrics: the line being sung over the next one, as a part of its own.
-// Shown only while the song has synced lyrics.
+// ---- Lyrics: the line being sung, big, in a box that rolls to the next
+// one: the old line slides up and out, the new one comes up from below.
 static FrameworkElement BuildLyricsContainer() {
+    static constexpr double HEIGHT = 30, TRAVEL = 22;
     Grid host;
     host.Name(L"FluentMedia_LyricsHost");
     host.Background(MakeBrush({ 0x00, 0, 0, 0 }));
     host.VerticalAlignment(VerticalAlignment::Center);
     host.Width((double)std::clamp(g_settings.lyricsWidth, 120, 600));
-    StackPanel lines;
-    lines.VerticalAlignment(VerticalAlignment::Center);
-    const bool two = g_settings.lyricsShowNext;
-    auto line = [&](const wchar_t* name, double size, bool bold) {
+    host.Height(HEIGHT);
+    RectangleGeometry clip;
+    host.Clip(clip);
+    host.SizeChanged([clip](auto const&, SizeChangedEventArgs const& e) {
+        clip.Rect({ 0.f, 0.f, (float)e.NewSize().Width, (float)e.NewSize().Height });
+    });
+    auto line = [&]() {
         TextBlock t;
-        t.Name(name);
-        t.FontSize(size);
-        if (bold) t.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
         t.TextTrimming(TextTrimming::CharacterEllipsis);
         t.TextWrapping(TextWrapping::NoWrap);
-        lines.Children().Append(t);
+        t.VerticalAlignment(VerticalAlignment::Center);
+        t.Foreground(TextBrush());
+        t.RenderTransform(TranslateTransform());
+        t.Opacity(0.0);
+        host.Children().Append(t);
         return t;
     };
-    TextBlock now = line(L"FluentMedia_LyricsNow", two ? 13.0 : 14.0, true);
-    TextBlock next = line(L"FluentMedia_LyricsNext", 11.0, false);
-    now.Foreground(TextBrush());
-    next.Foreground(ArtistBrush());
-    next.Opacity(0.7);
-    next.Visibility(two ? Visibility::Visible : Visibility::Collapsed);
-    host.Children().Append(lines);
+    TextBlock first = line(), second = line();
 
-    DispatcherTimer timer;
-    timer.Interval(std::chrono::milliseconds(100));
-    auto shown = std::make_shared<std::wstring>(L"\x1f");
-    auto paint = [weakNow = winrt::make_weak(now), weakNext = winrt::make_weak(next), shown]() {
+    struct Roll { std::wstring said; bool drawn = false, secondInFront = false; };
+    auto roll = std::make_shared<Roll>();
+    auto paint = [wa = winrt::make_weak(first), wb = winrt::make_weak(second), roll]() {
         try {
-            auto n = weakNow.get();
-            auto x = weakNext.get();
-            if (!n || !x) return;
+            auto ta = wa.get();
+            auto tb = wb.get();
+            if (!ta || !tb) return;
             const LyricsNow v = CurrentLyrics();
-            const std::wstring said = std::to_wstring(v.index) + L'\x1f' + v.now + L'\x1f' + v.next;
-            if (said == *shown) return;
-            *shown = said;
+            const std::wstring said = std::to_wstring(v.index) + L'\x1f' + v.now;   // a repeated line rolls too
+            if (roll->drawn && said == roll->said) return;
+            const bool firstDraw = !roll->drawn;
+            roll->said = said;
+            roll->drawn = true;
+            TextBlock out = roll->secondInFront ? tb : ta, in = roll->secondInFront ? ta : tb;
+            roll->secondInFront = !roll->secondInFront;
             const bool sung = v.status == LyricsStatus::Synced;
-            n.Text(winrt::hstring{ v.now });
-            x.Text(winrt::hstring{ v.next });
-            x.Visibility(sung && g_settings.lyricsShowNext ? Visibility::Visible : Visibility::Collapsed);
-            n.FontWeight(sung ? winrt::Windows::UI::Text::FontWeights::SemiBold() : winrt::Windows::UI::Text::FontWeights::Normal());
-            n.FontSize(sung ? (g_settings.lyricsShowNext ? 13.0 : 14.0) : 12.0);
-            if (!sung) { n.Opacity(0.6); return; }
-            // A new line fades in quickly.
-            Media::Animation::DoubleAnimation a;
-            a.From(0.35);
-            a.To(1.0);
-            a.Duration(DurationHelper::FromTimeSpan(std::chrono::milliseconds(180)));
-            Media::Animation::CubicEase ease;
-            ease.EasingMode(Media::Animation::EasingMode::EaseOut);
-            a.EasingFunction(ease);
-            Media::Animation::Storyboard fade;
-            Media::Animation::Storyboard::SetTarget(a, n);
-            Media::Animation::Storyboard::SetTargetProperty(a, L"Opacity");
-            fade.Children().Append(a);
-            fade.Begin();
+            in.Text(winrt::hstring{ v.now });
+            in.FontSize(sung ? 16.0 : 12.0);
+            in.FontWeight(sung ? winrt::Windows::UI::Text::FontWeights::SemiBold() : winrt::Windows::UI::Text::FontWeights::Normal());
+            const double shown = sung ? 1.0 : 0.6;
+            if (firstDraw) {
+                out.Opacity(0.0);
+                in.Opacity(shown);
+                return;
+            }
+            Media::Animation::Storyboard sb;
+            auto animate = [&](DependencyObject const& target, const wchar_t* property, std::optional<double> from, double to) {
+                Media::Animation::DoubleAnimation an;
+                if (from) an.From(*from);
+                an.To(to);
+                an.Duration(DurationHelper::FromTimeSpan(std::chrono::milliseconds(340)));
+                Media::Animation::CubicEase ease;
+                ease.EasingMode(Media::Animation::EasingMode::EaseOut);
+                an.EasingFunction(ease);
+                Media::Animation::Storyboard::SetTarget(an, target);
+                Media::Animation::Storyboard::SetTargetProperty(an, property);
+                sb.Children().Append(an);
+            };
+            animate(out.RenderTransform(), L"Y", std::nullopt, -TRAVEL);
+            animate(out, L"Opacity", std::nullopt, 0.0);
+            animate(in.RenderTransform(), L"Y", TRAVEL, 0.0);
+            animate(in, L"Opacity", 0.0, shown);
+            sb.Begin();
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
     };
-    timer.Tick([paint](auto const&, auto const&) { paint(); });
-    host.Loaded([timer, paint](auto const&, auto const&) { paint(); timer.Start(); });
-    host.Unloaded([timer](auto const&, auto const&) { timer.Stop(); });
     paint();
+    RunWhileShown(host, 100, paint);
     return host;
 }
 
@@ -25393,7 +25530,6 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                          L"The line being sung, with the next one under it, in the player after the title, or anywhere as a part of its own."),
                 WithDesc(RowBool(L"Get lyrics from LRCLIB", L"MainSettings.LyricsSetting.lyricsOnline"),
                          L"Looks the song up on lrclib.net, a free lyrics site. Only its title, artist and length are sent. Also used by the mini player's Lyrics layout."),
-                RowBool(L"Show the next line", L"MainSettings.LyricsSetting.lyricsShowNext"),
                 RowSlider(L"Lyrics width", L"MainSettings.LyricsSetting.lyricsWidth", L"260", 120, 600),
                 WithDesc(RowSlider(L"Lyrics timing (ms)", L"MainSettings.LyricsSetting.lyricsOffset", L"0", -5000, 5000),
                          L"Minus shows the lyrics earlier, plus later, for when they don't match the song."),
@@ -26742,7 +26878,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"How far the bars jump at the same loudness.", L"Наскільки високо стрибають смуги за тієї ж гучності.", L"Насколько высоко прыгают полосы при той же громкости.", L"Wie weit die Balken bei gleicher Lautstärke springen.", L"समान आवाज़ पर बार कितना उछलते हैं।", L"同样响度下条跳多高。", L"同樣響度下條跳多高。", L"Cuánto saltan las barras con el mismo volumen.", L"À quelle hauteur les barres sautent pour un même volume.", L"Quanto as barras sobem com o mesmo volume.", L"Quanto saltano le barre allo stesso volume.", L"Jak wysoko skaczą słupki przy tej samej głośności.", L"Aynı ses seviyesinde çubukların ne kadar sıçradığı.", L"同じ音量でバーがどれだけ跳ねるか。", L"같은 음량에서 막대가 얼마나 튀는지." },
     { L"Show lyrics", L"Показувати текст пісні", L"Показывать текст песни", L"Songtext anzeigen", L"बोल दिखाएँ", L"显示歌词", L"顯示歌詞", L"Mostrar letra", L"Afficher les paroles", L"Mostrar letra", L"Mostra il testo", L"Pokaż tekst", L"Şarkı sözlerini göster", L"歌詞を表示", L"가사 표시" },
     { L"Get lyrics from LRCLIB", L"Брати текст з LRCLIB", L"Брать текст с LRCLIB", L"Songtexte von LRCLIB holen", L"LRCLIB से बोल लें", L"从 LRCLIB 获取歌词", L"從 LRCLIB 取得歌詞", L"Obtener letras de LRCLIB", L"Récupérer les paroles sur LRCLIB", L"Obter letras do LRCLIB", L"Prendi i testi da LRCLIB", L"Pobieraj teksty z LRCLIB", L"Sözleri LRCLIB'den al", L"LRCLIB から歌詞を取得", L"LRCLIB에서 가사 가져오기" },
-    { L"Show the next line", L"Показувати наступний рядок", L"Показывать следующую строку", L"Nächste Zeile anzeigen", L"अगली पंक्ति दिखाएँ", L"显示下一行", L"顯示下一行", L"Mostrar la siguiente línea", L"Afficher la ligne suivante", L"Mostrar a próxima linha", L"Mostra la riga successiva", L"Pokaż następną linię", L"Sonraki satırı göster", L"次の行を表示", L"다음 줄 표시" },
     { L"Lyrics width", L"Ширина тексту", L"Ширина текста", L"Breite des Songtexts", L"बोल की चौड़ाई", L"歌词宽度", L"歌詞寬度", L"Ancho de la letra", L"Largeur des paroles", L"Largura da letra", L"Larghezza del testo", L"Szerokość tekstu", L"Söz genişliği", L"歌詞の幅", L"가사 너비" },
     { L"Lyrics timing (ms)", L"Зсув тексту (мс)", L"Сдвиг текста (мс)", L"Songtext-Timing (ms)", L"बोल का समय (ms)", L"歌词时间偏移 (毫秒)", L"歌詞時間偏移 (毫秒)", L"Sincronía de la letra (ms)", L"Décalage des paroles (ms)", L"Sincronia da letra (ms)", L"Sincronia del testo (ms)", L"Przesunięcie tekstu (ms)", L"Söz zamanlaması (ms)", L"歌詞のタイミング (ms)", L"가사 타이밍 (ms)" },
     { L"The line being sung, with the next one under it, placed anywhere. Shows while the song has synced lyrics.", L"Рядок, що звучить, і наступний під ним, будь-де на панелі. Видно, поки в пісні є синхронізований текст.", L"Звучащая строка и следующая под ней, где угодно на панели. Видна, пока у песни есть синхронизированный текст.", L"Die gesungene Zeile, darunter die nächste, frei platzierbar. Sichtbar, solange der Song synchronisierte Texte hat.", L"गाई जा रही पंक्ति, उसके नीचे अगली, कहीं भी। गाने के सिंक बोल होने पर दिखती है।", L"正在唱的一行，下方是下一行，可放在任意位置。歌曲有同步歌词时显示。", L"正在唱的一行，下方是下一行，可放在任意位置。歌曲有同步歌詞時顯示。", L"La línea que suena, con la siguiente debajo, donde quieras. Se ve mientras la canción tenga letra sincronizada.", L"La ligne chantée, la suivante en dessous, où vous voulez. Visible tant que la chanson a des paroles synchronisées.", L"A linha cantada, com a próxima abaixo, onde quiser. Aparece enquanto a música tiver letra sincronizada.", L"La riga cantata, con la successiva sotto, ovunque. Visibile finché la canzone ha il testo sincronizzato.", L"Śpiewana linia, pod nią następna, w dowolnym miejscu. Widoczna, gdy utwór ma zsynchronizowany tekst.", L"Söylenen satır ve altında sonraki, istediğin yerde. Şarkının senkron sözleri varken görünür.", L"歌われている行と、その下に次の行。好きな場所に置けます。同期歌詞がある曲で表示されます。", L"부르는 줄과 그 아래 다음 줄을 원하는 곳에. 동기화된 가사가 있을 때 보입니다." },
@@ -26761,6 +26896,9 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Lyrics on their own", L"Текст окремо", L"Текст отдельно", L"Songtext eigenständig", L"बोल अलग से", L"歌词单独显示", L"歌詞單獨顯示", L"Letra por separado", L"Paroles à part", L"Letra separada", L"Testo a parte", L"Tekst osobno", L"Sözler ayrı", L"歌詞を独立して表示", L"가사 따로 표시" },
     { L"The line being sung, with the next one under it, in the player after the title, or anywhere as a part of its own.", L"Рядок, що звучить, і наступний під ним: у плеєрі після назви або будь-де окремою частиною.", L"Звучащая строка и следующая под ней: в плеере после названия или где угодно отдельной частью.", L"Die gesungene Zeile, darunter die nächste: im Player nach dem Titel oder frei als eigener Teil.", L"गाई जा रही पंक्ति, नीचे अगली: प्लेयर में शीर्षक के बाद, या कहीं भी अलग हिस्से के रूप में।", L"正在唱的一行，下方是下一行：在播放器中标题之后，或作为独立部分放在任意位置。", L"正在唱的一行，下方是下一行：在播放器中標題之後，或作為獨立部分放在任意位置。", L"La línea que suena, con la siguiente debajo: en el reproductor tras el título, o donde quieras como parte propia.", L"La ligne chantée, la suivante en dessous : dans le lecteur après le titre, ou n'importe où comme élément à part.", L"A linha cantada, com a próxima abaixo: no player depois do título, ou em qualquer lugar como parte própria.", L"La riga cantata, con la successiva sotto: nel player dopo il titolo, o ovunque come parte a sé.", L"Śpiewana linia, pod nią następna: w odtwarzaczu po tytule albo gdziekolwiek jako osobna część.", L"Söylenen satır ve altında sonraki: oynatıcıda başlıktan sonra ya da ayrı bir parça olarak istediğin yerde.", L"歌われている行と、その下に次の行。プレーヤー内のタイトルの後、または独立したパーツとして好きな場所に。", L"부르는 줄과 그 아래 다음 줄: 플레이어의 제목 뒤에, 또는 따로 원하는 곳에." },
     { L"Lyrics beside", L"Текст збоку", L"Текст сбоку", L"Songtext daneben", L"बगल में बोल", L"歌词在旁", L"歌詞在旁", L"Letra al lado", L"Paroles à côté", L"Letra ao lado", L"Testo a lato", L"Tekst obok", L"Yanda sözler", L"歌詞を横に", L"옆에 가사" },
+    { L"Lyrics timing", L"Зсув тексту", L"Сдвиг текста", L"Songtext-Timing", L"बोल का समय", L"歌词时间", L"歌詞時間", L"Sincronía", L"Décalage", L"Sincronia", L"Sincronia", L"Przesunięcie", L"Söz zamanlaması", L"歌詞のタイミング", L"가사 타이밍" },
+    { L"Back to 0", L"Повернути до 0", L"Вернуть к 0", L"Zurück auf 0", L"0 पर वापस", L"恢复为 0", L"恢復為 0", L"Volver a 0", L"Revenir à 0", L"Voltar a 0", L"Torna a 0", L"Wróć do 0", L"0'a dön", L"0 に戻す", L"0으로 되돌리기" },
+    { L"Hide lyrics", L"Сховати текст", L"Скрыть текст", L"Songtext ausblenden", L"बोल छिपाएँ", L"隐藏歌词", L"隱藏歌詞", L"Ocultar letra", L"Masquer les paroles", L"Ocultar letra", L"Nascondi il testo", L"Ukryj tekst", L"Sözleri gizle", L"歌詞を隠す", L"가사 숨기기" },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
@@ -27869,7 +28007,6 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.LyricsSetting.lyricsBackgroundCornerRadius", 6731, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
     { L"MainSettings.LyricsSetting.lyricsBackgroundHoverEffect", 6733, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
     { L"MainSettings.LyricsSetting.lyricsDetached", 6742, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsShowNext", 6740, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsWidth", 6741, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetShow", 6700, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetShowYear", 6701, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
