@@ -22718,6 +22718,30 @@ COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
     return cat;
 }
 
+// "Windows 11 Pro 26H2, build 26300.10075 · Taskbar Fluent Media Player 1.7.1".
+// Windows 11 still calls itself Windows 10 in ProductName; the build tells them apart.
+static std::wstring VersionsText() {
+    static const wchar_t* const KEY = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
+    auto str = [](const wchar_t* name) {
+        wchar_t buf[128]{};
+        DWORD size = sizeof(buf);
+        return RegGetValueW(HKEY_LOCAL_MACHINE, KEY, name, RRF_RT_REG_SZ, nullptr, buf, &size) == ERROR_SUCCESS
+            ? std::wstring(buf) : std::wstring();
+    };
+    std::wstring product = str(L"ProductName"), display = str(L"DisplayVersion"), build = str(L"CurrentBuild");
+    DWORD ubr = 0, ubrSize = sizeof(ubr);
+    const bool haveUbr = RegGetValueW(HKEY_LOCAL_MACHINE, KEY, L"UBR", RRF_RT_REG_DWORD, nullptr, &ubr, &ubrSize) == ERROR_SUCCESS;
+    if (_wtoi(build.c_str()) >= 22000)
+        if (const size_t at = product.find(L"Windows 10"); at != std::wstring::npos) product.replace(at, 10, L"Windows 11");
+    std::wstring out = product.empty() ? std::wstring(L"Windows") : product;
+    if (!display.empty()) out += L" " + display;
+    if (!build.empty()) out += L", build " + build + (haveUbr ? L"." + std::to_wstring(ubr) : L"");
+#ifdef WH_MOD_VERSION
+    out += std::wstring(L"  \u00B7  Taskbar Fluent Media Player ") + WH_MOD_VERSION;
+#endif
+    return out;
+}
+
 // Before gradients were a color of their own: "Album gradient", or "Two colors"
 // with a second color, and the visualizer's "Custom gradient" mode with its two
 // colors. They fold into the color itself, saved with the next Save.
@@ -23628,7 +23652,10 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowBool(L"Show layout anchors", L"DebugSettings.showLayoutAnchors"),
             RowBool(L"Show \"Restart Player\"", L"DebugSettings.showRestartButton"),
         };
-        cats.push_back(SettingCategory{ L"Other", L"\uE713", { windowLook, general, tools, debug } });
+        SettingCard about;
+        about.title = L"About";
+        about.rows = { WithDesc(RowAction(L"Versions", L"Copy", L"copy_versions"), VersionsText()) };
+        cats.push_back(SettingCategory{ L"Other", L"\uE713", { windowLook, general, tools, about, debug } });
     }
 
     {
@@ -24701,6 +24728,9 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Icon and temperature", L"Значок і температура", L"Значок и температура", L"Symbol und Temperatur", L"आइकन और तापमान", L"图标和温度", L"圖示和溫度", L"Icono y temperatura", L"Icône et température", L"Ícone e temperatura", L"Icona e temperatura", L"Ikona i temperatura", L"Simge ve sıcaklık", L"アイコンと気温", L"아이콘 및 온도" },
     { L"Icon only", L"Лише значок", L"Только значок", L"Nur Symbol", L"केवल आइकन", L"仅图标", L"僅圖示", L"Solo icono", L"Icône seule", L"Somente ícone", L"Solo icona", L"Tylko ikona", L"Yalnızca simge", L"アイコンのみ", L"아이콘만" },
     { L"Hover it for the temperature and condition.", L"Наведіть, щоб побачити температуру й погоду.", L"Наведите, чтобы увидеть температуру и погоду.", L"Zeigen Sie darauf für Temperatur und Wetterlage.", L"तापमान और मौसम के लिए उस पर होवर करें।", L"悬停即可查看温度和天气。", L"暫留即可查看溫度和天氣。", L"Pasa el puntero por encima para ver la temperatura y el estado.", L"Survolez-la pour voir la température et les conditions.", L"Passe o ponteiro para ver a temperatura e a condição.", L"Passaci sopra per temperatura e condizioni.", L"Najedź na nią, aby zobaczyć temperaturę i warunki.", L"Sıcaklık ve hava durumu için üzerine gelin.", L"ポイントすると気温と天気が表示されます。", L"마우스를 올리면 온도와 날씨가 표시됩니다." },
+    { L"About", L"Про програму", L"О программе", L"Info", L"परिचय", L"关于", L"關於", L"Acerca de", L"À propos", L"Sobre", L"Informazioni", L"Informacje", L"Hakkında", L"バージョン情報", L"정보" },
+    { L"Versions", L"Версії", L"Версии", L"Versionen", L"संस्करण", L"版本", L"版本", L"Versiones", L"Versions", L"Versões", L"Versioni", L"Wersje", L"Sürümler", L"バージョン", L"버전" },
+    { L"Copy", L"Копіювати", L"Копировать", L"Kopieren", L"कॉपी करें", L"复制", L"複製", L"Copiar", L"Copier", L"Copiar", L"Copia", L"Kopiuj", L"Kopyala", L"コピー", L"복사" },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
@@ -26295,6 +26325,11 @@ static void WireActionButton(wuxc::Button const& b, const std::wstring& id) {
             g_settingsDraftDirty = false;
             ApplySettingsLiveNow();
             if (s_hostWnd) PostMessageW(s_hostWnd, WM_XS_REFRESH, 0, 0);
+        });
+    } else if (id == L"copy_versions") {
+        b.Click([](IInspectable const& sender, wux::RoutedEventArgs const&) {
+            CopyTextToClipboard(s_hostWnd, VersionsText());
+            if (auto btn = sender.try_as<wuxc::Button>()) btn.Content(winrt::box_value(winrt::hstring{ Loc(L"Copied") }));
         });
     } else if (id == L"widgets_on") {
         // Turns Widgets on in Windows, and hides Windows' own button so the
