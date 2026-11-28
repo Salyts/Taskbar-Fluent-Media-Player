@@ -25,7 +25,8 @@
 - **Lyrics button.** A lyrics button in the mini player's icons shows or hides the lyrics in any layout: beside the player in Full, Poster and Cover, under it in the wide ones. The menu opens again at the same spot, sized for them.
 - The timing buttons say what they are ("Lyrics timing"), and clicking the number puts it back to 0.
 - **Roll to the next line** (lyrics card): off, the lyrics part changes lines in place instead of rolling.
-- The lyrics in the mini player fade out toward the top and bottom edges, also while scrolling.
+- The lyrics in the mini player fade out toward the top and bottom edges of their box, also while scrolling (a real fade now, not each line dimmed by hand). One function makes the soft edges for the title and artist, the lyrics part and the mini player's lyrics.
+- Fixed: in Lyrics beside, the line over the other sessions and their list stuck out past the player into the lyrics.
 - Fixed: Explorer crashed when the mod was turned on, updated or turned off while lyrics were showing. Their timers kept running after the mod was unloaded; unload now waits for every one of them to stop.
 - Overview and sidebar: Lyrics sits with the player's parts, the Mini player menu with what's around the player.
 - Fixed: lyrics could run about 15 seconds off. Right after a song change Windows can still give the previous song's length, and LRCLIB has versions of a song with longer intros; the lyrics now pick the right version again as soon as the song's real length comes in, without looking it up again.

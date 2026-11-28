@@ -10174,41 +10174,53 @@ static double GetAvailableScrollTextAreaWidth() {
 }
 
 
-// Soft ends on scrolling text, on any taskbar background. Not with the text's
-// own brush: Windows starts a gradient over at every font change (an emoji,
-// CJK), which hid a growing piece of the title. The text is shown through a
-// sprite on its view instead, masked by a gradient pinned to the view; `left`
-// is where the text sits in the view. 0/0 puts the text back.
-static void ApplyEdgeFade(TextBlock const& tb, double viewW, double left, double fadeL, double fadeR) {
+// ---- Soft edges, for any box -----------------------------------------------
+// What `content` draws is shown through a sprite on `box` instead, masked so
+// each side fades out over its px (0: a hard edge): left and right, or top and
+// bottom, one direction at a time. `content` sits at (contentX, 0) in `box`,
+// which is boxW x boxH. All 0 puts `content` back as it was. With `ms`, the
+// sides that change slide there after `delayMs`; a side already on its way
+// keeps going. Not with a gradient in the text's own brush: Windows starts that
+// over at every font change (an emoji, CJK), which hid a growing piece of text.
+// Used by the title and artist, the lyrics part and the mini player's lyrics.
+struct EdgeFades { double left = 0, right = 0, top = 0, bottom = 0; };
+static void SetEdgeFades(UIElement const& box, FrameworkElement const& content, EdgeFades f,
+                         double boxW, double boxH, double contentX = 0, int ms = 0, int delayMs = 0) {
     namespace wuc = winrt::Windows::UI::Composition;
     using winrt::Windows::UI::Xaml::Hosting::ElementCompositionPreview;
     try {
-        auto view = VisualTreeHelper::GetParent(tb).try_as<UIElement>();
-        if (!view) return;
-        auto textVisual = ElementCompositionPreview::GetElementVisual(tb);
-        auto host = ElementCompositionPreview::GetElementChildVisual(view).try_as<wuc::ContainerVisual>();
-        const winrt::hstring name = tb.Name();
-        wuc::SpriteVisual sprite{nullptr};
-        if (host)
-            for (auto const& v : host.Children())
-                if (v.Comment() == name) { sprite = v.as<wuc::SpriteVisual>(); break; }
-        if (viewW <= 0 || (fadeL <= 0.5 && fadeR <= 0.5)) {
-            if (sprite) host.Children().Remove(sprite);
-            textVisual.Opacity(1.f);
+        auto source = ElementCompositionPreview::GetElementVisual(content);
+        auto holder = ElementCompositionPreview::GetElementChildVisual(box).try_as<wuc::ContainerVisual>();
+        const winrt::hstring tag = L"FluentMediaEdgeFade" + winrt::to_hstring((uint64_t)winrt::get_abi(content));
+        wuc::SpriteVisual sprite{ nullptr };
+        if (holder)
+            for (auto const& v : holder.Children())
+                if (v.Comment() == tag) { sprite = v.as<wuc::SpriteVisual>(); break; }
+        const bool none = f.left <= 0.5 && f.right <= 0.5 && f.top <= 0.5 && f.bottom <= 0.5;
+        if ((none && ms <= 0) || boxW <= 0 || boxH <= 0) {
+            if (sprite) holder.Children().Remove(sprite);
+            source.Opacity(1.f);
             return;
         }
-        auto comp = textVisual.Compositor();
-        if (!host) {
-            host = comp.CreateContainerVisual();
-            ElementCompositionPreview::SetElementChildVisual(view, host);
+        // The direction: from the fades asked for, or the sprite's own while they go to 0.
+        bool down = f.top > 0.5 || f.bottom > 0.5;
+        float wasDown = -1;
+        if (sprite && sprite.Properties().TryGetScalar(L"down", wasDown) == wuc::CompositionGetValueStatus::Succeeded) {
+            if (none) down = wasDown > 0.5f;
+            else if ((wasDown > 0.5f) != down) { holder.Children().Remove(sprite); sprite = nullptr; }
+        }
+        auto comp = source.Compositor();
+        if (!holder) {
+            holder = comp.CreateContainerVisual();
+            ElementCompositionPreview::SetElementChildVisual(box, holder);
         }
         if (!sprite) {
             auto surface = comp.CreateVisualSurface();
-            surface.SourceVisual(textVisual);   // drawn from the text's own origin
-            auto text = comp.CreateSurfaceBrush(surface);
-            text.Stretch(wuc::CompositionStretch::None);
-            text.HorizontalAlignmentRatio(0.f);
-            text.VerticalAlignmentRatio(0.f);
+            surface.SourceVisual(source);   // drawn from the content's own origin
+            auto drawn = comp.CreateSurfaceBrush(surface);
+            drawn.Stretch(wuc::CompositionStretch::None);
+            drawn.HorizontalAlignmentRatio(0.f);
+            drawn.VerticalAlignmentRatio(0.f);
             auto fade = comp.CreateLinearGradientBrush();
             fade.MappingMode(wuc::CompositionMappingMode::Absolute);
             for (int i = 0; i < 4; i++) {
@@ -10218,26 +10230,54 @@ static void ApplyEdgeFade(TextBlock const& tb, double viewW, double left, double
                 fade.ColorStops().Append(stop);
             }
             auto mask = comp.CreateMaskBrush();
-            mask.Source(text);
+            mask.Source(drawn);
             mask.Mask(fade);
             sprite = comp.CreateSpriteVisual();
-            sprite.Comment(name);
+            sprite.Comment(tag);
             sprite.Brush(mask);
-            host.Children().InsertAtTop(sprite);
+            sprite.Properties().InsertScalar(L"down", down ? 1.f : 0.f);
+            sprite.Properties().InsertScalar(L"a", 0.f);
+            sprite.Properties().InsertScalar(L"b", 1.f);
+            holder.Children().InsertAtTop(sprite);
         }
-        const float w = (float)viewW, tw = (float)tb.ActualWidth(), th = (float)tb.ActualHeight();
         auto mask = sprite.Brush().as<wuc::CompositionMaskBrush>();
-        auto text = mask.Source().as<wuc::CompositionSurfaceBrush>();
-        auto surface = text.Surface().as<wuc::CompositionVisualSurface>();
-        if (surface.SourceSize().x != tw || surface.SourceSize().y != th) surface.SourceSize({ tw, th });
-        sprite.Size({ w, th });
-        text.Offset({ (float)left, 0.f });
+        auto drawn = mask.Source().as<wuc::CompositionSurfaceBrush>();
+        auto surface = drawn.Surface().as<wuc::CompositionVisualSurface>();
+        const float cw = (float)content.ActualWidth(), ch = (float)content.ActualHeight();
+        if (surface.SourceSize().x != cw || surface.SourceSize().y != ch) surface.SourceSize({ cw, ch });
+        sprite.Size({ (float)boxW, (float)boxH });
+        drawn.Offset({ (float)contentX, 0.f });
         auto fade = mask.Mask().as<wuc::CompositionLinearGradientBrush>();
-        fade.EndPoint({ w, 0.f });
-        fade.ColorStops().GetAt(1).Offset((float)std::clamp(fadeL / viewW, 0.0, 0.5));
-        fade.ColorStops().GetAt(2).Offset((float)std::clamp(1.0 - fadeR / viewW, 0.5, 1.0));
-        textVisual.Opacity(0.f);   // only the sprite shows it
+        const double length = down ? boxH : boxW;
+        fade.EndPoint(down ? winrt::Windows::Foundation::Numerics::float2{ 0.f, (float)boxH }
+                           : winrt::Windows::Foundation::Numerics::float2{ (float)boxW, 0.f });
+        // Stops 1 and 2 are where each side is fully shown again.
+        auto place = [&](uint32_t i, const wchar_t* key, float to) {
+            auto stop = fade.ColorStops().GetAt(i);
+            float was = -1;
+            sprite.Properties().TryGetScalar(key, was);
+            if (ms <= 0) {
+                stop.StopAnimation(L"Offset");
+                stop.Offset(to);
+            } else if (std::fabs(was - to) > 0.0001f) {
+                auto slide = comp.CreateScalarKeyFrameAnimation();
+                slide.InsertKeyFrame(1.f, to);   // from wherever it is
+                slide.Duration(std::chrono::milliseconds(ms));
+                slide.DelayTime(std::chrono::milliseconds(std::max(0, delayMs)));
+                stop.StartAnimation(L"Offset", slide);
+            }
+            sprite.Properties().InsertScalar(key, to);
+        };
+        place(1, L"a", (float)std::clamp((down ? f.top : f.left) / length, 0.0, 0.5));
+        place(2, L"b", (float)std::clamp(1.0 - (down ? f.bottom : f.right) / length, 0.5, 1.0));
+        source.Opacity(0.f);   // only the sprite shows it
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
+}
+
+// The title's and artist's soft ends: `left` is where the text sits in its view.
+static void ApplyEdgeFade(TextBlock const& tb, double viewW, double left, double fadeL, double fadeR) {
+    if (auto view = VisualTreeHelper::GetParent(tb).try_as<UIElement>())
+        SetEdgeFades(view, tb, { fadeL, fadeR }, viewW, tb.ActualHeight(), left);
 }
 
 // How much each end of a scrolling line fades: both always in a loop; in
@@ -15078,30 +15118,17 @@ static FrameworkElement BuildMiniLyricsPanel(double height, double fontSize = 18
     lines.Padding({ 0, *boxH * 0.3, 0, *boxH * 0.6 });
     sv.Content(lines);
     host.Children().Append(sv);
-    // Lines fade out as they near the top or bottom edge.
-    auto edges = [weakSv = winrt::make_weak(sv), weakLines = winrt::make_weak(lines)]() {
-        try {
-            auto v = weakSv.get();
-            auto l = weakLines.get();
-            if (!v || !l) return;
-            const double vh = v.ViewportHeight();
-            if (vh <= 0) return;
-            const double zone = std::min(80.0, vh * 0.3);
-            for (auto const& child : l.Children()) {
-                auto g = child.try_as<Grid>();
-                if (!g) continue;
-                const double mid = g.TransformToVisual(v).TransformPoint({ 0, 0 }).Y + g.ActualHeight() / 2;
-                g.Opacity(std::clamp(std::min(mid, vh - mid) / zone, 0.0, 1.0));
+    // The lyrics fade out toward the top and bottom of the box.
+    host.SizeChanged([weakSv = winrt::make_weak(sv), weakLines = winrt::make_weak(lines), boxH](auto const& sender, SizeChangedEventArgs const& e) {
+        const double w = e.NewSize().Width, h = e.NewSize().Height;
+        if (auto box = sender.template try_as<UIElement>(); box && h > 0)
+            if (auto v = weakSv.get()) {
+                const double zone = std::min(64.0, h * 0.25);
+                SetEdgeFades(box, v, { 0, 0, zone, zone }, w, h);
             }
-        } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    };
-    sv.ViewChanged([edges](auto const&, auto const&) { edges(); });
-    host.SizeChanged([weakLines = winrt::make_weak(lines), boxH, edges](auto const&, SizeChangedEventArgs const& e) {
-        const double h = e.NewSize().Height - 12;   // the margin
         if (h <= 0 || std::abs(h - *boxH) < 1) return;
         *boxH = h;
         if (auto l = weakLines.get(); l && l.Padding().Top > 0) l.Padding({ 0, h * 0.3, 0, h * 0.6 });
-        edges();
     });
     // What's said instead of lyrics (looking, none, turned off).
     StackPanel note;
@@ -15158,7 +15185,7 @@ static FrameworkElement BuildMiniLyricsPanel(double height, double fontSize = 18
         n.Children().Append(on);
     };
     auto tick = [weakSv = winrt::make_weak(sv), weakLines = winrt::make_weak(lines), weakNote = winrt::make_weak(note),
-                 shown, fadeTo, say, boxH, fontSize, edges]() {
+                 shown, fadeTo, say, boxH, fontSize]() {
         try {
             auto v = weakSv.get();
             auto l = weakLines.get();
@@ -15239,7 +15266,6 @@ static FrameworkElement BuildMiniLyricsPanel(double height, double fontSize = 18
                 }
             }
             if (shown->times.empty()) return;
-            edges();   // also mid-scroll, where ViewChanged doesn't always come
             const int ms = LyricsNowMs();
             auto it = std::upper_bound(shown->times.begin(), shown->times.end(), ms);
             const int index = (int)(it - shown->times.begin()) - 1;
@@ -15257,7 +15283,6 @@ static FrameworkElement BuildMiniLyricsPanel(double height, double fontSize = 18
                 auto el = l.Children().GetAt(index).as<FrameworkElement>();
                 const double y = el.TransformToVisual(l).TransformPoint({ 0, 0 }).Y - *boxH * 0.3;
                 v.ChangeView(nullptr, winrt::Windows::Foundation::IReference<double>(std::max(0.0, y)), nullptr, jump);
-                if (jump) edges();
             }
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
     };
@@ -16413,7 +16438,15 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         std::vector<UIElement> parts;
         for (auto const& el : content.Children()) parts.push_back(el);
         content.Children().Clear();
-        for (auto const& el : parts) player.Children().Append(el);
+        for (auto const& el : parts) {
+            // What reaches past the content to the card's edges (the line over
+            // the other sessions, their list) stops at the lyrics on the right.
+            if (auto fe = el.try_as<FrameworkElement>()) {
+                auto m = fe.Margin();
+                if (m.Right < 0) { m.Right = 0; fe.Margin(m); }
+            }
+            player.Children().Append(el);
+        }
         // The lyrics take the player's height: they'd grow to all their lines.
         Grid words;
         RowDefinition r0; r0.Height({ 1.0, GridUnitType::Star });
@@ -22166,64 +22199,25 @@ static FrameworkElement BuildLyricsContainer() {
     stage.Height(HEIGHT);
     host.Children().Append(stage);
 
-    // Soft ends while a line scrolls, like the title ("Fade the ends of scrolling
-    // text", its width): the box is drawn through a sprite masked by a gradient
-    // pinned to the box (as ApplyEdgeFade does for the title; a gradient in the
-    // text's own color started over at every font change). Only the side with
-    // text past it fades: the right until the end shows, the left once the start
-    // has gone. The two inner stops move to make the fades.
-    namespace wuc = winrt::Windows::UI::Composition;
-    using winrt::Windows::UI::Xaml::Hosting::ElementCompositionPreview;
-    struct Ends { wuc::CompositionColorGradientStop left{ nullptr }, right{ nullptr }; };
-    auto ends = std::make_shared<Ends>();
-    try {
-        auto stageVisual = ElementCompositionPreview::GetElementVisual(stage);
-        auto comp = stageVisual.Compositor();
-        auto surface = comp.CreateVisualSurface();
-        surface.SourceVisual(stageVisual);
-        surface.SourceSize({ (float)width, (float)HEIGHT });
-        auto text = comp.CreateSurfaceBrush(surface);
-        text.Stretch(wuc::CompositionStretch::None);
-        text.HorizontalAlignmentRatio(0.f);
-        text.VerticalAlignmentRatio(0.f);
-        auto fade = comp.CreateLinearGradientBrush();
-        fade.MappingMode(wuc::CompositionMappingMode::Absolute);
-        fade.EndPoint({ (float)width, 0.f });
-        wuc::CompositionColorGradientStop stops[4]{ nullptr, nullptr, nullptr, nullptr };
-        for (int i = 0; i < 4; i++) {
-            stops[i] = comp.CreateColorGradientStop();
-            stops[i].Color({ (uint8_t)(i == 1 || i == 2 ? 255 : 0), 255, 255, 255 });
-            stops[i].Offset(i < 2 ? 0.f : 1.f);   // no fade yet
-            fade.ColorStops().Append(stops[i]);
-        }
-        auto mask = comp.CreateMaskBrush();
-        mask.Source(text);
-        mask.Mask(fade);
-        auto sprite = comp.CreateSpriteVisual();
-        sprite.Size({ (float)width, (float)HEIGHT });
-        sprite.Brush(mask);
-        ElementCompositionPreview::SetElementChildVisual(host, sprite);
-        stageVisual.Opacity(0.f);   // only the sprite shows it
-        ends->left = stops[1];
-        ends->right = stops[2];
-    } catch (...) { LOG_IGNORED_EXCEPTION(); }
-
     struct Line { TextBlock text{ nullptr }; CompositeTransform move{ nullptr }; Storyboard marquee{ nullptr }; };
     struct Roll { std::wstring said; bool drawn = false; int front = 0; int leftMs = 0; Line lines[2]; };
     auto roll = std::make_shared<Roll>();
-    // The line in front scrolls when it's wider than the box; the other one stays put.
-    auto marquee = [width, scroll, ends](Line& l, bool front, int leftMs) {
+    // The line in front scrolls when it's wider than the box; the other one
+    // stays put. While it scrolls the box's ends fade like the title's ("Fade the
+    // ends of scrolling text", its width), only the side with text past it: the
+    // right until the end shows, the left once the start has gone.
+    auto marquee = [width, scroll, weakHost = winrt::make_weak(host), weakStage = winrt::make_weak(stage)](Line& l, bool front, int leftMs) {
         try {
             if (l.marquee) { l.marquee.Stop(); l.marquee = nullptr; }
             l.move.TranslateX(0);
             const double over = l.text.ActualWidth() - width;
-            const bool fades = front && ends->left && g_settings.scrollEdgeFade;
-            if (front && ends->left) {   // the box's fades belong to the line in front
-                ends->left.StopAnimation(L"Offset");
-                ends->right.StopAnimation(L"Offset");
-                ends->left.Offset(0.f);
-                ends->right.Offset(1.f);
-            }
+            auto box = weakHost.get();
+            auto stage = weakStage.get();
+            const bool fades = front && box && stage && g_settings.scrollEdgeFade;
+            auto fadeTo = [&](double left, double right, int ms = 0, int delayMs = 0) {
+                if (box && stage) SetEdgeFades(box, stage, { left, right }, width, HEIGHT, 0, ms, delayMs);
+            };
+            if (front) fadeTo(0, 0);   // the box's fades belong to the line in front
             if (!scroll || !front || over <= 1) return;
             constexpr int PAUSE = 400, MIN_SPEED = 60;   // ms read first; px a second
             int moveMs = (int)(over * 1000.0 / MIN_SPEED);
@@ -22245,22 +22239,11 @@ static FrameworkElement BuildLyricsContainer() {
             sb.Begin();
             l.marquee = sb;
             if (fades) {
-                // The right fades now; the left as the start goes past it; the
-                // right clears again as the end arrives.
-                const float edge = (float)(std::min((double)g_settings.scrollFadeWidth, width / 3) / width);
+                const double edge = std::min((double)g_settings.scrollFadeWidth, width / 3);
                 const int soon = std::min(250, moveMs / 3);
-                ends->right.Offset(1.f - edge);
-                auto comp = ends->left.Compositor();
-                auto slide = [&](wuc::CompositionColorGradientStop const& stop, float from, float to, int at) {
-                    auto a = comp.CreateScalarKeyFrameAnimation();
-                    a.InsertKeyFrame(0.f, from);
-                    a.InsertKeyFrame(1.f, to);
-                    a.Duration(std::chrono::milliseconds(soon));
-                    a.DelayTime(std::chrono::milliseconds(at));
-                    stop.StartAnimation(L"Offset", a);
-                };
-                slide(ends->left, 0.f, edge, PAUSE);
-                slide(ends->right, 1.f - edge, 1.f, PAUSE + moveMs - soon);
+                fadeTo(0, edge);                                      // more to come on the right
+                fadeTo(edge, edge, soon, PAUSE);                      // the start goes past the left
+                fadeTo(edge, 0, soon, PAUSE + moveMs - soon);         // the end arrives on the right
             }
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
     };
