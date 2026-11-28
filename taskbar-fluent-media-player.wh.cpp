@@ -2114,6 +2114,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - bar: Bar
     - pill: Pill
     - wave: Wave
+    - lyrics: Lyrics
   - miniPlayerSeekViz: false
     $name: Seek bar as visualizer
     $description: The mini player's seek bar is drawn as bars that move with the music. The played part is in full color; click or drag on it to seek.
@@ -14894,6 +14895,228 @@ static Grid BuildMiniSeekVisualizer(double height = 26.0) {
     return strip;
 }
 
+// The Lyrics layout's lyrics: every line, the one being sung bright and kept
+// a third of the way down, the rest dim. Click a line to go to it. It follows
+// the song on its own while the menu is open.
+static FrameworkElement BuildMiniLyricsPanel(double height) {
+    Grid host;
+    host.Name(L"FluentMediaMiniPlayerLyrics");
+    host.Height(height);
+    host.Margin({ 0, 6, 0, 6 });
+    ScrollViewer sv;
+    sv.VerticalScrollBarVisibility(ScrollBarVisibility::Hidden);
+    sv.HorizontalScrollBarVisibility(ScrollBarVisibility::Disabled);
+    sv.ZoomMode(ZoomMode::Disabled);
+    StackPanel lines;
+    lines.Spacing(10);
+    lines.Padding({ 0, height * 0.3, 0, height * 0.6 });
+    sv.Content(lines);
+    host.Children().Append(sv);
+    // What's said instead of lyrics (looking, none, turned off).
+    StackPanel note;
+    note.VerticalAlignment(VerticalAlignment::Center);
+    note.HorizontalAlignment(HorizontalAlignment::Stretch);
+    note.Spacing(10);
+    host.Children().Append(note);
+
+    struct Shown {
+        std::wstring key;
+        LyricsStatus status = LyricsStatus::None;
+        bool online = false;
+        int index = -2, settle = 0;
+        std::vector<int> times;
+    };
+    auto shown = std::make_shared<Shown>();
+    constexpr double DIM = 0.38;
+    auto fadeTo = [](UIElement const& el, double to) {
+        Media::Animation::DoubleAnimation a;
+        a.To(to);
+        a.Duration(DurationHelper::FromTimeSpan(std::chrono::milliseconds(220)));
+        Media::Animation::CubicEase ease;
+        ease.EasingMode(Media::Animation::EasingMode::EaseOut);
+        a.EasingFunction(ease);
+        Media::Animation::Storyboard sb;
+        Media::Animation::Storyboard::SetTarget(a, el);
+        Media::Animation::Storyboard::SetTargetProperty(a, L"Opacity");
+        sb.Children().Append(a);
+        sb.Begin();
+    };
+    auto say = [](StackPanel const& n, const std::wstring& text, bool offerOnline) {
+        n.Children().Clear();
+        TextBlock t;
+        t.Text(winrt::hstring{ text });
+        t.FontSize(14);
+        t.TextWrapping(TextWrapping::Wrap);
+        t.TextAlignment(TextAlignment::Center);
+        t.HorizontalAlignment(HorizontalAlignment::Center);
+        t.Foreground(MiniTitleBrush());
+        t.Opacity(0.7);
+        n.Children().Append(t);
+        if (!offerOnline) return;
+        Button on;
+        TextBlock label;
+        label.Text(winrt::hstring{ SettingsUI::Loc(L"Get lyrics from LRCLIB") });
+        on.Content(label);
+        on.HorizontalAlignment(HorizontalAlignment::Center);
+        on.Click([](auto const&, auto const&) {
+            g_settings.lyricsOnline = true;
+            SettingsUI::SaveSingleSetting(L"MainSettings.LyricsSetting.lyricsOnline", L"1");
+        });
+        n.Children().Append(on);
+    };
+    auto tick = [weakSv = winrt::make_weak(sv), weakLines = winrt::make_weak(lines), weakNote = winrt::make_weak(note),
+                 shown, fadeTo, say, height]() {
+        try {
+            auto v = weakSv.get();
+            auto l = weakLines.get();
+            auto n = weakNote.get();
+            if (!v || !l || !n) return;
+            std::wstring key;
+            LyricsStatus status;
+            {
+                std::lock_guard<std::mutex> lk(g_lyricsMtx);
+                key = g_lyrics.key;
+                status = g_lyrics.status;
+            }
+            const bool online = g_settings.lyricsOnline;
+            if (key != shown->key || status != shown->status || online != shown->online) {
+                shown->key = key;
+                shown->status = status;
+                shown->online = online;
+                shown->index = -2;
+                shown->settle = 3;
+                shown->times.clear();
+                l.Children().Clear();
+                std::vector<LyricLine> got;
+                std::wstring plain;
+                {
+                    std::lock_guard<std::mutex> lk(g_lyricsMtx);
+                    if (g_lyrics.key == key) { got = g_lyrics.lines; plain = g_lyrics.plain; }
+                }
+                const bool words = status == LyricsStatus::Synced || status == LyricsStatus::Plain;
+                v.Visibility(words ? Visibility::Visible : Visibility::Collapsed);
+                n.Visibility(words ? Visibility::Collapsed : Visibility::Visible);
+                v.ChangeView(nullptr, winrt::Windows::Foundation::IReference<double>(0.0), nullptr, true);
+                if (status == LyricsStatus::Synced) {
+                    for (const auto& line : got) {
+                        TextBlock t;
+                        t.Text(winrt::hstring{ line.text.empty() ? std::wstring(L"\u266A") : line.text });
+                        t.FontSize(18);
+                        t.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
+                        t.TextWrapping(TextWrapping::Wrap);
+                        t.Foreground(MiniTitleBrush());
+                        t.Opacity(DIM);
+                        Grid hit;   // the whole line takes the click
+                        hit.Background(MakeBrush({ 0x00, 0, 0, 0 }));
+                        hit.Children().Append(t);
+                        const int ms = line.ms;
+                        hit.Tapped([ms](auto const&, Input::TappedRoutedEventArgs const& e) {
+                            e.Handled(true);
+                            int64_t dur = 0;
+                            { std::lock_guard<std::mutex> lk(g_mediaMtx); dur = g_media.durationTicks; }
+                            if (dur > 0) SeekMiniPlayer(std::clamp((double)(ms + g_settings.lyricsOffset) * 10000.0 / (double)dur, 0.0, 1.0));
+                        });
+                        l.Children().Append(hit);
+                        shown->times.push_back(line.ms);
+                    }
+                } else if (status == LyricsStatus::Plain) {
+                    TextBlock t;
+                    t.Text(winrt::hstring{ plain });
+                    t.FontSize(16);
+                    t.TextWrapping(TextWrapping::Wrap);
+                    t.Foreground(MiniTitleBrush());
+                    t.Opacity(0.85);
+                    l.Children().Append(t);
+                    l.Padding({ 0, 0, 0, 0 });
+                } else {
+                    const bool off = !online;
+                    say(n, off ? SettingsUI::Loc(L"Lyrics come from lrclib.net, a free lyrics site. Only the song's title, artist and length are sent.")
+                         : key.empty() ? SettingsUI::Loc(L"Nothing is playing")
+                         : status == LyricsStatus::Loading ? SettingsUI::Loc(L"Looking for lyrics...")
+                         : status == LyricsStatus::Instrumental ? SettingsUI::Loc(L"Instrumental") + L" \u266A"
+                                                                 : SettingsUI::Loc(L"No lyrics for this song"),
+                        off);
+                }
+            }
+            if (shown->times.empty()) return;
+            const int ms = LyricsNowMs();
+            auto it = std::upper_bound(shown->times.begin(), shown->times.end(), ms);
+            const int index = (int)(it - shown->times.begin()) - 1;
+            if (index == shown->index && shown->settle <= 0) return;
+            const bool jump = shown->settle > 0;   // just built: no glide from the top
+            if (shown->settle > 0) shown->settle--;
+            if (index != shown->index) {
+                if (shown->index >= 0 && shown->index < (int)l.Children().Size())
+                    fadeTo(l.Children().GetAt(shown->index).as<Grid>().Children().GetAt(0), DIM);
+                if (index >= 0 && index < (int)l.Children().Size())
+                    fadeTo(l.Children().GetAt(index).as<Grid>().Children().GetAt(0), 1.0);
+                shown->index = index;
+            }
+            if (index >= 0 && index < (int)l.Children().Size()) {
+                auto el = l.Children().GetAt(index).as<FrameworkElement>();
+                const double y = el.TransformToVisual(l).TransformPoint({ 0, 0 }).Y - height * 0.3;
+                v.ChangeView(nullptr, winrt::Windows::Foundation::IReference<double>(std::max(0.0, y)), nullptr, jump);
+            }
+        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    };
+    DispatcherTimer timer;
+    timer.Interval(std::chrono::milliseconds(100));
+    timer.Tick([tick](auto const&, auto const&) { tick(); });
+    host.Loaded([timer, tick](auto const&, auto const&) { tick(); timer.Start(); });
+    host.Unloaded([timer](auto const&, auto const&) { timer.Stop(); });
+    return host;
+}
+
+// "- 0.0 s +": the lyrics earlier or later, saved as "Lyrics timing".
+static FrameworkElement BuildMiniLyricsTimingRow() {
+    StackPanel row;
+    row.Name(L"FluentMediaMiniPlayerLyricsTiming");
+    row.Orientation(Orientation::Horizontal);
+    row.HorizontalAlignment(HorizontalAlignment::Center);
+    row.Spacing(2);
+    row.Margin({ 0, 0, 0, 4 });
+    TextBlock value;
+    value.FontSize(12);
+    value.MinWidth(44);
+    value.TextAlignment(TextAlignment::Center);
+    value.VerticalAlignment(VerticalAlignment::Center);
+    value.Foreground(MiniArtistBrush());
+    value.Opacity(0.75);
+    winrt::Windows::UI::Xaml::Documents::Typography::SetNumeralAlignment(value, FontNumeralAlignment::Tabular);
+    auto show = [weak = winrt::make_weak(value)]() {
+        if (auto t = weak.get()) {
+            wchar_t b[24];
+            swprintf_s(b, L"%+.1f s", g_settings.lyricsOffset / 1000.0);
+            t.Text(g_settings.lyricsOffset == 0 ? winrt::hstring{ L"0.0 s" } : winrt::hstring{ b });
+        }
+    };
+    auto step = [&](const wchar_t* glyph, int by, const wchar_t* tip) {
+        Button b;
+        b.Width(28);
+        b.Height(28);
+        b.Padding({ 0, 0, 0, 0 });
+        ApplyFluentMediaButtonStyle(b);
+        TextBlock icon;
+        icon.Text(glyph);
+        icon.FontSize(12);
+        icon.FontFamily(Media::FontFamily(L"Segoe Fluent Icons, Segoe MDL2 Assets"));
+        icon.Foreground(MiniTitleBrush());
+        b.Content(icon);
+        ToolTipService::SetToolTip(b, winrt::box_value(winrt::hstring{ SettingsUI::Loc(tip) }));
+        b.Click([by, show](auto const&, auto const&) {
+            g_settings.lyricsOffset = std::clamp(g_settings.lyricsOffset + by, -10000, 10000);
+            SettingsUI::SaveSingleSetting(L"MainSettings.LyricsSetting.lyricsOffset", std::to_wstring(g_settings.lyricsOffset));
+            show();
+        });
+        return b;
+    };
+    row.Children().Append(step(L"\uE738", -500, L"Lyrics earlier"));
+    row.Children().Append(value);
+    row.Children().Append(step(L"\uE710", 500, L"Lyrics later"));
+    show();
+    return row;
+}
+
 COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
     Grid outer;
     outer.Name(L"FluentMediaMiniPlayerRoot");
@@ -14909,8 +15132,10 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
     const bool pill = g_settings.miniPlayerPill, wave = g_settings.miniPlayerWave;
     const bool poster = g_settings.miniPlayerPoster, coverMode = g_settings.miniPlayerCover;
     const bool card = tile || tileSmall || pill || wave;   // built alike
-    const bool compact = g_settings.miniPlayerCompact || bar || card;
-    const double layoutWidth = bar ? 660 : pill ? 440 : wave ? 460 : tile ? 440 : tileSmall ? 360 : poster ? 320 : coverMode ? 340 : 360;
+    // Lyrics: Compact's header, the lyrics under it, then the seek bar and buttons.
+    const bool lyricsL = g_settings.miniPlayerLyrics;
+    const bool compact = g_settings.miniPlayerCompact || bar || card || lyricsL;
+    const double layoutWidth = lyricsL ? 360 : bar ? 660 : pill ? 440 : wave ? 460 : tile ? 440 : tileSmall ? 360 : poster ? 320 : coverMode ? 340 : 360;
     const double width = g_settings.miniPlayerWidth > 0 ? std::max(280.0, (double)g_settings.miniPlayerWidth) : layoutWidth;
     const Thickness cardPad = pill ? Thickness{ 16, 14, 28, 14 } : tileSmall ? Thickness{ 12, 12, 14, 12 } : Thickness{ 16, 16, 18, 16 };
     outer.MinWidth(width);
@@ -15017,7 +15242,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
     // The cover fills the popup's width as a square; in the compact layout it's
     // a small square next to the title.
     artBorder.HorizontalAlignment(compact ? HorizontalAlignment::Left : HorizontalAlignment::Stretch);
-    const double artSize = pill ? 72 : tile ? 112 : tileSmall ? 64 : card ? 112 : bar ? 56 : compact ? 72 : 300;
+    const double artSize = lyricsL ? 56 : pill ? 72 : tile ? 112 : tileSmall ? 64 : card ? 112 : bar ? 56 : compact ? 72 : 300;
     if (compact) artBorder.Width(artSize);
     artBorder.Height(artSize);
     artBorder.SizeChanged([](winrt::Windows::Foundation::IInspectable const& sender, SizeChangedEventArgs const& e) {
@@ -15505,8 +15730,8 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         Button btn;
         btn.Name(btnName);
         // Poster's five, play's circle included, fill its width with room to hover.
-        btn.Width(tileSmall ? 34 : bar || card || poster ? 40 : 48);
-        btn.Height(tileSmall ? 34 : bar || card || poster ? 40 : 48);
+        btn.Width(tileSmall ? 34 : bar || card || poster || lyricsL ? 40 : 48);
+        btn.Height(tileSmall ? 34 : bar || card || poster || lyricsL ? 40 : 48);
         btn.Padding({1,1,1,1});
         btn.CornerRadius({4,4,4,4});
         btn.BorderThickness({0,0,0,0});
@@ -15789,7 +16014,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         g_miniPlayerSessionScrollRef = nullptr;
     }
 
-    const bool showIconTray = !g_settings.hideMiniPlayerIconTray && !bar && !card && !poster;   // these have the icons inside
+    const bool showIconTray = !g_settings.hideMiniPlayerIconTray && !bar && !card && !poster && !lyricsL;   // these have the icons inside
 
     if (card) {
         FrameworkElement header{ nullptr }, seek{ nullptr }, controls{ nullptr };
@@ -15852,6 +16077,55 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
                 lines.Children().Append(controls);
             }
             content.Children().Append(header);
+            bg.Padding(cardPad);
+        }
+    }
+
+    if (lyricsL) {
+        FrameworkElement header{ nullptr }, seek{ nullptr }, controls{ nullptr };
+        for (auto const& el : content.Children()) {
+            auto fe = el.try_as<FrameworkElement>();
+            if (!fe) continue;
+            auto has = [&](const wchar_t* name) { return fe.Name() == name || FindChildByName(fe, name); };
+            if (has(L"FluentMediaMiniPlayerCompactHeader")) header = fe;
+            else if (has(L"FluentMediaMiniPlayerControlsRow")) controls = fe;
+            else if (has(L"FluentMediaMiniPlayerSeekRow")) seek = fe;
+        }
+        auto headerGrid = header ? FindChildByName(header, L"FluentMediaMiniPlayerCompactHeader").try_as<Grid>() : nullptr;
+        if (!headerGrid) headerGrid = header.try_as<Grid>();
+        StackPanel lines{ nullptr };
+        if (headerGrid)
+            for (auto const& el : headerGrid.Children())
+                if (auto sp = el.try_as<StackPanel>()) lines = sp;
+        if (headerGrid && lines) {
+            content.Children().Clear();
+            headerGrid.Margin({ 0, 0, 0, 0 });
+            artBorder.Margin({ 0, 0, 12, 0 });
+            artBorder.CornerRadius({ 8, 8, 8, 8 });
+            artBorder.VerticalAlignment(VerticalAlignment::Center);
+            titleBlock.Margin({ 0, 0, 0, 1 });
+            artistBlock.Margin({ 0, 0, 0, 0 });
+            std::vector<UIElement> song;
+            for (auto const& el : lines.Children()) song.push_back(el);
+            lines.Children().Clear();
+            StackPanel two;
+            two.VerticalAlignment(VerticalAlignment::Center);
+            for (auto const& el : song) two.Children().Append(el);
+            lines.Children().Append(songWithIcons(two));
+            content.Children().Append(header);
+            content.Children().Append(BuildMiniLyricsPanel(230));
+            content.Children().Append(BuildMiniLyricsTimingRow());
+            if (seek) {
+                timesUnder(seekRowRef);
+                seek.Margin({ 0, 0, 0, 2 });
+                content.Children().Append(seek);
+            }
+            if (controls) {
+                controlsRow.Spacing(10);
+                playInCircle(44);
+                controls.Margin({ 0, 2, 0, 0 });
+                content.Children().Append(controls);
+            }
             bg.Padding(cardPad);
         }
     }
@@ -24176,8 +24450,8 @@ COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
         WithDesc(RowCombo(L"Mini player layout", L"PlayerMenuSettings.miniPlayerLayout", L"full",
                           { {L"full", L"Full"}, {L"poster", L"Poster"}, {L"cover", L"Cover"},
                             {L"compact", L"Compact"}, {L"tile", L"Tile"}, {L"tile_small", L"Small tile"},
-                            {L"bar", L"Bar"}, {L"pill", L"Pill"}, {L"wave", L"Wave"} }),
-                 L"Tall: Full, Poster (play in a circle), Cover (the buttons on and beside the cover). Wide: Compact, Tile, Small tile, Bar (one row). Pill has a round cover; Wave a large waveform seek bar."),
+                            {L"bar", L"Bar"}, {L"pill", L"Pill"}, {L"wave", L"Wave"}, {L"lyrics", L"Lyrics"} }),
+                 L"Tall: Full, Poster (play in a circle), Cover (the buttons on and beside the cover). Wide: Compact, Tile, Small tile, Bar (one row). Pill has a round cover; Wave a large waveform seek bar. Lyrics shows the song's lyrics as it plays."),
         WithDesc(RowBool(L"Seek bar as visualizer", L"PlayerMenuSettings.miniPlayerSeekViz"),
                  L"Bars that move with the music. The played part is in full color; drag it to seek."),
         WithDesc(RowBool(L"Visualizer in the mini player", L"PlayerMenuSettings.miniPlayerVisualizer"),
@@ -26410,6 +26684,13 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Looks the song up on lrclib.net, a free lyrics site. Only its title, artist and length are sent. Also used by the mini player's Lyrics layout.", L"Шукає пісню на lrclib.net, безкоштовному сайті з текстами. Надсилаються лише назва, виконавець і тривалість. Також для макета «Текст» міні-плеєра.", L"Ищет песню на lrclib.net, бесплатном сайте с текстами. Отправляются только название, исполнитель и длительность. Также для макета «Текст» мини-плеера.", L"Sucht den Song auf lrclib.net, einer freien Songtext-Seite. Nur Titel, Interpret und Länge werden gesendet. Auch für das Mini-Player-Layout „Songtext“.", L"गाने को lrclib.net पर खोजता है, एक मुफ़्त बोल साइट। केवल शीर्षक, कलाकार और लंबाई भेजी जाती है। मिनी प्लेयर के Lyrics लेआउट में भी।", L"在免费歌词网站 lrclib.net 上查找歌曲。只发送标题、艺术家和时长。迷你播放器的歌词布局也使用它。", L"在免費歌詞網站 lrclib.net 上查找歌曲。只傳送標題、演出者和長度。迷你播放器的歌詞版面也使用它。", L"Busca la canción en lrclib.net, un sitio gratuito de letras. Solo se envían título, artista y duración. También para el diseño Letra del minirreproductor.", L"Cherche la chanson sur lrclib.net, un site de paroles gratuit. Seuls le titre, l'artiste et la durée sont envoyés. Sert aussi à la disposition Paroles du mini-lecteur.", L"Procura a música no lrclib.net, um site de letras gratuito. Só título, artista e duração são enviados. Também usado no layout Letra do miniplayer.", L"Cerca la canzone su lrclib.net, un sito di testi gratuito. Vengono inviati solo titolo, artista e durata. Usato anche dal layout Testo del mini player.", L"Szuka utworu na lrclib.net, darmowej stronie z tekstami. Wysyłane są tylko tytuł, wykonawca i długość. Używane też przez układ Tekst mini odtwarzacza.", L"Şarkıyı ücretsiz söz sitesi lrclib.net'te arar. Yalnızca adı, sanatçısı ve süresi gönderilir. Mini oynatıcının Sözler düzeni de bunu kullanır.", L"無料の歌詞サイト lrclib.net で曲を探します。送るのはタイトル、アーティスト、長さだけです。ミニプレーヤーの歌詞レイアウトでも使います。", L"무료 가사 사이트 lrclib.net에서 노래를 찾습니다. 제목, 아티스트, 길이만 보냅니다. 미니 플레이어의 가사 레이아웃에도 쓰입니다." },
     { L"Minus shows the lyrics earlier, plus later, for when they don't match the song.", L"Мінус показує текст раніше, плюс пізніше, якщо він не збігається з піснею.", L"Минус показывает текст раньше, плюс позже, если он не совпадает с песней.", L"Minus zeigt den Text früher, Plus später, wenn er nicht zum Song passt.", L"माइनस बोल पहले दिखाता है, प्लस बाद में, जब वे गाने से मेल न खाएँ।", L"负数让歌词提前，正数延后，用于歌词与歌曲不同步时。", L"負數讓歌詞提前，正數延後，用於歌詞與歌曲不同步時。", L"Menos muestra la letra antes, más después, si no coincide con la canción.", L"Moins affiche les paroles plus tôt, plus les retarde, quand elles ne suivent pas la chanson.", L"Menos mostra a letra antes, mais depois, quando não acompanha a música.", L"Meno mostra il testo prima, più dopo, quando non segue la canzone.", L"Minus pokazuje tekst wcześniej, plus później, gdy nie pasuje do utworu.", L"Eksi sözleri daha erken, artı daha geç gösterir; şarkıyla uyuşmadığında.", L"マイナスで歌詞を早く、プラスで遅く表示します。曲とずれているときに。", L"마이너스는 가사를 더 일찍, 플러스는 더 늦게 보여줍니다. 노래와 맞지 않을 때." },
     { L"The song's lyrics, line by line, from LRCLIB.", L"Текст пісні, рядок за рядком, з LRCLIB.", L"Текст песни, строка за строкой, из LRCLIB.", L"Der Songtext Zeile für Zeile, von LRCLIB.", L"गाने के बोल, पंक्ति दर पंक्ति, LRCLIB से।", L"逐行显示歌词，来自 LRCLIB。", L"逐行顯示歌詞，來自 LRCLIB。", L"La letra, línea a línea, de LRCLIB.", L"Les paroles, ligne par ligne, depuis LRCLIB.", L"A letra, linha por linha, do LRCLIB.", L"Il testo, riga per riga, da LRCLIB.", L"Tekst utworu, linia po linii, z LRCLIB.", L"Şarkı sözleri, satır satır, LRCLIB'den.", L"LRCLIB からの歌詞を1行ずつ。", L"LRCLIB의 가사를 한 줄씩." },
+    { L"Lyrics come from lrclib.net, a free lyrics site. Only the song's title, artist and length are sent.", L"Тексти беруться з lrclib.net, безкоштовного сайту з текстами. Надсилаються лише назва, виконавець і тривалість.", L"Тексты берутся с lrclib.net, бесплатного сайта с текстами. Отправляются только название, исполнитель и длительность.", L"Songtexte kommen von lrclib.net, einer freien Songtext-Seite. Nur Titel, Interpret und Länge werden gesendet.", L"बोल lrclib.net से आते हैं, एक मुफ़्त बोल साइट। केवल शीर्षक, कलाकार और लंबाई भेजी जाती है।", L"歌词来自免费歌词网站 lrclib.net。只发送歌曲的标题、艺术家和时长。", L"歌詞來自免費歌詞網站 lrclib.net。只傳送歌曲的標題、演出者和長度。", L"Las letras vienen de lrclib.net, un sitio gratuito de letras. Solo se envían título, artista y duración.", L"Les paroles viennent de lrclib.net, un site de paroles gratuit. Seuls le titre, l'artiste et la durée sont envoyés.", L"As letras vêm do lrclib.net, um site de letras gratuito. Só título, artista e duração são enviados.", L"I testi arrivano da lrclib.net, un sito di testi gratuito. Vengono inviati solo titolo, artista e durata.", L"Teksty pochodzą z lrclib.net, darmowej strony z tekstami. Wysyłane są tylko tytuł, wykonawca i długość.", L"Sözler ücretsiz söz sitesi lrclib.net'ten gelir. Yalnızca şarkının adı, sanatçısı ve süresi gönderilir.", L"歌詞は無料の歌詞サイト lrclib.net から取得します。送るのは曲のタイトル、アーティスト、長さだけです。", L"가사는 무료 가사 사이트 lrclib.net에서 가져옵니다. 노래의 제목, 아티스트, 길이만 보냅니다." },
+    { L"Nothing is playing", L"Нічого не грає", L"Ничего не играет", L"Es läuft nichts", L"कुछ नहीं चल रहा", L"没有在播放", L"沒有在播放", L"No suena nada", L"Rien en lecture", L"Nada tocando", L"Niente in riproduzione", L"Nic nie gra", L"Hiçbir şey çalmıyor", L"何も再生していません", L"재생 중인 항목 없음" },
+    { L"Looking for lyrics...", L"Шукаю текст...", L"Ищу текст...", L"Suche Songtext...", L"बोल खोजे जा रहे हैं...", L"正在查找歌词...", L"正在查找歌詞...", L"Buscando la letra...", L"Recherche des paroles...", L"Procurando a letra...", L"Cerco il testo...", L"Szukam tekstu...", L"Sözler aranıyor...", L"歌詞を探しています...", L"가사를 찾는 중..." },
+    { L"Instrumental", L"Інструментал", L"Инструментал", L"Instrumental", L"वाद्य", L"纯音乐", L"純音樂", L"Instrumental", L"Instrumental", L"Instrumental", L"Strumentale", L"Instrumentalny", L"Enstrümantal", L"インスト", L"연주곡" },
+    { L"No lyrics for this song", L"Для цієї пісні немає тексту", L"Для этой песни нет текста", L"Kein Songtext für diesen Song", L"इस गाने के बोल नहीं मिले", L"这首歌没有歌词", L"這首歌沒有歌詞", L"No hay letra para esta canción", L"Pas de paroles pour cette chanson", L"Sem letra para esta música", L"Nessun testo per questa canzone", L"Brak tekstu dla tego utworu", L"Bu şarkının sözleri yok", L"この曲の歌詞はありません", L"이 노래의 가사가 없습니다" },
+    { L"Lyrics earlier", L"Текст раніше", L"Текст раньше", L"Songtext früher", L"बोल पहले", L"歌词提前", L"歌詞提前", L"Letra antes", L"Paroles plus tôt", L"Letra antes", L"Testo prima", L"Tekst wcześniej", L"Sözler daha erken", L"歌詞を早く", L"가사 더 일찍" },
+    { L"Lyrics later", L"Текст пізніше", L"Текст позже", L"Songtext später", L"बोल बाद में", L"歌词延后", L"歌詞延後", L"Letra después", L"Paroles plus tard", L"Letra depois", L"Testo dopo", L"Tekst później", L"Sözler daha geç", L"歌詞を遅く", L"가사 더 늦게" },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
@@ -26664,7 +26945,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Cover", L"Обкладинка", L"Обложка", L"Cover", L"कवर", L"封面", L"封面", L"Portada", L"Pochette", L"Capa", L"Copertina", L"Okładka", L"Kapak", L"カバー", L"커버" },
     { L"Tile", L"Плитка", L"Плитка", L"Kachel", L"टाइल", L"磁贴", L"磚", L"Mosaico", L"Vignette", L"Bloco", L"Riquadro", L"Kafelek", L"Kutucuk", L"タイル", L"타일" },
     { L"Small tile", L"Мала плитка", L"Маленькая плитка", L"Kleine Kachel", L"छोटी टाइल", L"小磁贴", L"小磚", L"Mosaico pequeño", L"Petite vignette", L"Bloco pequeno", L"Riquadro piccolo", L"Mały kafelek", L"Küçük kutucuk", L"小さいタイル", L"작은 타일" },
-    { L"Tall: Full, Poster (play in a circle), Cover (the buttons on and beside the cover). Wide: Compact, Tile, Small tile, Bar (one row). Pill has a round cover; Wave a large waveform seek bar.", L"Високі: Повний, Постер (відтворення в колі), Обкладинка (кнопки на обкладинці й поруч). Широкі: Компактний, Плитка, Мала плитка, Смуга (один рядок). Пігулка має круглу обкладинку; Хвиля — велику смугу перемотування-хвилю.", L"Высокие: Полный, Постер (воспроизведение в круге), Обложка (кнопки на обложке и рядом). Широкие: Компактный, Плитка, Маленькая плитка, Полоса (одна строка). У Пилюли круглая обложка; у Волны — большая полоса перемотки-волна.", L"Hoch: Voll, Poster (Wiedergabe im Kreis), Cover (die Tasten auf und neben dem Cover). Breit: Kompakt, Kachel, Kleine Kachel, Leiste (eine Zeile). Pille hat ein rundes Cover; Welle eine große Wellenform-Suchleiste.", L"लंबे: पूर्ण, पोस्टर (वृत्त में चलाएँ), कवर (बटन कवर पर और उसके बगल में)। चौड़े: कॉम्पैक्ट, टाइल, छोटी टाइल, बार (एक पंक्ति)। पिल में गोल कवर है; तरंग में बड़ी तरंग वाली सीक बार।", L"竖版：完整、海报（播放键在圆中）、封面（按钮在封面上和两侧）。横版：紧凑、磁贴、小磁贴、横条（一行）。胶囊带圆形封面；波形是大号波形进度条。", L"直版：完整、海報（播放鍵在圓中）、封面（按鈕在封面上和兩側）。橫版：精簡、磚、小磚、橫條（一行）。膠囊有圓形封面；波形是大型波形進度列。", L"Altos: Completo, Póster (reproducir en un círculo), Portada (los botones sobre la portada y a sus lados). Anchos: Compacto, Mosaico, Mosaico pequeño, Barra (una fila). Píldora tiene portada redonda; Onda, una gran barra de búsqueda en forma de onda.", L"Hauts : Complet, Affiche (lecture dans un cercle), Pochette (les boutons sur la pochette et à côté). Larges : Compact, Vignette, Petite vignette, Barre (une ligne). Pilule a une pochette ronde ; Onde, une grande barre de progression en forme d'onde.", L"Altos: Completo, Pôster (reproduzir em um círculo), Capa (os botões sobre a capa e ao lado). Largos: Compacto, Bloco, Bloco pequeno, Barra (uma linha). Pílula tem capa redonda; Onda, uma grande barra de busca em forma de onda.", L"Alti: Completo, Poster (riproduci in un cerchio), Copertina (i pulsanti sulla copertina e ai lati). Larghi: Compatto, Riquadro, Riquadro piccolo, Barra (una riga). Pillola ha la copertina rotonda; Onda una grande barra di avanzamento a forma d'onda.", L"Wysokie: Pełny, Plakat (odtwarzanie w kółku), Okładka (przyciski na okładce i obok). Szerokie: Kompaktowy, Kafelek, Mały kafelek, Pasek (jeden wiersz). Pigułka ma okrągłą okładkę; Fala dużą falę jako pasek przewijania.", L"Uzun: Tam, Poster (oynat bir dairede), Kapak (düğmeler kapağın üstünde ve yanında). Geniş: Kompakt, Kutucuk, Küçük kutucuk, Çubuk (tek satır). Hap yuvarlak kapaklıdır; Dalga büyük bir dalga biçimli arama çubuğudur.", L"縦長: フル、ポスター (再生ボタンを円で表示)、カバー (ボタンをカバーの上と横に配置)。横長: コンパクト、タイル、小さいタイル、バー (1 行)。ピルは丸いカバー、ウェーブは大きな波形のシーク バーです。", L"세로형: 전체, 포스터(재생 버튼이 원 안에), 커버(버튼이 커버 위와 양옆에). 가로형: 컴팩트, 타일, 작은 타일, 바(한 줄). 알약은 둥근 커버, 웨이브는 큰 파형 탐색 막대입니다." },
+    { L"Tall: Full, Poster (play in a circle), Cover (the buttons on and beside the cover). Wide: Compact, Tile, Small tile, Bar (one row). Pill has a round cover; Wave a large waveform seek bar. Lyrics shows the song's lyrics as it plays.", L"Високі: Повний, Постер (відтворення в колі), Обкладинка (кнопки на обкладинці й поруч). Широкі: Компактний, Плитка, Мала плитка, Смуга (один рядок). Пігулка має круглу обкладинку; Хвиля — велику смугу перемотування-хвилю. Текст показує слова пісні під час відтворення.", L"Высокие: Полный, Постер (воспроизведение в круге), Обложка (кнопки на обложке и рядом). Широкие: Компактный, Плитка, Маленькая плитка, Полоса (одна строка). У Пилюли круглая обложка; у Волны — большая полоса перемотки-волна. Текст показывает слова песни во время воспроизведения.", L"Hoch: Voll, Poster (Wiedergabe im Kreis), Cover (die Tasten auf und neben dem Cover). Breit: Kompakt, Kachel, Kleine Kachel, Leiste (eine Zeile). Pille hat ein rundes Cover; Welle eine große Wellenform-Suchleiste. Songtext zeigt den Text des Songs beim Abspielen.", L"लंबे: पूर्ण, पोस्टर (वृत्त में चलाएँ), कवर (बटन कवर पर और उसके बगल में)। चौड़े: कॉम्पैक्ट, टाइल, छोटी टाइल, बार (एक पंक्ति)। पिल में गोल कवर है; तरंग में बड़ी तरंग वाली सीक बार। Lyrics गाने के बोल साथ-साथ दिखाता है।", L"竖版：完整、海报（播放键在圆中）、封面（按钮在封面上和两侧）。横版：紧凑、磁贴、小磁贴、横条（一行）。胶囊带圆形封面；波形是大号波形进度条。 歌词：播放时显示歌词。", L"直版：完整、海報（播放鍵在圓中）、封面（按鈕在封面上和兩側）。橫版：精簡、磚、小磚、橫條（一行）。膠囊有圓形封面；波形是大型波形進度列。 歌詞：播放時顯示歌詞。", L"Altos: Completo, Póster (reproducir en un círculo), Portada (los botones sobre la portada y a sus lados). Anchos: Compacto, Mosaico, Mosaico pequeño, Barra (una fila). Píldora tiene portada redonda; Onda, una gran barra de búsqueda en forma de onda. Letra muestra la letra mientras suena.", L"Hauts : Complet, Affiche (lecture dans un cercle), Pochette (les boutons sur la pochette et à côté). Larges : Compact, Vignette, Petite vignette, Barre (une ligne). Pilule a une pochette ronde ; Onde, une grande barre de progression en forme d'onde. Paroles affiche les paroles pendant la lecture.", L"Altos: Completo, Pôster (reproduzir em um círculo), Capa (os botões sobre a capa e ao lado). Largos: Compacto, Bloco, Bloco pequeno, Barra (uma linha). Pílula tem capa redonda; Onda, uma grande barra de busca em forma de onda. Letra mostra a letra enquanto toca.", L"Alti: Completo, Poster (riproduci in un cerchio), Copertina (i pulsanti sulla copertina e ai lati). Larghi: Compatto, Riquadro, Riquadro piccolo, Barra (una riga). Pillola ha la copertina rotonda; Onda una grande barra di avanzamento a forma d'onda. Testo mostra il testo durante la riproduzione.", L"Wysokie: Pełny, Plakat (odtwarzanie w kółku), Okładka (przyciski na okładce i obok). Szerokie: Kompaktowy, Kafelek, Mały kafelek, Pasek (jeden wiersz). Pigułka ma okrągłą okładkę; Fala dużą falę jako pasek przewijania. Tekst pokazuje słowa utworu podczas odtwarzania.", L"Uzun: Tam, Poster (oynat bir dairede), Kapak (düğmeler kapağın üstünde ve yanında). Geniş: Kompakt, Kutucuk, Küçük kutucuk, Çubuk (tek satır). Hap yuvarlak kapaklıdır; Dalga büyük bir dalga biçimli arama çubuğudur. Sözler, şarkı çalarken sözlerini gösterir.", L"縦長: フル、ポスター (再生ボタンを円で表示)、カバー (ボタンをカバーの上と横に配置)。横長: コンパクト、タイル、小さいタイル、バー (1 行)。ピルは丸いカバー、ウェーブは大きな波形のシーク バーです。 歌詞：再生中に歌詞を表示します。", L"세로형: 전체, 포스터(재생 버튼이 원 안에), 커버(버튼이 커버 위와 양옆에). 가로형: 컴팩트, 타일, 작은 타일, 바(한 줄). 알약은 둥근 커버, 웨이브는 큰 파형 탐색 막대입니다. 가사: 재생 중에 가사를 보여줍니다." },
     { L"Compact is a short card with a small cover next to the title. Bar is one wide row, like a music app's player bar. Card puts the cover on the left and the song, seek bar and buttons beside it.", L"Компактний — невелика картка з маленькою обкладинкою біля назви. Смуга — один широкий рядок, як панель плеєра. Картка — обкладинка ліворуч, а пісня, смуга перемотування й кнопки поруч.", L"Компактный — небольшая карточка с маленькой обложкой рядом с названием. Полоса — одна широкая строка, как панель плеера. Карточка — обложка слева, а песня, полоса перемотки и кнопки рядом.", L"Kompakt ist eine kurze Karte mit kleinem Cover neben dem Titel. Leiste ist eine breite Zeile wie eine Player-Leiste. Karte zeigt das Cover links, Song, Suchleiste und Tasten daneben.", L"कॉम्पैक्ट छोटा कार्ड है, शीर्षक के पास छोटा कवर। बार एक चौड़ी पंक्ति है, प्लेयर बार जैसी। कार्ड में कवर बाईं ओर, और गाना, सीक बार व बटन उसके पास।", L"紧凑：较短的卡片，小封面在标题旁。横条：一整行宽条，像播放栏。卡片：封面在左，歌曲、进度条和按钮在旁边。", L"精簡：較短的卡片，小封面在標題旁。橫條：一整列寬條，像播放列。卡片：封面在左，歌曲、進度列和按鈕在旁邊。", L"Compacto es una tarjeta corta con una carátula pequeña junto al título. Barra es una fila ancha, como una barra de reproducción. Tarjeta pone la carátula a la izquierda y la canción, la barra y los botones al lado.", L"Compact est une carte courte avec une petite pochette à côté du titre. Barre est une ligne large, comme une barre de lecture. Carte met la pochette à gauche, et le morceau, la barre et les boutons à côté.", L"Compacto é um cartão curto com uma capa pequena ao lado do título. Barra é uma linha larga, como uma barra de player. Cartão põe a capa à esquerda e a música, a barra e os botões ao lado.", L"Compatto è una scheda corta con una copertina piccola accanto al titolo. Barra è una riga larga, come una barra del lettore. Scheda mette la copertina a sinistra e brano, barra e pulsanti accanto.", L"Kompaktowy to krótka karta z małą okładką obok tytułu. Pasek to jeden szeroki wiersz, jak pasek odtwarzacza. Karta to okładka po lewej, a obok utwór, pasek przewijania i przyciski.", L"Kompakt, başlığın yanında küçük kapaklı kısa bir karttır. Çubuk, oynatıcı çubuğu gibi tek geniş bir satırdır. Kart, kapağı sola koyar; şarkı, arama çubuğu ve düğmeler yanındadır.", L"コンパクトは、タイトルの横に小さなカバーが付いた短いカードです。バーはプレーヤー バーのような 1 行の横長表示です。カードは左にカバー、その横に曲、シーク バー、ボタンを表示します。", L"간결은 제목 옆에 작은 커버가 있는 짧은 카드입니다. 막대는 플레이어 막대 같은 넓은 한 줄입니다. 카드는 왼쪽에 커버, 그 옆에 곡, 탐색 막대, 버튼을 둡니다." },
     { L"Visualizer in the mini player", L"Візуалізатор у міні-програвачі", L"Визуализатор в мини-плеере", L"Visualizer im Mini-Player", L"मिनी प्लेयर में विज़ुअलाइज़र", L"迷你播放器中的可视化", L"迷你播放器中的視覺化", L"Visualizador en el minirreproductor", L"Visualiseur dans le mini-lecteur", L"Visualizador no miniplayer", L"Visualizzatore nel mini player", L"Wizualizer w mini odtwarzaczu", L"Mini oynatıcıda görselleştirici", L"ミニ プレーヤーにビジュアライザー", L"미니 플레이어의 비주얼라이저" },
     { L"Bars under the buttons that move with the music.", L"Смужки під кнопками, що рухаються в такт музиці.", L"Полоски под кнопками, двигающиеся под музыку.", L"Balken unter den Tasten, die sich mit der Musik bewegen.", L"बटनों के नीचे बार जो संगीत के साथ हिलते हैं।", L"按钮下方随音乐跳动的频谱条。", L"按鈕下方隨音樂跳動的頻譜條。", L"Barras bajo los botones que se mueven con la música.", L"Des barres sous les boutons qui bougent avec la musique.", L"Barras sob os botões que se movem com a música.", L"Barre sotto i pulsanti che si muovono con la musica.", L"Słupki pod przyciskami poruszające się z muzyką.", L"Düğmelerin altında müzikle hareket eden çubuklar.", L"ボタンの下で音楽に合わせて動くバー。", L"버튼 아래에서 음악에 맞춰 움직이는 막대." },
