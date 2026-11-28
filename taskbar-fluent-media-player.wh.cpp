@@ -22109,61 +22109,117 @@ static void RemoveDetachedClock() {
 }
 
 // ---- Lyrics: the line being sung, big, in a box that rolls to the next
-// one: the old line slides up and out, the new one comes up from below.
+// one: the old line slides up and out, the new one comes up from below. A line
+// too long for the box scrolls to its end and back, like the title ("Scroll
+// the title", its speed and pause); with that off it ends in "...".
 static FrameworkElement BuildLyricsContainer() {
     static constexpr double HEIGHT = 30, TRAVEL = 22;
+    const double width = (double)std::clamp(g_settings.lyricsWidth, 120, 600);
+    const bool scroll = g_settings.enableTitleScrolling;
     Grid host;
     host.Name(L"FluentMedia_LyricsHost");
     host.Background(MakeBrush({ 0x00, 0, 0, 0 }));
     host.VerticalAlignment(VerticalAlignment::Center);
-    host.Width((double)std::clamp(g_settings.lyricsWidth, 120, 600));
+    host.Width(width);
     host.Height(HEIGHT);
     RectangleGeometry clip;
     host.Clip(clip);
     host.SizeChanged([clip](auto const&, SizeChangedEventArgs const& e) {
         clip.Rect({ 0.f, 0.f, (float)e.NewSize().Width, (float)e.NewSize().Height });
     });
-    auto line = [&]() {
-        TextBlock t;
-        t.TextTrimming(TextTrimming::CharacterEllipsis);
-        t.TextWrapping(TextWrapping::NoWrap);
-        t.VerticalAlignment(VerticalAlignment::Center);
-        t.Foreground(TextBrush());
-        t.RenderTransform(TranslateTransform());
-        t.Opacity(0.0);
-        host.Children().Append(t);
-        return t;
-    };
-    TextBlock first = line(), second = line();
+    Canvas stage;   // lines as wide as they are, for the scroll
+    host.Children().Append(stage);
 
-    struct Roll { std::wstring said; bool drawn = false, secondInFront = false; };
+    struct Line { TextBlock text{ nullptr }; CompositeTransform move{ nullptr }; Storyboard marquee{ nullptr }; };
+    struct Roll { std::wstring said; bool drawn = false; int front = 0; Line lines[2]; };
     auto roll = std::make_shared<Roll>();
-    auto paint = [wa = winrt::make_weak(first), wb = winrt::make_weak(second), roll]() {
+    // The line in front scrolls when it's wider than the box; the other one stays put.
+    auto marquee = [width, scroll](Line& l, bool front) {
         try {
-            auto ta = wa.get();
-            auto tb = wb.get();
-            if (!ta || !tb) return;
+            if (l.marquee) { l.marquee.Stop(); l.marquee = nullptr; }
+            l.move.TranslateX(0);
+            const double over = l.text.ActualWidth() - width;
+            if (!scroll || !front || over <= 1) return;
+            const double speed = 30.0 * std::max(1, g_settings.scrollSpeed);   // px a second, as the title
+            const auto pause = std::chrono::milliseconds(std::max(0, g_settings.scrollPauseDuration));
+            const auto move = std::chrono::milliseconds((int64_t)(over / speed * 1000.0));
+            Media::Animation::DoubleAnimationUsingKeyFrames an;
+            auto key = [&](std::chrono::milliseconds at, double x) {
+                Media::Animation::LinearDoubleKeyFrame k;
+                k.KeyTime(KeyTimeHelper::FromTimeSpan(at));
+                k.Value(x);
+                an.KeyFrames().Append(k);
+            };
+            key(std::chrono::milliseconds(0), 0);
+            key(pause, 0);
+            key(pause + move, -over);
+            key(pause * 2 + move, -over);
+            key(pause * 2 + move * 2, 0);
+            Storyboard sb;
+            Storyboard::SetTarget(an, l.move);
+            Storyboard::SetTargetProperty(an, L"TranslateX");
+            sb.Children().Append(an);
+            sb.RepeatBehavior(RepeatBehaviorHelper::Forever());
+            sb.Begin();
+            l.marquee = sb;
+        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    };
+    for (int i = 0; i < 2; i++) {
+        TextBlock t;
+        t.TextWrapping(TextWrapping::NoWrap);
+        if (!scroll) {
+            t.MaxWidth(width);
+            t.TextTrimming(TextTrimming::CharacterEllipsis);
+        }
+        t.Foreground(TextBrush());
+        CompositeTransform move;
+        t.RenderTransform(move);
+        t.Opacity(0.0);
+        stage.Children().Append(t);
+        roll->lines[i] = { t, move, nullptr };
+        // New text, new size: centered again, and scrolled if it's too long.
+        std::weak_ptr<Roll> weakRoll = roll;   // the line holds this handler
+        t.SizeChanged([weakRoll, i, marquee](auto const& sender, SizeChangedEventArgs const& e) {
+            auto r = weakRoll.lock();
+            if (!r) return;
+            if (auto el = sender.template try_as<UIElement>()) Canvas::SetTop(el, (HEIGHT - e.NewSize().Height) / 2);
+            marquee(r->lines[i], r->front == i);
+        });
+    }
+
+    auto paint = [roll, marquee, width]() {
+        try {
             const LyricsNow v = CurrentLyrics();
             const std::wstring said = std::to_wstring(v.index) + L'\x1f' + v.now;   // a repeated line rolls too
-            if (roll->drawn && said == roll->said) return;
+            if (roll->drawn && said == roll->said) {
+                // A part the mod moves loses its running animations: scroll again.
+                Line& now = roll->lines[roll->front];
+                if (now.text.ActualWidth() - width > 1 &&
+                    (!now.marquee || now.marquee.GetCurrentState() != Media::Animation::ClockState::Active))
+                    marquee(now, true);
+                return;
+            }
             const bool firstDraw = !roll->drawn;
             roll->said = said;
             roll->drawn = true;
-            TextBlock out = roll->secondInFront ? tb : ta, in = roll->secondInFront ? ta : tb;
-            roll->secondInFront = !roll->secondInFront;
+            Line& out = roll->lines[roll->front];
+            roll->front = 1 - roll->front;
+            Line& in = roll->lines[roll->front];
+            marquee(out, false);
             const bool sung = v.status == LyricsStatus::Synced;
-            in.Text(winrt::hstring{ v.now });
-            in.FontSize(sung ? 16.0 : 12.0);
-            in.FontWeight(sung ? winrt::Windows::UI::Text::FontWeights::SemiBold() : winrt::Windows::UI::Text::FontWeights::Normal());
+            in.text.Text(winrt::hstring{ v.now });
+            in.text.FontSize(sung ? 16.0 : 12.0);
+            in.text.FontWeight(sung ? winrt::Windows::UI::Text::FontWeights::SemiBold() : winrt::Windows::UI::Text::FontWeights::Normal());
+            marquee(in, true);   // again once its new size is known
             const double shown = sung ? 1.0 : 0.6;
             if (firstDraw || !g_settings.lyricsRoll) {
-                out.RenderTransform().as<TranslateTransform>().Y(0);
-                in.RenderTransform().as<TranslateTransform>().Y(0);
-                out.Opacity(0.0);
-                in.Opacity(shown);
+                out.move.TranslateY(0);
+                in.move.TranslateY(0);
+                out.text.Opacity(0.0);
+                in.text.Opacity(shown);
                 return;
             }
-            Media::Animation::Storyboard sb;
+            Storyboard sb;
             auto animate = [&](DependencyObject const& target, const wchar_t* property, std::optional<double> from, double to) {
                 Media::Animation::DoubleAnimation an;
                 if (from) an.From(*from);
@@ -22172,14 +22228,14 @@ static FrameworkElement BuildLyricsContainer() {
                 Media::Animation::CubicEase ease;
                 ease.EasingMode(Media::Animation::EasingMode::EaseOut);
                 an.EasingFunction(ease);
-                Media::Animation::Storyboard::SetTarget(an, target);
-                Media::Animation::Storyboard::SetTargetProperty(an, property);
+                Storyboard::SetTarget(an, target);
+                Storyboard::SetTargetProperty(an, property);
                 sb.Children().Append(an);
             };
-            animate(out.RenderTransform(), L"Y", std::nullopt, -TRAVEL);
-            animate(out, L"Opacity", std::nullopt, 0.0);
-            animate(in.RenderTransform(), L"Y", TRAVEL, 0.0);
-            animate(in, L"Opacity", 0.0, shown);
+            animate(out.move, L"TranslateY", std::nullopt, -TRAVEL);
+            animate(out.text, L"Opacity", std::nullopt, 0.0);
+            animate(in.move, L"TranslateY", TRAVEL, 0.0);
+            animate(in.text, L"Opacity", 0.0, shown);
             sb.Begin();
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
     };
