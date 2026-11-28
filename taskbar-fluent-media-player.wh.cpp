@@ -10332,10 +10332,6 @@ static void RefreshThemeColors() {
     try {
         UpdateHoverBrushColors();
 
-        auto textClr = TextColor();
-        auto artistClr = ArtistColor();
-        auto buttonClr = ButtonColor();
-
         if (auto bgFe = FindMediaChild(L"FluentMedia_Background")) {
             if (auto bgBorder = bgFe.try_as<Border>()) {
                 auto& bgType = g_settings.backgroundType;
@@ -11500,8 +11496,6 @@ static TextAlignment InfoTextAlign() {
 
 COLD_UNOPTIMIZED static Border BuildTextContainer() {
     if (!(g_settings.showTrackTitle || g_settings.showTrackArtist)) return nullptr;
-    auto textClr = TextColor();
-    auto artistClr = ArtistColor();
 
     Border textContainer;
     textContainer.Name(TEXT_CONTAINER_NAME);
@@ -14291,8 +14285,6 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
     controlsRow.HorizontalAlignment(HorizontalAlignment::Center);
     controlsRow.Spacing(4);
     controlsRow.Margin({0, 10, 0, 10});
-
-    auto iconClr = ButtonColor();
 
     auto MakeBigBtn = [&](MediaCommand cmd, bool playing, bool executeCommand = true) -> Button {
         const wchar_t* btnName =
@@ -17505,9 +17497,6 @@ static void ApplyPaletteColors() {
             }
         }
 
-        auto textClr = TextColor();
-        auto artistClr = ArtistColor();
-
         if (auto titleFe = FindMediaChild(TITLE_BLOCK_NAME)) {
             if (auto titleBlock = titleFe.try_as<TextBlock>()) {
                 titleBlock.Foreground(TextBrush());
@@ -17520,7 +17509,6 @@ static void ApplyPaletteColors() {
             }
         }
 
-        auto buttonClr = ButtonColor();
         for (const auto& btnName : {PLAY_BTN_NAME, PREV_BTN_NAME, NEXT_BTN_NAME,
                                     REWIND_BTN_NAME, FORWARD_BTN_NAME, SHUFFLE_BTN_NAME, REPEAT_BTN_NAME}) {
             if (auto btnFe = FindMediaChild(btnName)) {
