@@ -18575,11 +18575,12 @@ static void RecomputeTrackingGroup(const std::wstring& groupKey) {
                               std::abs(curFar - totalFar) > 1.0;
         if (changedMargin) { grp.anchorElement.Margin(m); changedAny = true; }
 
-        // The room just changed: the anchor only moves on the next layout pass,
-        // so positions worked out now would be from where it was. Written then,
-        // the part jumped there and back (and the smooth position animation
-        // turned that into a slide). Wait for that pass; it comes right away.
-        if (!changedMargin) {
+        // Where the anchor will be once the room asked for now is laid out: it
+        // sits where it is now, less the room it has now, plus the new room.
+        // Placing the parts from there in this same pass keeps them in step with
+        // their own width. Placed a pass later from where the anchor was drawn,
+        // during a width glide they were always a frame behind and jittered.
+        const double roomChange = totalNear - curNear;
 
         // Checked live: while Widgets is hidden its inner panel is collapsed and
         // its position unreliable, so use the outer shell.
@@ -18587,7 +18588,7 @@ static void RecomputeTrackingGroup(const std::wstring& groupKey) {
         FrameworkElement const& posRef = usePositionRef ? grp.positionReferenceElement : grp.anchorElement;
         auto transform = posRef.TransformToVisual(grp.targetGrid);
         auto point = transform.TransformPoint({0, 0});
-        double anchorStart  = vertical ? (double)point.Y : (double)point.X;
+        double anchorStart  = (vertical ? (double)point.Y : (double)point.X) + roomChange;
         double anchorExtent = vertical ? posRef.ActualHeight() : posRef.ActualWidth();
         double cumulativeNear = 0.0, cumulativeFar = 0.0;
         for (size_t i = 0; i < grp.members.size(); i++) {
@@ -18612,7 +18613,6 @@ static void RecomputeTrackingGroup(const std::wstring& groupKey) {
                 else          mgrid.Margin({pos, 0, 0, 0});
                 changedAny = true;
             }
-        }
         }
 
         const ULONGLONG now = GetTickCount64();
