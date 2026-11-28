@@ -24618,7 +24618,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                                    Part{ L"Buttons", L"Previous, play and next.", &parts },
                                    Part{ L"Visualizer", L"Bars that move with the music.", &parts },
                                    Part{ L"Progress bar", L"How far the song is.", &parts },
-                                   Part{ L"Mini player menu", L"Opens when you click the player.", &around } })
+                                   Part{ L"Mini player menu", L"Opens when you click the player.", &parts } })
                 if (auto* c = find(p.page); c && !c->enabledRow.key.empty())
                     p.card->rows.push_back(tile(c->enabledRow, p.page, p.desc));
             if (auto* w = find(L"Custom widgets"))
@@ -24647,7 +24647,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         // The sidebar's headings: where the player's own pages end and the rest begins.
         for (auto& c : cats) {
             const int r = rank(c.label);
-            c.group = r == 0 ? L"" : r <= 8 ? L"Player" : r <= 11 ? L"Around the player" : r == 12 ? L"Windows taskbar" : L"App";
+            c.group = r == 0 ? L"" : r <= 9 ? L"Player" : r <= 11 ? L"Around the player" : r == 12 ? L"Windows taskbar" : L"App";
         }
     }
 
