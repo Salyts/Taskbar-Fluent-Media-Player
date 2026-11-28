@@ -26954,8 +26954,9 @@ static std::vector<MonitorSlot> ListMonitorSlots(int selected) {
         MONITORINFOEXW info{};
         info.cbSize = sizeof(info);
         if (GetMonitorInfoW(handles[i], &info)) {
-            if (const wchar_t* display = wcsstr(info.szDevice, L"DISPLAY"))
-                if (int n = _wtoi(display + 7); n > 0) slot.number = n;
+            // Numbered by place, as the setting stores it. Windows' device number
+            // (DISPLAY6) isn't the one in its Display settings and can be
+            // anything after a driver or dock change: one monitor showed as "6".
             const std::wstring size = std::to_wstring(info.rcMonitor.right - info.rcMonitor.left) + L" \u00D7 " +
                                       std::to_wstring(info.rcMonitor.bottom - info.rcMonitor.top);
             const std::wstring friendly = MonitorFriendlyName(info.szDevice);
@@ -26963,19 +26964,12 @@ static std::vector<MonitorSlot> ListMonitorSlots(int selected) {
         }
         slots.push_back(std::move(slot));
     }
-    std::stable_sort(slots.begin(), slots.end(), [](const MonitorSlot& a, const MonitorSlot& b) { return a.number < b.number; });
 
     const int connected = (int)slots.size();
     const int wanted = std::max({2, connected, std::min(selected, 8)});
-    int nextNumber = 1;
     for (int value = connected + 1; value <= wanted; value++) {
-        auto taken = [&](int n) {
-            return std::any_of(slots.begin(), slots.end(), [n](const MonitorSlot& s) { return s.number == n; });
-        };
-        while (taken(nextNumber)) nextNumber++;
         MonitorSlot slot;
-        slot.value = value;
-        slot.number = nextNumber;
+        slot.value = slot.number = value;
         slots.push_back(std::move(slot));
     }
     return slots;
