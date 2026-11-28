@@ -14377,7 +14377,70 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         }
         titleBlock.Text(winrt::hstring(displayTitle));
     }
-    if (!compact && !poster) content.Children().Append(wrapDebugBorder(titleBlock, {0xFF, 0xFF, 0xFF, 0x00}));
+    // A long title scrolls to its end and back, like on the taskbar ("Scroll the
+    // title", its speed and pause), on the compositor: nothing ticks while the
+    // menu is open. A title that fits sits still, centered where the layout
+    // centers it. It starts over whenever the text or the room changes.
+    FrameworkElement titleElement = titleBlock;
+    if (g_settings.enableTitleScrolling) {
+        Canvas view;
+        view.Name(L"FluentMediaMiniPlayerTitleView");
+        view.HorizontalAlignment(HorizontalAlignment::Stretch);
+        titleBlock.TextTrimming(TextTrimming::None);
+        TranslateTransform shift;
+        titleBlock.RenderTransform(shift);
+        view.Children().Append(titleBlock);
+        auto running = std::make_shared<Storyboard>(nullptr);
+        auto layout = [weakView = winrt::make_weak(view), weakTb = winrt::make_weak(titleBlock), shift, running]() {
+            try {
+                auto v = weakView.get();
+                auto t = weakTb.get();
+                if (!v || !t) return;
+                const double vw = v.ActualWidth(), tw = t.ActualWidth();
+                const Thickness m = t.Margin();
+                const double th = t.ActualHeight() + m.Top + m.Bottom;
+                if (std::abs(v.Height() - th) > 0.5) v.Height(th);
+                RectangleGeometry clip;
+                clip.Rect({ 0.f, 0.f, (float)std::max(0.0, vw), (float)th });
+                v.Clip(clip);
+                if (*running) { running->Stop(); *running = nullptr; }
+                shift.X(0);
+                const double over = tw + m.Left + m.Right - vw;
+                if (vw <= 0 || over <= 1) {
+                    const bool centered = t.HorizontalAlignment() == HorizontalAlignment::Center;
+                    Canvas::SetLeft(t, centered ? std::max(0.0, (vw - tw - m.Left - m.Right) / 2) : 0.0);
+                    return;
+                }
+                Canvas::SetLeft(t, 0);
+                const double speed = 30.0 * std::max(1, g_settings.scrollSpeed);   // px a second
+                const auto pause = std::chrono::milliseconds(std::max(0, g_settings.scrollPauseDuration));
+                const auto move = std::chrono::milliseconds((int64_t)(over / speed * 1000.0));
+                DoubleAnimationUsingKeyFrames a;
+                auto key = [&](std::chrono::milliseconds at, double x) {
+                    LinearDoubleKeyFrame k;
+                    k.KeyTime(KeyTimeHelper::FromTimeSpan(at));
+                    k.Value(x);
+                    a.KeyFrames().Append(k);
+                };
+                key(std::chrono::milliseconds(0), 0);
+                key(pause, 0);
+                key(pause + move, -over);
+                key(pause * 2 + move, -over);
+                key(pause * 2 + move * 2, 0);
+                Storyboard sb;
+                Storyboard::SetTarget(a, shift);
+                Storyboard::SetTargetProperty(a, L"X");
+                sb.Children().Append(a);
+                sb.RepeatBehavior(RepeatBehaviorHelper::Forever());
+                sb.Begin();
+                *running = sb;
+            } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        };
+        titleBlock.SizeChanged([layout](auto const&, auto const&) { layout(); });
+        view.SizeChanged([layout](auto const&, auto const&) { layout(); });
+        titleElement = view;
+    }
+    if (!compact && !poster) content.Children().Append(wrapDebugBorder(titleElement, {0xFF, 0xFF, 0xFF, 0x00}));
 
     TextBlock artistBlock;
     artistBlock.Name(L"FluentMediaMiniPlayerArtistText");
@@ -14403,7 +14466,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         header.Children().Append(artBorder);
         StackPanel lines;
         lines.VerticalAlignment(VerticalAlignment::Center);
-        lines.Children().Append(wrapDebugBorder(titleBlock, {0xFF, 0xFF, 0xFF, 0x00}));
+        lines.Children().Append(wrapDebugBorder(titleElement, {0xFF, 0xFF, 0xFF, 0x00}));
         lines.Children().Append(wrapDebugBorder(artistBlock, {0xFF, 0x00, 0xFF, 0x00}));
         Grid::SetColumn(lines, 1);
         header.Children().Append(lines);
@@ -14411,7 +14474,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
     } else if (poster) {
         StackPanel song;
         song.VerticalAlignment(VerticalAlignment::Center);
-        song.Children().Append(wrapDebugBorder(titleBlock, {0xFF, 0xFF, 0xFF, 0x00}));
+        song.Children().Append(wrapDebugBorder(titleElement, {0xFF, 0xFF, 0xFF, 0x00}));
         song.Children().Append(wrapDebugBorder(artistBlock, {0xFF, 0x00, 0xFF, 0x00}));
         content.Children().Append(songWithIcons(song));
     } else {

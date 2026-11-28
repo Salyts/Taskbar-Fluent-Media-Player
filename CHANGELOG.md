@@ -62,6 +62,7 @@
 
 ### Mini player
 
+- **Scrolling title.** A title too long for the mini player scrolls to its end and back, with the taskbar's "Scroll the title" switch, speed and pause, instead of ending in "...". It runs on the compositor, so nothing ticks while the menu is open.
 - **Menu width and seek bar thickness.** A width for the mini player (0 keeps each layout's own, at least 280) and how thick its seek bar is (0 is Windows' own).
 - **Compact layout.** A short card: a small cover next to the title and artist, then the seek bar and buttons (Mini Player Menu, "Mini player layout").
 - **More mini player layouts, sorted tall to wide.** Poster: Full with the song on the left, the times under the seek bar and play in a circle. Cover: prev and next beside the cover and play on it. Tile and Small tile: the cover on the left, the song with the icons at its right, the seek bar between its times, prev, play and next (Tile replaces Card; a saved Card opens as Tile). Pill: a rounded pill with a round cover. Wave: no cover, the song over a large waveform seek bar.
