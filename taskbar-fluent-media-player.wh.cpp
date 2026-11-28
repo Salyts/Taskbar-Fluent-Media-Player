@@ -14569,7 +14569,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
                 const double vw = v.ActualWidth(), tw = t.ActualWidth();
                 const Thickness m = t.Margin();
                 const double th = t.ActualHeight() + m.Top + m.Bottom;
-                if (std::abs(v.Height() - th) > 0.5) v.Height(th);
+                if (!(std::abs(v.Height() - th) <= 0.5)) v.Height(th);   // unset Height is NaN
                 RectangleGeometry clip;
                 clip.Rect({ 0.f, 0.f, (float)std::max(0.0, vw), (float)th });
                 v.Clip(clip);
