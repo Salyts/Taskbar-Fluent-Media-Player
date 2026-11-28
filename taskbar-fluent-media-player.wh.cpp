@@ -893,10 +893,12 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - vizStyle: "bars"
       #! $showIf: {vizEnabled: true}
       $name: Style
-      $description: Line draws one thin stroke through the levels instead of bars, to match the taskbar's line icons. It's open at the top or bottom anchor and a closed outline in the middle. Bar count, width and gap still set its spacing.
+      $description: Dots and Blocks light a column of cells per bar, like an LED meter. Line draws one thin stroke through the levels instead of bars, to match the taskbar's line icons. It's open at the top or bottom anchor and a closed outline in the middle. Bar count, width and gap still set its spacing.
       $options:
       - "bars": Bars
       - "line": Line
+      - "dots": Dots
+      - "blocks": Blocks
     - vizShape: "stereo"
       #! $showIf: {vizEnabled: true}
       $name: Bar shape
@@ -2660,7 +2662,7 @@ static std::vector<std::wstring> GetChecklistOrder(const std::wstring& orderKey,
 
 // ---- [Core] Settings model: enums, ModSettings, media-button config, LoadSettings ----
 enum class VizShape { Stereo, Mountain, Mirror, Wave, Breathe };
-enum class VizStyle { Bars, Line };
+enum class VizStyle { Bars, Line, Dots, Blocks };
 enum class VizColorMode { Solid, DynamicAlbum, DynamicGradient, CustomGradient, Acrylic, Outline, Progress };
 enum class VizEQ { Default, Bass, Rock, Pop, Jazz, Electronic };
 enum class VizAnchor { Top, Middle, Bottom };
@@ -2819,6 +2821,8 @@ static bool IsTaskbarPosition(PlayerPosition p) { return IsEdgePosition(p) || Is
 static constexpr SettingChoice<VizStyle> VIZ_STYLES[] = {
     {L"bars", VizStyle::Bars},
     {L"line", VizStyle::Line},
+    {L"dots", VizStyle::Dots},
+    {L"blocks", VizStyle::Blocks},
 };
 static constexpr SettingChoice<VizShape> VIZ_SHAPES[] = {
     {L"stereo",   VizShape::Stereo},
@@ -10130,7 +10134,17 @@ static constexpr double VIZ_LINE_THICKNESS = 1.5;
 static double g_vizLineFillWidth = 0.0, g_vizLineFillHeight = 0.0;
 static bool g_vizLineFillChanged = false;
 
+// "Dots" and "Blocks": like the line, the bars stay invisible to keep the
+// layout and a grid of cells is drawn over them, one column per bar, filled
+// from the anchor. A cell shares its bar's brush, so every color mode works;
+// a frame touches only the cells that turn on or off.
+[[clang::no_destroy]] static std::optional<std::vector<std::vector<winrt::Windows::UI::Xaml::Shapes::Rectangle>>> g_vizCells{std::in_place};
+[[clang::no_destroy]] static std::optional<std::vector<int>> g_vizCellsLit{std::in_place};
+static constexpr double VIZ_CELL_DIM = 0.16;   // an unlit cell, faint
+
 static void ClearVizLine() {
+    g_vizCells->clear();
+    g_vizCellsLit->clear();
     g_vizLine = nullptr;
     g_vizLineStops->clear();
     g_vizLineFillWidth = g_vizLineFillHeight = 0.0;
@@ -10377,6 +10391,14 @@ static void VizApplyFrame(bool rest = false) {
             const bool fresh = s_lastExtent[i] < 0.0;
             if (fresh || bh != s_lastExtent[i]) {
                 if (lineStyle)     lineChanged = true;
+                else if (i < (int)g_vizCells->size()) {
+                    auto& column = (*g_vizCells)[i];
+                    const int lit = (int)std::lround(std::clamp(bh / std::max(1.0, maxBH), 0.0, 1.0) * column.size());
+                    int& was = (*g_vizCellsLit)[i];
+                    for (int k = std::min(lit, was); k < std::max(lit, was); k++)
+                        column[k].Opacity(k < lit ? 1.0 : VIZ_CELL_DIM);
+                    was = lit;
+                }
                 else if (vertical) (*g_vizBars)[i].Width(bh);
                 else               (*g_vizBars)[i].Height(bh);
                 s_lastExtent[i] = bh;
@@ -10642,6 +10664,51 @@ COLD_UNOPTIMIZED static FrameworkElement BuildVisualizerElement(bool hasLeftNeig
         g_vizLine.StrokeStartLineCap(winrt::Windows::UI::Xaml::Media::PenLineCap::Round);
         g_vizLine.StrokeEndLineCap(winrt::Windows::UI::Xaml::Media::PenLineCap::Round);
         lineCanvas.Children().Append(g_vizLine);
+    }
+
+    if (g_settings.vizStyle == VizStyle::Dots || g_settings.vizStyle == VizStyle::Blocks) {
+        bars.Opacity(0.0);
+        lineCanvas = winrt::Windows::UI::Xaml::Controls::Canvas();
+        if (vertical) { lineCanvas.Width(zoneH); lineCanvas.Height(barsLength); }
+        else          { lineCanvas.Width(barsLength); lineCanvas.Height(zoneH); }
+        lineCanvas.VerticalAlignment(VerticalAlignment::Center);
+        lineCanvas.HorizontalAlignment(HorizontalAlignment::Center);
+        lineCanvas.IsHitTestVisible(false);
+        const double cell = std::max(2.0, (double)VizBarWidth());
+        const double pitch = cell + std::max(1.0, std::min((double)VizBarGap(), cell));
+        const int rows = std::max(3, (int)((zoneH + pitch - cell) / pitch));
+        const double used = rows * pitch - (pitch - cell);
+        const double start = std::max(0.0, (zoneH - used) / 2.0);
+        const double step = (double)VizBarWidth() + VizBarGap();
+        const double round = g_settings.vizStyle == VizStyle::Dots ? cell / 2.0 : std::min(1.5, cell / 4.0);
+        // Fill order: from the bottom, from the top, or from the middle out.
+        std::vector<int> order;
+        if (g_settings.vizAnchor == VizAnchor::Top) for (int r = 0; r < rows; r++) order.push_back(r);
+        else if (g_settings.vizAnchor == VizAnchor::Bottom) for (int r = rows; r-- > 0;) order.push_back(r);
+        else {
+            const double mid = (rows - 1) / 2.0;
+            for (int r = 0; r < rows; r++) order.push_back(r);
+            std::stable_sort(order.begin(), order.end(), [mid](int a, int b) { return std::fabs(a - mid) < std::fabs(b - mid); });
+        }
+        for (int i = 0; i < barCount; i++) {
+            std::vector<winrt::Windows::UI::Xaml::Shapes::Rectangle> column;
+            for (int r : order) {
+                winrt::Windows::UI::Xaml::Shapes::Rectangle c;
+                c.Width(cell);
+                c.Height(cell);
+                c.RadiusX(round);
+                c.RadiusY(round);
+                c.Fill((*g_vizBrushes)[i]);
+                c.Opacity(VIZ_CELL_DIM);
+                const double along = i * step + (VizBarWidth() - cell) / 2.0, across = start + r * pitch;
+                winrt::Windows::UI::Xaml::Controls::Canvas::SetLeft(c, vertical ? across : along);
+                winrt::Windows::UI::Xaml::Controls::Canvas::SetTop(c, vertical ? along : across);
+                lineCanvas.Children().Append(c);
+                column.push_back(c);
+            }
+            g_vizCells->push_back(std::move(column));
+            g_vizCellsLit->push_back(0);
+        }
     }
 
     const double VIZ_SECTION_GAP = 6.0;
@@ -24068,7 +24135,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         look.title = L"Appearance";
         look.rows = {
             WithDesc(RowCombo(L"Style", L"MainSettings.VisualizerFunctionsSettings.vizStyle", L"bars",
-                              { {L"bars", L"Bars"}, {L"line", L"Line"} }),
+                              { {L"bars", L"Bars"}, {L"line", L"Line"}, {L"dots", L"Dots"}, {L"blocks", L"Blocks"} }),
                      L"Line draws one thin stroke, like the taskbar's icons."),
             RowCombo(L"Shape", L"MainSettings.VisualizerFunctionsSettings.vizShape", L"stereo", vizShapeOptions),
             RowCombo(L"Anchor", L"MainSettings.VisualizerFunctionsSettings.vizAnchor", L"middle", vizAnchorOptions),
@@ -25619,6 +25686,8 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Settings taken:", L"Застосовано налаштувань:", L"Применено настроек:", L"Übernommene Einstellungen:", L"ली गई सेटिंग्स:", L"已采用的设置：", L"已採用的設定：", L"Ajustes aplicados:", L"Paramètres appliqués :", L"Configurações aplicadas:", L"Impostazioni applicate:", L"Zastosowane ustawienia:", L"Alınan ayarlar:", L"取り込んだ設定:", L"적용된 설정:" },
     { L"Press Save to keep them, or close without saving to undo.", L"Натисніть «Зберегти», щоб залишити їх, або закрийте без збереження, щоб скасувати.", L"Нажмите «Сохранить», чтобы оставить их, или закройте без сохранения, чтобы отменить.", L"Speichern behält sie, Schließen ohne Speichern macht es rückgängig.", L"उन्हें रखने के लिए सहेजें दबाएँ, या बिना सहेजे बंद करके पूर्ववत करें।", L"按保存保留，或不保存直接关闭以撤销。", L"按儲存保留，或不儲存直接關閉以復原。", L"Pulsa Guardar para conservarlos o cierra sin guardar para deshacer.", L"Appuyez sur Enregistrer pour les garder, ou fermez sans enregistrer pour annuler.", L"Pressione Salvar para mantê-las ou feche sem salvar para desfazer.", L"Premi Salva per mantenerle o chiudi senza salvare per annullare.", L"Naciśnij Zapisz, aby je zachować, lub zamknij bez zapisywania, aby cofnąć.", L"Korumak için Kaydet'e basın ya da geri almak için kaydetmeden kapatın.", L"残すには保存を、元に戻すには保存せずに閉じてください。", L"유지하려면 저장을, 되돌리려면 저장하지 않고 닫으세요." },
     { L"There were no settings of this mod in the clipboard. Copy them with \"Copy settings to clipboard\" first.", L"У буфері обміну немає налаштувань цього мода. Спершу скопіюйте їх кнопкою копіювання.", L"В буфере обмена нет настроек этого мода. Сначала скопируйте их кнопкой копирования.", L"In der Zwischenablage sind keine Einstellungen dieses Mods. Kopieren Sie sie zuerst.", L"क्लिपबोर्ड में इस मॉड की कोई सेटिंग नहीं थी। पहले उन्हें कॉपी करें।", L"剪贴板里没有这个模组的设置。请先复制它们。", L"剪貼簿裡沒有這個模組的設定。請先複製它們。", L"No había ajustes de este mod en el portapapeles. Cópialos primero.", L"Le presse-papiers ne contenait aucun paramètre de ce mod. Copiez-les d'abord.", L"Não havia configurações deste mod na área de transferência. Copie-as primeiro.", L"Negli appunti non c'erano impostazioni di questa mod. Copiale prima.", L"W schowku nie było ustawień tego moda. Najpierw je skopiuj.", L"Panoda bu modun ayarı yoktu. Önce onları kopyalayın.", L"クリップボードにこの MOD の設定がありませんでした。先にコピーしてください。", L"클립보드에 이 모드의 설정이 없었습니다. 먼저 복사하세요." },
+    { L"Dots", L"Точки", L"Точки", L"Punkte", L"बिंदु", L"圆点", L"圓點", L"Puntos", L"Points", L"Pontos", L"Punti", L"Kropki", L"Noktalar", L"ドット", L"점" },
+    { L"Blocks", L"Блоки", L"Блоки", L"Blöcke", L"ब्लॉक", L"方块", L"方塊", L"Bloques", L"Blocs", L"Blocos", L"Blocchi", L"Bloki", L"Bloklar", L"ブロック", L"블록" },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
@@ -32838,6 +32907,8 @@ void Wh_ModUninit() {
             g_vizBrushes.reset();
             ClearVizLine();
             g_vizLineStops.reset();
+            g_vizCells.reset();
+            g_vizCellsLit.reset();
         }, nullptr);
     } else {
         // No taskbar thread to release them on: leak rather than release them here.
