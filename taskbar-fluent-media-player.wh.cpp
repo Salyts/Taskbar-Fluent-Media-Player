@@ -10446,7 +10446,7 @@ static double CurrentPlaybackRatio() {
 // nothing else. Synced lyrics come as LRC, "[mm:ss.xx] line".
 struct LyricLine { int ms; std::wstring text; };
 enum class LyricsStatus { None, Loading, Synced, Plain, Instrumental, NotFound };
-struct LrclibHit { double duration = -1; bool instrumental = false; std::string synced, plain; };
+struct LrclibHit { double duration = -1; bool instrumental = false; std::string synced, plain, track, artist; };
 struct LyricsState {
     std::wstring key;
     LyricsStatus status = LyricsStatus::None;
@@ -10624,8 +10624,10 @@ struct LrclibJson {
             Ws();
             if (key == "duration" && i < s.size() && s[i] != 'n') h.duration = strtod(s.c_str() + i, nullptr);
             if (key == "instrumental") h.instrumental = s.compare(i, 4, "true") == 0;
-            if ((key == "syncedLyrics" || key == "plainLyrics") && i < s.size() && s[i] == '"') {
-                if (!Str(key == "syncedLyrics" ? &h.synced : &h.plain)) return false;
+            std::string* text = key == "syncedLyrics" ? &h.synced : key == "plainLyrics" ? &h.plain
+                              : key == "trackName" ? &h.track : key == "artistName" ? &h.artist : nullptr;
+            if (text && i < s.size() && s[i] == '"') {
+                if (!Str(text)) return false;
             } else if (!Skip()) return false;
             Ws();
             if (i >= s.size()) return false;
@@ -10734,18 +10736,46 @@ static std::wstring LyricsCleanTitle(std::wstring t) {
     return t;
 }
 
+// Letters and digits only, lower case, in any script: "Kiss Kiss (feat. X)"
+// and "kiss-kiss" compare alike.
+static std::wstring LyricsLoose(const std::wstring& s) {
+    std::wstring out;
+    for (wchar_t c : s)
+        if (IsCharAlphaNumericW(c)) out += (wchar_t)(uintptr_t)CharLowerW((LPWSTR)(uintptr_t)c);
+    return out;
+}
+// The first of several artists: "Chris Brown, T-Pain", "A & B", "A feat. B".
+static std::wstring LyricsLeadArtist(std::wstring a) {
+    for (const wchar_t* cut : { L",", L" & ", L" feat", L" Feat", L" ft.", L" x ", L" X ", L";", L" and " })
+        if (size_t at = a.find(cut); at != std::wstring::npos && at > 0) a.resize(at);
+    return a;
+}
+// Is LRCLIB's track this song? Its title, and its artist when the player gives
+// one: a search finds any song of that name, by anyone (Japanese lines turned
+// up in Chris Brown's "Kiss Kiss").
+static bool LyricsSameSong(const LrclibHit& h, const std::wstring& title, const std::wstring& artist) {
+    const std::wstring theirs = LyricsLoose(LyricsCleanTitle(LyricsWide(h.track))), ours = LyricsLoose(title);
+    if (theirs.empty() || ours.empty()) return false;
+    if (theirs.find(ours) == std::wstring::npos && ours.find(theirs) == std::wstring::npos) return false;
+    const std::wstring by = LyricsLoose(LyricsLeadArtist(artist));
+    if (by.empty()) return true;
+    const std::wstring theirBy = LyricsLoose(LyricsWide(h.artist));
+    return !theirBy.empty() && (theirBy.find(by) != std::wstring::npos || by.find(LyricsLoose(LyricsLeadArtist(LyricsWide(h.artist)))) != std::wstring::npos);
+}
+
 // false: no answer from LRCLIB at all (nothing to cache).
 static bool FetchLyrics(const std::wstring& title, const std::wstring& artistIn, double songSec, LyricsState& out) {
     std::wstring artist = artistIn;
     if (artist.size() > 8 && artist.compare(artist.size() - 8, 8, L" - Topic") == 0) artist.resize(artist.size() - 8);
     const std::wstring clean = LyricsCleanTitle(title);
-    std::vector<std::pair<std::wstring, std::wstring>> tries;   // track, artist
-    if (!artist.empty()) tries.push_back({ clean, artist });
+    struct Try { std::wstring track, by, mustBy; };   // mustBy: whose song it has to be
+    std::vector<Try> tries;
+    if (!artist.empty()) tries.push_back({ clean, artist, artist });
     if (const size_t dash = clean.find(L" - "); dash != std::wstring::npos)   // "Artist - Song"
-        tries.push_back({ clean.substr(dash + 3), clean.substr(0, dash) });
-    tries.push_back({ clean, L"" });
+        tries.push_back({ clean.substr(dash + 3), clean.substr(0, dash), clean.substr(0, dash) });
+    tries.push_back({ clean, L"", artist });   // the title alone, still by our artist
     bool answered = false;
-    for (const auto& [track, by] : tries) {
+    for (const auto& [track, by, mustBy] : tries) {
         if (track.empty() || g_unloading) continue;
         std::wstring path = L"/api/search?track_name=" + LyricsUrlEncode(track);
         if (!by.empty()) path += L"&artist_name=" + LyricsUrlEncode(by);
@@ -10753,7 +10783,8 @@ static bool FetchLyrics(const std::wstring& title, const std::wstring& artistIn,
         if (!LrclibGet(path, body)) continue;
         answered = true;
         std::vector<LrclibHit> all = ParseLrclib(body), kept;
-        for (auto& h : all) {   // one per length: the rest are copies
+        for (auto& h : all) {   // this song only, one per length: the rest are copies
+            if (!LyricsSameSong(h, track, mustBy)) continue;
             bool seen = false;
             for (auto& k : kept) seen = seen || std::fabs(k.duration - h.duration) < 0.5;
             if (!seen && (!h.synced.empty() || !h.plain.empty() || h.instrumental)) kept.push_back(std::move(h));
@@ -22131,17 +22162,68 @@ static FrameworkElement BuildLyricsContainer() {
         clip.Rect({ 0.f, 0.f, (float)e.NewSize().Width, (float)e.NewSize().Height });
     });
     Canvas stage;   // lines as wide as they are, for the scroll
+    stage.Width(width);
+    stage.Height(HEIGHT);
     host.Children().Append(stage);
+
+    // Soft ends while a line scrolls, like the title ("Fade the ends of scrolling
+    // text", its width): the box is drawn through a sprite masked by a gradient
+    // pinned to the box (as ApplyEdgeFade does for the title; a gradient in the
+    // text's own color started over at every font change). Only the side with
+    // text past it fades: the right until the end shows, the left once the start
+    // has gone. The two inner stops move to make the fades.
+    namespace wuc = winrt::Windows::UI::Composition;
+    using winrt::Windows::UI::Xaml::Hosting::ElementCompositionPreview;
+    struct Ends { wuc::CompositionColorGradientStop left{ nullptr }, right{ nullptr }; };
+    auto ends = std::make_shared<Ends>();
+    try {
+        auto stageVisual = ElementCompositionPreview::GetElementVisual(stage);
+        auto comp = stageVisual.Compositor();
+        auto surface = comp.CreateVisualSurface();
+        surface.SourceVisual(stageVisual);
+        surface.SourceSize({ (float)width, (float)HEIGHT });
+        auto text = comp.CreateSurfaceBrush(surface);
+        text.Stretch(wuc::CompositionStretch::None);
+        text.HorizontalAlignmentRatio(0.f);
+        text.VerticalAlignmentRatio(0.f);
+        auto fade = comp.CreateLinearGradientBrush();
+        fade.MappingMode(wuc::CompositionMappingMode::Absolute);
+        fade.EndPoint({ (float)width, 0.f });
+        wuc::CompositionColorGradientStop stops[4]{ nullptr, nullptr, nullptr, nullptr };
+        for (int i = 0; i < 4; i++) {
+            stops[i] = comp.CreateColorGradientStop();
+            stops[i].Color({ (uint8_t)(i == 1 || i == 2 ? 255 : 0), 255, 255, 255 });
+            stops[i].Offset(i < 2 ? 0.f : 1.f);   // no fade yet
+            fade.ColorStops().Append(stops[i]);
+        }
+        auto mask = comp.CreateMaskBrush();
+        mask.Source(text);
+        mask.Mask(fade);
+        auto sprite = comp.CreateSpriteVisual();
+        sprite.Size({ (float)width, (float)HEIGHT });
+        sprite.Brush(mask);
+        ElementCompositionPreview::SetElementChildVisual(host, sprite);
+        stageVisual.Opacity(0.f);   // only the sprite shows it
+        ends->left = stops[1];
+        ends->right = stops[2];
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
 
     struct Line { TextBlock text{ nullptr }; CompositeTransform move{ nullptr }; Storyboard marquee{ nullptr }; };
     struct Roll { std::wstring said; bool drawn = false; int front = 0; int leftMs = 0; Line lines[2]; };
     auto roll = std::make_shared<Roll>();
     // The line in front scrolls when it's wider than the box; the other one stays put.
-    auto marquee = [width, scroll](Line& l, bool front, int leftMs) {
+    auto marquee = [width, scroll, ends](Line& l, bool front, int leftMs) {
         try {
             if (l.marquee) { l.marquee.Stop(); l.marquee = nullptr; }
             l.move.TranslateX(0);
             const double over = l.text.ActualWidth() - width;
+            const bool fades = front && ends->left && g_settings.scrollEdgeFade;
+            if (front && ends->left) {   // the box's fades belong to the line in front
+                ends->left.StopAnimation(L"Offset");
+                ends->right.StopAnimation(L"Offset");
+                ends->left.Offset(0.f);
+                ends->right.Offset(1.f);
+            }
             if (!scroll || !front || over <= 1) return;
             constexpr int PAUSE = 400, MIN_SPEED = 60;   // ms read first; px a second
             int moveMs = (int)(over * 1000.0 / MIN_SPEED);
@@ -22162,6 +22244,24 @@ static FrameworkElement BuildLyricsContainer() {
             sb.Children().Append(an);
             sb.Begin();
             l.marquee = sb;
+            if (fades) {
+                // The right fades now; the left as the start goes past it; the
+                // right clears again as the end arrives.
+                const float edge = (float)(std::min((double)g_settings.scrollFadeWidth, width / 3) / width);
+                const int soon = std::min(250, moveMs / 3);
+                ends->right.Offset(1.f - edge);
+                auto comp = ends->left.Compositor();
+                auto slide = [&](wuc::CompositionColorGradientStop const& stop, float from, float to, int at) {
+                    auto a = comp.CreateScalarKeyFrameAnimation();
+                    a.InsertKeyFrame(0.f, from);
+                    a.InsertKeyFrame(1.f, to);
+                    a.Duration(std::chrono::milliseconds(soon));
+                    a.DelayTime(std::chrono::milliseconds(at));
+                    stop.StartAnimation(L"Offset", a);
+                };
+                slide(ends->left, 0.f, edge, PAUSE);
+                slide(ends->right, 1.f - edge, 1.f, PAUSE + moveMs - soon);
+            }
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
     };
     for (int i = 0; i < 2; i++) {
