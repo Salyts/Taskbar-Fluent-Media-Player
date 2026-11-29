@@ -29376,6 +29376,7 @@ struct ColorPickerState {
     winrt::weak_ref<wuxc::Button>      btn;
     winrt::weak_ref<wuxc::ColorPicker> cp;
     winrt::weak_ref<wuxc::TextBox>     box;
+    winrt::weak_ref<wuxc::TextBox>     hexBox;
     wuxc::Border                       boxDot{ nullptr };
     std::vector<std::pair<std::wstring, wuxc::Border>> chips;  // preset value, its ring
     std::vector<winrt::weak_ref<wuxc::Border>> segments;                        // both, light, dark
@@ -29411,6 +29412,21 @@ static std::wstring EditedEnd(const ColorPickerState& st) {
 }
 
 // Repaints every part of the panel and its button from st.value.
+// The typed-color box: a plain color as "255, 128, 0", a special one by its
+// name ("Album color"); the hex box beside it: what the color is right now.
+static std::wstring ColorBoxText(const std::wstring& v) {
+    winrt::Windows::UI::Color c;
+    if (TryParsePlainColor(v, c)) return std::to_wstring(c.R) + L", " + std::to_wstring(c.G) + L", " + std::to_wstring(c.B);
+    return IsColorValue(v) ? ColorValueName(v) : v;
+}
+static std::wstring ColorHexText(const std::wstring& v) {
+    winrt::Windows::UI::Color c;
+    if (!ResolveDisplayColor(v, c)) return {};
+    wchar_t hex[8];
+    swprintf_s(hex, L"#%02X%02X%02X", c.R, c.G, c.B);
+    return hex;
+}
+
 // Hue (0-360), saturation and value (0-1), and back.
 static void RgbToHsv(winrt::Windows::UI::Color c, double& h, double& s, double& v) {
     const double r = c.R / 255.0, g = c.G / 255.0, b = c.B / 255.0;
@@ -29539,7 +29555,14 @@ static void RepaintColorPicker(ColorPickerState& st) {
     }
     st.syncing = true;
     try {
-        if (auto box = st.box.get(); box && std::wstring{ box.Text() } != half) box.Text(winrt::hstring{ half });
+        if (auto box = st.box.get(); box && box.FocusState() == wux::FocusState::Unfocused) {
+            const std::wstring shown = ColorBoxText(half);
+            if (std::wstring{ box.Text() } != shown) box.Text(winrt::hstring{ shown });
+        }
+        if (auto hex = st.hexBox.get(); hex && hex.FocusState() == wux::FocusState::Unfocused) {
+            const std::wstring shown = ColorHexText(half);
+            if (std::wstring{ hex.Text() } != shown) hex.Text(winrt::hstring{ shown });
+        }
         if (auto dot = st.boxDot) PaintColorDot(dot, half);
         winrt::Windows::UI::Color c;
         if (auto cp = st.cp.get(); cp && ResolveDisplayColor(half, c) && cp.Color() != c) cp.Color(c);
@@ -30601,10 +30624,10 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
 
     // Typed value
     {
-        side.Children().Append(caption(L"Custom (R G B or #RRGGBB)"));
-        wuxc::Grid row;
+        side.Children().Append(caption(L"Custom color"));
+        wuxc::Grid row;   // [dot] [R, G, B or its name] [#hex]
         row.ColumnSpacing(10);
-        for (auto w : { wux::GridUnitType::Auto, wux::GridUnitType::Star }) {
+        for (auto w : { wux::GridUnitType::Auto, wux::GridUnitType::Star, wux::GridUnitType::Auto }) {
             wuxc::ColumnDefinition col;
             col.Width(wux::GridLength{ 1.0, w });
             row.ColumnDefinitions().Append(col);
@@ -30614,16 +30637,35 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
         wuxc::TextBox box;
         StyleTextBox(box);
         wuxc::Grid::SetColumn(box, 1);
-        box.PlaceholderText(hstring{ L"255 128 0  /  #FF8000" });
+        box.PlaceholderText(hstring{ L"255, 128, 0" });
         box.VerticalAlignment(wux::VerticalAlignment::Center);
+        // Any way of writing it goes in ("255 128 0", "rgb(255,128,0)", hex...), kept as R G B.
         box.TextChanged([st](auto const& s, auto const&) {
             if (st->syncing) return;
             std::wstring v{ s.template as<wuxc::TextBox>().Text() };
-            if (IsColorValue(v) || (v.empty() && ColorAllowsEmpty(st->key))) CommitColorEnd(*st, v);
+            if (IsColorValue(v)) CommitColorEnd(*st, NormalizeColorText(v));
+            else if (v.empty() && ColorAllowsEmpty(st->key)) CommitColorEnd(*st, v);
         });
+        box.LostFocus([st](auto const&, auto const&) { RepaintColorPicker(*st); });   // tidied once you leave it
         st->box = box;
+        wuxc::TextBox hex;
+        StyleTextBox(hex);
+        hex.Width(96);
+        hex.PlaceholderText(hstring{ L"#FF8000" });
+        hex.VerticalAlignment(wux::VerticalAlignment::Center);
+        wuxc::Grid::SetColumn(hex, 2);
+        hex.TextChanged([st](auto const& s, auto const&) {
+            if (st->syncing) return;
+            std::wstring v{ s.template as<wuxc::TextBox>().Text() };
+            BYTE r, g, b;
+            if (v.size() >= 4 && TryParseHexColor(v, r, g, b))
+                CommitColorEnd(*st, std::to_wstring(r) + L" " + std::to_wstring(g) + L" " + std::to_wstring(b));
+        });
+        hex.LostFocus([st](auto const&, auto const&) { RepaintColorPicker(*st); });
+        st->hexBox = hex;
         row.Children().Append(dot);
         row.Children().Append(box);
+        row.Children().Append(hex);
         side.Children().Append(row);
     }
 
