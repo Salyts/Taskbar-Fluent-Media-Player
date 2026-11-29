@@ -30580,7 +30580,7 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
         int rowIndex = 0;
         static const wchar_t* const ROWS[][8] = {
             { L"-6 -6 -1", L"-6 -6 -2", L"-6 -6 -5", L"-6 -6 -3", L"-6 -6 -4", nullptr },
-            { L"-2 -2 -2", ALBUM_GRADIENT, L"-1 -1 -1", L"-3 -3 -3", L"255 255 255", L"0 0 0", L"", nullptr },
+            { L"-2 -2 -2", L"-1 -1 -1", L"-3 -3 -3", L"255 255 255", L"0 0 0", L"", nullptr },   // gradients: Fill above
         };
         for (auto& rowValues : ROWS) {
             side.Children().Append(caption(ROW_CAPTIONS[rowIndex++]));
