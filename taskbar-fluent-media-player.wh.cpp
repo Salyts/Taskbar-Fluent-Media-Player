@@ -29405,7 +29405,6 @@ struct ColorPickerState {
     wuxc::Border segmentThumb{ nullptr }, fillThumb{ nullptr };  // the accent pill that slides to the picked one
     wuxc::Border gradientBar{ nullptr };                       // the editor under the spectrum is found by name: it holds handlers
     std::vector<wuxc::Border> endDots;                         // first, middle, last (each is the ring; its child the dot)
-    std::vector<wux::UIElement> endTips;                       // the pointer above each ring
     wuxc::Border addMiddle{ nullptr };                         // the "+" between the two, to add a middle color
     // The darker and lighter bar beside the square: its fill and its grabber.
     wuxc::Border shadeFill{ nullptr };
@@ -29567,13 +29566,9 @@ static void RepaintColorPicker(ColorPickerState& st) {
             const bool there = r != 1 || parts.size() >= 3;   // the middle handle only with a middle color
             const auto shown = there ? wux::Visibility::Visible : wux::Visibility::Collapsed;
             ring.Visibility(shown);
-            if (r < (int)st.endTips.size() && st.endTips[r]) st.endTips[r].Visibility(shown);
             if (!there) continue;
             const int color = r == 0 ? 0 : r == 1 ? 1 : last;
             ring.BorderBrush(color == st.end ? AccentBrush() : Brush(0xE6, 255, 255, 255));
-            if (r < (int)st.endTips.size())
-                if (auto tip = st.endTips[r].try_as<winrt::Windows::UI::Xaml::Shapes::Polygon>())
-                    tip.Fill(color == st.end ? wuxm::Brush(AccentBrush()) : wuxm::Brush(s_light ? Brush(0x8B, 0, 0, 0) : Brush(0xC0, 255, 255, 255)));
             if (auto dot = ring.Child().try_as<wuxc::Border>()) PaintColorDot(dot, parts[color]);
         }
         if (st.addMiddle) st.addMiddle.Visibility(parts.size() == 2 ? wux::Visibility::Visible : wux::Visibility::Collapsed);
@@ -30534,47 +30529,41 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
         fill.Children().Append(segmentRow(segs, st->fillThumb));
         spectrumColumn.Children().Append(fill);
 
-        // The gradient's editor, under the spectrum, like a design app's: the
-        // gradient itself on a bar as wide as the spectrum, and under it a handle
-        // at each color's place (start, middle, end), which leaves the bar to show
-        // the blend. Click a handle to pick its color with the controls here.
+        // The gradient's editor, under the spectrum, like a slider: the gradient
+        // on a thin bar as wide as the spectrum, with a handle sitting on it at
+        // each color's place (start, middle, end). Click a handle to pick its
+        // color with the controls here.
         wuxc::StackPanel editor;
         editor.Name(L"FluentPickerGradientEditor");
-        editor.Spacing(6);
+        editor.Spacing(8);
         editor.Children().Append(caption(L"Gradient"));
+        wuxc::Grid track;   // the bar, and the handles over it
+        track.Height(30);
         wuxc::Border bar;
-        bar.Height(36);
-        bar.CornerRadius(wux::CornerRadius{ 8, 8, 8, 8 });
+        bar.Height(10);
+        bar.CornerRadius(wux::CornerRadius{ 5, 5, 5, 5 });
+        bar.VerticalAlignment(wux::VerticalAlignment::Center);
+        bar.Margin(wux::Thickness{ 15, 0, 15, 0 });   // the end handles centered on its ends, inside the column
         bar.BorderBrush(s_light ? Brush(0x29, 0, 0, 0) : Brush(0x33, 255, 255, 255));
         bar.BorderThickness(wux::Thickness{ 1, 1, 1, 1 });
-        editor.Children().Append(bar);
+        track.Children().Append(bar);
         st->gradientBar = bar;
         wuxc::Grid handles;   // the handles' centers fall on the bar's ends and middle
-        handles.Margin(wux::Thickness{ -17, 0, -17, 0 });   // the end handles centered on the bar's ends
         static const wchar_t* const DOT_NAMES[] = { L"Start color", L"Middle color", L"End color" };
         static const wux::HorizontalAlignment DOT_SIDES[] = { wux::HorizontalAlignment::Left, wux::HorizontalAlignment::Center, wux::HorizontalAlignment::Right };
         for (int r = 0; r < 3; r++) {
-            wuxc::StackPanel handle;   // a small pointer up to the bar, and the color's dot in a ring
+            wuxc::Grid handle;   // the color's dot in a ring; the middle one gets an "x" on hover, to take it out
             handle.HorizontalAlignment(DOT_SIDES[r]);
-            handle.Spacing(0);
-            winrt::Windows::UI::Xaml::Shapes::Polygon tip;
-            for (auto [x, y] : { std::pair{ 6.f, 0.f }, std::pair{ 12.f, 7.f }, std::pair{ 0.f, 7.f } })
-                tip.Points().Append({ x, y });
-            tip.Fill(s_light ? Brush(0x8B, 0, 0, 0) : Brush(0xC0, 255, 255, 255));
-            tip.HorizontalAlignment(wux::HorizontalAlignment::Center);
-            tip.Margin(wux::Thickness{ 0, 2, 0, 0 });
-            handle.Children().Append(tip);
-            st->endTips.push_back(tip);
+            handle.VerticalAlignment(wux::VerticalAlignment::Center);
             wuxc::Border ring;   // white, or the accent on the color being edited
-            ring.Width(34);
-            ring.Height(34);
-            ring.CornerRadius(wux::CornerRadius{ 17, 17, 17, 17 });
+            ring.Width(30);
+            ring.Height(30);
+            ring.CornerRadius(wux::CornerRadius{ 15, 15, 15, 15 });
             ring.BorderThickness(wux::Thickness{ 2, 2, 2, 2 });
             ring.Padding(wux::Thickness{ 2, 2, 2, 2 });
-            ring.Background(Brush(0, 0, 0, 0));
-            ring.Child(MakeColorDot(26, L""));
-            wuxc::Grid ringAndBadge;   // the middle one gets an "x" on hover, to take it out
-            ringAndBadge.Children().Append(ring);
+            ring.Background(s_light ? Brush(255, 255, 255, 255) : Brush(255, 40, 40, 40));   // the bar doesn't show around the dot
+            ring.Child(MakeColorDot(22, L""));
+            handle.Children().Append(ring);
             if (r == 1) {
                 wuxc::Border badge;
                 badge.Width(16);
@@ -30585,7 +30574,7 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
                 badge.BorderThickness(wux::Thickness{ 1, 1, 1, 1 });
                 badge.HorizontalAlignment(wux::HorizontalAlignment::Right);
                 badge.VerticalAlignment(wux::VerticalAlignment::Top);
-                badge.Margin(wux::Thickness{ 0, -5, -6, 0 });
+                badge.Margin(wux::Thickness{ 0, -8, -8, 0 });
                 wuxc::FontIcon x;
                 x.Glyph(L"\uE711");
                 x.FontSize(8);
@@ -30597,11 +30586,10 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
                     s.template as<wux::UIElement>().Visibility(wux::Visibility::Collapsed);   // or it's still up when a middle comes back
                     RemoveMiddleColor(*st);
                 });
-                ringAndBadge.Children().Append(badge);
+                handle.Children().Append(badge);
                 handle.PointerEntered([badge](auto const&, auto const&) { badge.Visibility(wux::Visibility::Visible); });
                 handle.PointerExited([badge](auto const&, auto const&) { badge.Visibility(wux::Visibility::Collapsed); });
             }
-            handle.Children().Append(ringAndBadge);
             wuxc::ToolTipService::SetToolTip(ring, winrt::box_value(hstring{ Loc(DOT_NAMES[r]) }));
             handle.Background(Brush(0, 0, 0, 0));   // the whole handle takes the click
             handle.Tapped([st, r](auto const&, auto const&) {
@@ -30611,25 +30599,24 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
             st->endDots.push_back(ring);
             handles.Children().Append(handle);
         }
-        // Between the two: a "+" that adds a middle color, halfway between them.
+        // On the bar's middle: a "+" that adds a middle color, halfway between them.
         {
             wuxc::Grid add;   // no fill of its own: with the circle folded away there's nothing to click
             add.HorizontalAlignment(wux::HorizontalAlignment::Center);
-            add.VerticalAlignment(wux::VerticalAlignment::Top);
-            add.Margin(wux::Thickness{ 0, 9, 0, 0 });
+            add.VerticalAlignment(wux::VerticalAlignment::Center);
             wuxc::Border circle;
-            circle.Width(35);   // odd, like the "+" bars, so they sit dead center
-            circle.Height(35);
-            circle.CornerRadius(wux::CornerRadius{ 17.5, 17.5, 17.5, 17.5 });
-            circle.Background(s_light ? Brush(0x0F, 0, 0, 0) : Brush(0x15, 255, 255, 255));
+            circle.Width(25);   // odd, like the "+" bars, so they sit dead center
+            circle.Height(25);
+            circle.CornerRadius(wux::CornerRadius{ 12.5, 12.5, 12.5, 12.5 });
+            circle.Background(s_light ? Brush(255, 250, 250, 250) : Brush(255, 58, 58, 58));   // solid: it sits on the bar
             circle.BorderBrush(s_light ? Brush(0x40, 0, 0, 0) : Brush(0x55, 255, 255, 255));
             circle.BorderThickness(wux::Thickness{ 1, 1, 1, 1 });
             // Two 1px bars, not the "+" glyph: its width isn't whole pixels, so it sat off center.
             wuxc::Grid plus;
             for (bool across : { true, false }) {
                 VizRect bar;
-                bar.Width(across ? 11 : 1);
-                bar.Height(across ? 1 : 11);
+                bar.Width(across ? 9 : 1);
+                bar.Height(across ? 1 : 9);
                 bar.Fill(s_light ? Brush(0xE4, 0, 0, 0) : Brush(0xFF, 255, 255, 255));
                 bar.HorizontalAlignment(wux::HorizontalAlignment::Center);
                 bar.VerticalAlignment(wux::VerticalAlignment::Center);
@@ -30640,14 +30627,15 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
             wuxc::ToolTipService::SetToolTip(add, winrt::box_value(hstring{ Loc(L"Add a middle color") }));
             add.PointerEntered([circle](auto const&, auto const&) { circle.Background(AccentBrush()); circle.BorderBrush(AccentBrush()); });
             add.PointerExited([circle](auto const&, auto const&) {
-                circle.Background(s_light ? Brush(0x0F, 0, 0, 0) : Brush(0x15, 255, 255, 255));
+                circle.Background(s_light ? Brush(255, 250, 250, 250) : Brush(255, 58, 58, 58));
                 circle.BorderBrush(s_light ? Brush(0x40, 0, 0, 0) : Brush(0x55, 255, 255, 255));
             });
             add.Tapped([st](auto const&, auto const&) { AddMiddleColor(*st); });
             st->addMiddle = circle;
             handles.Children().Append(add);
         }
-        editor.Children().Append(handles);
+        track.Children().Append(handles);
+        editor.Children().Append(track);
         spectrumColumn.Children().Append(editor);
     }
 
