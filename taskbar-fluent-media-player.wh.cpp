@@ -420,7 +420,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - albumArtDetachedBackgroundMicaOpacity: 50
       #! $showIf: {showAlbumArt: true, albumArtDetached: true, albumArtDetachedBackgroundType: [mica, mica_alt]}
       $name: Detached album art Mica/Mica Alt opacity (0-100)
-    - albumArtDetachedBackgroundCornerRadius: "4"
+    - albumArtDetachedBackgroundCornerRadius: "10%"
       #! $showIf: {showAlbumArt: true, albumArtDetached: true}
       #! $hideIf: {albumArtDetachedBackgroundType: inherit}
       $name: Detached album art corner radius
@@ -558,7 +558,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - infoDetachedBackgroundMicaOpacity: 50
       #! $showIf: {infoDetached: true, infoDetachedBackgroundType: [mica, mica_alt]}
       $name: Detached info Mica/Mica Alt opacity (0-100)
-    - infoDetachedBackgroundCornerRadius: "4"
+    - infoDetachedBackgroundCornerRadius: "10%"
       #! $showIf: {infoDetached: true}
       #! $hideIf: {infoDetachedBackgroundType: inherit}
       $name: Detached info corner radius
@@ -726,7 +726,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - buttonsDetachedBackgroundMicaOpacity: 50
       #! $showIf: {showMediaButtons: true, buttonsDetached: true, buttonsDetachedBackgroundType: [mica, mica_alt]}
       $name: Detached buttons Mica/Mica Alt opacity (0-100)
-    - buttonsDetachedBackgroundCornerRadius: "4"
+    - buttonsDetachedBackgroundCornerRadius: "10%"
       #! $showIf: {showMediaButtons: true, buttonsDetached: true}
       #! $hideIf: {buttonsDetachedBackgroundType: inherit}
       $name: Detached buttons corner radius
@@ -896,7 +896,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - vizDetachedBackgroundMicaOpacity: 50
       #! $showIf: {vizEnabled: true, vizDetached: true, vizDetachedBackgroundType: [mica, mica_alt]}
       $name: Detached visualizer Mica/Mica Alt opacity (0-100)
-    - vizDetachedBackgroundCornerRadius: "4"
+    - vizDetachedBackgroundCornerRadius: "10%"
       #! $showIf: {vizEnabled: true, vizDetached: true}
       #! $hideIf: {vizDetachedBackgroundType: inherit}
       $name: Detached visualizer corner radius
@@ -1090,7 +1090,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - weatherBackgroundMicaOpacity: 50
       #! $showIf: {weatherEnabled: true, weatherBackgroundType: [mica, mica_alt]}
       $name: Weather Mica/Mica Alt opacity (0-100)
-    - weatherBackgroundCornerRadius: "4"
+    - weatherBackgroundCornerRadius: "10%"
       #! $showIf: {weatherEnabled: true}
       #! $hideIf: {weatherBackgroundType: inherit}
       $name: Weather corner radius
@@ -1254,7 +1254,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - clockWidgetBackgroundMicaOpacity: 50
       #! $showIf: {clockWidgetEnabled: true, clockWidgetBackgroundType: [mica, mica_alt]}
       $name: Clock Mica/Mica Alt opacity (0-100)
-    - clockWidgetBackgroundCornerRadius: "4"
+    - clockWidgetBackgroundCornerRadius: "10%"
       #! $showIf: {clockWidgetEnabled: true}
       #! $hideIf: {clockWidgetBackgroundType: inherit}
       $name: Clock corner radius
@@ -1368,7 +1368,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - lyricsBackgroundMicaOpacity: 50
       #! $showIf: {lyricsEnabled: true, lyricsDetached: true, lyricsBackgroundType: [mica, mica_alt]}
       $name: Lyrics Mica/Mica Alt opacity (0-100)
-    - lyricsBackgroundCornerRadius: "4"
+    - lyricsBackgroundCornerRadius: "10%"
       #! $showIf: {lyricsEnabled: true, lyricsDetached: true}
       #! $hideIf: {lyricsBackgroundType: inherit}
       $name: Lyrics corner radius
@@ -1501,9 +1501,9 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - blurRadius: 11
       #! $showIf: {backgroundType: album_art_blur}
       $name: Album art blur strength (1-50)
-    - cornerRadius: "4"
+    - cornerRadius: "10%"
       $name: Media player corner radius
-      $description: "Use single value (e.g., '4') for uniform corners, or four space-separated values (e.g., '4 2 4 2') for individual corners."
+      $description: "A share of the shorter side, like '25%' (50% is fully round at any size), or pixels, like '4'. Four values (e.g., '20% 20% 0 0') set each corner."
     - enablePlayerHoverEffect: "auto"
       $name: Player hover effect
       $options:
@@ -1539,10 +1539,10 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - buttonIconSize: 12
       #! $showIf: {settingsView: full}
       $name: Button icon size
-    - buttonCornerRadius: "4"
+    - buttonCornerRadius: "10%"
       #! $showIf: {settingsView: full}
       $name: Media buttons corner radius
-      $description: "Use single value (e.g., '4') for uniform corners, or four space-separated values (e.g., '4 2 4 2') for individual corners."
+      $description: "A share of the shorter side, like '25%' (50% is fully round at any size), or pixels, like '4'. Four values (e.g., '20% 20% 0 0') set each corner."
     - buttonColor: "0 0 0$255 255 255"
       $name: Media buttons icons color (RGB)
       $description: "Use '-1 -1 -1' for the system contrast color and '-2 -2 -2' for the album art color. You can also specify two colors separated by a $ symbol (e.g., '0 0 0$255 255 255') where the first color is for light theme and the second for dark theme."
@@ -1750,10 +1750,10 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - albumArtOpacity: 100
       #! $showIf: {settingsView: full}
       $name: Album art opacity (0-100)
-    - albumArtCornerRadius: "4"
+    - albumArtCornerRadius: "10%"
       #! $hideIf: {albumArtDisc: true}
       $name: Album art corner radius
-      $description: "Use single value (e.g., '4') for uniform corners, or four space-separated values (e.g., '4 2 4 2') for individual corners."
+      $description: "A share of the shorter side, like '25%' (50% is fully round at any size), or pixels, like '4'. Four values (e.g., '20% 20% 0 0') set each corner."
     - showAppIcon: false
       $name: Show media app icon overlay
     - appIconCorner: "bottom_right"
@@ -3690,7 +3690,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundGradientBalance"),
     SIntRaw(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundAcrylicOpacity"),
     SIntRaw(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundMicaOpacity"),
-    SStr(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundCornerRadius", L"4"),
+    SStr(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundCornerRadius", L"10%"),
     SStr(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundHoverEffect", L"auto"),
     SStr(L"MainSettings.AlbumArtSetting.albumArtWidth", L"32 64"),
     SStr(L"MainSettings.AlbumArtSetting.albumArtHeight", L"32 32"),
@@ -3727,7 +3727,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"MainSettings.TextAreaSetting.infoDetachedBackgroundGradientBalance"),
     SIntRaw(L"MainSettings.TextAreaSetting.infoDetachedBackgroundAcrylicOpacity"),
     SIntRaw(L"MainSettings.TextAreaSetting.infoDetachedBackgroundMicaOpacity"),
-    SStr(L"MainSettings.TextAreaSetting.infoDetachedBackgroundCornerRadius", L"4"),
+    SStr(L"MainSettings.TextAreaSetting.infoDetachedBackgroundCornerRadius", L"10%"),
     SStr(L"MainSettings.TextAreaSetting.infoDetachedBackgroundHoverEffect", L"auto"),
     SStr(L"MainSettings.TextAreaSetting.textAreaWidth", L"0 120"),
     SStr(L"MainSettings.TextAreaSetting.textAreaHeight", L"0 0"),
@@ -3761,7 +3761,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundGradientBalance"),
     SIntRaw(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundAcrylicOpacity"),
     SIntRaw(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundMicaOpacity"),
-    SStr(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundCornerRadius", L"4"),
+    SStr(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundCornerRadius", L"10%"),
     SStr(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundHoverEffect", L"auto"),
     SList(L"MainSettings.MediaButtonsSettings.mediaButtons"),
     SStr(L"MainSettings.MediaButtonsSettings.mediaButtonsMargin", L"2 2"),
@@ -3793,7 +3793,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"MainSettings.WeatherSetting.weatherBackgroundGradientBalance"),
     SIntRaw(L"MainSettings.WeatherSetting.weatherBackgroundAcrylicOpacity"),
     SIntRaw(L"MainSettings.WeatherSetting.weatherBackgroundMicaOpacity"),
-    SStr(L"MainSettings.WeatherSetting.weatherBackgroundCornerRadius", L"4"),
+    SStr(L"MainSettings.WeatherSetting.weatherBackgroundCornerRadius", L"10%"),
     SStr(L"MainSettings.WeatherSetting.weatherBackgroundHoverEffect", L"auto"),
     SBool(L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", &ModSettings::clockWidgetEnabled),
     SBool(L"MainSettings.ClockWidgetSetting.clockWidgetOnlyWhenIdle", &ModSettings::clockWidgetOnlyWhenIdle),
@@ -3818,7 +3818,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientBalance"),
     SIntRaw(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundAcrylicOpacity"),
     SIntRaw(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundMicaOpacity"),
-    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundCornerRadius", L"4"),
+    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundCornerRadius", L"10%"),
     SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundHoverEffect", L"auto"),
     SBool(L"MainSettings.LyricsSetting.lyricsEnabled", &ModSettings::lyricsEnabled),
     SBool(L"MainSettings.LyricsSetting.lyricsDetached", &ModSettings::lyricsDetached),
@@ -3838,7 +3838,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"MainSettings.LyricsSetting.lyricsBackgroundGradientBalance"),
     SIntRaw(L"MainSettings.LyricsSetting.lyricsBackgroundAcrylicOpacity"),
     SIntRaw(L"MainSettings.LyricsSetting.lyricsBackgroundMicaOpacity"),
-    SStr(L"MainSettings.LyricsSetting.lyricsBackgroundCornerRadius", L"4"),
+    SStr(L"MainSettings.LyricsSetting.lyricsBackgroundCornerRadius", L"10%"),
     SStr(L"MainSettings.LyricsSetting.lyricsBackgroundHoverEffect", L"auto"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizPlacement", L"player"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedPosition", L"taskbar_left_edge"),
@@ -3852,7 +3852,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundGradientBalance"),
     SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundAcrylicOpacity"),
     SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundMicaOpacity"),
-    SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundCornerRadius", L"4"),
+    SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundCornerRadius", L"10%"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundHoverEffect", L"auto"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizStyle", L"bars"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizShape", L"stereo"),
@@ -3889,14 +3889,14 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"AppearanceSettings.BackgroundStyleSettings.playerGlow", &ModSettings::playerGlow),
     SInt(L"AppearanceSettings.BackgroundStyleSettings.materialOpacity", 0, 100, &ModSettings::materialOpacity),
     SBool(L"AppearanceSettings.AlbumArtDisplaySettings.albumArtDisc", &ModSettings::albumArtDisc),
-    SStr(L"AppearanceSettings.BackgroundStyleSettings.cornerRadius", L"4"),
+    SStr(L"AppearanceSettings.BackgroundStyleSettings.cornerRadius", L"10%"),
     SStr(L"AppearanceSettings.BackgroundStyleSettings.enablePlayerHoverEffect", L"auto"),
     SStr(L"AppearanceSettings.BackgroundStyleSettings.enableMediaButtonsHoverEffect", L"auto"),
     SBool(L"AppearanceSettings.BackgroundStyleSettings.enableHoverAnimation", &ModSettings::enableHoverAnimation),
     SStr(L"AppearanceSettings.MediaButtonsStyleSettings.iconStyle", L"fluent_outline"),
     SIntRaw(L"AppearanceSettings.MediaButtonsStyleSettings.buttonSpacing", &ModSettings::buttonSpacing),
     SInt(L"AppearanceSettings.MediaButtonsStyleSettings.buttonIconSize", 8, 32, &ModSettings::buttonIconSize),
-    SStr(L"AppearanceSettings.MediaButtonsStyleSettings.buttonCornerRadius", L"4"),
+    SStr(L"AppearanceSettings.MediaButtonsStyleSettings.buttonCornerRadius", L"10%"),
     SStr(L"AppearanceSettings.MediaButtonsStyleSettings.buttonColor", L"0 0 0$255 255 255", &ModSettings::buttonColor),
     SInt(L"AppearanceSettings.MediaButtonsStyleSettings.buttonColorOpacity", 0, 100, &ModSettings::buttonColorOpacity),
     SStr(L"AppearanceSettings.TitleTextStyleSettings.titleColor", L"0 0 0$255 255 255", &ModSettings::titleColor),
@@ -3928,7 +3928,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SInt(L"AppearanceSettings.AlbumArtDisplaySettings.pauseOverlayIconSize", 1, 256, &ModSettings::pauseOverlayIconSize),
     SInt(L"AppearanceSettings.AlbumArtDisplaySettings.pauseOverlayOpacity", 0, 100, &ModSettings::pauseOverlayOpacity),
     SInt(L"AppearanceSettings.AlbumArtDisplaySettings.albumArtOpacity", 0, 100, &ModSettings::albumArtOpacity),
-    SStr(L"AppearanceSettings.AlbumArtDisplaySettings.albumArtCornerRadius", L"4"),
+    SStr(L"AppearanceSettings.AlbumArtDisplaySettings.albumArtCornerRadius", L"10%"),
     SBool(L"AppearanceSettings.AlbumArtDisplaySettings.showAppIcon", &ModSettings::showAppIcon),
     SStr(L"AppearanceSettings.AlbumArtDisplaySettings.appIconCorner", L"bottom_right"),
     SInt(L"AppearanceSettings.AlbumArtDisplaySettings.appIconSize", 8, 32, &ModSettings::appIconSize),
@@ -4109,7 +4109,12 @@ COLD_UNOPTIMIZED static void LoadSettings() {
             } catch (...) { left = right = 0; }
         }
     };
+    // Pixels, or "N%" of the shorter side, kept as -N (see CornerPx).
     auto ParseCornerRadius = [&Str](const wchar_t* key, const wchar_t* def, double& tl, double& tr, double& br, double& bl) {
+        auto one = [](const std::wstring& part) {
+            const double v = std::max(0.0, std::stod(part));
+            return part.back() == L'%' ? -std::min(v, 50.0) : v;
+        };
         std::wstring val = Str(key, def);
         std::vector<double> values;
         try {
@@ -4118,19 +4123,14 @@ COLD_UNOPTIMIZED static void LoadSettings() {
                 size_t space = val.find(L' ', pos);
                 if (space == std::wstring::npos) space = val.length();
                 std::wstring part = val.substr(pos, space - pos);
-                if (!part.empty()) {
-                    double v = std::stod(part);
-                    values.push_back(v < 0.0 ? 0.0 : v);
-                }
+                if (!part.empty()) values.push_back(one(part));
                 pos = space + 1;
             }
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
 
         if (values.empty()) {
             try {
-                std::wstring d(def);
-                double v = std::stod(d);
-                values.push_back(v < 0.0 ? 0.0 : v);
+                values.push_back(one(def));
             } catch (...) {
                 values.push_back(4.0);
             }
@@ -4167,7 +4167,7 @@ COLD_UNOPTIMIZED static void LoadSettings() {
         d.gradientBalance    = Int(balanceKey, 0, 100, 50);
         d.acrylicTintOpacity = Int(acrylicKey, 0, 100, 50);
         d.micaOpacity        = Int(micaKey, 0, 100, 50);
-        ParseCornerRadius(cornerKey, L"4", d.cornerRadiusTL, d.cornerRadiusTR, d.cornerRadiusBR, d.cornerRadiusBL);
+        ParseCornerRadius(cornerKey, L"10%", d.cornerRadiusTL, d.cornerRadiusTR, d.cornerRadiusBR, d.cornerRadiusBL);
         d.hoverEffectMode    = HoverMode(hoverKey);
         return d;
     };
@@ -4322,13 +4322,13 @@ COLD_UNOPTIMIZED static void LoadSettings() {
     g_settings.backgroundType       = ParseSettingChoice(Str(L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"none"),
                                                          BACKGROUND_TYPES, BackgroundType::None);
     if (g_settings.backgroundType == BackgroundType::Inherit) g_settings.backgroundType = BackgroundType::None;
-    ParseCornerRadius(L"AppearanceSettings.BackgroundStyleSettings.cornerRadius", L"4",
+    ParseCornerRadius(L"AppearanceSettings.BackgroundStyleSettings.cornerRadius", L"10%",
                       g_settings.cornerRadiusTL, g_settings.cornerRadiusTR,
                       g_settings.cornerRadiusBR, g_settings.cornerRadiusBL);
-    ParseCornerRadius(L"AppearanceSettings.AlbumArtDisplaySettings.albumArtCornerRadius", L"4",
+    ParseCornerRadius(L"AppearanceSettings.AlbumArtDisplaySettings.albumArtCornerRadius", L"10%",
                       g_settings.albumArtCornerRadiusTL, g_settings.albumArtCornerRadiusTR,
                       g_settings.albumArtCornerRadiusBR, g_settings.albumArtCornerRadiusBL);
-    ParseCornerRadius(L"AppearanceSettings.MediaButtonsStyleSettings.buttonCornerRadius", L"4",
+    ParseCornerRadius(L"AppearanceSettings.MediaButtonsStyleSettings.buttonCornerRadius", L"10%",
                       g_settings.buttonCornerRadiusTL, g_settings.buttonCornerRadiusTR,
                       g_settings.buttonCornerRadiusBR, g_settings.buttonCornerRadiusBL);
     g_settings.titleFont            = MapFontName(Str(L"AppearanceSettings.TitleTextStyleSettings.titleFont", L"segoe_ui_variable"));
@@ -10448,6 +10448,22 @@ static bool ShouldVizBarsBeVertical() {
     return IsSidebarMode();
 }
 
+// A corner radius as set: plain numbers are pixels; a percentage (kept as -N)
+// is that share of the element's shorter side, so 50% is fully round at any size.
+static double CornerPx(double v, double w, double h) { return v >= 0 ? v : std::max(0.0, std::min(w, h)) * -v / 100.0; }
+// Rounds el's corners now and, for percentages, again whenever its size changes.
+template <class T>
+static void RoundCorners(T const& el, double tl, double tr, double br, double bl) {
+    auto apply = [=](T const& e, double w, double h) {
+        e.CornerRadius({ CornerPx(tl, w, h), CornerPx(tr, w, h), CornerPx(br, w, h), CornerPx(bl, w, h) });
+    };
+    apply(el, el.ActualWidth(), el.ActualHeight());
+    if (tl < 0 || tr < 0 || br < 0 || bl < 0)
+        el.SizeChanged([apply](winrt::Windows::Foundation::IInspectable const& sender, winrt::Windows::UI::Xaml::SizeChangedEventArgs const& e) {
+            try { apply(sender.as<T>(), e.NewSize().Width, e.NewSize().Height); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        });
+}
+
 using VizRect = winrt::Windows::UI::Xaml::Shapes::Rectangle;
 [[clang::no_destroy]] static std::optional<std::vector<VizRect>> g_vizBars{std::in_place};
 [[clang::no_destroy]] static std::optional<std::vector<SolidColorBrush>> g_vizBrushes{std::in_place};
@@ -11894,12 +11910,8 @@ static Button MakeControlButton(MediaCommand cmd, bool isPlaying, winrt::Windows
         btn.Width((double)g_settings.buttonSize);
         btn.Height((double)g_settings.buttonSize);
         btn.Padding({1,1,1,1});
-        btn.CornerRadius({
-            g_settings.buttonCornerRadiusTL,
-            g_settings.buttonCornerRadiusTR,
-            g_settings.buttonCornerRadiusBR,
-            g_settings.buttonCornerRadiusBL
-        });
+        RoundCorners(btn, g_settings.buttonCornerRadiusTL, g_settings.buttonCornerRadiusTR,
+                     g_settings.buttonCornerRadiusBR, g_settings.buttonCornerRadiusBL);
         btn.BorderThickness({0,0,0,0});
         btn.VerticalAlignment(VerticalAlignment::Center);
         btn.HorizontalAlignment(HorizontalAlignment::Center);
@@ -12621,22 +12633,28 @@ COLD_UNOPTIMIZED static Grid BuildAlbumArtContainer() {
     winrt::Windows::UI::Xaml::Shapes::Rectangle placeholder;
     placeholder.Fill(MakeBrush({0x40,0x80,0x80,0x80}));
 
-    double maxRadius = std::max({g_settings.albumArtCornerRadiusTL, g_settings.albumArtCornerRadiusTR,
-                                 g_settings.albumArtCornerRadiusBR, g_settings.albumArtCornerRadiusBL});
-    placeholder.RadiusX(maxRadius);
-    placeholder.RadiusY(maxRadius);
+    // The placeholder and the cover's clip take one radius: the largest corner.
+    auto maxRadius = [](double w, double h) {
+        return std::max({ CornerPx(g_settings.albumArtCornerRadiusTL, w, h), CornerPx(g_settings.albumArtCornerRadiusTR, w, h),
+                          CornerPx(g_settings.albumArtCornerRadiusBR, w, h), CornerPx(g_settings.albumArtCornerRadiusBL, w, h) });
+    };
+    placeholder.RadiusX(maxRadius(0, 0));
+    placeholder.RadiusY(maxRadius(0, 0));
+    placeholder.SizeChanged([maxRadius](winrt::Windows::Foundation::IInspectable const& sender,
+                                        winrt::Windows::UI::Xaml::SizeChangedEventArgs const& e) {
+        try {
+            const double r = maxRadius(e.NewSize().Width, e.NewSize().Height);
+            auto rect = sender.as<winrt::Windows::UI::Xaml::Shapes::Rectangle>();
+            rect.RadiusX(r);
+            rect.RadiusY(r);
+        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    });
     placeholder.HorizontalAlignment(HorizontalAlignment::Stretch);
     placeholder.VerticalAlignment(VerticalAlignment::Stretch);
     placeholder.Margin({1, 1, 1, 1});
     artContainer.Children().Append(placeholder);
 
     Border artBorder;
-    artBorder.CornerRadius({
-        g_settings.albumArtCornerRadiusTL,
-        g_settings.albumArtCornerRadiusTR,
-        g_settings.albumArtCornerRadiusBR,
-        g_settings.albumArtCornerRadiusBL
-    });
     artBorder.HorizontalAlignment(HorizontalAlignment::Stretch);
     artBorder.VerticalAlignment(VerticalAlignment::Stretch);
 
@@ -12667,15 +12685,16 @@ COLD_UNOPTIMIZED static Grid BuildAlbumArtContainer() {
         auto visual = winrt::Windows::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(artInnerGrid);
         wuc::Compositor compositor = visual.Compositor();
         wuc::CompositionRoundedRectangleGeometry shape = compositor.CreateRoundedRectangleGeometry();
-        const float radius = (float)maxRadius;
+        const float radius = (float)maxRadius(0, 0);
         shape.CornerRadius({radius, radius});
         visual.Clip(compositor.CreateGeometricClip(shape));
-        artInnerGrid.SizeChanged([shape, disc](winrt::Windows::Foundation::IInspectable const&,
+        artInnerGrid.SizeChanged([shape, disc, maxRadius](winrt::Windows::Foundation::IInspectable const&,
                                          winrt::Windows::UI::Xaml::SizeChangedEventArgs const& e) {
             try {
                 const float w = (float)e.NewSize().Width, h = (float)e.NewSize().Height;
                 shape.Size({w, h});
                 if (disc) shape.CornerRadius({w / 2, h / 2});   // a record is round
+                else { const float r = (float)maxRadius(w, h); shape.CornerRadius({r, r}); }
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
         });
         roundedClip = true;
@@ -12697,13 +12716,12 @@ COLD_UNOPTIMIZED static Grid BuildAlbumArtContainer() {
     artContainer.Children().Append(artBorder);
 
     Border artRing;
-    artRing.CornerRadius({
-        g_settings.albumArtCornerRadiusTL,
-        g_settings.albumArtCornerRadiusTR,
-        g_settings.albumArtCornerRadiusBR,
-        g_settings.albumArtCornerRadiusBL
-    });
     if (disc) { artRing.CornerRadius(discRound); artBorder.CornerRadius(discRound); }
+    else {
+        for (auto const& b : { artRing, artBorder })
+            RoundCorners(b, g_settings.albumArtCornerRadiusTL, g_settings.albumArtCornerRadiusTR,
+                         g_settings.albumArtCornerRadiusBR, g_settings.albumArtCornerRadiusBL);
+    }
     artRing.BorderThickness({1,1,1,1});
     artRing.BorderBrush(MakeBrush({0x25,0x80,0x80,0x80}));
     artContainer.Children().Append(artRing);
@@ -12714,7 +12732,7 @@ COLD_UNOPTIMIZED static Grid BuildAlbumArtContainer() {
             try {
                 auto ring = weakRing.get();
                 const double side = std::min(e.NewSize().Width, e.NewSize().Height);
-                if (ring && side > 0) ring.Visibility(maxRadius * 2 >= side - 1 ? Visibility::Collapsed : Visibility::Visible);
+                if (ring && side > 0) ring.Visibility(maxRadius(e.NewSize().Width, e.NewSize().Height) * 2 >= side - 1 ? Visibility::Collapsed : Visibility::Visible);
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
         });
 
@@ -17734,12 +17752,7 @@ COLD_UNOPTIMIZED static Grid BuildPlayerGrid() {
 
         Border backgroundBorder;
         backgroundBorder.Name(L"FluentMedia_Background");
-        backgroundBorder.CornerRadius({
-            g_settings.cornerRadiusTL,
-            g_settings.cornerRadiusTR,
-            g_settings.cornerRadiusBR,
-            g_settings.cornerRadiusBL
-        });
+        RoundCorners(backgroundBorder, g_settings.cornerRadiusTL, g_settings.cornerRadiusTR, g_settings.cornerRadiusBR, g_settings.cornerRadiusBL);
         backgroundBorder.HorizontalAlignment(HorizontalAlignment::Stretch);
         backgroundBorder.VerticalAlignment(VerticalAlignment::Stretch);
         backgroundBorder.IsHitTestVisible(false);
@@ -17747,12 +17760,7 @@ COLD_UNOPTIMIZED static Grid BuildPlayerGrid() {
 
         Button playerButton;
         playerButton.Name(L"FluentMedia_OuterBorder");
-        playerButton.CornerRadius({
-            g_settings.cornerRadiusTL,
-            g_settings.cornerRadiusTR,
-            g_settings.cornerRadiusBR,
-            g_settings.cornerRadiusBL
-        });
+        RoundCorners(playerButton, g_settings.cornerRadiusTL, g_settings.cornerRadiusTR, g_settings.cornerRadiusBR, g_settings.cornerRadiusBL);
         playerButton.BorderThickness({0, 0, 0, 0});
         playerButton.UseSystemFocusVisuals(false);
         playerButton.IsHitTestVisible(false);
@@ -18058,7 +18066,7 @@ COLD_UNOPTIMIZED static Grid BuildPlayerGrid() {
         if (g_settings.backgroundType == BackgroundType::Glass) {
             Border edge;
             edge.Name(L"FluentMedia_GlassEdge");
-            edge.CornerRadius(backgroundBorder.CornerRadius());
+            RoundCorners(edge, g_settings.cornerRadiusTL, g_settings.cornerRadiusTR, g_settings.cornerRadiusBR, g_settings.cornerRadiusBL);
             edge.Margin(backgroundBorder.Margin());
             edge.BorderThickness({1, 1, 1, 1});
             edge.IsHitTestVisible(false);
@@ -18084,7 +18092,7 @@ COLD_UNOPTIMIZED static Grid BuildPlayerGrid() {
         if (g_settings.playerGlow) {
             Border glow;
             glow.Name(L"FluentMedia_Glow");
-            glow.CornerRadius(backgroundBorder.CornerRadius());
+            RoundCorners(glow, g_settings.cornerRadiusTL, g_settings.cornerRadiusTR, g_settings.cornerRadiusBR, g_settings.cornerRadiusBL);
             glow.Margin(backgroundBorder.Margin());
             glow.BorderThickness({1.5, 1.5, 1.5, 1.5});
             glow.IsHitTestVisible(false);
@@ -21673,7 +21681,7 @@ static FrameworkElement WrapDetachedContent(FrameworkElement content, const Deta
     HoverEffect hoverMode = bg.hoverEffectMode;
 
     Button chrome;
-    chrome.CornerRadius({bg.cornerRadiusTL, bg.cornerRadiusTR, bg.cornerRadiusBR, bg.cornerRadiusBL});
+    RoundCorners(chrome, bg.cornerRadiusTL, bg.cornerRadiusTR, bg.cornerRadiusBR, bg.cornerRadiusBL);
     chrome.BorderThickness({1, 1, 1, 1});
     chrome.UseSystemFocusVisuals(false);
     chrome.IsHitTestVisible(false);
@@ -21718,7 +21726,7 @@ static FrameworkElement WrapDetachedContent(FrameworkElement content, const Deta
     if (effectiveType == BackgroundType::AlbumArtBlur) {
         Border blur;
         blur.Name(L"FluentMedia_DetachedBlur");
-        blur.CornerRadius({bg.cornerRadiusTL, bg.cornerRadiusTR, bg.cornerRadiusBR, bg.cornerRadiusBL});
+        RoundCorners(blur, bg.cornerRadiusTL, bg.cornerRadiusTR, bg.cornerRadiusBR, bg.cornerRadiusBL);
         blur.HorizontalAlignment(HorizontalAlignment::Stretch);
         blur.VerticalAlignment(VerticalAlignment::Stretch);
         // The frame's own limits: content taller than the player stretched the
@@ -24287,6 +24295,7 @@ struct SettingRow {
     bool colorPicker = false;           // Text rows only: open a color picker flyout instead of plain TextBox
     int sliderMin = 0;                  // Slider only
     int sliderMax = 100;                // Slider only
+    std::wstring sliderSuffix;          // Slider only: written after the number ("%")
     std::vector<ComboOption> options;  // Combo only
     std::vector<PositionAnchor> anchors; // the position rows' choices (RowPositionRows)
     std::wstring pairLeftLabel = L"Left";   // Pair only: label of the left box
@@ -24461,6 +24470,12 @@ static SettingRow RowSlider(const std::wstring& label, const std::wstring& key,
     SeedSettingOverride(key, RawFetchStr(key.c_str(), def));
     SettingRow r; r.label = label; r.key = key; r.kind = RowKind::Slider;
     r.sliderMin = lo; r.sliderMax = hi;
+    return r;
+}
+// A corner radius: 0-50% of the shorter side (50 = fully round), written as "N%".
+static SettingRow RowCornerRadius(const std::wstring& label, const std::wstring& key) {
+    SettingRow r = RowSlider(label, key, L"10%", 0, 50);
+    r.sliderSuffix = L"%";
     return r;
 }
 // A row with a button on its right, for doing something rather than setting something.
@@ -25190,7 +25205,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         SettingCard interaction;
         interaction.section = L"Player";
         interaction.rows = {
-            RowSlider(L"Corner radius", L"AppearanceSettings.BackgroundStyleSettings.cornerRadius", L"4", 0, 24),
+            RowCornerRadius(L"Corner radius", L"AppearanceSettings.BackgroundStyleSettings.cornerRadius"),
             WithDesc(RowCombo(L"Player hover effect", L"AppearanceSettings.BackgroundStyleSettings.enablePlayerHoverEffect", L"auto", hoverOptions),
                      L"Highlight the player on mouse-over"),
         };
@@ -25336,7 +25351,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowCombo(L"Icon style", L"AppearanceSettings.MediaButtonsStyleSettings.iconStyle", L"fluent_outline", mediaIconStyleOptions),
             RowText(L"Button spacing", L"AppearanceSettings.MediaButtonsStyleSettings.buttonSpacing", L"0", true),
             RowSlider(L"Button icon size", L"AppearanceSettings.MediaButtonsStyleSettings.buttonIconSize", L"12", 8, 32),
-            RowSlider(L"Button corner radius", L"AppearanceSettings.MediaButtonsStyleSettings.buttonCornerRadius", L"4", 0, 20),
+            RowCornerRadius(L"Button corner radius", L"AppearanceSettings.MediaButtonsStyleSettings.buttonCornerRadius"),
             RowCombo(L"Media buttons hover effect", L"AppearanceSettings.BackgroundStyleSettings.enableMediaButtonsHoverEffect", L"auto", hoverOptions),
             RowColorAlpha(L"Button color", L"AppearanceSettings.MediaButtonsStyleSettings.buttonColor", L"0 0 0$255 255 255",
                           L"Button color opacity", L"AppearanceSettings.MediaButtonsStyleSettings.buttonColorOpacity"),
@@ -25497,7 +25512,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             WithDesc(RowBool(L"Morph album art between shapes", L"AppearanceSettings.AlbumArtDisplaySettings.morphArtShape"),
                      L"A square cover stretches into a wide thumbnail and back."),
             RowSlider(L"Album art opacity", L"AppearanceSettings.AlbumArtDisplaySettings.albumArtOpacity", L"100", 0, 100),
-            RowSlider(L"Album art corner radius", L"AppearanceSettings.AlbumArtDisplaySettings.albumArtCornerRadius", L"4", 0, 24),
+            RowCornerRadius(L"Album art corner radius", L"AppearanceSettings.AlbumArtDisplaySettings.albumArtCornerRadius"),
         };
         SettingCard pauseCard;
         pauseCard.title = L"Pause overlay";
@@ -25708,7 +25723,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                     RowSlider(L"Gradient balance", bgBase + L"GradientBalance", L"50", 0, 100),
                     RowSlider(L"Acrylic tint opacity", bgBase + L"AcrylicOpacity", L"50", 0, 100),
                     RowSlider(L"Mica opacity", bgBase + L"MicaOpacity", L"50", 0, 100),
-                    RowSlider(L"Corner radius", bgBase + L"CornerRadius", L"4", 0, 24),
+                    RowCornerRadius(L"Corner radius", bgBase + L"CornerRadius"),
                     RowCombo(L"Hover effect", bgBase + L"HoverEffect", L"auto", hoverOptions),
                 };
                 c.rows.insert(c.rows.end(), rest.begin(), rest.end());
@@ -29992,7 +30007,8 @@ COLD_UNOPTIMIZED static wux::FrameworkElement BuildControl(const SettingRow& row
         auto slide = std::make_shared<winrt::Windows::UI::Xaml::Media::Animation::Storyboard>(nullptr);
 
         // `animate`: glide the fill and thumb there instead of jumping (typed values).
-        auto relayout = [fillScale, thumbT, bubbleX, vt, readoutW, widthPx, lo, hi, slide](int val, bool animate = false) {
+        const std::wstring suffix = row.sliderSuffix;
+        auto relayout = [fillScale, thumbT, bubbleX, vt, readoutW, widthPx, lo, hi, slide, suffix](int val, bool animate = false) {
             val = std::clamp(val, lo, hi);
             double frac = (hi > lo) ? (double)(val - lo) / (double)(hi - lo) : 0.0;
             double px = frac * (*widthPx);
@@ -30003,16 +30019,16 @@ COLD_UNOPTIMIZED static wux::FrameworkElement BuildControl(const SettingRow& row
                                  280, /*hold*/ false);
             fillScale.ScaleX(frac);
             thumbT.TranslateX(px - 10.0);
-            vt.Text(hstring{ std::to_wstring(val) });
+            vt.Text(hstring{ std::to_wstring(val) + suffix });
             if (auto r = readoutW.get()) r.Text(hstring{ std::to_wstring(val) });
             bubbleX.X(px - 16.0);
         };
-        auto push = [key, curVal, relayout, lo, hi](int val, bool animate = false) {
+        auto push = [key, curVal, relayout, lo, hi, suffix](int val, bool animate = false) {
             try {
                 val = std::clamp(val, lo, hi);
                 *curVal = val;
                 relayout(val, animate);
-                SetOverrideLive(key, std::to_wstring(val));
+                SetOverrideLive(key, std::to_wstring(val) + suffix);
                 if (s_hostWnd && (key == L"SettingsWindowSettings.windowTransparency" || key == L"SettingsWindowSettings.windowBlur"))
                     SetTimer(s_hostWnd, MATERIAL_TIMER, 30, nullptr);
             } catch (const winrt::hresult_error& e) {

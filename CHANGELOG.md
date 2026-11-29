@@ -33,6 +33,7 @@
 ### Layout
 
 - **Drag to place.** Settings, Layout page: a copy of the taskbar on each monitor with the player and its parts on it. Drag one to a spot and it moves there right away, on any monitor. Drop a part on "In the player" to put it back inside the player, or on "Hidden" to hide it. Double-click a part to move it in or out.
+- **Corner radius by size.** The corner radius sliders (player and part backgrounds, album art, media buttons) go from 0 to 50%, a share of the shorter side, so 50% is fully round at any size. Values set before stay pixels until you move the slider; in Windhawk, write 25% or 4 (pixels), or four values for each corner. The new default is 10%.
 - **Hidden Windows buttons** show in a box of their own under the taskbar copy. Double-click a Windows button on the copy to hide it, and double-click it in the box to show it again.
 - **The left corner is a real spot.** With Widgets turned off in Windows (or a button hidden), parts set next to that button go to the start of the taskbar side by side, each taking its own room. Before, they landed on top of each other.
 
