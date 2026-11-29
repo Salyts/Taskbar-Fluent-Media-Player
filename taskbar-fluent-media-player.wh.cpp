@@ -27169,6 +27169,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Add a middle color", L"Додати середній колір", L"Добавить средний цвет", L"Mittlere Farbe hinzufügen", L"बीच का रंग जोड़ें", L"添加中间颜色", L"新增中間顏色", L"Añadir un color central", L"Ajouter une couleur au milieu", L"Adicionar uma cor do meio", L"Aggiungi un colore centrale", L"Dodaj kolor środkowy", L"Orta renk ekle", L"中間の色を追加", L"가운데 색 추가" },
     { L"Remove the middle color", L"Прибрати середній колір", L"Убрать средний цвет", L"Mittlere Farbe entfernen", L"बीच का रंग हटाएँ", L"移除中间颜色", L"移除中間顏色", L"Quitar el color central", L"Retirer la couleur du milieu", L"Remover a cor do meio", L"Rimuovi il colore centrale", L"Usuń kolor środkowy", L"Orta rengi kaldır", L"中間の色を削除", L"가운데 색 제거" },
     { L"Applies to", L"Застосовується до", L"Применяется к", L"Gilt für", L"किस पर लागू", L"应用于", L"套用至", L"Se aplica a", L"S'applique à", L"Aplica-se a", L"Si applica a", L"Dotyczy", L"Uygulanan", L"適用先", L"적용 대상" },
+    { L"Darker or lighter", L"Темніше чи світліше", L"Темнее или светлее", L"Dunkler oder heller", L"गहरा या हल्का", L"更暗或更亮", L"更暗或更亮", L"Más oscuro o más claro", L"Plus sombre ou plus clair", L"Mais escuro ou mais claro", L"Più scuro o più chiaro", L"Ciemniej lub jaśniej", L"Daha koyu ya da açık", L"暗く・明るく", L"더 어둡게 또는 밝게" },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
@@ -29386,7 +29387,11 @@ struct ColorPickerState {
     wuxc::Border gradientBar{ nullptr };                       // the editor under the spectrum is found by name: it holds handlers
     std::vector<wuxc::Border> endDots;                         // first, middle, last (each is the ring; its child the dot)
     std::vector<wux::UIElement> endTips;                       // the pointer above each ring
-    winrt::weak_ref<wuxc::Button> middleBtn;                   // add or remove the middle color
+    wuxc::Border addMiddle{ nullptr };                         // the "+" between the two, to add a middle color
+    // The darker and lighter bar beside the square: its fill and its grabber.
+    wuxc::Border shadeFill{ nullptr };
+    wuxm::TranslateTransform shadeMove{ nullptr };
+    double shadeHeight = 240, lastHue = 0, lastSat = 0;
 };
 
 static std::wstring EditedHalf(const ColorPickerState& st) {
@@ -29406,19 +29411,46 @@ static std::wstring EditedEnd(const ColorPickerState& st) {
 }
 
 // Repaints every part of the panel and its button from st.value.
-// "+ Add a middle color", or "- Remove the middle color" once there is one.
-static void SetMiddleColorLabel(wuxc::Button const& b, bool remove) {
-    wuxc::StackPanel label;
-    label.Orientation(wuxc::Orientation::Horizontal);
-    label.Spacing(8);
-    wuxc::FontIcon icon;
-    icon.Glyph(remove ? L"\uE738" : L"\uE710");
-    icon.FontSize(12);
-    label.Children().Append(icon);
-    wuxc::TextBlock text;
-    text.Text(winrt::hstring{ Loc(remove ? L"Remove the middle color" : L"Add a middle color") });
-    label.Children().Append(text);
-    b.Content(label);
+// Hue (0-360), saturation and value (0-1), and back.
+static void RgbToHsv(winrt::Windows::UI::Color c, double& h, double& s, double& v) {
+    const double r = c.R / 255.0, g = c.G / 255.0, b = c.B / 255.0;
+    const double mx = std::max({ r, g, b }), mn = std::min({ r, g, b }), d = mx - mn;
+    v = mx;
+    s = mx > 0 ? d / mx : 0;
+    if (d <= 0) { h = 0; return; }
+    h = mx == r ? 60 * std::fmod((g - b) / d, 6.0) : mx == g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+    if (h < 0) h += 360;
+}
+static winrt::Windows::UI::Color HsvToRgb(double h, double s, double v) {
+    const double c = v * s, x = c * (1 - std::fabs(std::fmod(h / 60.0, 2.0) - 1)), m = v - c;
+    double r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; } else if (h < 120) { r = x; g = c; } else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; } else if (h < 300) { r = x; b = c; } else { r = c; b = x; }
+    auto to = [m](double u) { return (BYTE)std::clamp((int)std::lround((u + m) * 255), 0, 255); };
+    return { 255, to(r), to(g), to(b) };
+}
+
+// The gradient's middle color: added halfway between its two, or taken out.
+static void CommitColorHalf(ColorPickerState& st, const std::wstring& half);
+static void AddMiddleColor(ColorPickerState& st) {
+    auto parts = GradientParts(EditedHalf(st));
+    if (parts.size() != 2) return;
+    winrt::Windows::UI::Color a, b;
+    std::wstring middle = parts[0];
+    if (ResolveDisplayColor(parts[0], a) && ResolveDisplayColor(parts[1], b)) {
+        const auto m = HalfwayColor(a, b);
+        middle = std::to_wstring(m.R) + L" " + std::to_wstring(m.G) + L" " + std::to_wstring(m.B);
+    }
+    parts.insert(parts.begin() + 1, middle);
+    st.end = 1;   // the new color is the one to pick
+    CommitColorHalf(st, JoinGradientParts(parts));
+}
+static void RemoveMiddleColor(ColorPickerState& st) {
+    auto parts = GradientParts(EditedHalf(st));
+    if (parts.size() < 3) return;
+    parts.erase(parts.begin() + 1);
+    st.end = st.end >= 2 ? 1 : 0;
+    CommitColorHalf(st, JoinGradientParts(parts));
 }
 
 static void RepaintColorPicker(ColorPickerState& st) {
@@ -29447,8 +29479,8 @@ static void RepaintColorPicker(ColorPickerState& st) {
         if (auto t = seg.Child().try_as<wuxc::TextBlock>())
             t.Foreground(sel ? AccentForegroundBrush() : s_light ? Brush(255, 26, 26, 26) : Brush(255, 255, 255, 255));
     }
-    if (auto cp = st.cp.get())   // the gradient's editor, in the spectrum's column
-        if (auto column = cp.Parent().try_as<wuxc::Panel>())
+    if (auto cp = st.cp.get())   // the gradient's editor, in the column under the square
+        if (auto column = cp.Parent() ? cp.Parent().as<wux::FrameworkElement>().Parent().try_as<wuxc::Panel>() : nullptr)
             for (auto const& child : column.Children())
                 if (auto fe = child.try_as<wux::FrameworkElement>(); fe && fe.Name() == L"FluentPickerGradientEditor")
                     fe.Visibility(gradient ? wux::Visibility::Visible : wux::Visibility::Collapsed);
@@ -29482,7 +29514,28 @@ static void RepaintColorPicker(ColorPickerState& st) {
             ring.BorderBrush(color == st.end ? AccentBrush() : Brush(0xE6, 255, 255, 255));
             if (auto dot = ring.Child().try_as<wuxc::Border>()) PaintColorDot(dot, parts[color]);
         }
-        if (auto b = st.middleBtn.get()) SetMiddleColorLabel(b, parts.size() >= 3);
+        if (st.addMiddle) st.addMiddle.Visibility(parts.size() == 2 ? wux::Visibility::Visible : wux::Visibility::Collapsed);
+    }
+    // The darker/lighter bar: the color at its brightest at the top, to black.
+    if (st.shadeFill) {
+        winrt::Windows::UI::Color now;
+        double h = st.lastHue, sat = st.lastSat, v = 1;
+        if (ResolveDisplayColor(half, now)) {
+            double hh, ss;
+            RgbToHsv(now, hh, ss, v);
+            if (ss > 0.01 && v > 0.01) { h = hh; sat = ss; st.lastHue = h; st.lastSat = sat; }   // gray and black keep the last hue
+        }
+        wuxm::LinearGradientBrush shade;
+        shade.StartPoint({ 0.5f, 0.0f });
+        shade.EndPoint({ 0.5f, 1.0f });
+        for (auto [at, c] : { std::pair{ 0.0, HsvToRgb(h, sat, 1.0) }, std::pair{ 1.0, winrt::Windows::UI::Color{ 255, 0, 0, 0 } } }) {
+            wuxm::GradientStop stop;
+            stop.Offset(at);
+            stop.Color(c);
+            shade.GradientStops().Append(stop);
+        }
+        st.shadeFill.Background(shade);
+        if (st.shadeMove) st.shadeMove.Y((1.0 - v) * std::max(0.0, st.shadeHeight - 8));
     }
     st.syncing = true;
     try {
@@ -30194,18 +30247,18 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
         root.ColumnDefinitions().Append(col);
     }
 
-    // The square (saturation across, darker and lighter down) and a hue slider
-    // under it; the preview, hex and channel boxes are covered by the controls
-    // on the right.
+    // The square (hue across, saturation down) and, beside it, a bar from
+    // lighter to darker; the preview, hex and channel boxes are covered by the
+    // controls on the right.
     wuxc::ColorPicker cp;
-    cp.ColorSpectrumComponents(winrt::Windows::UI::Xaml::Controls::ColorSpectrumComponents::SaturationValue);
     cp.IsAlphaEnabled(false);
     cp.IsColorPreviewVisible(false);
     cp.IsHexInputVisible(false);
     cp.IsMoreButtonVisible(false);
     cp.IsColorChannelTextInputVisible(false);
-    cp.IsColorSliderVisible(true);
-    cp.Width(260);
+    cp.IsColorSliderVisible(false);
+    cp.MinWidth(0);   // its own minimum (264) pushed the darker/lighter bar out of the column
+    cp.Width(232);
     cp.VerticalAlignment(wux::VerticalAlignment::Top);
     cp.ColorChanged([st](auto const&, wuxc::ColorChangedEventArgs const& e) {
         if (st->syncing) return;
@@ -30213,11 +30266,91 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
         CommitColorEnd(*st, std::to_wstring(c.R) + L" " + std::to_wstring(c.G) + L" " + std::to_wstring(c.B));
     });
     st->cp = cp;
-    // The spectrum, and under it the gradient's editor when there is one.
+
+    // Darker and lighter, as tall as the square beside it: click or drag on it,
+    // or the wheel. It keeps the hue and how strong the color is.
+    wuxc::Grid shadeBar;
+    shadeBar.Width(22);
+    shadeBar.Height(232);
+    shadeBar.VerticalAlignment(wux::VerticalAlignment::Top);
+    shadeBar.Background(Brush(0, 0, 0, 0));
+    wuxc::Border shadeFill;
+    shadeFill.CornerRadius(wux::CornerRadius{ 6, 6, 6, 6 });
+    shadeFill.BorderBrush(s_light ? Brush(0x29, 0, 0, 0) : Brush(0x33, 255, 255, 255));
+    shadeFill.BorderThickness(wux::Thickness{ 1, 1, 1, 1 });
+    shadeBar.Children().Append(shadeFill);
+    wuxc::Border grabber;   // a white pill across the bar where the color is
+    grabber.Height(8);
+    grabber.Margin(wux::Thickness{ -3, 0, -3, 0 });
+    grabber.VerticalAlignment(wux::VerticalAlignment::Top);
+    grabber.CornerRadius(wux::CornerRadius{ 4, 4, 4, 4 });
+    grabber.Background(Brush(255, 255, 255, 255));
+    grabber.BorderBrush(Brush(0x80, 0, 0, 0));
+    grabber.BorderThickness(wux::Thickness{ 1, 1, 1, 1 });
+    grabber.IsHitTestVisible(false);
+    wuxm::TranslateTransform shadeMove;
+    grabber.RenderTransform(shadeMove);
+    shadeBar.Children().Append(grabber);
+    st->shadeFill = shadeFill;
+    st->shadeMove = shadeMove;
+    wuxc::ToolTipService::SetToolTip(shadeBar, winrt::box_value(hstring{ Loc(L"Darker or lighter") }));
+    auto shadeTo = [st](double v) {
+        winrt::Windows::UI::Color now;
+        double h = st->lastHue, sat = st->lastSat, old;
+        if (ResolveDisplayColor(EditedEnd(*st), now)) {
+            double hh, ss;
+            RgbToHsv(now, hh, ss, old);
+            if (ss > 0.01 && old > 0.01) { h = hh; sat = ss; }
+        }
+        const auto c = HsvToRgb(h, sat, std::clamp(v, 0.0, 1.0));
+        CommitColorEnd(*st, std::to_wstring(c.R) + L" " + std::to_wstring(c.G) + L" " + std::to_wstring(c.B));
+    };
+    auto shadeAt = [st](wux::UIElement const& bar, wux::Input::PointerRoutedEventArgs const& e) {
+        const double y = e.GetCurrentPoint(bar).Position().Y;
+        return 1.0 - std::clamp((y - 4) / std::max(1.0, st->shadeHeight - 8), 0.0, 1.0);
+    };
+    shadeBar.PointerPressed([shadeTo, shadeAt](auto const& sender, wux::Input::PointerRoutedEventArgs const& e) {
+        auto bar = sender.template as<wux::UIElement>();
+        bar.CapturePointer(e.Pointer());
+        shadeTo(shadeAt(bar, e));
+        e.Handled(true);
+    });
+    shadeBar.PointerMoved([shadeTo, shadeAt](auto const& sender, wux::Input::PointerRoutedEventArgs const& e) {
+        auto bar = sender.template as<wux::UIElement>();
+        if (e.GetCurrentPoint(bar).Properties().IsLeftButtonPressed()) shadeTo(shadeAt(bar, e));
+    });
+    shadeBar.PointerReleased([](auto const& sender, wux::Input::PointerRoutedEventArgs const& e) {
+        sender.template as<wux::UIElement>().ReleasePointerCapture(e.Pointer());
+    });
+    shadeBar.PointerWheelChanged([st, shadeTo](auto const& sender, wux::Input::PointerRoutedEventArgs const& e) {
+        winrt::Windows::UI::Color now;
+        double h, sat, v = 1;
+        if (ResolveDisplayColor(EditedEnd(*st), now)) RgbToHsv(now, h, sat, v);
+        shadeTo(v + (e.GetCurrentPoint(sender.template as<wux::UIElement>()).Properties().MouseWheelDelta() > 0 ? 0.05 : -0.05));
+        e.Handled(true);
+    });
+    cp.SizeChanged([st, weakBar = winrt::make_weak(shadeBar)](auto const&, wux::SizeChangedEventArgs const& e) {
+        if (e.NewSize().Height <= 0) return;
+        st->shadeHeight = e.NewSize().Height;
+        if (auto bar = weakBar.get()) bar.Height(e.NewSize().Height);
+        RepaintColorPicker(*st);
+    });
+    wuxc::Grid square;
+    square.ColumnSpacing(12);
+    for (int i = 0; i < 2; i++) {
+        wuxc::ColumnDefinition col;
+        col.Width(wux::GridLength{ 1.0, wux::GridUnitType::Auto });
+        square.ColumnDefinitions().Append(col);
+    }
+    square.Children().Append(cp);
+    wuxc::Grid::SetColumn(shadeBar, 1);
+    square.Children().Append(shadeBar);
+
+    // The square and its bar, and under them the fill and the gradient's editor.
     wuxc::StackPanel spectrumColumn;
     spectrumColumn.Spacing(14);
-    spectrumColumn.Width(260);
-    spectrumColumn.Children().Append(cp);
+    spectrumColumn.Width(266);
+    spectrumColumn.Children().Append(square);
     root.Children().Append(spectrumColumn);
 
     wuxc::StackPanel side;
@@ -30348,8 +30481,35 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
             ring.Padding(wux::Thickness{ 2, 2, 2, 2 });
             ring.Background(Brush(0, 0, 0, 0));
             ring.Child(MakeColorDot(20, L""));
-            handle.Children().Append(ring);
-            wuxc::ToolTipService::SetToolTip(handle, winrt::box_value(hstring{ Loc(DOT_NAMES[r]) }));
+            wuxc::Grid ringAndBadge;   // the middle one gets an "x" on hover, to take it out
+            ringAndBadge.Children().Append(ring);
+            if (r == 1) {
+                wuxc::Border badge;
+                badge.Width(16);
+                badge.Height(16);
+                badge.CornerRadius(wux::CornerRadius{ 8, 8, 8, 8 });
+                badge.Background(s_light ? Brush(255, 255, 255, 255) : Brush(255, 60, 60, 60));
+                badge.BorderBrush(s_light ? Brush(0x40, 0, 0, 0) : Brush(0x55, 255, 255, 255));
+                badge.BorderThickness(wux::Thickness{ 1, 1, 1, 1 });
+                badge.HorizontalAlignment(wux::HorizontalAlignment::Right);
+                badge.VerticalAlignment(wux::VerticalAlignment::Top);
+                badge.Margin(wux::Thickness{ 0, -5, -6, 0 });
+                wuxc::FontIcon x;
+                x.Glyph(L"\uE711");
+                x.FontSize(8);
+                badge.Child(x);
+                badge.Visibility(wux::Visibility::Collapsed);
+                wuxc::ToolTipService::SetToolTip(badge, winrt::box_value(hstring{ Loc(L"Remove the middle color") }));
+                badge.Tapped([st](auto const&, wux::Input::TappedRoutedEventArgs const& e) {
+                    e.Handled(true);   // not a pick of the handle under it
+                    RemoveMiddleColor(*st);
+                });
+                ringAndBadge.Children().Append(badge);
+                handle.PointerEntered([badge](auto const&, auto const&) { badge.Visibility(wux::Visibility::Visible); });
+                handle.PointerExited([badge](auto const&, auto const&) { badge.Visibility(wux::Visibility::Collapsed); });
+            }
+            handle.Children().Append(ringAndBadge);
+            wuxc::ToolTipService::SetToolTip(ring, winrt::box_value(hstring{ Loc(DOT_NAMES[r]) }));
             handle.Background(Brush(0, 0, 0, 0));   // the whole handle takes the click
             handle.Tapped([st, r](auto const&, auto const&) {
                 st->end = r == 0 ? 0 : r == 1 ? 1 : (int)GradientParts(EditedHalf(*st)).size() - 1;
@@ -30358,31 +30518,35 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
             st->endDots.push_back(ring);
             handles.Children().Append(handle);
         }
+        // Between the two: a "+" that adds a middle color, halfway between them.
+        {
+            wuxc::Grid add;   // no fill of its own: with the circle folded away there's nothing to click
+            add.HorizontalAlignment(wux::HorizontalAlignment::Center);
+            add.VerticalAlignment(wux::VerticalAlignment::Top);
+            add.Margin(wux::Thickness{ 0, 9, 0, 0 });
+            wuxc::Border circle;
+            circle.Width(28);
+            circle.Height(28);
+            circle.CornerRadius(wux::CornerRadius{ 14, 14, 14, 14 });
+            circle.Background(s_light ? Brush(0x0F, 0, 0, 0) : Brush(0x15, 255, 255, 255));
+            circle.BorderBrush(s_light ? Brush(0x40, 0, 0, 0) : Brush(0x55, 255, 255, 255));
+            circle.BorderThickness(wux::Thickness{ 1, 1, 1, 1 });
+            wuxc::FontIcon plus;
+            plus.Glyph(L"\uE710");
+            plus.FontSize(12);
+            circle.Child(plus);
+            add.Children().Append(circle);
+            wuxc::ToolTipService::SetToolTip(add, winrt::box_value(hstring{ Loc(L"Add a middle color") }));
+            add.PointerEntered([circle](auto const&, auto const&) { circle.Background(AccentBrush()); circle.BorderBrush(AccentBrush()); });
+            add.PointerExited([circle](auto const&, auto const&) {
+                circle.Background(s_light ? Brush(0x0F, 0, 0, 0) : Brush(0x15, 255, 255, 255));
+                circle.BorderBrush(s_light ? Brush(0x40, 0, 0, 0) : Brush(0x55, 255, 255, 255));
+            });
+            add.Tapped([st](auto const&, auto const&) { AddMiddleColor(*st); });
+            st->addMiddle = circle;
+            handles.Children().Append(add);
+        }
         editor.Children().Append(handles);
-        // A middle color, halfway between the two to start with; or back to two.
-        wuxc::Button middle;
-        StyleButton(middle);
-        SetMiddleColorLabel(middle, false);
-        middle.Click([st](auto const&, auto const&) {
-            auto parts = GradientParts(EditedHalf(*st));
-            if (parts.size() < 2) return;
-            if (parts.size() >= 3) {
-                parts.erase(parts.begin() + 1);
-                st->end = st->end >= 2 ? 1 : 0;
-            } else {
-                winrt::Windows::UI::Color a, b;
-                std::wstring half = parts[0];
-                if (ResolveDisplayColor(parts[0], a) && ResolveDisplayColor(parts[1], b)) {
-                    const auto m = HalfwayColor(a, b);
-                    half = std::to_wstring(m.R) + L" " + std::to_wstring(m.G) + L" " + std::to_wstring(m.B);
-                }
-                parts.insert(parts.begin() + 1, half);
-                st->end = 1;   // the new color is the one to pick
-            }
-            CommitColorHalf(*st, JoinGradientParts(parts));
-        });
-        st->middleBtn = middle;
-        editor.Children().Append(middle);
         spectrumColumn.Children().Append(editor);
     }
 
