@@ -38,13 +38,19 @@ A media player built into the Windows 11 taskbar, styled to fit in with the rest
 
 ### Weather
 
-- The weather from Windows' Widgets button (icon, temperature, condition) as a part of its own, anywhere on the taskbar. Click it to open Widgets. Nothing goes online.
+- The weather from Windows' Widgets button (icon, temperature, condition, or just the icon) as a part of its own, anywhere on the taskbar. Click it to open Widgets. Nothing goes online.
 - Show it only when nothing plays, or let it take the player's place until music plays again.
 
 ### Clock
 
 - The time over the date (17:50 over 26/11) as a part of its own, in Windows' own time and date format. Click it to open the calendar.
 - Time and date, the time only or the date only, with or without the year, each in its own color. The same placing, background and "only when nothing plays" options as the weather.
+
+### Lyrics
+
+- Synced lyrics for the song playing, from LRCLIB (a free lyrics site): the line being sung, in the player after the title or as a part of its own anywhere on the taskbar. Each new line rolls up into place, and a long one scrolls.
+- It hides when a song has no lyrics and comes back with the next one that does. Only the song's title, artist and length are sent, and turning it off keeps the mod offline.
+- In the mini player: a Lyrics layout, a wide Lyrics beside layout, and a lyrics button for every other layout. Click a line to jump to it.
 
 ### Windows buttons
 
@@ -55,7 +61,8 @@ A media player built into the Windows 11 taskbar, styled to fit in with the rest
 
 - Backgrounds: Acrylic, Mica, Mica Alt, Glass, a blurred album cover, a solid color or a gradient, with an optional glow while playing. Acrylic has its own tint and strength.
 - The album art can spin like a record while music plays.
-- Colors can be `R G B` or hex, can differ between light and dark theme, and can follow the album art or your accent color.
+- Colors can be `R G B` or hex, can differ between light and dark theme, and can follow the album art or your accent color. Every color picker does gradients and offers the album's colors from five spots of the cover.
+- A blurred album cover background can get a dark, light or automatic overlay so the text stays readable.
 - Mirror the layout, change the order of the parts, and set sizes, margins and corner radius.
 - Scrolling titles that fade at the edges, left, center or right aligned, full font control, and your own text for when there's no title, artist or session.
 - Show only the album cover until you hover the player, then it widens to show everything.
@@ -65,7 +72,8 @@ A media player built into the Windows 11 taskbar, styled to fit in with the rest
 ### Visualizer
 
 - Listens to what your PC is playing, or only to the app in the player (Windows 11).
-- Bars or a thin line, in 5 shapes, with 7 color modes (one fills the bars as the song plays) and 6 EQ presets.
+- Bars, a thin line, dots or blocks, in 5 shapes, with 7 color modes (one fills the bars as the song plays) and 6 EQ presets.
+- The progress bar can be a visualizer too, with its own bar width, gap, roundness and sensitivity.
 - Sits in the player, next to the artist name, or behind the whole player.
 - Tune each of its 7 frequency bands, or pick which audio device it listens to.
 - Runs at 60, 30 or 15 fps, pauses on battery saver, and stops while the screen is off or a game is fullscreen.
@@ -74,7 +82,8 @@ A media player built into the Windows 11 taskbar, styled to fit in with the rest
 
 - Album art, title and artist, a seek bar, playback buttons and the list of what's playing.
 - Opens right next to the player or at a fixed spot on screen.
-- Full or compact layout, with its own visualizer if you want one, and a seek bar that can be a visualizer too.
+- 11 layouts: Full, Poster, Cover, Compact, Tile, Small tile, Bar, Pill, Wave, Lyrics and Lyrics beside, with its own visualizer if you want one, and a seek bar that can be a visualizer too.
+- Long titles scroll. Set its width and how thick the seek bar is.
 - Acrylic, Mica, Mica Alt, solid, album gradient or blurred cover background.
 - A button switches the visualizer between the app in the player and everything on the PC.
 
@@ -82,10 +91,13 @@ A media player built into the Windows 11 taskbar, styled to fit in with the rest
 
 - Bind volume, seeking, skipping 5 seconds, switching apps, opening the menu and more to the wheel and to single, double and middle clicks, separately for the album art and the rest of the player.
 - The right-click menu shows repeat and shuffle as submenus or single toggles. Every item is optional and can be reordered.
+- With more than one monitor, "Move to monitor" in the right-click menu sends the player to another one.
 
 ### Settings window
 
 - Right-click the player and pick Settings. Every option is sorted into pages, and changes show up on the player while you make them.
+- It opens on an Overview with every part's switch, and a search box finds any setting.
+- Presets to start from, and settings someone shared can be pasted in to try them. Closing with unsaved changes asks whether to save them.
 - Comes in 15 languages and follows your Windows language by default.
 - Mica, Acrylic, a blurred album cover or a color of your own as the background, with adjustable transparency and blur. Acrylic shows what's behind the window, live wallpapers included.
 
