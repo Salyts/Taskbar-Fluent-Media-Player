@@ -9590,7 +9590,7 @@ static std::atomic<bool> g_successBoxActive{false};   // kept for unload; the bu
 [[clang::no_destroy]] static DispatcherTimer g_successWait{nullptr};
 [[clang::no_destroy]] static DispatcherTimer g_successClose{nullptr};   // hides it; both stopped at unload
 static std::atomic<bool> g_successShown{false};   // once per load
-[[clang::no_destroy]] static Flyout g_successFlyout{nullptr};
+[[clang::no_destroy]] static Controls::Primitives::Popup g_successPopup{nullptr};
 
 static void PlaySuccessSound() {
     const std::wstring& kind = g_settings.successSound;
@@ -9672,30 +9672,59 @@ static void ShowSuccessNotification() {
                 card.BorderBrush(MakeBrush(light ? winrt::Windows::UI::Color{ 0x29, 0, 0, 0 } : winrt::Windows::UI::Color{ 0x33, 255, 255, 255 }));
                 card.BorderThickness({ 1, 1, 1, 1 });
 
-                Flyout bubble;
-                bubble.Content(card);
-                Style plain(winrt::xaml_typename<Controls::FlyoutPresenter>());   // the card is the whole bubble
-                for (auto [prop, value] : { std::pair{ Controls::Control::BackgroundProperty(), winrt::box_value(SolidColorBrush{ winrt::Windows::UI::Colors::Transparent() }) },
-                                            std::pair{ Controls::Control::BorderBrushProperty(), winrt::box_value(SolidColorBrush{ winrt::Windows::UI::Colors::Transparent() }) },
-                                            std::pair{ Controls::Control::PaddingProperty(), winrt::box_value(Thickness{ 0, 0, 0, 0 }) },
-                                            std::pair{ Controls::Control::BorderThicknessProperty(), winrt::box_value(Thickness{ 0, 0, 0, 0 }) },
-                                            std::pair{ Controls::Control::CornerRadiusProperty(), winrt::box_value(CornerRadius{ 8, 8, 8, 8 }) } })
-                    plain.Setters().Append(Setter(prop, value));
-                bubble.FlyoutPresenterStyle(plain);
-                bubble.ShouldConstrainToRootBounds(false);   // out of the taskbar's own strip, above it
-                Controls::Primitives::FlyoutShowOptions at;
-                at.Placement(Controls::Primitives::FlyoutPlacementMode::Top);
-                at.Position(winrt::Windows::Foundation::Point{ (float)(bar.ActualWidth() / 2), 0.f });
-                bubble.ShowAt(bar, at);
+                // A popup, not a flyout: a taskbar has room for one open flyout, and
+                // any other one opening, or the focus moving as Windhawk turns the mod
+                // on, closed it at once (only its sound was left). This one closes when
+                // its own timer says so.
+                card.Translation({ 0.f, 0.f, 32.f });
+                card.Shadow(ThemeShadow{});
+                Controls::Primitives::Popup bubble;
+                bubble.XamlRoot(bar.XamlRoot());
+                bubble.ShouldConstrainToRootBounds(false);   // above the taskbar's own strip
+                bubble.IsLightDismissEnabled(false);
+                bubble.Child(card);
+                card.Measure({ std::numeric_limits<float>::infinity(), std::numeric_limits<float>::infinity() });
+                const auto size = card.DesiredSize();
+                const auto at = bar.TransformToVisual(nullptr).TransformPoint({ 0.f, 0.f });
+                bubble.HorizontalOffset(at.X + (bar.ActualWidth() - size.Width) / 2);
+                bubble.VerticalOffset(at.Y - size.Height - 12);
+                // In: up 8 px and fading in; out: fading.
+                TranslateTransform rise;
+                rise.Y(8);
+                card.RenderTransform(rise);
+                card.Opacity(0);
+                bubble.IsOpen(true);
+                auto glide = [](DependencyObject const& target, const wchar_t* prop, double to, int ms) {
+                    Animation::DoubleAnimation an;
+                    an.To(to);
+                    an.Duration(DurationHelper::FromTimeSpan(std::chrono::milliseconds(ms)));
+                    Animation::CubicEase ease;
+                    ease.EasingMode(Animation::EasingMode::EaseOut);
+                    an.EasingFunction(ease);
+                    Animation::Storyboard sb;
+                    Animation::Storyboard::SetTarget(an, target);
+                    Animation::Storyboard::SetTargetProperty(an, prop);
+                    sb.Children().Append(an);
+                    sb.Begin();
+                };
+                glide(rise, L"Y", 0, 220);
+                glide(card, L"Opacity", 1, 180);
                 g_successShown = true;
                 PlaySuccessSound();
-                g_successFlyout = bubble;
-                winrt::weak_ref<Flyout> weakBubble = bubble;
+                g_successPopup = bubble;
+                // 3.5 s up, then it fades (tick one) and goes (tick two).
                 DispatcherTimer close;
                 close.Interval(std::chrono::milliseconds(3500));
-                close.Tick([weakBubble](winrt::Windows::Foundation::IInspectable const&, winrt::Windows::Foundation::IInspectable const&) {
+                auto fading = std::make_shared<bool>(false);
+                close.Tick([fading, glide, weakCard = winrt::make_weak(card)](winrt::Windows::Foundation::IInspectable const&, winrt::Windows::Foundation::IInspectable const&) {
+                    if (!*fading) {
+                        *fading = true;
+                        if (auto c = weakCard.get()) glide(c, L"Opacity", 0, 160);
+                        if (g_successClose) g_successClose.Interval(std::chrono::milliseconds(200));
+                        return;
+                    }
                     if (g_successClose) { g_successClose.Stop(); g_successClose = nullptr; }
-                    if (auto f = weakBubble.get()) f.Hide();
+                    if (g_successPopup) { g_successPopup.IsOpen(false); g_successPopup = nullptr; }
                 });
                 g_successClose = close;
                 close.Start();
@@ -34377,6 +34406,7 @@ void Wh_ModUninit() {
         RunFromWindowThread(g_taskbarWnd, [](void*) {
             for (auto* t : { &g_successWait, &g_successClose })
                 if (*t) { try { t->Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); } *t = nullptr; }
+            if (g_successPopup) { try { g_successPopup.IsOpen(false); } catch (...) { LOG_IGNORED_EXCEPTION(); } g_successPopup = nullptr; }
             StopTaskbarCallbacksOnThread();
             RemovePlayerGrid();
             RemoveAllDetachedContainers();

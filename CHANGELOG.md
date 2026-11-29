@@ -40,7 +40,7 @@
 - Fixed: in Lyrics beside, a strip at the mini player's right edge had no background. The background and icon row now reach the card's edges whatever padding the layout uses.
 - The lyrics timing is set in settings only; the mini player no longer has the - / + row.
 - **Unsaved changes** when closing the settings window: a dialog in the window's own look (dimmed window, card, a bar of buttons) instead of a Windows message box, with Save and close, Discard, or Cancel. Esc cancels, Enter saves.
-- The loaded notification is drawn as the settings window's card: its fill, edge and rounded corners, in the taskbar's light or dark theme.
+- The loaded notification is drawn as the settings window's card: its fill, edge and rounded corners, in the taskbar's light or dark theme. It slides up into place and fades out. Fixed: turning the mod on often played only its sound; the bubble was a flyout, which any other flyout on the taskbar, or the focus moving as Windhawk turns the mod on, closed at once. It's a popup now that only its own timer closes.
 ### Windows buttons
 
 - **Windows Buttons page** (was Native Widgets). Hide Start, Search, Task View and the weather widget, and in the tray the hidden icons arrow, network/volume/battery, language, the clock and Show desktop. They come back when the switch or the mod is turned off. A hidden button keeps its spot, so a part set next to a hidden Start button still sits right next to the apps.
