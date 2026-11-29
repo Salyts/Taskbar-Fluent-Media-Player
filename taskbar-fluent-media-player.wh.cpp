@@ -184,13 +184,6 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
       #! $showIf: {settingsView: full}
       $name: Media player offset (x y)
       $description: Moves the player this many pixels right (x) and down (y) without changing the room it takes, so the taskbar keeps its size. Negative numbers move it left or up. Useful with floating taskbar themes, where the margin makes the taskbar wider instead.
-    - positionPerMonitor: false
-      $name: A position for each monitor
-      $description: Moving the player to another monitor from its context menu puts it where it last was on that monitor (position and offset).
-    - monitorPositions: ""
-      #! $showIf: {settingsView: full}
-      $name: Positions per monitor (kept by the mod)
-      $description: Where the player was on each monitor, for "A position for each monitor". Filled in when you move it; leave it as it is.
     - mirrorLayout: false
       #! $showIf: {settingsView: full}
       $name: Mirror layout
@@ -2037,6 +2030,13 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     $options:
     - "submenu": "Submenu (pick a monitor)"
     - "toggle":  "Next monitor (one click)"
+  - positionPerMonitor: false
+    $name: A position for each monitor
+    $description: Moving the player to another monitor from its context menu puts it where it last was on that monitor (position and offset).
+  - monitorPositions: ""
+    #! $showIf: {settingsView: full}
+    $name: Positions per monitor (kept by the mod)
+    $description: Where the player was on each monitor, for "A position for each monitor". Filled in when you move it; leave it as it is.
   - showOpenWindhawk: true
     $name: Show "Open Windhawk" button
   - showSettingsButton: true
@@ -3660,8 +3660,6 @@ static constexpr SettingSpec SETTINGS[] = {
     SStr(L"MainSettings.PlayerSetting.playerMarginVertical", L"0 0"),
     SStr(L"MainSettings.PlayerSetting.playerOffset", L"0 0", &ModSettings::playerOffsetValue),
     SBool(L"MainSettings.PlayerSetting.mirrorLayout", &ModSettings::mirrorLayout),
-    SBool(L"MainSettings.PlayerSetting.positionPerMonitor", &ModSettings::positionPerMonitor),
-    SStr(L"MainSettings.PlayerSetting.monitorPositions", L"", &ModSettings::monitorPositions),
     SStr(L"MainSettings.PlayerSetting.partOrder", L"art,info,buttons,viz", &ModSettings::partOrder),
     SBool(L"MainSettings.PlayerSetting.autoSwitchSession", &ModSettings::autoSwitchSession),
     SBool(L"MainSettings.PlayerSetting.fullHeightHitArea", &ModSettings::fullHeightHitArea),
@@ -4028,6 +4026,8 @@ static constexpr SettingSpec SETTINGS[] = {
     SStr(L"ContextMenuSettings.repeatStyle", L"submenu"),
     SStr(L"ContextMenuSettings.shuffleStyle", L"toggle"),
     SStr(L"ContextMenuSettings.monitorStyle", L"submenu"),
+    SBool(L"ContextMenuSettings.positionPerMonitor", &ModSettings::positionPerMonitor),
+    SStr(L"ContextMenuSettings.monitorPositions", L"", &ModSettings::monitorPositions),
     SBool(L"ContextMenuSettings.showOpenWindhawk", &ModSettings::showOpenWindhawk),
     SBool(L"ContextMenuSettings.showSettingsButton", &ModSettings::showSettingsButton),
     SStr(L"ContextMenuSettings.contextMenuIconStyle", L"as_media_buttons"),
@@ -12216,7 +12216,7 @@ static void MovePlayerToMonitor(int n) {
         std::wstring joined;
         for (const auto& [m, spot] : spots)
             joined += (joined.empty() ? L"" : L";") + std::to_wstring(m) + L"=" + spot.first + L"|" + spot.second;
-        SettingsUI::SaveSingleSetting(L"MainSettings.PlayerSetting.monitorPositions", joined);
+        SettingsUI::SaveSingleSetting(L"ContextMenuSettings.monitorPositions", joined);
     }
     SettingsUI::SaveSingleSetting(L"MainSettings.PlayerSetting.monitor", std::to_wstring(n));
     // After the menu is gone: the player it was opened from is rebuilt.
@@ -12450,6 +12450,17 @@ static void ShowMediaContextMenu(FrameworkElement const& target) {
             if (withTaskbar.size() > 1) {
                 ensureSeparator();
                 const int current = GetEffectiveMonitorSetting();
+                auto monitorIcon = [](double opacity) {   // styled like the other items' icons
+                    FontIcon ic;
+                    ic.Glyph(L"\uE7F4");
+                    ic.FontSize((double)g_settings.buttonIconSize);
+                    try {
+                        ic.FontFamily(FontFamily(IsFluentIconStyle(ContextMenuIconStyle()) ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets"));
+                    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+                    ic.Foreground(ContextMenuIconBrush());
+                    ic.Opacity(opacity);
+                    return ic;
+                };
                 if (g_settings.contextMenuMonitorStyle == ContextMenuToggleStyle::Toggle) {
                     // One click: the next monitor in the list, round to the first.
                     auto at = std::find(withTaskbar.begin(), withTaskbar.end(), current);
@@ -12459,13 +12470,11 @@ static void ShowMediaContextMenu(FrameworkElement const& target) {
                 } else {
                     MenuFlyoutSubItem move;
                     move.Text(winrt::hstring{ Loc(L"Move to monitor") });
-                    FontIcon icon;
-                    icon.Glyph(L"\uE7F4");
-                    move.Icon(icon);
+                    move.Icon(monitorIcon(1.0));
                     for (int n : withTaskbar) {
-                        ToggleMenuFlyoutItem item;
+                        MenuFlyoutItem item;
                         item.Text(winrt::hstring{ Loc(L"Monitor") + L" " + std::to_wstring(n) });
-                        item.IsChecked(n == current);
+                        item.Icon(monitorIcon(n == current ? 1.0 : 0.5));   // like Repeat's: the current one bright
                         item.Click([n](auto const&, auto const&) { MovePlayerToMonitor(n); });
                         move.Items().Append(item);
                     }
@@ -25697,8 +25706,6 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         }
         {
             std::vector<SettingRow> rest = {
-                WithDesc(RowBool(L"A position for each monitor", L"MainSettings.PlayerSetting.positionPerMonitor"),
-                         L"Moving the player to another monitor from its context menu puts it where it last was there."),
                 RowBool(L"Mirror layout", L"MainSettings.PlayerSetting.mirrorLayout"),
                 WithDesc(RowPair(L"Player offset", L"MainSettings.PlayerSetting.playerOffset", L"0 0", L"X", L"Y"),
                          L"Moves the player without resizing the taskbar."),
@@ -25947,6 +25954,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowCombo(L"Repeat style", L"ContextMenuSettings.repeatStyle", L"submenu", repeatStyleOptions),
             RowCombo(L"Shuffle style", L"ContextMenuSettings.shuffleStyle", L"toggle", shuffleStyleOptions),
             RowCombo(L"Move to monitor style", L"ContextMenuSettings.monitorStyle", L"submenu", monitorStyleOptions),
+            WithDesc(RowBool(L"A position for each monitor", L"ContextMenuSettings.positionPerMonitor"),
+                     L"Moving the player to another monitor from its context menu puts it where it last was there."),
             RowBool(L"Show \"Open Windhawk\"", L"ContextMenuSettings.showOpenWindhawk"),
             RowBool(L"Show \"Settings\"", L"ContextMenuSettings.showSettingsButton"),
             RowCombo(L"Icon style", L"ContextMenuSettings.contextMenuIconStyle", L"as_media_buttons", contextMenuIconStyleOptions),
