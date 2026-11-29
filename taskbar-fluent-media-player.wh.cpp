@@ -7888,35 +7888,48 @@ static winrt::Windows::UI::Color ParseColorWithThemeSupport(const std::wstring& 
     return ParseColorWithSpecialValues(colorStr, alpha);   // takes the theme's half of a light$dark pair itself
 }
 
-// A color setting can be a gradient: "first>second", each end any color form,
+// A color setting can be a gradient: "first>second" or "first>middle>last", each color any form,
 // in each half of a light$dark pair. The album gradient is the album's color to
 // its second color. Readers that take one color get the first end.
 static constexpr wchar_t ALBUM_GRADIENT[] = L"-2 -2 -2>-5 -5 -5";
 
-// The two ends of the theme's half, when it's a gradient.
-static bool ColorSettingEnds(const std::wstring& value, BYTE alpha,
-                             winrt::Windows::UI::Color& first, winrt::Windows::UI::Color& second) {
+// Halfway between two colors, alpha too.
+static winrt::Windows::UI::Color HalfwayColor(winrt::Windows::UI::Color a, winrt::Windows::UI::Color b) {
+    return { (BYTE)((a.A + b.A + 1) / 2), (BYTE)((a.R + b.R + 1) / 2), (BYTE)((a.G + b.G + 1) / 2), (BYTE)((a.B + b.B + 1) / 2) };
+}
+
+// A gradient in the theme's half: its first and last colors, and the one in
+// the middle ("first>middle>last"). A two-color gradient's middle is its
+// halfway color, so drawing three stops looks the same. 0: not a gradient,
+// else how many colors it has (2 or 3).
+static int ColorSettingEnds(const std::wstring& value, BYTE alpha,
+                            winrt::Windows::UI::Color& first, winrt::Windows::UI::Color& second,
+                            winrt::Windows::UI::Color* middle = nullptr) {
     const std::wstring half = ThemeHalf(NormalizeColorText(value));
     const size_t g = half.find(L'>');
-    if (g == std::wstring::npos) return false;
+    if (g == std::wstring::npos) return 0;
+    const size_t g2 = half.find(L'>', g + 1);
     first  = ParseColorWithSpecialValues(half.substr(0, g), alpha);
-    second = ParseColorWithSpecialValues(half.substr(g + 1), alpha);
-    return true;
+    second = ParseColorWithSpecialValues(half.substr(g2 == std::wstring::npos ? g + 1 : g2 + 1), alpha);
+    const bool three = g2 != std::wstring::npos;
+    if (middle) *middle = three ? ParseColorWithSpecialValues(half.substr(g + 1, g2 - g - 1), alpha) : HalfwayColor(first, second);
+    return three ? 3 : 2;
 }
 
 // What a color setting paints with: one color, or its gradient left to right.
 static Brush ColorSettingBrush(const std::wstring& value, BYTE alpha) {
-    winrt::Windows::UI::Color a, b;
-    if (!ColorSettingEnds(value, alpha, a, b)) return MakeBrush(ParseColorWithSpecialValues(value, alpha));
+    winrt::Windows::UI::Color a, b, m;
+    if (!ColorSettingEnds(value, alpha, a, b, &m)) return MakeBrush(ParseColorWithSpecialValues(value, alpha));
     try {
         winrt::Windows::UI::Xaml::Media::LinearGradientBrush brush;
         brush.StartPoint({ 0.0f, 0.5f });
         brush.EndPoint({ 1.0f, 0.5f });
-        winrt::Windows::UI::Xaml::Media::GradientStop s0, s1;
-        s0.Color(a); s0.Offset(0.0);
-        s1.Color(b); s1.Offset(1.0);
-        brush.GradientStops().Append(s0);
-        brush.GradientStops().Append(s1);
+        for (auto [at, c] : { std::pair{ 0.0, a }, std::pair{ 0.5, m }, std::pair{ 1.0, b } }) {
+            winrt::Windows::UI::Xaml::Media::GradientStop stop;
+            stop.Color(c);
+            stop.Offset(at);
+            brush.GradientStops().Append(stop);
+        }
         return brush;
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
     return MakeBrush(a);
@@ -8138,7 +8151,8 @@ static Brush MakeBackgroundBrushFromParams(const BackgroundStyleParams& p) {
     auto color1 = ParseColorWithThemeSupport(p.solidColor, opacity);
     auto color2 = ParseColorWithSpecialValues(p.solidColor2, opacity);
     auto gradientColor2 = ParseColorWithSpecialValues(p.gradientColor2, opacity);
-    ColorSettingEnds(p.solidColor2, opacity, color2, gradientColor2);   // "Gradient" is one gradient color now; older ones had two
+    winrt::Windows::UI::Color gradientMiddle{};
+    const bool threeColors = ColorSettingEnds(p.solidColor2, opacity, color2, gradientColor2, &gradientMiddle) == 3;   // "Gradient" is one gradient color now; older ones had two
 
     if (t == BackgroundType::Gradient) {
         try {
@@ -8159,8 +8173,8 @@ static Brush MakeBackgroundBrushFromParams(const BackgroundStyleParams& p) {
             stop1.Color(color2);
             stop1.Offset(0.0);
 
-            winrt::Windows::UI::Xaml::Media::GradientStop stop2;
-            stop2.Color(gradientColor2);
+            winrt::Windows::UI::Xaml::Media::GradientStop stop2;   // the middle color there, if it has one
+            stop2.Color(threeColors ? gradientMiddle : gradientColor2);
             stop2.Offset(balancePoint);
 
             winrt::Windows::UI::Xaml::Media::GradientStop stop3;
@@ -10473,6 +10487,12 @@ static winrt::Windows::UI::Color VizLerpColor(winrt::Windows::UI::Color a,
     return winrt::Windows::UI::Color{255, L(a.R, b.R, t), L(a.G, b.G, t), L(a.B, b.B, t)};
 }
 
+// Along first, middle and last: 0 is the first, 0.5 the middle, 1 the last. Opaque.
+static winrt::Windows::UI::Color VizLerp3(winrt::Windows::UI::Color a, winrt::Windows::UI::Color m,
+                                          winrt::Windows::UI::Color b, float t) {
+    return t < 0.5f ? VizLerpColor(a, m, t * 2.f) : VizLerpColor(m, b, (t - 0.5f) * 2.f);
+}
+
 // Pulls album colors too close to the taskbar toward the text color, so the
 // bars stay visible. Always opaque.
 static winrt::Windows::UI::Color VizEnsureContrast(winrt::Windows::UI::Color c) {
@@ -11135,6 +11155,7 @@ static void VizApplyFrame(bool rest = false) {
     static constexpr ULONGLONG VIZ_COLOR_REFRESH_MS = 500;
     static winrt::Windows::UI::Color s_gradColor0{255, 255, 255, 255};
     static winrt::Windows::UI::Color s_gradColor1{255, 255, 255, 255};
+    static winrt::Windows::UI::Color s_gradColorMid{255, 255, 255, 255};
     static size_t s_colorPaletteHash = 0;
     static ULONGLONG s_colorParsedAt = 0;
     static bool s_colorIsGradient = false;   // the bar color is a gradient
@@ -11145,15 +11166,16 @@ static void VizApplyFrame(bool rest = false) {
     if (g_vizBaseColorDirty || s_colorPaletteHash != g_cachedPaletteHash ||
         nowMs - s_colorParsedAt >= VIZ_COLOR_REFRESH_MS) {
         g_cachedVizBaseColor = ParseColorWithThemeSupport(g_settings.vizColor, 255);
-        s_colorIsGradient = ColorSettingEnds(g_settings.vizColor, 255, s_gradColor0, s_gradColor1);
+        s_colorIsGradient = ColorSettingEnds(g_settings.vizColor, 255, s_gradColor0, s_gradColor1, &s_gradColorMid);
         if (!s_colorIsGradient) {
             s_gradColor0 = ParseColorWithSpecialValues(g_settings.vizColor1, 255);
             s_gradColor1 = ParseColorWithSpecialValues(g_settings.vizColor2, 255);
+            s_gradColorMid = HalfwayColor(s_gradColor0, s_gradColor1);
         }
         s_albumCol0 = VizEnsureContrast(g_cachedAlbumPalette.primary);
         s_albumCol1 = VizEnsureContrast(g_cachedAlbumPalette.secondary);
         // Bar opacity, for every color mode.
-        for (auto* c : { &g_cachedVizBaseColor, &s_gradColor0, &s_gradColor1, &s_albumCol0, &s_albumCol1 })
+        for (auto* c : { &g_cachedVizBaseColor, &s_gradColor0, &s_gradColor1, &s_gradColorMid, &s_albumCol0, &s_albumCol1 })
             c->A = (BYTE)(c->A * OpacityToAlpha(g_settings.vizColorOpacity) / 255);
         s_colorPaletteHash = g_cachedPaletteHash;
         s_colorParsedAt = nowMs;
@@ -11175,6 +11197,7 @@ static void VizApplyFrame(bool rest = false) {
     auto pal1   = hasAlbumPalette ? s_albumCol1 : g_cachedVizBaseColor;
     auto cg0    = s_gradColor0;
     auto cg1    = s_gradColor1;
+    auto cgm    = s_gradColorMid;
     auto acrCol = g_cachedVizBaseColor;
 
     // Last size and color written to each bar; unchanged writes are skipped.
@@ -11244,7 +11267,7 @@ static void VizApplyFrame(bool rest = false) {
         } else if (g_settings.vizColorMode == VizColorMode::CustomGradient ||
                    (g_settings.vizColorMode == VizColorMode::Solid && s_colorIsGradient)) {
             float t = (barCount > 1) ? (float)i / (barCount - 1) : 0.f;
-            c = VizLerpColor(cg0, cg1, t);
+            c = VizLerp3(cg0, cgm, cg1, t);
         } else if (g_settings.vizColorMode == VizColorMode::Acrylic) {
             BYTE aa = (BYTE)std::max(30, std::min(180, (int)(150.f * fac + 30.f)));
             c = winrt::Windows::UI::Color{aa, acrCol.R, acrCol.G, acrCol.B};
@@ -13442,7 +13465,7 @@ static uint64_t g_miniPlayerBgKey = 0;  // track + palette the background was bu
 struct MiniSeekPaint {
     std::array<winrt::Windows::UI::Xaml::Media::LinearGradientBrush, 3> fill{ nullptr, nullptr, nullptr };
     std::array<SolidColorBrush, 3> thumb{ nullptr, nullptr, nullptr };
-    winrt::Windows::UI::Color left{}, right{};
+    winrt::Windows::UI::Color left{}, right{}, mid{};
     size_t paletteHash = 0;
     bool   painted = false;
 };
@@ -13468,7 +13491,7 @@ static void UpdateMiniSeekThumb() {
             if (range > 0) ratio = std::clamp((g_miniPlayerSeekRef.Value() - g_miniPlayerSeekRef.Minimum()) / range, 0.0, 1.0);
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
     }
-    auto c = VizLerpColor(g_miniSeekPaint.left, g_miniSeekPaint.right, (float)ratio);
+    auto c = VizLerp3(g_miniSeekPaint.left, g_miniSeekPaint.mid, g_miniSeekPaint.right, (float)ratio);
     c.A = 255;  // the thumb stays solid at any bar opacity
     for (int look = 0; look < 3; look++) g_miniSeekPaint.thumb[look].Color(MiniSeekShade(c, look));
 }
@@ -13476,16 +13499,18 @@ static void UpdateMiniSeekThumb() {
 // The seek bar's colors at its two ends: the album's two colors with "Album
 // gradient seek bar" (while there's a cover), its color and second color as
 // a gradient with "Two-color seek bar", otherwise its one color at both.
-static void MiniSeekEndColors(winrt::Windows::UI::Color& left, winrt::Windows::UI::Color& right) {
-    if (ColorSettingEnds(g_settings.miniPlayerSeekBarColor, 255, left, right)) {
+static void MiniSeekEndColors(winrt::Windows::UI::Color& left, winrt::Windows::UI::Color& right, winrt::Windows::UI::Color& mid) {
+    if (ColorSettingEnds(g_settings.miniPlayerSeekBarColor, 255, left, right, &mid)) {
     } else if (g_settings.miniPlayerSeekBarGradient && g_cachedPaletteHash != 0) {
         left  = g_cachedAlbumPalette.primary;
         right = g_cachedAlbumPalette.secondary;
+        mid = HalfwayColor(left, right);
     } else {
         left = ParseColorWithSpecialValues(g_settings.miniPlayerSeekBarColor, 255);
         right = g_settings.miniPlayerSeekBarTwoColors ? ParseColorWithSpecialValues(g_settings.miniPlayerSeekBarColor2, 255) : left;
+        mid = HalfwayColor(left, right);
     }
-    left.A = right.A = OpacityToAlpha(g_settings.miniPlayerSeekBarOpacity);
+    left.A = right.A = mid.A = OpacityToAlpha(g_settings.miniPlayerSeekBarOpacity);
 }
 
 // Pushes the colors into the brushes when the palette changed (or `force`).
@@ -13496,12 +13521,13 @@ static void RecolorMiniSeekBar(bool force) {
     const size_t hash = g_cachedPaletteHash;
     if (!force && g_miniSeekPaint.painted && g_miniSeekPaint.paletteHash == hash) return;
     try {
-        MiniSeekEndColors(g_miniSeekPaint.left, g_miniSeekPaint.right);
+        MiniSeekEndColors(g_miniSeekPaint.left, g_miniSeekPaint.right, g_miniSeekPaint.mid);
         for (int look = 0; look < 3; look++) {
             auto stops = g_miniSeekPaint.fill[look].GradientStops();
-            if (stops.Size() < 2) continue;
+            if (stops.Size() < 3) continue;
             stops.GetAt(0).Color(MiniSeekShade(g_miniSeekPaint.left, look));
-            stops.GetAt(1).Color(MiniSeekShade(g_miniSeekPaint.right, look));
+            stops.GetAt(1).Color(MiniSeekShade(g_miniSeekPaint.mid, look));
+            stops.GetAt(2).Color(MiniSeekShade(g_miniSeekPaint.right, look));
         }
         UpdateMiniSeekThumb();
         g_miniSeekPaint.paletteHash = hash;
@@ -15021,7 +15047,7 @@ static Grid BuildMiniPlayerVisualizer() {
 // across it instead of whole bars switching. `progress` says how far (0-1).
 // As many bars as fit, one per 5 px (up to `maxCount`): a bar as narrow as a
 // short title had no room for 32 and showed none.
-struct SeekBarColors { winrt::Windows::UI::Color left{}, right{}, rest{}, rest2{}; };   // rest..rest2: the unplayed part, left to right
+struct SeekBarColors { winrt::Windows::UI::Color left{}, right{}, mid{}, rest{}, rest2{}, restMid{}; };   // rest..rest2: the unplayed part, left to right
 // How a seek bar's bars look: the defaults are the mini player's and the look
 // the progress bar always had.
 struct SeekBarsLook { double width = 3, gap = 2, round = 1.25; int anchor = 0; float gain = 1.4f; };
@@ -15096,8 +15122,8 @@ static Grid BuildSeekBars(int maxCount, double height, double minBar,
             bar.peak += (std::clamp(v * look.gain, 0.f, 1.f) - bar.peak) * (v > bar.peak ? 0.6f : 0.2f);
             const double h = std::round((minBar + bar.peak * (height - minBar)) * 2.0) / 2.0;
             const double split = std::round(std::clamp(p * count - i, 0.0, 1.0) * 100.0) / 100.0;
-            const auto played = VizLerpColor(c.left, c.right, t);
-            const auto rest = VizLerpColor(c.rest, c.rest2, t);
+            const auto played = VizLerp3(c.left, c.mid, c.right, (float)t);
+            const auto rest = VizLerp3(c.rest, c.restMid, c.rest2, (float)t);
             try {
                 if (std::abs(bar.r.Height() - h) > 0.4) bar.r.Height(h);
                 if (split != bar.split || played != bar.played || rest != bar.rest) {
@@ -15132,10 +15158,10 @@ static Grid BuildMiniSeekVisualizer(double height = 26.0) {
         [dragRatio] { return *dragRatio >= 0 ? *dragRatio : CurrentPlaybackRatio(); },
         [] {
             SeekBarColors c;
-            MiniSeekEndColors(c.left, c.right);
+            MiniSeekEndColors(c.left, c.right, c.mid);
             const BYTE a = OpacityToAlpha(g_settings.miniPlayerSeekBarTrackOpacity);
-            if (!ColorSettingEnds(g_settings.miniPlayerSeekBarTrackColor, a, c.rest, c.rest2))
-                c.rest = c.rest2 = ParseColorWithSpecialValues(g_settings.miniPlayerSeekBarTrackColor, a);
+            if (!ColorSettingEnds(g_settings.miniPlayerSeekBarTrackColor, a, c.rest, c.rest2, &c.restMid))
+                c.rest = c.rest2 = c.restMid = ParseColorWithSpecialValues(g_settings.miniPlayerSeekBarTrackColor, a);
             return c;
         });
     strip.Name(L"FluentMediaMiniPlayerSeekVisualizer");
@@ -15756,11 +15782,11 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
                 grad.MappingMode(winrt::Windows::UI::Xaml::Media::BrushMappingMode::Absolute);
                 grad.StartPoint(winrt::Windows::Foundation::Point(0.0f, 0.0f));
                 grad.EndPoint(winrt::Windows::Foundation::Point(280.0f, 0.0f));  // fixed on SizeChanged
-                winrt::Windows::UI::Xaml::Media::GradientStop s0, s1;
-                s0.Offset(0.0);
-                s1.Offset(1.0);
-                grad.GradientStops().Append(s0);
-                grad.GradientStops().Append(s1);
+                for (double at : { 0.0, 0.5, 1.0 }) {   // first, middle, last
+                    winrt::Windows::UI::Xaml::Media::GradientStop stop;
+                    stop.Offset(at);
+                    grad.GradientStops().Append(stop);
+                }
                 g_miniSeekPaint.fill[look]  = grad;
                 g_miniSeekPaint.thumb[look] = SolidColorBrush(winrt::Windows::UI::Color{255, 255, 255, 255});
             }
@@ -17387,16 +17413,18 @@ static void WirePlayerPeek(Grid const& wrapper) {
 // The bar's colors at its two ends: the album's two colors with "Album
 // gradient" (while there's a cover), its color and second color with "Two
 // colors", otherwise its one color at both.
-static void MainProgressColors(winrt::Windows::UI::Color& left, winrt::Windows::UI::Color& right) {
-    if (ColorSettingEnds(g_settings.progressBarColor, 255, left, right)) {
+static void MainProgressColors(winrt::Windows::UI::Color& left, winrt::Windows::UI::Color& right, winrt::Windows::UI::Color& mid) {
+    if (ColorSettingEnds(g_settings.progressBarColor, 255, left, right, &mid)) {
     } else if (g_settings.progressBarGradient && g_cachedPaletteHash != 0) {
         left  = g_cachedAlbumPalette.primary;
         right = g_cachedAlbumPalette.secondary;
+        mid = HalfwayColor(left, right);
     } else {
         left = ParseColorWithSpecialValues(g_settings.progressBarColor, 255);
         right = g_settings.progressBarTwoColors ? ParseColorWithSpecialValues(g_settings.progressBarColor2, 255) : left;
+        mid = HalfwayColor(left, right);
     }
-    left.A = right.A = OpacityToAlpha(g_settings.progressBarOpacity);
+    left.A = right.A = mid.A = OpacityToAlpha(g_settings.progressBarOpacity);
 }
 
 // The bar's color, again whenever the album's colors change. The gradient
@@ -17404,16 +17432,16 @@ static void MainProgressColors(winrt::Windows::UI::Color& left, winrt::Windows::
 // shows how far the song is.
 static void PaintMainProgressFill() {
     if (!g_mainProgressFillRef) return;
-    winrt::Windows::UI::Color left, right;
-    MainProgressColors(left, right);
-    if (left == right) {
+    winrt::Windows::UI::Color left, right, mid;
+    MainProgressColors(left, right, mid);
+    if (left == right && mid == left) {
         g_mainProgressFillRef.Background(MakeBrush(left));
         return;
     }
     LinearGradientBrush g;
     g.StartPoint({ 0, 0 });
     g.EndPoint({ 1, 0 });
-    for (auto [offset, c] : { std::pair{ 0.0, left }, std::pair{ 1.0, right } }) {
+    for (auto [offset, c] : { std::pair{ 0.0, left }, std::pair{ 0.5, mid }, std::pair{ 1.0, right } }) {
         GradientStop s;
         s.Offset(offset);
         s.Color(c);
@@ -17450,10 +17478,10 @@ static Grid BuildMainProgressVisualizer(Border const& fill, double height) {
         },
         [] {
             SeekBarColors c;
-            MainProgressColors(c.left, c.right);
+            MainProgressColors(c.left, c.right, c.mid);
             const BYTE a = OpacityToAlpha(g_settings.progressBarTrackOpacity);
-            if (!ColorSettingEnds(g_settings.progressBarTrackColor, a, c.rest, c.rest2))
-                c.rest = c.rest2 = ParseColorWithSpecialValues(g_settings.progressBarTrackColor, a);
+            if (!ColorSettingEnds(g_settings.progressBarTrackColor, a, c.rest, c.rest2, &c.restMid))
+                c.rest = c.rest2 = c.restMid = ParseColorWithSpecialValues(g_settings.progressBarTrackColor, a);
             return c;
         }, look);
     strip.Name(L"FluentMedia_ProgressBarVisualizer");
@@ -27137,6 +27165,9 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Hide when there are no lyrics", L"Ховати, коли немає тексту", L"Скрывать, когда нет текста", L"Ausblenden, wenn kein Songtext da ist", L"बोल न हों तो छिपाएँ", L"没有歌词时隐藏", L"沒有歌詞時隱藏", L"Ocultar cuando no hay letra", L"Masquer quand il n'y a pas de paroles", L"Ocultar quando não há letra", L"Nascondi quando non c'è testo", L"Ukryj, gdy nie ma tekstu", L"Söz yokken gizle", L"歌詞がないときは隠す", L"가사가 없으면 숨기기" },
     { L"Gone while nothing plays or the song has no synced lyrics (instrumentals too), and back with the next song that has them. Off, it says why there are none.", L"Зникає, коли нічого не грає або пісня без синхронізованого тексту (зокрема інструментали), і повертається з наступною піснею, що його має. Вимкнено: пише, чому тексту немає.", L"Исчезает, когда ничего не играет или у песни нет синхронизированного текста (в том числе инструменталы), и возвращается со следующей песней, где он есть. Выключено: пишет, почему текста нет.", L"Verschwindet, solange nichts läuft oder der Song keinen synchronisierten Text hat (auch Instrumentals), und kommt mit dem nächsten Song zurück, der einen hat. Aus: zeigt an, warum keiner da ist.", L"कुछ न चलने पर या गाने के सिंक बोल न होने पर (इंस्ट्रुमेंटल भी) गायब, और बोल वाले अगले गाने के साथ वापस। बंद: बताता है कि बोल क्यों नहीं हैं।", L"没有播放或歌曲没有同步歌词（包括纯音乐）时隐藏，播放有歌词的歌曲时再出现。关闭时会说明没有歌词的原因。", L"沒有播放或歌曲沒有同步歌詞（包括純音樂）時隱藏，播放有歌詞的歌曲時再出現。關閉時會說明沒有歌詞的原因。", L"Desaparece cuando no suena nada o la canción no tiene letra sincronizada (también instrumentales), y vuelve con la siguiente que la tenga. Desactivado: dice por qué no hay.", L"Disparaît quand rien ne joue ou que la chanson n'a pas de paroles synchronisées (instrumentaux compris), et revient avec la prochaine qui en a. Désactivé : indique pourquoi il n'y en a pas.", L"Some quando nada toca ou a música não tem letra sincronizada (instrumentais também), e volta com a próxima que tiver. Desligado: diz por que não há.", L"Sparisce quando non suona nulla o la canzone non ha testo sincronizzato (anche strumentali), e torna con la prossima che lo ha. Disattivato: dice perché non c'è.", L"Znika, gdy nic nie gra albo utwór nie ma zsynchronizowanego tekstu (także instrumentalne), i wraca z następnym, który go ma. Wyłączone: mówi, dlaczego go nie ma.", L"Hiçbir şey çalmazken ya da şarkının senkron sözleri yokken (enstrümantaller de) kaybolur, sözleri olan sonraki şarkıyla geri gelir. Kapalı: neden olmadığını yazar.", L"何も再生していないときや同期歌詞のない曲（インストも）では消え、歌詞のある次の曲で戻ります。オフ：歌詞がない理由を表示します。", L"아무것도 재생하지 않거나 동기화된 가사가 없는 노래(연주곡 포함)에서는 사라지고, 가사가 있는 다음 노래에서 돌아옵니다. 끄면 가사가 없는 이유를 표시합니다." },
     { L"Lyrics", L"Текст пісні", L"Текст песни", L"Songtext", L"बोल", L"歌词", L"歌詞", L"Letra", L"Paroles", L"Letra", L"Testo", L"Tekst", L"Şarkı sözleri", L"歌詞", L"가사" },
+    { L"Middle color", L"Середній колір", L"Средний цвет", L"Mittlere Farbe", L"बीच का रंग", L"中间颜色", L"中間顏色", L"Color central", L"Couleur du milieu", L"Cor do meio", L"Colore centrale", L"Kolor środkowy", L"Orta renk", L"中間の色", L"가운데 색" },
+    { L"Add a middle color", L"Додати середній колір", L"Добавить средний цвет", L"Mittlere Farbe hinzufügen", L"बीच का रंग जोड़ें", L"添加中间颜色", L"新增中間顏色", L"Añadir un color central", L"Ajouter une couleur au milieu", L"Adicionar uma cor do meio", L"Aggiungi un colore centrale", L"Dodaj kolor środkowy", L"Orta renk ekle", L"中間の色を追加", L"가운데 색 추가" },
+    { L"Remove the middle color", L"Прибрати середній колір", L"Убрать средний цвет", L"Mittlere Farbe entfernen", L"बीच का रंग हटाएँ", L"移除中间颜色", L"移除中間顏色", L"Quitar el color central", L"Retirer la couleur du milieu", L"Remover a cor do meio", L"Rimuovi il colore centrale", L"Usuń kolor środkowy", L"Orta rengi kaldır", L"中間の色を削除", L"가운데 색 제거" },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
@@ -29189,24 +29220,42 @@ static bool ResolveDisplayColor(const std::wstring& v, winrt::Windows::UI::Color
     return out.A != 0;
 }
 
+// A gradient's colors in order, "a>b>c" as a, b, c (one color: just it).
+static std::vector<std::wstring> GradientParts(const std::wstring& half) {
+    std::vector<std::wstring> parts;
+    for (size_t at = 0;;) {
+        const size_t g = half.find(L'>', at);
+        parts.push_back(half.substr(at, g == std::wstring::npos ? std::wstring::npos : g - at));
+        if (g == std::wstring::npos) return parts;
+        at = g + 1;
+    }
+}
+static std::wstring JoinGradientParts(const std::vector<std::wstring>& parts) {
+    std::wstring out;
+    for (const auto& part : parts) out += (out.empty() ? L"" : L">") + part;
+    return out;
+}
+
 static void PaintColorDot(wuxc::Border const& dot, const std::wstring& value) {
     const std::wstring v = value.empty()
         ? GetSettingOverride(L"AppearanceSettings.MediaButtonsStyleSettings.buttonColor", L"0 0 0$255 255 255") : value;
     const size_t d = v.find(L'$');
     winrt::Windows::UI::Color c;
     const std::wstring part = d == std::wstring::npos ? v : s_light ? v.substr(0, d) : v.substr(d + 1);
-    if (const size_t g = part.find(L'>'); g != std::wstring::npos) {   // a gradient, corner to corner
-        winrt::Windows::UI::Color a, b;
-        if (!ResolveDisplayColor(part.substr(0, g), a)) a = ParseColorWithSpecialValues(L"-1 -1 -1", 255);
-        if (!ResolveDisplayColor(part.substr(g + 1), b)) b = a;
+    if (part.find(L'>') != std::wstring::npos) {   // a gradient, corner to corner, its colors spread evenly
+        const auto colors = GradientParts(part);
         wuxm::LinearGradientBrush brush;
         brush.StartPoint({ 0.0f, 0.0f });
         brush.EndPoint({ 1.0f, 1.0f });
-        wuxm::GradientStop s0, s1;
-        s0.Color({ 255, a.R, a.G, a.B }); s0.Offset(0.0);
-        s1.Color({ 255, b.R, b.G, b.B }); s1.Offset(1.0);
-        brush.GradientStops().Append(s0);
-        brush.GradientStops().Append(s1);
+        winrt::Windows::UI::Color last = ParseColorWithSpecialValues(L"-1 -1 -1", 255);
+        for (size_t i = 0; i < colors.size(); i++) {
+            winrt::Windows::UI::Color c;
+            if (ResolveDisplayColor(colors[i], c)) last = c;
+            wuxm::GradientStop stop;
+            stop.Color({ 255, last.R, last.G, last.B });
+            stop.Offset(colors.size() > 1 ? (double)i / (colors.size() - 1) : 0.0);
+            brush.GradientStops().Append(stop);
+        }
         dot.Background(brush);
         dot.Child(nullptr);
         return;
@@ -29324,13 +29373,15 @@ struct ColorPickerState {
     winrt::weak_ref<wuxc::Border>      boxDot;
     std::vector<std::pair<std::wstring, winrt::weak_ref<wuxc::Border>>> chips;  // preset value, its ring
     std::vector<winrt::weak_ref<wuxc::Border>> segments;                        // both, light, dark
-    // Solid or gradient. A gradient's two ends are dots on a bar; the controls edit `end`.
+    // Solid or gradient. A gradient's colors (two, or three with a middle one)
+    // are dots on a preview bar; the controls edit color number `end`.
     bool gradientAllowed = true;
     int  end = 0;
     std::vector<winrt::weak_ref<wuxc::Border>> fillSegments;   // solid, gradient
-    winrt::weak_ref<wuxc::Grid>   gradientRow;
+    winrt::weak_ref<wuxc::StackPanel> gradientRow;             // the editor under the spectrum
     winrt::weak_ref<wuxc::Border> gradientBar;
-    std::vector<winrt::weak_ref<wuxc::Border>> endDots;        // first, second (each is the ring; its child the dot)
+    std::vector<winrt::weak_ref<wuxc::Border>> endDots;        // first, middle, last (each is the ring; its child the dot)
+    winrt::weak_ref<wuxc::Button> middleBtn;                   // add or remove the middle color
 };
 
 static std::wstring EditedHalf(const ColorPickerState& st) {
@@ -29343,12 +29394,10 @@ static int SelectedSegment(const ColorPickerState& st) { return !st.dual ? 0 : s
 
 static bool EditedIsGradient(const ColorPickerState& st) { return EditedHalf(st).find(L'>') != std::wstring::npos; }
 
-// The color the controls edit: the half's one color, or the picked end of its gradient.
+// The color the controls edit: the half's one color, or the picked color of its gradient.
 static std::wstring EditedEnd(const ColorPickerState& st) {
-    const std::wstring half = EditedHalf(st);
-    const size_t g = half.find(L'>');
-    if (g == std::wstring::npos) return half;
-    return st.end == 0 ? half.substr(0, g) : half.substr(g + 1);
+    const auto parts = GradientParts(EditedHalf(st));
+    return parts[std::min<size_t>((size_t)std::max(0, st.end), parts.size() - 1)];
 }
 
 // Repaints every part of the panel and its button from st.value.
@@ -29378,19 +29427,26 @@ static void RepaintColorPicker(ColorPickerState& st) {
         if (auto t = seg.Child().try_as<wuxc::TextBlock>())
             t.Foreground(sel ? AccentForegroundBrush() : s_light ? Brush(255, 26, 26, 26) : Brush(255, 255, 255, 255));
     }
-    if (auto row = st.gradientRow.get()) row.Visibility(gradient ? wux::Visibility::Visible : wux::Visibility::Collapsed);
+    if (auto editor = st.gradientRow.get()) editor.Visibility(gradient ? wux::Visibility::Visible : wux::Visibility::Collapsed);
     if (gradient) {
         if (auto bar = st.gradientBar.get()) {
             PaintColorDot(bar, whole);   // corner to corner there; the bar runs left to right
             if (auto lg = bar.Background().try_as<wuxm::LinearGradientBrush>()) { lg.StartPoint({ 0.0f, 0.5f }); lg.EndPoint({ 1.0f, 0.5f }); }
         }
-        const size_t g = whole.find(L'>');
-        for (int i = 0; i < (int)st.endDots.size() && i < 2; i++) {
-            auto ring = st.endDots[i].get();
+        const auto parts = GradientParts(whole);
+        const int last = (int)parts.size() - 1;
+        for (int r = 0; r < (int)st.endDots.size() && r < 3; r++) {   // r: first, middle, last
+            auto ring = st.endDots[r].get();
             if (!ring) continue;
-            ring.BorderBrush(i == st.end ? AccentBrush() : Brush(0xE6, 255, 255, 255));
-            if (auto dot = ring.Child().try_as<wuxc::Border>()) PaintColorDot(dot, i == 0 ? whole.substr(0, g) : whole.substr(g + 1));
+            const bool there = r != 1 || parts.size() >= 3;
+            ring.Visibility(there ? wux::Visibility::Visible : wux::Visibility::Collapsed);
+            if (!there) continue;
+            const int color = r == 0 ? 0 : r == 1 ? 1 : last;
+            ring.BorderBrush(color == st.end ? AccentBrush() : Brush(0xE6, 255, 255, 255));
+            if (auto dot = ring.Child().try_as<wuxc::Border>()) PaintColorDot(dot, parts[color]);
         }
+        if (auto b = st.middleBtn.get())
+            SetButtonLabel(b, Loc(parts.size() >= 3 ? L"Remove the middle color" : L"Add a middle color"));
     }
     st.syncing = true;
     try {
@@ -29423,13 +29479,14 @@ static void CommitColorValue(ColorPickerState& st, const std::wstring& v) {
     CommitColorValue(st, light + L"$" + dark);
 }
 
-// A color for the edited end: inside a gradient it replaces that end; a whole
-// gradient (a preset) replaces the half.
+// A color for the edited one: inside a gradient it replaces that color; a
+// whole gradient (a preset) replaces the half.
 [[maybe_unused]] static void CommitColorEnd(ColorPickerState& st, const std::wstring& v) {
-    std::wstring half = EditedHalf(st);
-    const size_t g = half.find(L'>');
-    if (g != std::wstring::npos && v.find(L'>') == std::wstring::npos) {
-        half = st.end == 0 ? v + half.substr(g) : half.substr(0, g + 1) + v;
+    auto parts = GradientParts(EditedHalf(st));
+    std::wstring half;
+    if (parts.size() > 1 && v.find(L'>') == std::wstring::npos) {
+        parts[std::min<size_t>((size_t)std::max(0, st.end), parts.size() - 1)] = v;
+        half = JoinGradientParts(parts);
     } else {
         half = v;
         st.end = 0;
@@ -30094,7 +30151,11 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
         CommitColorEnd(*st, std::to_wstring(c.R) + L" " + std::to_wstring(c.G) + L" " + std::to_wstring(c.B));
     });
     st->cp = cp;
-    root.Children().Append(cp);
+    // The spectrum, and under it the gradient's editor when there is one.
+    wuxc::StackPanel spectrumColumn;
+    spectrumColumn.Spacing(14);
+    spectrumColumn.Children().Append(cp);
+    root.Children().Append(spectrumColumn);
 
     wuxc::StackPanel side;
     side.Spacing(8);
@@ -30194,38 +30255,75 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
         track.Child(segs);
         side.Children().Append(track);
 
-        // The gradient: a pill from one color to the other, a dot at each end.
-        // Click a dot to pick its color with the controls here.
+        // The gradient's editor, under the spectrum: the gradient itself on a
+        // bar as wide as the spectrum, a dot on it for each color (start,
+        // middle, end). Click a dot to pick its color with the controls here.
+        wuxc::StackPanel editor;
+        editor.Spacing(8);
+        editor.Children().Append(caption(L"Gradient"));
         wuxc::Grid row;
-        row.Width(260);
-        row.Height(32);
-        row.HorizontalAlignment(wux::HorizontalAlignment::Left);
-        row.Margin(wux::Thickness{ 0, 6, 0, 8 });
+        row.Height(36);
         wuxc::Border bar;
-        bar.Height(14);
-        bar.Margin(wux::Thickness{ 14, 0, 14, 0 });
-        bar.CornerRadius(wux::CornerRadius{ 7, 7, 7, 7 });
+        bar.Height(24);
+        bar.Margin(wux::Thickness{ 18, 0, 18, 0 });
+        bar.CornerRadius(wux::CornerRadius{ 12, 12, 12, 12 });
+        bar.BorderBrush(s_light ? Brush(0x29, 0, 0, 0) : Brush(0x33, 255, 255, 255));
+        bar.BorderThickness(wux::Thickness{ 1, 1, 1, 1 });
         bar.VerticalAlignment(wux::VerticalAlignment::Center);
         bar.IsHitTestVisible(false);
         row.Children().Append(bar);
         st->gradientBar = bar;
-        for (int i = 0; i < 2; i++) {
-            wuxc::Border ring;   // white, or the accent on the end being edited
-            ring.Width(32);
-            ring.Height(32);
-            ring.CornerRadius(wux::CornerRadius{ 16, 16, 16, 16 });
+        static const wchar_t* const DOT_NAMES[] = { L"Start color", L"Middle color", L"End color" };
+        static const wux::HorizontalAlignment DOT_SIDES[] = { wux::HorizontalAlignment::Left, wux::HorizontalAlignment::Center, wux::HorizontalAlignment::Right };
+        for (int r = 0; r < 3; r++) {
+            wuxc::Border ring;   // white, or the accent on the color being edited
+            ring.Width(36);
+            ring.Height(36);
+            ring.CornerRadius(wux::CornerRadius{ 18, 18, 18, 18 });
             ring.BorderThickness(wux::Thickness{ 2, 2, 2, 2 });
             ring.Padding(wux::Thickness{ 2, 2, 2, 2 });
             ring.Background(Brush(0, 0, 0, 0));
-            ring.HorizontalAlignment(i == 0 ? wux::HorizontalAlignment::Left : wux::HorizontalAlignment::Right);
-            ring.Child(MakeColorDot(24, L""));
-            wuxc::ToolTipService::SetToolTip(ring, winrt::box_value(hstring{ Loc(i == 0 ? L"Start color" : L"End color") }));
-            ring.Tapped([st, i](auto const&, auto const&) { st->end = i; RepaintColorPicker(*st); });
+            ring.HorizontalAlignment(DOT_SIDES[r]);
+            ring.Child(MakeColorDot(28, L""));
+            wuxc::ToolTipService::SetToolTip(ring, winrt::box_value(hstring{ Loc(DOT_NAMES[r]) }));
+            ring.Tapped([st, r](auto const&, auto const&) {
+                st->end = r == 0 ? 0 : r == 1 ? 1 : (int)GradientParts(EditedHalf(*st)).size() - 1;
+                RepaintColorPicker(*st);
+            });
             st->endDots.push_back(ring);
             row.Children().Append(ring);
         }
-        st->gradientRow = row;
-        side.Children().Append(row);
+        editor.Children().Append(row);
+        // A middle color, halfway between the two to start with; or back to two.
+        wuxc::Button middle;
+        StyleButton(middle);
+        SetButtonLabel(middle, Loc(L"Add a middle color"));
+        middle.Click([st](auto const&, auto const&) {
+            auto parts = GradientParts(EditedHalf(*st));
+            if (parts.size() < 2) return;
+            if (parts.size() >= 3) {
+                parts.erase(parts.begin() + 1);
+                st->end = st->end >= 2 ? 1 : 0;
+            } else {
+                winrt::Windows::UI::Color a, b;
+                std::wstring half = parts[0];
+                if (ResolveDisplayColor(parts[0], a) && ResolveDisplayColor(parts[1], b)) {
+                    const auto m = HalfwayColor(a, b);
+                    half = std::to_wstring(m.R) + L" " + std::to_wstring(m.G) + L" " + std::to_wstring(m.B);
+                }
+                parts.insert(parts.begin() + 1, half);
+                st->end = 1;   // the new color is the one to pick
+            }
+            CommitColorHalf(*st, JoinGradientParts(parts));
+        });
+        st->middleBtn = middle;
+        editor.Children().Append(middle);
+        // As wide as the spectrum above it.
+        cp.SizeChanged([weakEditor = winrt::make_weak(editor)](auto const&, wux::SizeChangedEventArgs const& e) {
+            if (auto ed = weakEditor.get()) ed.Width(e.NewSize().Width);
+        });
+        st->gradientRow = editor;
+        spectrumColumn.Children().Append(editor);
     }
 
     // Presets: the Windows accent and its shades, then the other special colors.
