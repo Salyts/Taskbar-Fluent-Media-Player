@@ -30550,14 +30550,14 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
         spectrumColumn.Children().Append(editor);
     }
 
-    // Presets: the Windows accent and its shades, then the other special colors.
+    // Presets: the album's colors, then the others with the Windows accent among
+    // them (its lighter and darker shades still work when typed or set before).
     {
-        static const wchar_t* const ROW_CAPTIONS[] = { L"Windows accent", L"Album", L"Other" };
+        static const wchar_t* const ROW_CAPTIONS[] = { L"Album", L"Other" };
         int rowIndex = 0;
-        static const wchar_t* const ROWS[][7] = {
-            { L"-1 -1 -1", L"-1 -1 -2", L"-1 -1 -3", L"-1 -1 -4", L"-1 -1 -5", L"-1 -1 -6", L"-1 -1 -7" },
-            { L"-6 -6 -1", L"-6 -6 -2", L"-6 -6 -5", L"-6 -6 -3", L"-6 -6 -4", nullptr, nullptr },
-            { L"-2 -2 -2", ALBUM_GRADIENT, L"-3 -3 -3", L"255 255 255", L"0 0 0", L"", nullptr },
+        static const wchar_t* const ROWS[][8] = {
+            { L"-6 -6 -1", L"-6 -6 -2", L"-6 -6 -5", L"-6 -6 -3", L"-6 -6 -4", nullptr },
+            { L"-2 -2 -2", ALBUM_GRADIENT, L"-1 -1 -1", L"-3 -3 -3", L"255 255 255", L"0 0 0", L"", nullptr },
         };
         for (auto& rowValues : ROWS) {
             side.Children().Append(caption(ROW_CAPTIONS[rowIndex++]));
