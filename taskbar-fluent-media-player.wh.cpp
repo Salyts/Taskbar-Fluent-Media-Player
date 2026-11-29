@@ -29393,7 +29393,7 @@ struct ColorPickerState {
     winrt::weak_ref<wuxc::ColorPicker> cp;
     winrt::weak_ref<wuxc::TextBox>     box;
     winrt::weak_ref<wuxc::TextBox>     hexBox;
-    wuxc::TextBlock                    rgbTag{ nullptr };   // "RGB" in its box, gone while the box shows a name
+    wuxc::TextBlock                    rgbTag{ nullptr };   // "RGB" in its box, gone while the box shows a name (nothing to resolve)
     wuxc::Border                       boxDot{ nullptr };
     std::vector<std::pair<std::wstring, wuxc::Border>> chips;  // preset value, its ring
     std::vector<winrt::weak_ref<wuxc::Border>> segments;                        // both, light, dark
@@ -29429,11 +29429,12 @@ static std::wstring EditedEnd(const ColorPickerState& st) {
 }
 
 // Repaints every part of the panel and its button from st.value.
-// The typed-color box: a plain color as "255, 128, 0", a special one by its
-// name ("Album color"); the hex box beside it: what the color is right now.
+// The typed-color box: what the color is right now as "255, 128, 0" (a special
+// one by name only while there's nothing to show, like no album art yet); the
+// hex box beside it: the same as #RRGGBB.
 static std::wstring ColorBoxText(const std::wstring& v) {
     winrt::Windows::UI::Color c;
-    if (TryParsePlainColor(v, c)) return std::to_wstring(c.R) + L", " + std::to_wstring(c.G) + L", " + std::to_wstring(c.B);
+    if (ResolveDisplayColor(v, c)) return std::to_wstring(c.R) + L", " + std::to_wstring(c.G) + L", " + std::to_wstring(c.B);
     return IsColorValue(v) ? ColorValueName(v) : v;
 }
 static std::wstring ColorHexText(const std::wstring& v) {
@@ -29581,7 +29582,7 @@ static void RepaintColorPicker(ColorPickerState& st) {
         }
         if (st.rgbTag) {
             winrt::Windows::UI::Color plain;
-            st.rgbTag.Visibility(TryParsePlainColor(half, plain) || half.empty() ? wux::Visibility::Visible : wux::Visibility::Collapsed);
+            st.rgbTag.Visibility(ResolveDisplayColor(half, plain) || half.empty() ? wux::Visibility::Visible : wux::Visibility::Collapsed);
         }
         if (auto hex = st.hexBox.get(); hex && hex.FocusState() == wux::FocusState::Unfocused) {
             const std::wstring shown = ColorHexText(half);
