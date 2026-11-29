@@ -184,6 +184,13 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
       #! $showIf: {settingsView: full}
       $name: Media player offset (x y)
       $description: Moves the player this many pixels right (x) and down (y) without changing the room it takes, so the taskbar keeps its size. Negative numbers move it left or up. Useful with floating taskbar themes, where the margin makes the taskbar wider instead.
+    - positionPerMonitor: false
+      $name: A position for each monitor
+      $description: Moving the player to another monitor from its context menu puts it where it last was on that monitor (position and offset).
+    - monitorPositions: ""
+      #! $showIf: {settingsView: full}
+      $name: Positions per monitor (kept by the mod)
+      $description: Where the player was on each monitor, for "A position for each monitor". Filled in when you move it; leave it as it is.
     - mirrorLayout: false
       #! $showIf: {settingsView: full}
       $name: Mirror layout
@@ -2025,6 +2032,11 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     $options:
     - "submenu": "Submenu (Shuffle off / Shuffle on)"
     - "toggle":  "Toggle (single button)"
+  - monitorStyle: "submenu"
+    $name: Move to monitor style
+    $options:
+    - "submenu": "Submenu (pick a monitor)"
+    - "toggle":  "Next monitor (one click)"
   - showOpenWindhawk: true
     $name: Show "Open Windhawk" button
   - showSettingsButton: true
@@ -3160,6 +3172,10 @@ struct ModSettings {
     std::wstring playerMiddleDoubleClick = L"none";
     std::wstring playerWheelAction    = L"none";
     bool         mirrorLayout         = false;
+    bool         positionPerMonitor   = false;
+    std::wstring positionValue;         // position and offset as written, for positionPerMonitor
+    std::wstring playerOffsetValue;
+    std::wstring monitorPositions;      // "1=position|offset;2=..."
     std::wstring partOrder            = L"art,info,buttons,viz";   // detached parts' placing order
     bool         autoSwitchSession    = true;
     bool         fullHeightHitArea    = true;
@@ -3431,6 +3447,7 @@ struct ModSettings {
     bool         separateDoubleClick     = false;
     std::vector<std::wstring> contextMenuItems;
     ContextMenuToggleStyle contextMenuRepeatStyle  = ContextMenuToggleStyle::Submenu;
+    ContextMenuToggleStyle contextMenuMonitorStyle = ContextMenuToggleStyle::Submenu;   // toggle: one click, next monitor
     ContextMenuToggleStyle contextMenuShuffleStyle = ContextMenuToggleStyle::Toggle;
     bool         showOpenWindhawk         = true;
     bool         showSettingsButton       = true;
@@ -3636,13 +3653,15 @@ static constexpr SettingSpec SList(const wchar_t* key) {
 
 static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"MainSettings.PlayerSetting.monitor"),
-    SStr(L"MainSettings.PlayerSetting.position", L"taskbar_after_widgets_left"),
+    SStr(L"MainSettings.PlayerSetting.position", L"taskbar_after_widgets_left", &ModSettings::positionValue),
     SStr(L"MainSettings.PlayerSetting.playerWidth", L"0 0"),
     SStr(L"MainSettings.PlayerSetting.playerHeight", L"40 40"),
     SStr(L"MainSettings.PlayerSetting.playerMargin", L"0 0"),
     SStr(L"MainSettings.PlayerSetting.playerMarginVertical", L"0 0"),
-    SStr(L"MainSettings.PlayerSetting.playerOffset", L"0 0"),
+    SStr(L"MainSettings.PlayerSetting.playerOffset", L"0 0", &ModSettings::playerOffsetValue),
     SBool(L"MainSettings.PlayerSetting.mirrorLayout", &ModSettings::mirrorLayout),
+    SBool(L"MainSettings.PlayerSetting.positionPerMonitor", &ModSettings::positionPerMonitor),
+    SStr(L"MainSettings.PlayerSetting.monitorPositions", L"", &ModSettings::monitorPositions),
     SStr(L"MainSettings.PlayerSetting.partOrder", L"art,info,buttons,viz", &ModSettings::partOrder),
     SBool(L"MainSettings.PlayerSetting.autoSwitchSession", &ModSettings::autoSwitchSession),
     SBool(L"MainSettings.PlayerSetting.fullHeightHitArea", &ModSettings::fullHeightHitArea),
@@ -4008,6 +4027,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SList(L"ContextMenuSettings.contextMenuItems"),
     SStr(L"ContextMenuSettings.repeatStyle", L"submenu"),
     SStr(L"ContextMenuSettings.shuffleStyle", L"toggle"),
+    SStr(L"ContextMenuSettings.monitorStyle", L"submenu"),
     SBool(L"ContextMenuSettings.showOpenWindhawk", &ModSettings::showOpenWindhawk),
     SBool(L"ContextMenuSettings.showSettingsButton", &ModSettings::showSettingsButton),
     SStr(L"ContextMenuSettings.contextMenuIconStyle", L"as_media_buttons"),
@@ -4201,6 +4221,8 @@ COLD_UNOPTIMIZED static void LoadSettings() {
     g_settings.miniPlayerBackground = ParseSettingChoice(Str(L"PlayerMenuSettings.miniPlayerBackground", L"acrylic"),
         MINI_PLAYER_BACKGROUNDS, MiniPlayerBackground::Acrylic);
     g_settings.contextMenuRepeatStyle = ParseSettingChoice(Str(L"ContextMenuSettings.repeatStyle", L"submenu"),
+        CONTEXT_MENU_TOGGLE_STYLES, ContextMenuToggleStyle::Submenu);
+    g_settings.contextMenuMonitorStyle = ParseSettingChoice(Str(L"ContextMenuSettings.monitorStyle", L"submenu"),
         CONTEXT_MENU_TOGGLE_STYLES, ContextMenuToggleStyle::Submenu);
     g_settings.contextMenuShuffleStyle = ParseSettingChoice(Str(L"ContextMenuSettings.shuffleStyle", L"toggle"),
         CONTEXT_MENU_TOGGLE_STYLES, ContextMenuToggleStyle::Toggle);
@@ -12169,6 +12191,40 @@ static MenuFlyoutItem MakeMediaContextMenuItem(MediaCommand cmd, const wchar_t* 
     return item;
 }
 
+// Moves the player to monitor n (1-based), saved. With "A position for each
+// monitor" it goes where it last was there, and this monitor's spot is kept.
+static void MovePlayerToMonitor(int n) {
+    const int from = GetEffectiveMonitorSetting();
+    if (n == from) return;
+    if (g_settings.positionPerMonitor) {
+        std::map<int, std::pair<std::wstring, std::wstring>> spots;   // monitor -> position, offset
+        const std::wstring& all = g_settings.monitorPositions;
+        for (size_t pos = 0; pos < all.size();) {
+            size_t end = all.find(L';', pos);
+            if (end == std::wstring::npos) end = all.size();
+            const std::wstring entry = all.substr(pos, end - pos);
+            pos = end + 1;
+            const size_t eq = entry.find(L'='), bar = entry.find(L'|');
+            if (eq == std::wstring::npos || bar == std::wstring::npos || bar < eq) continue;
+            spots[_wtoi(entry.c_str())] = { entry.substr(eq + 1, bar - eq - 1), entry.substr(bar + 1) };
+        }
+        spots[from] = { g_settings.positionValue, g_settings.playerOffsetValue };
+        if (auto it = spots.find(n); it != spots.end() && !it->second.first.empty()) {
+            SettingsUI::SaveSingleSetting(L"MainSettings.PlayerSetting.position", it->second.first);
+            SettingsUI::SaveSingleSetting(L"MainSettings.PlayerSetting.playerOffset", it->second.second);
+        }
+        std::wstring joined;
+        for (const auto& [m, spot] : spots)
+            joined += (joined.empty() ? L"" : L";") + std::to_wstring(m) + L"=" + spot.first + L"|" + spot.second;
+        SettingsUI::SaveSingleSetting(L"MainSettings.PlayerSetting.monitorPositions", joined);
+    }
+    SettingsUI::SaveSingleSetting(L"MainSettings.PlayerSetting.monitor", std::to_wstring(n));
+    // After the menu is gone: the player it was opened from is rebuilt.
+    SpawnTrackedWorker([]() {
+        if (SleepUnlessUnloading(120)) SettingsUI::ApplySettingsLiveNow();
+    });
+}
+
 static void ShowMediaContextMenu(FrameworkElement const& target) {
     if (!target || g_unloading) return;
     try {
@@ -12393,27 +12449,28 @@ static void ShowMediaContextMenu(FrameworkElement const& target) {
                 if (Taskbar::FindTaskbarWndForMonitor(monitors[i])) withTaskbar.push_back((int)i + 1);
             if (withTaskbar.size() > 1) {
                 ensureSeparator();
-                MenuFlyoutSubItem move;
-                move.Text(winrt::hstring{ Loc(L"Move to monitor") });
-                FontIcon icon;
-                icon.Glyph(L"\uE7F4");
-                move.Icon(icon);
                 const int current = GetEffectiveMonitorSetting();
-                for (int n : withTaskbar) {
-                    ToggleMenuFlyoutItem item;
-                    item.Text(winrt::hstring{ Loc(L"Monitor") + L" " + std::to_wstring(n) });
-                    item.IsChecked(n == current);
-                    item.Click([n](auto const&, auto const&) {
-                        if (n == GetEffectiveMonitorSetting()) return;
-                        SettingsUI::SaveSingleSetting(L"MainSettings.PlayerSetting.monitor", std::to_wstring(n));
-                        // After the menu is gone: the player it was opened from is rebuilt.
-                        SpawnTrackedWorker([]() {
-                            if (SleepUnlessUnloading(120)) SettingsUI::ApplySettingsLiveNow();
-                        });
-                    });
-                    move.Items().Append(item);
+                if (g_settings.contextMenuMonitorStyle == ContextMenuToggleStyle::Toggle) {
+                    // One click: the next monitor in the list, round to the first.
+                    auto at = std::find(withTaskbar.begin(), withTaskbar.end(), current);
+                    const int next = (at == withTaskbar.end() || at + 1 == withTaskbar.end()) ? withTaskbar.front() : *(at + 1);
+                    menu.Items().Append(MakeActionContextMenuItem(L"\uE7F4",
+                        (Loc(L"Move to monitor") + L" " + std::to_wstring(next)).c_str(), [next]() { MovePlayerToMonitor(next); }));
+                } else {
+                    MenuFlyoutSubItem move;
+                    move.Text(winrt::hstring{ Loc(L"Move to monitor") });
+                    FontIcon icon;
+                    icon.Glyph(L"\uE7F4");
+                    move.Icon(icon);
+                    for (int n : withTaskbar) {
+                        ToggleMenuFlyoutItem item;
+                        item.Text(winrt::hstring{ Loc(L"Monitor") + L" " + std::to_wstring(n) });
+                        item.IsChecked(n == current);
+                        item.Click([n](auto const&, auto const&) { MovePlayerToMonitor(n); });
+                        move.Items().Append(item);
+                    }
+                    menu.Items().Append(move);
                 }
-                menu.Items().Append(move);
             }
         }
 
@@ -25145,6 +25202,9 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
     const std::vector<ComboOption> repeatStyleOptions = {
         {L"submenu", L"Submenu (Repeat off / Repeat all / Repeat one)"}, {L"toggle", L"Toggle (cycle through modes)"}
     };
+    const std::vector<ComboOption> monitorStyleOptions = {
+        {L"submenu", L"Submenu (pick a monitor)"}, {L"toggle", L"Next monitor (one click)"}
+    };
     const std::vector<ComboOption> shuffleStyleOptions = {
         {L"submenu", L"Submenu (Shuffle off / Shuffle on)"}, {L"toggle", L"Toggle (single button)"}
     };
@@ -25637,6 +25697,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         }
         {
             std::vector<SettingRow> rest = {
+                WithDesc(RowBool(L"A position for each monitor", L"MainSettings.PlayerSetting.positionPerMonitor"),
+                         L"Moving the player to another monitor from its context menu puts it where it last was there."),
                 RowBool(L"Mirror layout", L"MainSettings.PlayerSetting.mirrorLayout"),
                 WithDesc(RowPair(L"Player offset", L"MainSettings.PlayerSetting.playerOffset", L"0 0", L"X", L"Y"),
                          L"Moves the player without resizing the taskbar."),
@@ -25884,6 +25946,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         card.rows = {
             RowCombo(L"Repeat style", L"ContextMenuSettings.repeatStyle", L"submenu", repeatStyleOptions),
             RowCombo(L"Shuffle style", L"ContextMenuSettings.shuffleStyle", L"toggle", shuffleStyleOptions),
+            RowCombo(L"Move to monitor style", L"ContextMenuSettings.monitorStyle", L"submenu", monitorStyleOptions),
             RowBool(L"Show \"Open Windhawk\"", L"ContextMenuSettings.showOpenWindhawk"),
             RowBool(L"Show \"Settings\"", L"ContextMenuSettings.showSettingsButton"),
             RowCombo(L"Icon style", L"ContextMenuSettings.contextMenuIconStyle", L"as_media_buttons", contextMenuIconStyleOptions),
@@ -27179,6 +27242,11 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Applies to", L"Застосовується до", L"Применяется к", L"Gilt für", L"किस पर लागू", L"应用于", L"套用至", L"Se aplica a", L"S'applique à", L"Aplica-se a", L"Si applica a", L"Dotyczy", L"Uygulanan", L"適用先", L"적용 대상" },
     { L"Darker or lighter", L"Темніше чи світліше", L"Темнее или светлее", L"Dunkler oder heller", L"गहरा या हल्का", L"更暗或更亮", L"更暗或更亮", L"Más oscuro o más claro", L"Plus sombre ou plus clair", L"Mais escuro ou mais claro", L"Più scuro o più chiaro", L"Ciemniej lub jaśniej", L"Daha koyu ya da açık", L"暗く・明るく", L"더 어둡게 또는 밝게" },
     { L"Other colors", L"Інші кольори", L"Другие цвета", L"Andere Farben", L"अन्य रंग", L"其他颜色", L"其他顏色", L"Otros colores", L"Autres couleurs", L"Outras cores", L"Altri colori", L"Inne kolory", L"Diğer renkler", L"その他の色", L"기타 색" },
+    { L"A position for each monitor", L"Своє місце на кожному моніторі", L"Своё место на каждом мониторе", L"Eigene Position je Monitor", L"हर मॉनिटर पर अपनी जगह", L"每个显示器各自的位置", L"每個顯示器各自的位置", L"Una posición para cada monitor", L"Une position par écran", L"Uma posição para cada monitor", L"Una posizione per ogni monitor", L"Osobna pozycja na każdym monitorze", L"Her monitör için ayrı konum", L"モニターごとの位置", L"모니터마다 위치 따로" },
+    { L"Moving the player to another monitor from its context menu puts it where it last was there.", L"Коли переносите плеєр на інший монітор через контекстне меню, він стає туди, де був там востаннє.", L"Когда переносите плеер на другой монитор через контекстное меню, он встаёт туда, где был там в последний раз.", L"Wird der Player über sein Kontextmenü auf einen anderen Monitor verschoben, landet er dort, wo er zuletzt war.", L"संदर्भ मेनू से प्लेयर को दूसरे मॉनिटर पर ले जाने पर वह वहीं जाता है जहाँ वह पिछली बार था।", L"通过右键菜单把播放器移到另一个显示器时，它会回到上次在那里的位置。", L"透過右鍵選單把播放器移到另一個顯示器時，它會回到上次在那裡的位置。", L"Al mover el reproductor a otro monitor desde su menú contextual, vuelve a donde estuvo la última vez allí.", L"Déplacé vers un autre écran depuis son menu contextuel, le lecteur reprend sa dernière place sur cet écran.", L"Ao mover o player para outro monitor pelo menu de contexto, ele volta para onde esteve lá da última vez.", L"Spostando il player su un altro monitor dal menu contestuale, torna dove era l'ultima volta lì.", L"Po przeniesieniu odtwarzacza na inny monitor z menu kontekstowego wraca tam, gdzie był ostatnio.", L"Oynatıcı bağlam menüsünden başka bir monitöre taşındığında orada en son bulunduğu yere gider.", L"コンテキストメニューで別のモニターに移すと、そのモニターで最後にあった位置に戻ります。", L"컨텍스트 메뉴로 다른 모니터에 옮기면 그 모니터에서 마지막으로 있던 위치로 갑니다." },
+    { L"Move to monitor style", L"Стиль переносу на монітор", L"Стиль переноса на монитор", L"Stil von Auf Monitor verschieben", L"मॉनिटर पर ले जाने की शैली", L"移到显示器的样式", L"移至顯示器的樣式", L"Estilo de Mover al monitor", L"Style de Déplacer vers l'écran", L"Estilo de Mover para o monitor", L"Stile di Sposta sul monitor", L"Styl przenoszenia na monitor", L"Monitöre taşıma stili", L"モニターへ移動の形式", L"모니터로 이동 방식" },
+    { L"Submenu (pick a monitor)", L"Підменю (вибрати монітор)", L"Подменю (выбрать монитор)", L"Untermenü (Monitor wählen)", L"उप-मेनू (मॉनिटर चुनें)", L"子菜单（选择显示器）", L"子選單（選擇顯示器）", L"Submenú (elegir un monitor)", L"Sous-menu (choisir un écran)", L"Submenu (escolher um monitor)", L"Sottomenu (scegli un monitor)", L"Podmenu (wybierz monitor)", L"Alt menü (monitör seç)", L"サブメニュー（モニターを選ぶ）", L"하위 메뉴(모니터 선택)" },
+    { L"Next monitor (one click)", L"Наступний монітор (один клік)", L"Следующий монитор (один клик)", L"Nächster Monitor (ein Klick)", L"अगला मॉनिटर (एक क्लिक)", L"下一个显示器（单击）", L"下一個顯示器（按一下）", L"Siguiente monitor (un clic)", L"Écran suivant (un clic)", L"Próximo monitor (um clique)", L"Monitor successivo (un clic)", L"Następny monitor (jedno kliknięcie)", L"Sonraki monitör (tek tık)", L"次のモニター（1クリック）", L"다음 모니터(한 번 클릭)" },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
