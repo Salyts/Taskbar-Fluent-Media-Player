@@ -170,7 +170,7 @@
 - With "Spin like a record" and "Show only the cover until hovered" both on, the player could open empty or stay open after the pointer left, and the record could stop turning after changing a setting.
 - A progress bar set to "Below info text" is as long as the info area and lined up under it, instead of spanning the wider column the info sits in.
 - The visualizer works with audio routers like Elgato Wave Link and Voicemeeter, which give each app its own output: it looks at every output device, and "Everything on the PC" listens to the one the music is actually on (the player's app's, or the loudest), looking again if it goes quiet while music plays. Before, it only listened to Windows' default output.
-- The blurred album cover background is a smooth wash instead of a grainy blur of the cover, with a light or dark tint so text on it stays readable.
+- The blurred album cover background is a smooth wash instead of a grainy blur of the cover. It keeps the cover's own brightness; Blur overlay darkens or lightens it when you want that.
 - The progress bar is easier to grab: the area you can click or drag is 22 px tall (more with "Height on hover"), and at the player's edge it reaches inward instead of off the taskbar.
 - The player no longer shoots out and back when the song changes: apps that clear the title for a moment between songs (Spotify) keep the last song's text through the gap, the smooth position animation pauses for the change, and the width glide lands exactly on the new width.
 - A part placed next to a Windows button no longer slides back and forth when the song or app changes.

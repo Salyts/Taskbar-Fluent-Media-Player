@@ -7488,12 +7488,11 @@ static bool UpdateAlbumBlurBgCache(const std::vector<BYTE>& thumbBytes,
         artHash = artHash * 31 + thumbBytes[i];
 
     int blurRadius = std::clamp(g_settings.blurRadius, 0, 50);
-    const int cacheKey = blurRadius * 2 + (IsSystemLightTheme() ? 1 : 0);   // the wash follows the theme
 
     // The output is now panel-independent (cover aspect), so the key is just the
     // art + radius. Changing the Blur radius re-renders; resizing the player does
     // not (UniformToFill adapts).
-    if (g_blurBgCache.artHash == artHash && g_blurBgCache.radius == cacheKey &&
+    if (g_blurBgCache.artHash == artHash && g_blurBgCache.radius == blurRadius &&
         !g_blurBgCache.blurredPixels.empty())
         return true;
 
@@ -7524,20 +7523,14 @@ static bool UpdateAlbumBlurBgCache(const std::vector<BYTE>& thumbBytes,
             ApplyBoxBlurBGRA(blurred, outW, outH, r);
         }
     }
-    // A wash of the theme's base color, so text on top stays readable on any cover.
-    {
-        const bool light = IsSystemLightTheme();
-        const int baseC = light ? 243 : 24, keep = 72, mix = 100 - keep;
-        for (size_t i = 0; i + 3 < blurred.size(); i += 4)
-            for (int c = 0; c < 3; c++) blurred[i + c] = (BYTE)((blurred[i + c] * keep + baseC * mix) / 100);
-    }
+    // No wash of its own: "Blur overlay" darkens or lightens it, only when set.
 
     int targetW = outW, targetH = outH;
     g_blurBgCache.blurredPixels = std::move(blurred);
     g_blurBgCache.width   = targetW;
     g_blurBgCache.height  = targetH;
     g_blurBgCache.artHash = artHash;
-    g_blurBgCache.radius  = cacheKey;
+    g_blurBgCache.radius  = blurRadius;
     return true;
 }
 
