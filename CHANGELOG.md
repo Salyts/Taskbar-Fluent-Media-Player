@@ -33,6 +33,8 @@
 - Lyrics width goes up to 1600 px, for wide and big monitors.
 - A scrolling lyric line fades at the ends of its box like the title ("Fade the ends of scrolling text" and its width): the right side until the end of the line shows, the left once its start has gone by.
 - Fixed: some songs showed another song's lyrics (Japanese lines in Chris Brown's "Kiss Kiss"). A found song now has to have the same title and, when the player gives one, the same artist; otherwise it says there are no lyrics.
+- **Hide when there are no lyrics** (on by default): the lyrics part goes away while nothing plays or the song has no synced lyrics, and comes back with the next song that has them. It keeps its state while the next song's lyrics are looked up, so it doesn't blink at every song change. Off, it says why there are none, as before.
+- The lyrics part is as wide as the song's widest line, up to "Lyrics width", sized once a song rather than every line, so the taskbar doesn't shift with each one. The layout preview shows it at that size.
 - **Lyrics timing.** Moves the lyrics earlier or later when they don't match the song.
 
 - **Success notification** now shows above the middle of the taskbar, not over the player, and shows even when the player is hidden; its check mark sits on the settings window's accent color (a green when that is near black).

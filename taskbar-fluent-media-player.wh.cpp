@@ -1279,6 +1279,10 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - lyricsOnline: true
       $name: Get lyrics from LRCLIB
       $description: Looks up the song's lyrics on lrclib.net, a free lyrics site, only while lyrics are shown (the lyrics part or a Lyrics mini player). The song's title, artist and length are sent there; nothing else. Off, the mod never goes online for lyrics.
+    - lyricsHideWhenNone: true
+      #! $showIf: {lyricsEnabled: true}
+      $name: Hide when there are no lyrics
+      $description: Gone while nothing plays or the song has no synced lyrics (instrumentals too), and back with the next song that has them. Off, it says why there are none.
     - lyricsRoll: true
       #! $showIf: {lyricsEnabled: true}
       $name: Roll to the next line
@@ -3466,6 +3470,7 @@ struct ModSettings {
     bool         lyricsEnabled        = false;
     bool         lyricsDetached       = false;   // off: in the player, after the title
     bool         lyricsRoll           = true;    // the line rolls up to the next
+    bool         lyricsHideWhenNone   = true;    // gone without synced lyrics
     bool         lyricsOnline         = true;    // LRCLIB, only while lyrics are shown
     int          lyricsWidth          = 260;
     int          lyricsOffset         = 0;       // ms, plus is later
@@ -3818,6 +3823,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"MainSettings.LyricsSetting.lyricsEnabled", &ModSettings::lyricsEnabled),
     SBool(L"MainSettings.LyricsSetting.lyricsDetached", &ModSettings::lyricsDetached),
     SBool(L"MainSettings.LyricsSetting.lyricsRoll", &ModSettings::lyricsRoll),
+    SBool(L"MainSettings.LyricsSetting.lyricsHideWhenNone", &ModSettings::lyricsHideWhenNone),
     SBool(L"MainSettings.LyricsSetting.lyricsOnline", &ModSettings::lyricsOnline),
     SInt(L"MainSettings.LyricsSetting.lyricsWidth", 120, 1600, &ModSettings::lyricsWidth),
     SInt(L"MainSettings.LyricsSetting.lyricsOffset", -10000, 10000, &ModSettings::lyricsOffset),
@@ -10304,7 +10310,9 @@ static void SetEdgeFades(UIElement const& box, FrameworkElement const& content, 
         auto mask = sprite.Brush().as<wuc::CompositionMaskBrush>();
         auto drawn = mask.Source().as<wuc::CompositionSurfaceBrush>();
         auto surface = drawn.Surface().as<wuc::CompositionVisualSurface>();
-        const float cw = (float)content.ActualWidth(), ch = (float)content.ActualHeight();
+        // A size just set wins over the laid-out one, which lags a resize by a pass.
+        const float cw = (float)(std::isnan(content.Width()) ? content.ActualWidth() : content.Width());
+        const float ch = (float)(std::isnan(content.Height()) ? content.ActualHeight() : content.Height());
         if (surface.SourceSize().x != cw || surface.SourceSize().y != ch) surface.SourceSize({ cw, ch });
         sprite.Size({ (float)boxW, (float)boxH });
         drawn.Offset({ (float)contentX, 0.f });
@@ -11041,6 +11049,28 @@ struct OwnTimer {
 [[clang::no_destroy]] static std::shared_ptr<OwnTimer> g_reopenWait;   // ReopenMiniPlayer's
 static void WaitForOwnTimers() {
     for (int i = 0; i < 200 && g_ownTimersRunning.load() > 0; i++) Sleep(10);
+}
+
+// Whether the lyrics part has lines to show: the song has synced lyrics. While
+// the next song's are looked up it keeps what the last one had, so it doesn't
+// blink out and back at every song change.
+static bool LyricsWorthShowing() {
+    static bool s_lastHad = false;
+    std::lock_guard<std::mutex> lk(g_lyricsMtx);
+    if (g_lyrics.status == LyricsStatus::Loading) return s_lastHad;
+    s_lastHad = g_lyrics.status == LyricsStatus::Synced;
+    return s_lastHad;
+}
+static bool LyricsPartHidden() { return g_settings.lyricsHideWhenNone && !LyricsWorthShowing(); }
+
+// The texts of the song's synced lines and the lyrics' version, to size by.
+static std::vector<std::wstring> LyricsSongTexts(int& version) {
+    std::lock_guard<std::mutex> lk(g_lyricsMtx);
+    version = g_lyricsVersion;
+    std::vector<std::wstring> texts;
+    if (g_lyrics.status == LyricsStatus::Synced)
+        for (const auto& l : g_lyrics.lines) texts.push_back(l.text);
+    return texts;
 }
 
 // Runs `tick` every `ms` while `host` is on screen. Unloaded doesn't stop it:
@@ -19652,7 +19682,7 @@ static void UpdateVisibility() {
                 (g_settings.clockWidgetOnlyWhenIdle || g_settings.clockWidgetReplacesPlayer) && !weatherIdle;
             const bool hideThis = dw == &g_detachedWeather ? (fullscreenHide || !WeatherAvailable() || playingForWeather)
                                 : dw == &g_detachedClock   ? (fullscreenHide || playingForClock)
-                                : dw == &g_detachedLyrics  ? hide
+                                : dw == &g_detachedLyrics  ? (hide || LyricsPartHidden())
                                                            : (hide || (dw == &g_detachedInfo && !g_infoContainerShown));
             try {
                 dw->grid.Visibility(hideThis ? Visibility::Collapsed : Visibility::Visible);
@@ -22101,19 +22131,22 @@ static FrameworkElement BuildClockContainer() {
 
 
 // ---- Lyrics: the line being sung, big, in a box that rolls to the next
-// one: the old line slides up and out, the new one comes up from below. A line
+// one: the old line slides up and out, the new one comes up from below. The box
+// is as wide as the song's widest line, up to "Lyrics width", sized once a
+// song (not every line: the taskbar would shift with each one). A line
 // too long for the box scrolls once to its end, timed to be there just before
 // the next line, at 60 px a second or faster ("Scroll the title" turns it off;
 // it then ends in "...").
 static FrameworkElement BuildLyricsContainer() {
     static constexpr double HEIGHT = 30, TRAVEL = 22;
-    const double width = (double)std::clamp(g_settings.lyricsWidth, 120, 1600);
+    const double maxWidth = (double)std::clamp(g_settings.lyricsWidth, 120, 1600);
+    auto boxW = std::make_shared<double>(maxWidth);   // now: the song's widest line, up to maxWidth
     const bool scroll = g_settings.enableTitleScrolling;
     Grid host;
     host.Name(L"FluentMedia_LyricsHost");
     host.Background(MakeBrush({ 0x00, 0, 0, 0 }));
     host.VerticalAlignment(VerticalAlignment::Center);
-    host.Width(width);
+    host.Width(maxWidth);
     host.Height(HEIGHT);
     RectangleGeometry clip;
     host.Clip(clip);
@@ -22121,19 +22154,20 @@ static FrameworkElement BuildLyricsContainer() {
         clip.Rect({ 0.f, 0.f, (float)e.NewSize().Width, (float)e.NewSize().Height });
     });
     Canvas stage;   // lines as wide as they are, for the scroll
-    stage.Width(width);
+    stage.Width(maxWidth);
     stage.Height(HEIGHT);
     host.Children().Append(stage);
 
     struct Line { TextBlock text{ nullptr }; CompositeTransform move{ nullptr }; Storyboard marquee{ nullptr }; };
-    struct Roll { std::wstring said; bool drawn = false; int front = 0; int leftMs = 0; Line lines[2]; };
+    struct Roll { std::wstring said; bool drawn = false; int front = 0; int leftMs = 0; int version = -1; Line lines[2]; };
     auto roll = std::make_shared<Roll>();
     // The line in front scrolls when it's wider than the box; the other one
     // stays put. While it scrolls the box's ends fade like the title's ("Fade the
     // ends of scrolling text", its width), only the side with text past it: the
     // right until the end shows, the left once the start has gone.
-    auto marquee = [width, scroll, weakHost = winrt::make_weak(host), weakStage = winrt::make_weak(stage)](Line& l, bool front, int leftMs) {
+    auto marquee = [boxW, scroll, weakHost = winrt::make_weak(host), weakStage = winrt::make_weak(stage)](Line& l, bool front, int leftMs) {
         try {
+            const double width = *boxW;
             if (l.marquee) { l.marquee.Stop(); l.marquee = nullptr; }
             l.move.TranslateX(0);
             const double over = l.text.ActualWidth() - width;
@@ -22177,7 +22211,7 @@ static FrameworkElement BuildLyricsContainer() {
         TextBlock t;
         t.TextWrapping(TextWrapping::NoWrap);
         if (!scroll) {
-            t.MaxWidth(width);
+            t.MaxWidth(maxWidth);
             t.TextTrimming(TextTrimming::CharacterEllipsis);
         }
         t.Foreground(TextBrush());
@@ -22196,9 +22230,40 @@ static FrameworkElement BuildLyricsContainer() {
         });
     }
 
-    auto paint = [roll, marquee, width]() {
+    // The box's width for this song: its widest line, or the line it says
+    // instead (no lyrics, instrumental). Kept while the next song's are looked up.
+    auto fit = [roll, boxW, maxWidth, scroll, weakHost = winrt::make_weak(host), weakStage = winrt::make_weak(stage)](const LyricsNow& v) {
+        int version = 0;
+        const std::vector<std::wstring> texts = LyricsSongTexts(version);
+        if (version == roll->version || v.status == LyricsStatus::Loading) return;
+        roll->version = version;
+        TextBlock probe;
+        const bool sung = v.status == LyricsStatus::Synced;
+        probe.FontSize(sung ? 16.0 : 12.0);
+        if (sung) probe.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
+        double widest = 0;
+        for (const std::wstring& t : sung ? texts : std::vector<std::wstring>{ v.now }) {
+            probe.Text(winrt::hstring{ t });
+            probe.Measure({ std::numeric_limits<float>::infinity(), std::numeric_limits<float>::infinity() });
+            widest = std::max(widest, (double)probe.DesiredSize().Width);
+        }
+        const double w = std::clamp(std::ceil(widest) + 2, 40.0, maxWidth);
+        if (std::abs(w - *boxW) < 1) return;
+        *boxW = w;
+        if (auto h = weakHost.get()) h.Width(w);
+        if (auto st = weakStage.get()) st.Width(w);
+        if (!scroll) for (auto& l : roll->lines) l.text.MaxWidth(w);
+    };
+
+    auto paint = [roll, marquee, fit, boxW, weakHost = winrt::make_weak(host)]() {
         try {
             const LyricsNow v = CurrentLyrics();
+            if (auto h = weakHost.get()) {   // in the player; on its own, UpdateVisibility hides its box too
+                const auto want = LyricsPartHidden() ? Visibility::Collapsed : Visibility::Visible;
+                if (h.Visibility() != want) h.Visibility(want);
+            }
+            fit(v);
+            const double width = *boxW;
             const std::wstring said = std::to_wstring(v.index) + L'\x1f' + v.now;   // a repeated line rolls too
             if (roll->drawn && said == roll->said) {
                 // A part the mod moves loses its running animations: scroll again.
@@ -25693,6 +25758,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                          L"The line being sung, with the next one under it, in the player after the title, or anywhere as a part of its own."),
                 WithDesc(RowBool(L"Get lyrics from LRCLIB", L"MainSettings.LyricsSetting.lyricsOnline"),
                          L"Looks the song up on lrclib.net, a free lyrics site. Only its title, artist and length are sent. Also used by the mini player's Lyrics layout."),
+                WithDesc(RowBool(L"Hide when there are no lyrics", L"MainSettings.LyricsSetting.lyricsHideWhenNone"),
+                         L"Gone while nothing plays or the song has no synced lyrics (instrumentals too), and back with the next song that has them. Off, it says why there are none."),
                 WithDesc(RowBool(L"Roll to the next line", L"MainSettings.LyricsSetting.lyricsRoll"),
                          L"The old line slides up and out as the new one comes up from below. Off, lines change in place."),
                 WithDesc(RowSlider(L"Lyrics width", L"MainSettings.LyricsSetting.lyricsWidth", L"260", 120, 1600),
@@ -27067,6 +27134,8 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Save and close", L"Зберегти й закрити", L"Сохранить и закрыть", L"Speichern und schließen", L"सहेजें और बंद करें", L"保存并关闭", L"儲存並關閉", L"Guardar y cerrar", L"Enregistrer et fermer", L"Salvar e fechar", L"Salva e chiudi", L"Zapisz i zamknij", L"Kaydet ve kapat", L"保存して閉じる", L"저장 후 닫기" },
     { L"Discard", L"Відкинути", L"Отменить изменения", L"Verwerfen", L"हटाएँ", L"放弃", L"捨棄", L"Descartar", L"Abandonner", L"Descartar", L"Scarta", L"Odrzuć", L"Vazgeç", L"破棄", L"삭제" },
     { L"Cancel", L"Скасувати", L"Отмена", L"Abbrechen", L"रद्द करें", L"取消", L"取消", L"Cancelar", L"Annuler", L"Cancelar", L"Annulla", L"Anuluj", L"İptal", L"キャンセル", L"취소" },
+    { L"Hide when there are no lyrics", L"Ховати, коли немає тексту", L"Скрывать, когда нет текста", L"Ausblenden, wenn kein Songtext da ist", L"बोल न हों तो छिपाएँ", L"没有歌词时隐藏", L"沒有歌詞時隱藏", L"Ocultar cuando no hay letra", L"Masquer quand il n'y a pas de paroles", L"Ocultar quando não há letra", L"Nascondi quando non c'è testo", L"Ukryj, gdy nie ma tekstu", L"Söz yokken gizle", L"歌詞がないときは隠す", L"가사가 없으면 숨기기" },
+    { L"Gone while nothing plays or the song has no synced lyrics (instrumentals too), and back with the next song that has them. Off, it says why there are none.", L"Зникає, коли нічого не грає або пісня без синхронізованого тексту (зокрема інструментали), і повертається з наступною піснею, що його має. Вимкнено: пише, чому тексту немає.", L"Исчезает, когда ничего не играет или у песни нет синхронизированного текста (в том числе инструменталы), и возвращается со следующей песней, где он есть. Выключено: пишет, почему текста нет.", L"Verschwindet, solange nichts läuft oder der Song keinen synchronisierten Text hat (auch Instrumentals), und kommt mit dem nächsten Song zurück, der einen hat. Aus: zeigt an, warum keiner da ist.", L"कुछ न चलने पर या गाने के सिंक बोल न होने पर (इंस्ट्रुमेंटल भी) गायब, और बोल वाले अगले गाने के साथ वापस। बंद: बताता है कि बोल क्यों नहीं हैं।", L"没有播放或歌曲没有同步歌词（包括纯音乐）时隐藏，播放有歌词的歌曲时再出现。关闭时会说明没有歌词的原因。", L"沒有播放或歌曲沒有同步歌詞（包括純音樂）時隱藏，播放有歌詞的歌曲時再出現。關閉時會說明沒有歌詞的原因。", L"Desaparece cuando no suena nada o la canción no tiene letra sincronizada (también instrumentales), y vuelve con la siguiente que la tenga. Desactivado: dice por qué no hay.", L"Disparaît quand rien ne joue ou que la chanson n'a pas de paroles synchronisées (instrumentaux compris), et revient avec la prochaine qui en a. Désactivé : indique pourquoi il n'y en a pas.", L"Some quando nada toca ou a música não tem letra sincronizada (instrumentais também), e volta com a próxima que tiver. Desligado: diz por que não há.", L"Sparisce quando non suona nulla o la canzone non ha testo sincronizzato (anche strumentali), e torna con la prossima che lo ha. Disattivato: dice perché non c'è.", L"Znika, gdy nic nie gra albo utwór nie ma zsynchronizowanego tekstu (także instrumentalne), i wraca z następnym, który go ma. Wyłączone: mówi, dlaczego go nie ma.", L"Hiçbir şey çalmazken ya da şarkının senkron sözleri yokken (enstrümantaller de) kaybolur, sözleri olan sonraki şarkıyla geri gelir. Kapalı: neden olmadığını yazar.", L"何も再生していないときや同期歌詞のない曲（インストも）では消え、歌詞のある次の曲で戻ります。オフ：歌詞がない理由を表示します。", L"아무것도 재생하지 않거나 동기화된 가사가 없는 노래(연주곡 포함)에서는 사라지고, 가사가 있는 다음 노래에서 돌아옵니다. 끄면 가사가 없는 이유를 표시합니다." },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
@@ -28177,6 +28246,7 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.LyricsSetting.lyricsDetached", 6742, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsWidth", 6741, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsRoll", 6743, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsHideWhenNone", 6744, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetShow", 6700, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetShowYear", 6701, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetShowYear", 6701, false, L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both|date" },
