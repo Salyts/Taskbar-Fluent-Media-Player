@@ -29402,6 +29402,7 @@ struct ColorPickerState {
     bool gradientAllowed = true;
     int  end = 0;
     std::vector<winrt::weak_ref<wuxc::Border>> fillSegments;   // solid, gradient
+    wuxc::Border segmentThumb{ nullptr }, fillThumb{ nullptr };  // the accent pill that slides to the picked one
     wuxc::Border gradientBar{ nullptr };                       // the editor under the spectrum is found by name: it holds handlers
     std::vector<wuxc::Border> endDots;                         // first, middle, last (each is the ring; its child the dot)
     std::vector<wux::UIElement> endTips;                       // the pointer above each ring
@@ -29487,17 +29488,41 @@ static void RemoveMiddleColor(ColorPickerState& st) {
     CommitColorHalf(st, JoinGradientParts(parts));
 }
 
+// Slides a segment row's pill under segment sel (its index kept in Tag, for resizes).
+static void SlideSegmentThumb(wuxc::Border const& thumb, int sel) {
+    if (!thumb) return;
+    const int was = winrt::unbox_value_or<int>(thumb.Tag(), -1);
+    thumb.Tag(winrt::box_value(sel));
+    auto move = thumb.RenderTransform().as<wuxm::TranslateTransform>();
+    const double x = sel * thumb.ActualWidth();
+    if (was >= 0 && was != sel && thumb.ActualWidth() > 0)
+        Animate({ { move, L"X", x, move.X() } }, 220, /*hold*/ false);
+    move.X(x);
+}
+
+// A segment's label: dark on the pill, light off it, crossfading as the pill passes.
+static void PaintSegmentLabel(wuxc::Border const& seg, bool picked) {
+    auto t = seg.Child().try_as<wuxc::TextBlock>();
+    if (!t) return;
+    const auto to = picked ? AccentForegroundBrush().Color()
+                           : s_light ? winrt::Windows::UI::Color{ 255, 26, 26, 26 } : winrt::Windows::UI::Color{ 255, 255, 255, 255 };
+    auto now = t.Foreground().try_as<wuxm::SolidColorBrush>();
+    if (now && now.Color() == to) return;
+    wuxm::SolidColorBrush own(now ? now.Color() : to);   // its own brush: the shared ones paint other things
+    t.Foreground(own);
+    if (now) AnimateColors({ { own, to } }, 220);
+}
+
 static void RepaintColorPicker(ColorPickerState& st) {
     if (auto b = st.btn.get()) PaintColorButton(b, st.value, st.opacityKey);
     const int sel = SelectedSegment(st);
     for (int i = 0; i < (int)st.segments.size(); i++) {
         auto seg = st.segments[i].get();
         if (!seg) continue;
-        seg.Background(i == sel ? AccentBrush() : Brush(0, 0, 0, 0));
-        if (auto t = seg.Child().try_as<wuxc::TextBlock>())
-            t.Foreground(i == sel ? AccentForegroundBrush()
-                                  : s_light ? Brush(255, 26, 26, 26) : Brush(255, 255, 255, 255));
+        seg.Background(Brush(0, 0, 0, 0));
+        PaintSegmentLabel(seg, i == sel);
     }
+    SlideSegmentThumb(st.segmentThumb, sel);
     const std::wstring whole = EditedHalf(st);
     const std::wstring half = EditedEnd(st);
     const bool gradient = EditedIsGradient(st);
@@ -29509,10 +29534,10 @@ static void RepaintColorPicker(ColorPickerState& st) {
         auto seg = st.fillSegments[i].get();
         if (!seg) continue;
         const bool sel = (i == 1) == gradient;
-        seg.Background(sel ? AccentBrush() : Brush(0, 0, 0, 0));
-        if (auto t = seg.Child().try_as<wuxc::TextBlock>())
-            t.Foreground(sel ? AccentForegroundBrush() : s_light ? Brush(255, 26, 26, 26) : Brush(255, 255, 255, 255));
+        seg.Background(Brush(0, 0, 0, 0));
+        PaintSegmentLabel(seg, sel);
     }
+    SlideSegmentThumb(st.fillThumb, gradient ? 1 : 0);
     if (auto cp = st.cp.get())   // the gradient's editor, in the column under the square
         if (auto column = cp.Parent() ? cp.Parent().as<wux::FrameworkElement>().Parent().try_as<wuxc::Panel>() : nullptr)
             for (auto const& child : column.Children())
@@ -30258,13 +30283,26 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
         t.Margin(wux::Thickness{ 0, 6, 0, 0 });
         return t;
     };
-    // A full-width row of equal segments, one picked (Applies to, Fill).
-    auto segmentRow = [](const std::vector<wuxc::Border>& segs) {
+    // A full-width row of equal segments, one picked (Applies to, Fill): an
+    // accent pill under the picked one slides over to the next, like a switch.
+    auto segmentRow = [](const std::vector<wuxc::Border>& segs, wuxc::Border& thumbOut) {
         wuxc::Border track;
-        track.CornerRadius(wux::CornerRadius{ 20, 20, 20, 20 });   // a pill, its picked segment a pill inside
+        track.CornerRadius(wux::CornerRadius{ 20, 20, 20, 20 });
         track.Background(s_light ? Brush(255, 230, 230, 230) : Brush(255, 50, 50, 50));
         track.Padding(wux::Thickness{ 3, 3, 3, 3 });
         wuxc::Grid row;
+        wuxc::Border thumb;   // in the first column, so it's one segment wide; moved by its transform
+        thumb.CornerRadius(wux::CornerRadius{ 17, 17, 17, 17 });
+        thumb.Background(AccentBrush());
+        thumb.IsHitTestVisible(false);
+        thumb.RenderTransform(wuxm::TranslateTransform{});
+        thumb.SizeChanged([](auto const& sender, wux::SizeChangedEventArgs const& e) {   // keeps its place on resize
+            auto t = sender.template as<wuxc::Border>();
+            t.RenderTransform().template as<wuxm::TranslateTransform>().X(
+                winrt::unbox_value_or<int>(t.Tag(), 0) * e.NewSize().Width);
+        });
+        row.Children().Append(thumb);
+        thumbOut = thumb;
         for (size_t i = 0; i < segs.size(); i++) {
             wuxc::ColumnDefinition col;
             col.Width(wux::GridLength{ 1.0, wux::GridUnitType::Star });
@@ -30449,7 +30487,7 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
             st->segments.push_back(seg);
             segs.push_back(seg);
         }
-        auto track = segmentRow(segs);
+        auto track = segmentRow(segs, st->segmentThumb);
         track.Margin(wux::Thickness{ 0, 0, 0, 4 });
         side.Children().Append(track);
     }
@@ -30493,7 +30531,7 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
             st->fillSegments.push_back(seg);
             segs.push_back(seg);
         }
-        fill.Children().Append(segmentRow(segs));
+        fill.Children().Append(segmentRow(segs, st->fillThumb));
         spectrumColumn.Children().Append(fill);
 
         // The gradient's editor, under the spectrum, like a design app's: the
