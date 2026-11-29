@@ -9659,8 +9659,29 @@ static void ShowSuccessNotification() {
                 Grid::SetColumn(lines, 1);
                 body.Children().Append(lines);
 
+                // The settings window's card: its fill, edge and corners, in the taskbar's theme.
+                const bool light = IsSystemLightTheme();
+                const winrt::Windows::UI::Color ink = light ? winrt::Windows::UI::Color{ 0xE4, 0, 0, 0 } : winrt::Windows::UI::Color{ 255, 255, 255, 255 };
+                title.Foreground(MakeBrush(ink));
+                text.Foreground(MakeBrush(ink));
+                Border card;
+                card.Child(body);
+                card.CornerRadius({ 8, 8, 8, 8 });
+                card.Padding({ 14, 12, 20, 12 });
+                card.Background(MakeBrush(light ? winrt::Windows::UI::Color{ 255, 251, 251, 251 } : winrt::Windows::UI::Color{ 255, 43, 43, 43 }));
+                card.BorderBrush(MakeBrush(light ? winrt::Windows::UI::Color{ 0x29, 0, 0, 0 } : winrt::Windows::UI::Color{ 0x33, 255, 255, 255 }));
+                card.BorderThickness({ 1, 1, 1, 1 });
+
                 Flyout bubble;
-                bubble.Content(body);
+                bubble.Content(card);
+                Style plain(winrt::xaml_typename<Controls::FlyoutPresenter>());   // the card is the whole bubble
+                for (auto [prop, value] : { std::pair{ Controls::Control::BackgroundProperty(), winrt::box_value(SolidColorBrush{ winrt::Windows::UI::Colors::Transparent() }) },
+                                            std::pair{ Controls::Control::BorderBrushProperty(), winrt::box_value(SolidColorBrush{ winrt::Windows::UI::Colors::Transparent() }) },
+                                            std::pair{ Controls::Control::PaddingProperty(), winrt::box_value(Thickness{ 0, 0, 0, 0 }) },
+                                            std::pair{ Controls::Control::BorderThicknessProperty(), winrt::box_value(Thickness{ 0, 0, 0, 0 }) },
+                                            std::pair{ Controls::Control::CornerRadiusProperty(), winrt::box_value(CornerRadius{ 8, 8, 8, 8 }) } })
+                    plain.Setters().Append(Setter(prop, value));
+                bubble.FlyoutPresenterStyle(plain);
                 bubble.ShouldConstrainToRootBounds(false);   // out of the taskbar's own strip, above it
                 Controls::Primitives::FlyoutShowOptions at;
                 at.Placement(Controls::Primitives::FlyoutPlacementMode::Top);
@@ -26582,7 +26603,6 @@ struct LocRow {
 static constexpr LocRow LOC_TABLE[] = {
     { L"App names are enough, e.g. spotify;chrome", L"Достатньо назв програм, напр. spotify;chrome", L"Достаточно названий приложений, напр. spotify;chrome", L"App-Namen reichen, z. B. spotify;chrome", L"ऐप के नाम काफ़ी हैं, जैसे spotify;chrome", L"填写应用名称即可，例如 spotify;chrome", L"填寫應用程式名稱即可，例如 spotify;chrome", L"Basta con el nombre de la app, p. ej. spotify;chrome", L"Le nom de l'appli suffit, ex. spotify;chrome", L"Basta o nome do app, ex. spotify;chrome", L"Basta il nome dell'app, es. spotify;chrome", L"Wystarczą nazwy aplikacji, np. spotify;chrome", L"Uygulama adları yeterli, ör. spotify;chrome", L"アプリ名だけで OK (例: spotify;chrome)", L"앱 이름이면 됩니다. 예: spotify;chrome" },
     { L"Unsaved changes", L"Незбережені зміни", L"Несохранённые изменения", L"Nicht gespeicherte Änderungen", L"सहेजे न गए परिवर्तन", L"未保存的更改", L"未儲存的變更", L"Cambios sin guardar", L"Modifications non enregistrées", L"Alterações não salvas", L"Modifiche non salvate", L"Niezapisane zmiany", L"Kaydedilmemiş değişiklikler", L"未保存の変更", L"저장되지 않은 변경 사항" },
-    { L"Changes made here are a live preview until you save them. Closing now will discard them.\n\nTo keep them, click \"Save\" first, or the copy button and paste that into Windhawk's settings for this mod.\n\nClose and discard the changes?", L"Зміни тут — лише попередній перегляд наживо, доки ви їх не збережете. Закриття зараз їх відкине.\n\nЩоб зберегти їх, спершу натисніть «Зберегти» або кнопку копіювання й вставте це в налаштування Windhawk для цього мода.\n\nЗакрити та відкинути зміни?", L"Изменения здесь — только предпросмотр вживую, пока вы их не сохраните. Закрытие сейчас отменит их.\n\nЧтобы сохранить их, сначала нажмите «Сохранить» или кнопку копирования и вставьте это в настройки Windhawk для этого мода.\n\nЗакрыть и отменить изменения?", L"Änderungen hier sind eine Live-Vorschau, bis Sie sie speichern. Schließen verwirft sie jetzt.\n\nUm sie zu behalten, klicken Sie zuerst auf \"Speichern\" oder auf die Kopieren-Schaltfläche und fügen Sie das in Windhawks Einstellungen für diesen Mod ein.\n\nSchließen und Änderungen verwerfen?", L"यहाँ किए गए परिवर्तन सहेजे जाने तक केवल लाइव पूर्वावलोकन हैं। अभी बंद करने पर वे मिट जाएँगे।\n\nइन्हें रखने के लिए पहले \"सहेजें\" पर क्लिक करें, या कॉपी बटन दबाकर उसे इस मॉड के Windhawk सेटिंग्स में पेस्ट करें।\n\nबंद करें और परिवर्तन मिटाएँ?", L"此处的更改在保存之前仅为实时预览。现在关闭将丢弃它们。\n\n要保留它们，请先点击“保存”，或点击复制按钮并将其粘贴到 Windhawk 中此模组的设置里。\n\n是否关闭并丢弃更改？", L"此處的變更在儲存之前僅為即時預覽。現在關閉將捨棄它們。\n\n要保留它們，請先點擊「儲存」，或點擊複製按鈕並將其貼到 Windhawk 中此模組的設定裡。\n\n是否關閉並捨棄變更？", L"Los cambios hechos aquí son una vista previa en vivo hasta que los guardes. Si cierras ahora, se descartarán.\n\nPara conservarlos, haz clic primero en \"Guardar\", o en el botón de copiar y pégalo en la configuración de Windhawk para este mod.\n\n¿Cerrar y descartar los cambios?", L"Les modifications faites ici sont un aperçu en direct tant que vous ne les enregistrez pas. Fermer maintenant les annulera.\n\nPour les conserver, cliquez d'abord sur \"Enregistrer\", ou sur le bouton de copie puis collez le résultat dans les paramètres Windhawk de ce mod.\n\nFermer et annuler les modifications ?", L"As alterações feitas aqui são uma prévia ao vivo até você salvá-las. Fechar agora vai descartá-las.\n\nPara mantê-las, clique primeiro em \"Salvar\", ou no botão de copiar e cole nas configurações do Windhawk para este mod.\n\nFechar e descartar as alterações?", L"Le modifiche fatte qui sono un'anteprima dal vivo finché non le salvi. Chiudendo ora verranno scartate.\n\nPer mantenerle, fai prima clic su \"Salva\", oppure sul pulsante di copia e incolla il risultato nelle impostazioni di Windhawk per questa mod.\n\nChiudere e scartare le modifiche?", L"Zmiany wprowadzone tutaj są podglądem na żywo, dopóki ich nie zapiszesz. Zamknięcie teraz je odrzuci.\n\nAby je zachować, najpierw kliknij \"Zapisz\" albo przycisk kopiowania i wklej wynik w ustawieniach Windhawk dla tego moda.\n\nZamknąć i odrzucić zmiany?", L"Burada yapılan değişiklikler kaydedilene kadar yalnızca canlı önizlemedir. Şimdi kapatırsanız silinirler.\n\nKorumak için önce \"Kaydet\"e tıklayın ya da kopyalama düğmesine tıklayıp bunu Windhawk'ın bu mod için ayarlarına yapıştırın.\n\nKapatıp değişiklikler silinsin mi?", L"ここでの変更は保存するまでライブ プレビューです。今閉じると破棄されます。\n\n保持するには、まず「保存」をクリックするか、コピー ボタンを押して Windhawk のこの Mod の設定に貼り付けてください。\n\n閉じて変更を破棄しますか?", L"여기서 변경한 내용은 저장하기 전까지 실시간 미리 보기입니다. 지금 닫으면 삭제됩니다.\n\n유지하려면 먼저 \"저장\"을 클릭하거나, 복사 단추를 클릭한 뒤 Windhawk의 이 모드 설정에 붙여 넣으세요.\n\n닫고 변경 사항을 삭제할까요?" },
     { L"0 = flush with its neighbour, like taskbar icons.", L"0 = впритул до сусіда, як значки панелі задач.", L"0 = вплотную к соседу, как значки панели задач.", L"0 = bündig am Nachbarn, wie Taskleisten-Symbole.", L"0 = पड़ोसी से सटा हुआ, टास्कबार आइकनों जैसा।", L"0 = 与相邻项紧贴，如任务栏图标。", L"0 = 與相鄰項目緊貼，如工作列圖示。", L"0 = pegado al vecino, como los iconos de la barra.", L"0 = collé à son voisin, comme les icônes de la barre.", L"0 = encostado no vizinho, como os ícones da barra.", L"0 = a filo con il vicino, come le icone della barra.", L"0 = tuż przy sąsiedzie, jak ikony paska zadań.", L"0 = komşusuna bitişik, görev çubuğu simgeleri gibi.", L"0 = タスクバーのアイコンのように隣にぴったり。", L"0 = 작업 표시줄 아이콘처럼 옆에 딱 붙음." },
     { L"\"Auto\" turns the bars on a vertical taskbar.", L"«Авто» повертає смуги на вертикальній панелі задач.", L"«Авто» поворачивает полосы на вертикальной панели задач.", L"\"Auto\" dreht die Balken auf einer vertikalen Taskleiste.", L"\"ऑटो\" वर्टिकल टास्कबार पर बार घुमा देता है।", L"“自动”会在垂直任务栏上旋转条形。", L"「自動」會在直向工作列上旋轉長條。", L"\"Auto\" gira las barras en una barra de tareas vertical.", L"« Auto » tourne les barres sur une barre verticale.", L"\"Auto\" gira as barras numa barra de tarefas vertical.", L"\"Auto\" ruota le barre su una barra verticale.", L"„Auto” obraca słupki na pionowym pasku zadań.", L"\"Otomatik\" dikey görev çubuğunda çubukları döndürür.", L"「自動」は縦のタスクバーでバーを回転します。", L"'자동'은 세로 작업 표시줄에서 막대를 돌립니다." },
     { L"Fade the hover/press background in and out", L"Плавно проявляти/приховувати фон при наведенні/натисканні", L"Плавно проявлять/скрывать фон при наведении/нажатии", L"Hover-/Press-Hintergrund ein- und ausblenden", L"होवर/प्रेस पृष्ठभूमि को फीका करके दिखाएँ/छिपाएँ", L"淡入/淡出悬停或按下时的背景", L"淡入/淡出暫留或按下時的背景", L"Aparecer y desvanecer el fondo al pasar el cursor o pulsar", L"Faire apparaître et disparaître en fondu l'arrière-plan au survol et à l'appui", L"Aparecer e sumir gradualmente o fundo ao passar o mouse ou pressionar", L"Dissolvenza dello sfondo al passaggio del mouse e alla pressione", L"Płynne pojawianie się i znikanie tła po najechaniu i naciśnięciu", L"Üzerine gelince ve basınca arka planı yumuşakça göster ve gizle", L"ホバー時と押下時に背景をフェードイン/アウトする", L"마우스를 올리거나 누를 때 배경을 서서히 표시하고 숨기기" },
@@ -27014,6 +27034,10 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Roll to the next line", L"Прокручувати до наступного рядка", L"Прокручивать к следующей строке", L"Zur nächsten Zeile rollen", L"अगली पंक्ति पर रोल करें", L"滚动到下一行", L"捲動到下一行", L"Desplazar a la siguiente línea", L"Défiler vers la ligne suivante", L"Rolar para a próxima linha", L"Scorri alla riga successiva", L"Przewijaj do następnej linii", L"Sonraki satıra kaydır", L"次の行へスクロール", L"다음 줄로 넘기기" },
     { L"The old line slides up and out as the new one comes up from below. Off, lines change in place.", L"Старий рядок їде вгору й зникає, новий з'являється знизу. Вимкнено: рядки змінюються на місці.", L"Старая строка уезжает вверх и исчезает, новая появляется снизу. Выключено: строки меняются на месте.", L"Die alte Zeile gleitet nach oben hinaus, die neue kommt von unten. Aus: Zeilen wechseln an Ort und Stelle.", L"पुरानी पंक्ति ऊपर खिसककर गायब होती है, नई नीचे से आती है। बंद: पंक्तियाँ वहीं बदलती हैं।", L"旧行向上滑出，新行从下方出现。关闭时，歌词原地切换。", L"舊行向上滑出，新行從下方出現。關閉時，歌詞原地切換。", L"La línea anterior sube y desaparece mientras la nueva llega desde abajo. Desactivado: cambian en su sitio.", L"L'ancienne ligne glisse vers le haut et disparaît, la nouvelle arrive par le bas. Désactivé : elles changent sur place.", L"A linha antiga sobe e some enquanto a nova vem de baixo. Desligado: as linhas mudam no lugar.", L"La riga vecchia scorre in alto e sparisce mentre la nuova arriva dal basso. Disattivato: cambiano sul posto.", L"Stara linia wyjeżdża w górę, nowa wjeżdża od dołu. Wyłączone: linie zmieniają się w miejscu.", L"Eski satır yukarı kayıp kaybolur, yenisi aşağıdan gelir. Kapalı: satırlar yerinde değişir.", L"古い行が上へ消え、新しい行が下から現れます。オフ：その場で切り替わります。", L"이전 줄은 위로 사라지고 새 줄이 아래에서 올라옵니다. 끄면 그 자리에서 바뀝니다." },
     { L"Up to 1600 for a wide or big monitor; a long line scrolls in whatever room it has.", L"До 1600 для широкого чи великого монітора; довгий рядок прокручується в доступному місці.", L"До 1600 для широкого или большого монитора; длинная строка прокручивается в доступном месте.", L"Bis 1600 für einen breiten oder großen Monitor; eine lange Zeile scrollt im vorhandenen Platz.", L"चौड़े या बड़े मॉनिटर के लिए 1600 तक; लंबी पंक्ति उपलब्ध जगह में स्क्रॉल होती है।", L"宽屏或大显示器可设到 1600；过长的一行会在可用空间内滚动。", L"寬螢幕或大顯示器可設到 1600；過長的一行會在可用空間內捲動。", L"Hasta 1600 para un monitor ancho o grande; una línea larga se desplaza en el espacio que tenga.", L"Jusqu'à 1600 pour un écran large ou grand ; une ligne longue défile dans la place disponible.", L"Até 1600 para um monitor largo ou grande; uma linha longa rola no espaço que tiver.", L"Fino a 1600 per un monitor largo o grande; una riga lunga scorre nello spazio disponibile.", L"Do 1600 dla szerokiego lub dużego monitora; długa linia przewija się w dostępnym miejscu.", L"Geniş ya da büyük monitör için 1600'e kadar; uzun satır kalan alanda kayar.", L"ワイドや大型モニター向けに最大 1600。長い行は空いた幅でスクロールします。", L"넓거나 큰 모니터용으로 최대 1600. 긴 줄은 남은 공간에서 스크롤됩니다." },
+    { L"What you changed here is only a preview until it's saved. Save it before closing?", L"Зміни тут — лише попередній перегляд, доки їх не збережено. Зберегти перед закриттям?", L"Изменения здесь — лишь предпросмотр, пока их не сохранили. Сохранить перед закрытием?", L"Was Sie hier geändert haben, ist nur eine Vorschau, bis es gespeichert ist. Vor dem Schließen speichern?", L"यहाँ के बदलाव सहेजे जाने तक केवल पूर्वावलोकन हैं। बंद करने से पहले सहेजें?", L"此处的更改在保存前只是预览。关闭前要保存吗？", L"此處的變更在儲存前只是預覽。關閉前要儲存嗎？", L"Lo que cambiaste aquí es solo una vista previa hasta guardarlo. ¿Guardar antes de cerrar?", L"Ce que vous avez changé ici n'est qu'un aperçu tant que ce n'est pas enregistré. Enregistrer avant de fermer ?", L"O que você mudou aqui é só uma prévia até ser salvo. Salvar antes de fechar?", L"Ciò che hai cambiato qui è solo un'anteprima finché non lo salvi. Salvare prima di chiudere?", L"To, co tu zmieniono, jest tylko podglądem, dopóki nie zostanie zapisane. Zapisać przed zamknięciem?", L"Burada değiştirdikleriniz kaydedilene kadar yalnızca önizlemedir. Kapatmadan önce kaydedilsin mi?", L"ここでの変更は保存するまでプレビューにすぎません。閉じる前に保存しますか？", L"여기서 바꾼 내용은 저장하기 전까지 미리 보기일 뿐입니다. 닫기 전에 저장할까요?" },
+    { L"Save and close", L"Зберегти й закрити", L"Сохранить и закрыть", L"Speichern und schließen", L"सहेजें और बंद करें", L"保存并关闭", L"儲存並關閉", L"Guardar y cerrar", L"Enregistrer et fermer", L"Salvar e fechar", L"Salva e chiudi", L"Zapisz i zamknij", L"Kaydet ve kapat", L"保存して閉じる", L"저장 후 닫기" },
+    { L"Discard", L"Відкинути", L"Отменить изменения", L"Verwerfen", L"हटाएँ", L"放弃", L"捨棄", L"Descartar", L"Abandonner", L"Descartar", L"Scarta", L"Odrzuć", L"Vazgeç", L"破棄", L"삭제" },
+    { L"Cancel", L"Скасувати", L"Отмена", L"Abbrechen", L"रद्द करें", L"取消", L"取消", L"Cancelar", L"Annuler", L"Cancelar", L"Annulla", L"Anuluj", L"İptal", L"キャンセル", L"취소" },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
@@ -33300,6 +33324,101 @@ static wuxc::Grid MakeScrollFade(ScrollFade& f, bool atTop) {
     return f.host;
 }
 
+// Closing with unsaved changes: a dialog in the window's own look (Windows 11's
+// dialog: a dimmed window, a card, a bar of buttons) instead of a message box.
+// Save and close, discard and close, or stay. Esc stays, Enter saves.
+static bool s_closeDialogOpen = false;
+static void ShowUnsavedChangesDialog(HWND h) {
+    if (!s_root || s_closeDialogOpen) return;
+    s_closeDialogOpen = true;
+    wuxc::Grid overlay;
+    overlay.Background(Brush(0x4D, 0, 0, 0));
+    wuxc::Grid::SetRowSpan(overlay, 16);
+    wuxc::Grid::SetColumnSpan(overlay, 16);
+    auto weakOverlay = winrt::make_weak(overlay);
+    auto close = [weakOverlay]() {
+        s_closeDialogOpen = false;
+        if (auto o = weakOverlay.get())
+            if (s_root) { uint32_t at = 0; if (s_root.Children().IndexOf(o, at)) s_root.Children().RemoveAt(at); }
+    };
+    auto leave = [close, h]() {   // close the window; nothing left to ask about
+        close();
+        g_settingsDraftDirty = false;
+        PostMessageW(h, WM_CLOSE, 0, 0);
+    };
+
+    wuxc::Border card;
+    card.Width(440);
+    card.HorizontalAlignment(wux::HorizontalAlignment::Center);
+    card.VerticalAlignment(wux::VerticalAlignment::Center);
+    card.CornerRadius(wux::CornerRadius{ 8, 8, 8, 8 });
+    card.Background(s_light ? Brush(255, 255, 255, 255) : Brush(255, 43, 43, 43));
+    card.BorderBrush(s_light ? Brush(0x29, 0, 0, 0) : Brush(0x33, 255, 255, 255));
+    card.BorderThickness(wux::Thickness{ 1, 1, 1, 1 });
+    wuxc::StackPanel inside;
+    wuxc::StackPanel words;
+    words.Padding(wux::Thickness{ 24, 24, 24, 24 });
+    words.Spacing(12);
+    wuxc::TextBlock title;
+    title.Text(winrt::hstring{ Loc(L"Unsaved changes") });
+    title.FontSize(20);
+    title.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
+    wuxc::TextBlock body;
+    body.Text(winrt::hstring{ Loc(L"What you changed here is only a preview until it's saved. Save it before closing?") });
+    body.TextWrapping(wux::TextWrapping::Wrap);
+    words.Children().Append(title);
+    words.Children().Append(body);
+    inside.Children().Append(words);
+
+    wuxc::Grid bar;   // the buttons, on the darker strip along the bottom
+    bar.Padding(wux::Thickness{ 24, 24, 24, 24 });
+    bar.Background(s_light ? Brush(255, 243, 243, 243) : Brush(255, 32, 32, 32));
+    bar.CornerRadius(wux::CornerRadius{ 0, 0, 8, 8 });
+    bar.BorderBrush(s_light ? Brush(0x0F, 0, 0, 0) : Brush(0x15, 255, 255, 255));
+    bar.BorderThickness(wux::Thickness{ 0, 1, 0, 0 });
+    bar.ColumnSpacing(8);
+    auto button = [&](const wchar_t* label, bool accent, std::function<void()> onClick) {
+        wuxc::Button b;
+        if (accent) StyleAccentButton(b); else StyleButton(b);
+        SetButtonLabel(b, Loc(label));
+        b.HorizontalAlignment(wux::HorizontalAlignment::Stretch);
+        b.Click([onClick](auto const&, auto const&) { onClick(); });
+        wuxc::ColumnDefinition c;
+        c.Width(wux::GridLength{ 1.0, wux::GridUnitType::Star });
+        bar.ColumnDefinitions().Append(c);
+        wuxc::Grid::SetColumn(b, (int)bar.Children().Size());
+        bar.Children().Append(b);
+        return b;
+    };
+    auto save = [leave]() { if (SaveSettingsNow()) leave(); };
+    auto saveBtn = button(L"Save and close", true, save);
+    button(L"Discard", false, leave);
+    button(L"Cancel", false, close);
+    inside.Children().Append(bar);
+    card.Child(inside);
+    overlay.Children().Append(card);
+    overlay.KeyDown([close, save](auto const&, wux::Input::KeyRoutedEventArgs const& e) {
+        if (e.Key() == winrt::Windows::System::VirtualKey::Escape) { e.Handled(true); close(); }
+        else if (e.Key() == winrt::Windows::System::VirtualKey::Enter) { e.Handled(true); save(); }
+    });
+    s_root.Children().Append(overlay);
+    saveBtn.Focus(wux::FocusState::Programmatic);
+
+    // In like Windows' dialogs: from a touch larger, fading in.
+    wuxm::ScaleTransform grow;
+    grow.CenterX(220);
+    grow.ScaleX(1.04);
+    grow.ScaleY(1.04);
+    card.RenderTransform(grow);
+    card.Opacity(0);
+    overlay.Opacity(0);
+    AnimateTo(grow, L"ScaleX", 1.0, 200);
+    AnimateTo(grow, L"ScaleY", 1.0, 200);
+    AnimateTo(card, L"Opacity", 1.0, 150);
+    AnimateTo(overlay, L"Opacity", 1.0, 150);
+    card.SizeChanged([grow](auto const&, wux::SizeChangedEventArgs const& e) { grow.CenterY(e.NewSize().Height / 2); });
+}
+
 COLD_UNOPTIMIZED static void BuildUi() {
     using winrt::box_value;
     using winrt::hstring;
@@ -33847,16 +33966,8 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_CLOSE:
             if (g_unloading) { DestroyWindow(h); return 0; }
             if (g_settingsDraftDirty.load() && HasUnsavedSettings()) {
-                int choice = MessageBoxW(h,
-                    Loc(L"Changes made here are a live preview until you save them. "
-                        L"Closing now will discard them.\n\nTo keep them, click "
-                        L"\"Save\" first, or the copy button and paste "
-                        L"that into Windhawk's settings for this mod.\n\n"
-                        L"Close and discard the changes?"
-                    ).c_str(),
-                    Loc(L"Unsaved changes").c_str(),
-                    MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2);
-                if (choice != IDYES) return 0;
+                ShowUnsavedChangesDialog(h);
+                return 0;
             }
             g_settingsDraftDirty = false;
             try { if (s_applyTimer) s_applyTimer.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -33877,6 +33988,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             s_navPillAnim = nullptr;
             s_pageFade = nullptr;
             s_root = nullptr;
+            s_closeDialogOpen = false;
             s_pageScroll = nullptr;
             s_island = nullptr;
             s_hostWnd = nullptr;
