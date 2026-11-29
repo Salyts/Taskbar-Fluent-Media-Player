@@ -30273,8 +30273,8 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
     outer.Visibility(wux::Visibility::Collapsed);
 
     wuxc::Grid root;
-    root.ColumnSpacing(28);
-    for (double share : { 0.92, 1.0 }) {   // the square's column a little narrower than the presets'
+    root.ColumnSpacing(24);
+    for (double share : { 0.85, 1.0 }) {   // the square's column a little narrower than the presets'
         wuxc::ColumnDefinition col;
         col.Width(wux::GridLength{ share, wux::GridUnitType::Star });
         root.ColumnDefinitions().Append(col);
@@ -30537,8 +30537,9 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
                 badge.Child(x);
                 badge.Visibility(wux::Visibility::Collapsed);
                 wuxc::ToolTipService::SetToolTip(badge, winrt::box_value(hstring{ Loc(L"Remove the middle color") }));
-                badge.Tapped([st](auto const&, wux::Input::TappedRoutedEventArgs const& e) {
+                badge.Tapped([st](auto const& s, wux::Input::TappedRoutedEventArgs const& e) {
                     e.Handled(true);   // not a pick of the handle under it
+                    s.template as<wux::UIElement>().Visibility(wux::Visibility::Collapsed);   // or it's still up when a middle comes back
                     RemoveMiddleColor(*st);
                 });
                 ringAndBadge.Children().Append(badge);
@@ -30562,15 +30563,23 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
             add.VerticalAlignment(wux::VerticalAlignment::Top);
             add.Margin(wux::Thickness{ 0, 9, 0, 0 });
             wuxc::Border circle;
-            circle.Width(34);
-            circle.Height(34);
-            circle.CornerRadius(wux::CornerRadius{ 17, 17, 17, 17 });
+            circle.Width(35);   // odd, like the "+" bars, so they sit dead center
+            circle.Height(35);
+            circle.CornerRadius(wux::CornerRadius{ 17.5, 17.5, 17.5, 17.5 });
             circle.Background(s_light ? Brush(0x0F, 0, 0, 0) : Brush(0x15, 255, 255, 255));
             circle.BorderBrush(s_light ? Brush(0x40, 0, 0, 0) : Brush(0x55, 255, 255, 255));
             circle.BorderThickness(wux::Thickness{ 1, 1, 1, 1 });
-            wuxc::FontIcon plus;
-            plus.Glyph(L"\uE710");
-            plus.FontSize(12);
+            // Two 1px bars, not the "+" glyph: its width isn't whole pixels, so it sat off center.
+            wuxc::Grid plus;
+            for (bool across : { true, false }) {
+                VizRect bar;
+                bar.Width(across ? 11 : 1);
+                bar.Height(across ? 1 : 11);
+                bar.Fill(s_light ? Brush(0xE4, 0, 0, 0) : Brush(0xFF, 255, 255, 255));
+                bar.HorizontalAlignment(wux::HorizontalAlignment::Center);
+                bar.VerticalAlignment(wux::VerticalAlignment::Center);
+                plus.Children().Append(bar);
+            }
             circle.Child(plus);
             add.Children().Append(circle);
             wuxc::ToolTipService::SetToolTip(add, winrt::box_value(hstring{ Loc(L"Add a middle color") }));
@@ -30601,28 +30610,28 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
             // Wraps instead of clipping when the window is narrow.
             wuxc::VariableSizedWrapGrid row;
             row.Orientation(wuxc::Orientation::Horizontal);
-            row.ItemWidth(66);
+            row.ItemWidth(58);
             for (const wchar_t* pv : rowValues) {
                 if (!pv) break;
                 if (!*pv && !ColorAllowsEmpty(st->key)) continue;  // "match the buttons"
                 if (wcschr(pv, L'>') && !st->gradientAllowed) continue;
                 const std::wstring value = pv;
                 wuxc::Border ring;  // accent ring around the selected preset
-                ring.Width(42);
-                ring.Height(42);
-                ring.CornerRadius(wux::CornerRadius{ 21, 21, 21, 21 });
+                ring.Width(38);
+                ring.Height(38);
+                ring.CornerRadius(wux::CornerRadius{ 19, 19, 19, 19 });
                 ring.BorderThickness(wux::Thickness{ 2, 2, 2, 2 });
                 ring.Padding(wux::Thickness{ 2, 2, 2, 2 });
                 ring.HorizontalAlignment(wux::HorizontalAlignment::Center);
-                ring.Child(MakeColorDot(34, value));
+                ring.Child(MakeColorDot(30, value));
                 wuxc::TextBlock name;
                 name.Text(hstring{ PresetShortName(value) });
-                name.FontSize(12);
+                name.FontSize(11);
                 name.Opacity(0.75);
                 name.TextAlignment(wux::TextAlignment::Center);
                 name.TextTrimming(wux::TextTrimming::CharacterEllipsis);
                 wuxc::StackPanel chip;  // circle with its name under it; the whole thing is the target
-                chip.Width(66);
+                chip.Width(58);
                 chip.Spacing(2);
                 chip.Background(Brush(0, 0, 0, 0));
                 chip.Children().Append(ring);
@@ -30640,28 +30649,28 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
     {
         side.Children().Append(caption(L"Custom color"));
         wuxc::Grid row;   // [dot] [R, G, B or its name] [#hex]
-        row.ColumnSpacing(10);
+        row.ColumnSpacing(8);
         for (auto w : { wux::GridUnitType::Auto, wux::GridUnitType::Star, wux::GridUnitType::Auto }) {
             wuxc::ColumnDefinition col;
             col.Width(wux::GridLength{ 1.0, w });
             row.ColumnDefinitions().Append(col);
         }
-        auto dot = MakeColorDot(40, EditedEnd(*st));
+        auto dot = MakeColorDot(34, EditedEnd(*st));
         st->boxDot = dot;
         // Each box says what it takes, at its right end.
         auto labelled = [](wuxc::TextBox const& tb, const wchar_t* what) {
-            tb.MinHeight(40);
-            tb.FontSize(15);
-            tb.Padding(wux::Thickness{ 12, 0, 46, 0 });
+            tb.MinHeight(36);
+            tb.FontSize(14);
+            tb.Padding(wux::Thickness{ 10, 0, 38, 0 });
             wuxc::Grid holder;
             holder.Children().Append(tb);
             wuxc::TextBlock tag;
             tag.Text(what);
-            tag.FontSize(13);
+            tag.FontSize(11);
             tag.Opacity(0.5);
             tag.HorizontalAlignment(wux::HorizontalAlignment::Right);
             tag.VerticalAlignment(wux::VerticalAlignment::Center);
-            tag.Margin(wux::Thickness{ 0, 0, 12, 0 });
+            tag.Margin(wux::Thickness{ 0, 0, 10, 0 });
             tag.IsHitTestVisible(false);
             holder.Children().Append(tag);
             return std::pair{ holder, tag };
@@ -30696,7 +30705,7 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
         st->hexBox = hex;
         auto [boxHolder, rgbTag] = labelled(box, L"RGB");
         auto [hexHolder, hexTag] = labelled(hex, L"HEX");
-        hexHolder.Width(140);
+        hexHolder.Width(112);
         wuxc::Grid::SetColumn(boxHolder, 1);
         wuxc::Grid::SetColumn(hexHolder, 2);
         st->rgbTag = rgbTag;
