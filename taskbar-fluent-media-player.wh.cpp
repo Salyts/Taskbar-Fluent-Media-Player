@@ -4186,25 +4186,23 @@ COLD_UNOPTIMIZED static void LoadSettings() {
     auto HoverMode = [&Str](const wchar_t* key) -> HoverEffect {
         return ParseSettingChoice(Str(key, L"auto"), HOVER_EFFECTS, HoverEffect::Auto);
     };
-    // Loads one detached widget's independent background "theme" — see
-    // DetachedBackgroundSettings. Shared by all four detached widgets so the
-    // ~11 setting keys per widget aren't hand-duplicated four times over.
-    auto LoadDetachedBg = [&](const wchar_t* typeKey, const wchar_t* colorKey, const wchar_t* color2Key,
-                              const wchar_t* gradColor2Key, const wchar_t* opacityKey, const wchar_t* angleKey,
-                              const wchar_t* balanceKey, const wchar_t* acrylicKey, const wchar_t* micaKey,
-                              const wchar_t* cornerKey, const wchar_t* hoverKey) -> DetachedBackgroundSettings {
+    // Loads one detached part's own background — see DetachedBackgroundSettings.
+    auto LoadDetachedBg = [&](const std::wstring& base) -> DetachedBackgroundSettings {
+        // The settings are "<base>Type", "<base>Color"... for every part.
+        std::wstring name;
+        auto key = [&](const wchar_t* suffix) { name = base + suffix; return name.c_str(); };
         DetachedBackgroundSettings d;
-        d.backgroundType     = ParseSettingChoice(Str(typeKey, L"inherit"), BACKGROUND_TYPES, BackgroundType::Inherit);
-        d.solidColor         = Str(colorKey, L"35 35 35");
-        d.solidColor2        = Str(color2Key, L"35 35 35");
-        d.gradientColor2     = Str(gradColor2Key, L"128 128 128");
-        d.solidOpacity       = Int(opacityKey, 0, 100, 100);
-        d.gradientAngle      = Int(angleKey, 0, 360, 50);
-        d.gradientBalance    = Int(balanceKey, 0, 100, 50);
-        d.acrylicTintOpacity = Int(acrylicKey, 0, 100, 50);
-        d.micaOpacity        = Int(micaKey, 0, 100, 50);
-        ParseCornerRadius(cornerKey, L"10%", d.cornerRadiusTL, d.cornerRadiusTR, d.cornerRadiusBR, d.cornerRadiusBL);
-        d.hoverEffectMode    = HoverMode(hoverKey);
+        d.backgroundType     = ParseSettingChoice(Str(key(L"Type"), L"inherit"), BACKGROUND_TYPES, BackgroundType::Inherit);
+        d.solidColor         = Str(key(L"Color"), L"35 35 35");
+        d.solidColor2        = Str(key(L"Color2"), L"35 35 35");
+        d.gradientColor2     = Str(key(L"GradientColor2"), L"128 128 128");
+        d.solidOpacity       = Int(key(L"Opacity"), 0, 100, 100);
+        d.gradientAngle      = Int(key(L"GradientAngle"), 0, 360, 50);
+        d.gradientBalance    = Int(key(L"GradientBalance"), 0, 100, 50);
+        d.acrylicTintOpacity = Int(key(L"AcrylicOpacity"), 0, 100, 50);
+        d.micaOpacity        = Int(key(L"MicaOpacity"), 0, 100, 50);
+        ParseCornerRadius(key(L"CornerRadius"), L"10%", d.cornerRadiusTL, d.cornerRadiusTR, d.cornerRadiusBR, d.cornerRadiusBL);
+        d.hoverEffectMode    = HoverMode(key(L"HoverEffect"));
         return d;
     };
 
@@ -4309,50 +4307,17 @@ COLD_UNOPTIMIZED static void LoadSettings() {
     g_settings.buttonsDetachedPosition  = ParseSettingChoice(Str(L"MainSettings.MediaButtonsSettings.buttonsDetachedPosition", L"taskbar_left_edge"),
                                                      PLAYER_POSITIONS, PlayerPosition::TaskbarLeftEdge);
     g_settings.buttonsDetachedMonitor   = NormalizeMonitor(Int(L"MainSettings.MediaButtonsSettings.buttonsDetachedMonitor", MONITOR_OFF, 64, 1));
-    g_settings.buttonsDetachedBg = LoadDetachedBg(
-        L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundType",
-        L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundColor",
-        L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundColor2",
-        L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundGradientColor2",
-        L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundOpacity",
-        L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundGradientAngle",
-        L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundGradientBalance",
-        L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundAcrylicOpacity",
-        L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundMicaOpacity",
-        L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundCornerRadius",
-        L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundHoverEffect");
+    g_settings.buttonsDetachedBg = LoadDetachedBg(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackground");
     ParseMargin(L"MainSettings.MediaButtonsSettings.mediaButtonsMargin", L"2 2", g_settings.mediaButtonsLeftMargin, g_settings.mediaButtonsRightMargin);
 
     g_settings.infoDetachedPosition     = ParseSettingChoice(Str(L"MainSettings.TextAreaSetting.infoDetachedPosition", L"taskbar_left_edge"),
                                                      PLAYER_POSITIONS, PlayerPosition::TaskbarLeftEdge);
     g_settings.infoDetachedMonitor      = NormalizeMonitor(Int(L"MainSettings.TextAreaSetting.infoDetachedMonitor", MONITOR_OFF, 64, 1));
-    g_settings.infoDetachedBg = LoadDetachedBg(
-        L"MainSettings.TextAreaSetting.infoDetachedBackgroundType",
-        L"MainSettings.TextAreaSetting.infoDetachedBackgroundColor",
-        L"MainSettings.TextAreaSetting.infoDetachedBackgroundColor2",
-        L"MainSettings.TextAreaSetting.infoDetachedBackgroundGradientColor2",
-        L"MainSettings.TextAreaSetting.infoDetachedBackgroundOpacity",
-        L"MainSettings.TextAreaSetting.infoDetachedBackgroundGradientAngle",
-        L"MainSettings.TextAreaSetting.infoDetachedBackgroundGradientBalance",
-        L"MainSettings.TextAreaSetting.infoDetachedBackgroundAcrylicOpacity",
-        L"MainSettings.TextAreaSetting.infoDetachedBackgroundMicaOpacity",
-        L"MainSettings.TextAreaSetting.infoDetachedBackgroundCornerRadius",
-        L"MainSettings.TextAreaSetting.infoDetachedBackgroundHoverEffect");
+    g_settings.infoDetachedBg = LoadDetachedBg(L"MainSettings.TextAreaSetting.infoDetachedBackground");
     g_settings.albumArtDetachedPosition = ParseSettingChoice(Str(L"MainSettings.AlbumArtSetting.albumArtDetachedPosition", L"taskbar_left_edge"),
                                                      PLAYER_POSITIONS, PlayerPosition::TaskbarLeftEdge);
     g_settings.albumArtDetachedMonitor  = NormalizeMonitor(Int(L"MainSettings.AlbumArtSetting.albumArtDetachedMonitor", MONITOR_OFF, 64, 1));
-    g_settings.albumArtDetachedBg = LoadDetachedBg(
-        L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundType",
-        L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundColor",
-        L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundColor2",
-        L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundGradientColor2",
-        L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundOpacity",
-        L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundGradientAngle",
-        L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundGradientBalance",
-        L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundAcrylicOpacity",
-        L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundMicaOpacity",
-        L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundCornerRadius",
-        L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundHoverEffect");
+    g_settings.albumArtDetachedBg = LoadDetachedBg(L"MainSettings.AlbumArtSetting.albumArtDetachedBackground");
     g_settings.iconStyle            = ParseSettingChoice(Str(L"AppearanceSettings.MediaButtonsStyleSettings.iconStyle", L"fluent_outline"),
                                                          ICON_STYLES, IconStyle::FluentOutline);
     if (g_settings.iconStyle == IconStyle::AsMediaButtons) g_settings.iconStyle = IconStyle::FluentOutline;
@@ -4388,18 +4353,7 @@ COLD_UNOPTIMIZED static void LoadSettings() {
     g_settings.vizDetachedPosition = ParseSettingChoice(Str(L"MainSettings.VisualizerFunctionsSettings.vizDetachedPosition", L"taskbar_left_edge"),
                                                         PLAYER_POSITIONS, PlayerPosition::TaskbarLeftEdge);
     g_settings.vizDetachedMonitor  = NormalizeMonitor(Int(L"MainSettings.VisualizerFunctionsSettings.vizDetachedMonitor", MONITOR_OFF, 64, 1));
-    g_settings.vizDetachedBg = LoadDetachedBg(
-        L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundType",
-        L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundColor",
-        L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundColor2",
-        L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundGradientColor2",
-        L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundOpacity",
-        L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundGradientAngle",
-        L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundGradientBalance",
-        L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundAcrylicOpacity",
-        L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundMicaOpacity",
-        L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundCornerRadius",
-        L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundHoverEffect");
+    g_settings.vizDetachedBg = LoadDetachedBg(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackground");
     g_settings.weatherPosition = ParseSettingChoice(Str(L"MainSettings.WeatherSetting.weatherPosition", L"tray_left"),
                                                         PLAYER_POSITIONS, PlayerPosition::TrayLeft);
     g_settings.weatherMonitor  = NormalizeMonitor(Int(L"MainSettings.WeatherSetting.weatherMonitor", MONITOR_OFF, 64, 1));
@@ -4437,18 +4391,7 @@ COLD_UNOPTIMIZED static void LoadSettings() {
         g_settings.weatherPosition = g_settings.position;
         g_settings.weatherMonitor  = GetEffectiveMonitorSetting();
     }
-    g_settings.weatherBg = LoadDetachedBg(
-        L"MainSettings.WeatherSetting.weatherBackgroundType",
-        L"MainSettings.WeatherSetting.weatherBackgroundColor",
-        L"MainSettings.WeatherSetting.weatherBackgroundColor2",
-        L"MainSettings.WeatherSetting.weatherBackgroundGradientColor2",
-        L"MainSettings.WeatherSetting.weatherBackgroundOpacity",
-        L"MainSettings.WeatherSetting.weatherBackgroundGradientAngle",
-        L"MainSettings.WeatherSetting.weatherBackgroundGradientBalance",
-        L"MainSettings.WeatherSetting.weatherBackgroundAcrylicOpacity",
-        L"MainSettings.WeatherSetting.weatherBackgroundMicaOpacity",
-        L"MainSettings.WeatherSetting.weatherBackgroundCornerRadius",
-        L"MainSettings.WeatherSetting.weatherBackgroundHoverEffect");
+    g_settings.weatherBg = LoadDetachedBg(L"MainSettings.WeatherSetting.weatherBackground");
     g_settings.clockWidgetPosition = ParseSettingChoice(Str(L"MainSettings.ClockWidgetSetting.clockWidgetPosition", L"tray_left"),
                                                         PLAYER_POSITIONS, PlayerPosition::TrayLeft);
     g_settings.clockWidgetMonitor  = NormalizeMonitor(Int(L"MainSettings.ClockWidgetSetting.clockWidgetMonitor", MONITOR_OFF, 64, 1));
@@ -4465,30 +4408,8 @@ COLD_UNOPTIMIZED static void LoadSettings() {
     g_settings.lyricsPosition = ParseSettingChoice(Str(L"MainSettings.LyricsSetting.lyricsPosition", L"tray_left"),
                                                    PLAYER_POSITIONS, PlayerPosition::TrayLeft);
     g_settings.lyricsMonitor  = NormalizeMonitor(Int(L"MainSettings.LyricsSetting.lyricsMonitor", MONITOR_OFF, 64, 1));
-    g_settings.lyricsBg = LoadDetachedBg(
-        L"MainSettings.LyricsSetting.lyricsBackgroundType",
-        L"MainSettings.LyricsSetting.lyricsBackgroundColor",
-        L"MainSettings.LyricsSetting.lyricsBackgroundColor2",
-        L"MainSettings.LyricsSetting.lyricsBackgroundGradientColor2",
-        L"MainSettings.LyricsSetting.lyricsBackgroundOpacity",
-        L"MainSettings.LyricsSetting.lyricsBackgroundGradientAngle",
-        L"MainSettings.LyricsSetting.lyricsBackgroundGradientBalance",
-        L"MainSettings.LyricsSetting.lyricsBackgroundAcrylicOpacity",
-        L"MainSettings.LyricsSetting.lyricsBackgroundMicaOpacity",
-        L"MainSettings.LyricsSetting.lyricsBackgroundCornerRadius",
-        L"MainSettings.LyricsSetting.lyricsBackgroundHoverEffect");
-    g_settings.clockWidgetBg = LoadDetachedBg(
-        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType",
-        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundColor",
-        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundColor2",
-        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientColor2",
-        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundOpacity",
-        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientAngle",
-        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientBalance",
-        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundAcrylicOpacity",
-        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundMicaOpacity",
-        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundCornerRadius",
-        L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundHoverEffect");
+    g_settings.lyricsBg = LoadDetachedBg(L"MainSettings.LyricsSetting.lyricsBackground");
+    g_settings.clockWidgetBg = LoadDetachedBg(L"MainSettings.ClockWidgetSetting.clockWidgetBackground");
     g_settings.vizBandSensitivity[0] = Int(L"MainSettings.VisualizerFunctionsSettings.vizBand1Sensitivity", 0, 300, 100);
     g_settings.vizBandSensitivity[1] = Int(L"MainSettings.VisualizerFunctionsSettings.vizBand2Sensitivity", 0, 300, 100);
     g_settings.vizBandSensitivity[2] = Int(L"MainSettings.VisualizerFunctionsSettings.vizBand3Sensitivity", 0, 300, 100);
