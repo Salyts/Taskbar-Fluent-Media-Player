@@ -192,6 +192,7 @@
 - Explorer could crash on the next mouse move after the mod was updated or turned off, if a copy of the player had been left on a taskbar. Unloading now clears anything of the mod's from every taskbar, and there is never a second player.
 - A media app that took more than a twentieth of a second to answer was treated as an error, so its album art or song details could go missing, and play, skip, repeat or shuffle might not update. This was also in 1.7.0. Slow apps are now waited for, and one that doesn't answer for 10 seconds is given up on.
 - A part moved between panels can't leave an old copy of itself on the taskbar.
+- Layout page: the player can be dropped on either side of a part that shares its spot (before, it was always pushed to the far side of it), and the spot dots move with the boxes while you drag.
 - Turning the mod off or updating it while the mini player's bars were moving, or just after a part moved or the pointer left a grown player, could crash Explorer. Those timers now stop first.
 - The bar-style seek bar no longer redraws while it's hidden, and follows "On battery" like the visualizer.
 - Settings window: Placement mode shows the real default, and Animation speed and Lyrics timing go as far as the mod accepts.

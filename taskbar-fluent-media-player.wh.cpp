@@ -199,7 +199,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - partOrder: "art,info,buttons,viz"
       #! $showIf: {settingsView: full}
       $name: Detached part order
-      $description: "When detached parts share a spot, the order they're placed in: art, info, buttons, viz. The Layout page's drag and drop sets it."
+      $description: "When detached parts share a spot, the order they're placed in: art, info, buttons, viz, weather, clock, lyrics, and player for the player itself (first if not listed). The Layout page's drag and drop sets it."
     - autoSwitchSession: true
       $name: Auto-switch to active media session
       $description: When enabled, the player automatically switches to whichever media session is currently playing. If the active session pauses and another session is already playing, the player will switch to it.
@@ -3207,7 +3207,7 @@ struct ModSettings {
     std::wstring positionValue;         // position and offset as written, for positionPerMonitor
     std::wstring playerOffsetValue;
     std::wstring monitorPositions;      // "1=position|offset;2=..."
-    std::wstring partOrder            = L"art,info,buttons,viz";   // detached parts' placing order
+    std::wstring partOrder            = L"art,info,buttons,viz";   // placing order on a shared spot; "player" may be in it
     bool         autoSwitchSession    = true;
     bool         fullHeightHitArea    = true;
     bool         sidebarEnabled       = true;
@@ -22170,7 +22170,9 @@ static const DetachedPart DETACHED_PART_TABLE[] = {
 };
 static_assert(ARRAYSIZE(DETACHED_PART_TABLE) == ARRAYSIZE(DETACHED_PARTS), "a part missing from one of the lists");
 
-// In "partOrder" first, then the rest.
+// In "partOrder" first, then the rest. Parts sharing a spot line up in the order
+// they go in, and the player is in before this is called: parts listed before
+// "player" (on its spot) go in now, and the player again after them.
 static void InjectAllDetachedContainers() {
     bool done[ARRAYSIZE(DETACHED_PART_TABLE)] = {};
     auto run = [&](size_t i) {
@@ -22182,7 +22184,20 @@ static void InjectAllDetachedContainers() {
                 InjectDetachedWidget(p.build, g_settings.*p.bg, (int)i, g_settings.*p.position, g_settings.*p.monitor, *p.state);
         } catch (...) { Wh_Log(L"InjectAllDetachedContainers: Exception in %s", p.keyword); }
     };
-    for (const auto& kw : SplitCommaList(g_settings.partOrder))
+    const auto order = SplitCommaList(g_settings.partOrder);
+    const auto playerAt = std::find(order.begin(), order.end(), L"player");
+    if (playerAt != order.end() && g_playerGrid) {
+        bool before = false;
+        for (auto kw = order.begin(); kw != playerAt; ++kw)
+            for (size_t i = 0; i < ARRAYSIZE(DETACHED_PART_TABLE); i++) {
+                const DetachedPart& p = DETACHED_PART_TABLE[i];
+                if (*kw != p.keyword || !p.wanted() || g_settings.*p.position != g_settings.position) continue;
+                run(i);
+                before = true;
+            }
+        if (before) InjectPlayerGrid();   // takes the one that's in out first
+    }
+    for (const auto& kw : order)
         for (size_t i = 0; i < ARRAYSIZE(DETACHED_PART_TABLE); i++)
             if (kw == DETACHED_PART_TABLE[i].keyword) run(i);
     for (size_t i = 0; i < ARRAYSIZE(DETACHED_PART_TABLE); i++) run(i);
@@ -31051,16 +31066,15 @@ static_assert(ARRAYSIZE(LP_PART_KEYWORDS) == ARRAYSIZE(LP_PARTS));
 // The order that puts `moved` on `right ? the right : the left` of `besidePart`.
 // False when it can't: the player always goes in first.
 static bool LpOrderFor(const LpSlot& slot, int moved, std::wstring& outOrder) {
-    if (moved == 0 || slot.besidePart < 0) return false;
+    if (slot.besidePart < 0) return false;
     std::vector<int> v = slot.group;
     v.erase(std::remove(v.begin(), v.end(), moved), v.end());
     auto at = std::find(v.begin(), v.end(), slot.besidePart);
     if (at == v.end()) return false;
     v.insert(slot.besideRight ? at + 1 : at, moved);
     if (slot.dir < 0) std::reverse(v.begin(), v.end());
-    if (std::find(v.begin(), v.end(), 0) != v.end() && v.front() != 0) return false;
     std::vector<std::wstring> order;
-    for (int p : v) if (p > 0) order.push_back(LP_PART_KEYWORDS[p]);
+    for (int p : v) order.push_back(p ? LP_PART_KEYWORDS[p] : L"player");
     const std::wstring cur = GetSettingOverride(L"MainSettings.PlayerSetting.partOrder",
         RawFetchStr(L"MainSettings.PlayerSetting.partOrder", L"art,info,buttons,viz"));
     for (const auto& kw : SplitCommaList(cur))
@@ -31493,6 +31507,20 @@ static void LpSetNativeHidden(const std::wstring& key, bool hidden) {
     }
 }
 
+// Where a spot's dot belongs while things are slid aside: with the box it's
+// beside, wherever that is drawn now.
+static double LpDotX(const LpDrag& st, const LpStrip& strip, double x) {
+    auto source = st.source.get();
+    double at = strip.V(x), nearest = 12;
+    for (const auto& mv : strip.movers) {
+        auto el = mv.el.get();
+        if (!el || mv.floats || (source && el == source)) continue;
+        const double d = std::min(std::abs(x - (mv.x + mv.w)), std::abs(x - mv.x));
+        if (d < nearest) { nearest = d; at = x + mv.off; }
+    }
+    return at;
+}
+
 static void LpShowMarkers(LpDrag& st, bool on) {
     for (size_t si = 0; si < st.strips.size(); si++)
         for (size_t k = 0; k < st.strips[si].markers.size(); k++)
@@ -31511,7 +31539,7 @@ static void LpShowMarkers(LpDrag& st, bool on) {
                 }
                 m.Opacity(target ? 1.0 : on ? 0.6 : 0.3);
                 m.Height(4);
-                wuxc::Canvas::SetLeft(m, strip.V(slot.x) - 2);
+                wuxc::Canvas::SetLeft(m, (on ? LpDotX(st, strip, slot.x) : slot.x) - 2);
                 wuxc::Canvas::SetTop(m, strip.height - 6);
             }
     for (auto* z : { &st.attachZone, &st.hiddenZone })
@@ -31608,6 +31636,12 @@ static void LpShowMarkers(LpDrag& st, bool on) {
             if (auto tr = el.RenderTransform().try_as<wuxm::TranslateTransform>()) AnimateTo(tr, L"X", 0.0, 130);
         }
     }
+
+    // The dots again, now that the boxes have their new places.
+    for (auto& strip : st.strips)
+        for (size_t k = 0; k < strip.markers.size() && k < strip.slots.size(); k++)
+            if (auto m = strip.markers[k].get(); m && !strip.slots[k].overlay)
+                wuxc::Canvas::SetLeft(m, (on ? LpDotX(st, strip, strip.slots[k].x) : strip.slots[k].x) - 2);
 
     // The outline: the part's size, in the gap the spot opens, sliding between spots.
     for (size_t si = 0; si < st.strips.size(); si++) {
@@ -32271,8 +32305,6 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
             for (auto* m2 : mates) group.push_back(m2->part);
             const int dir = LpStackDir(ParseSettingChoice(b.value, PLAYER_POSITIONS, PlayerPosition::TrayLeft));
             for (bool right : { false, true }) {
-                // The player goes in first, so nothing can sit on its inner side.
-                if (b.part == 0 && right == (dir < 0)) continue;
                 const double bx = right ? b.x + b.w + 3 : b.x - 3;
                 if (bx < pad || bx > W - pad) continue;
                 LpSlot beside{ b.value, bx, false, b.part, right, group, dir };
