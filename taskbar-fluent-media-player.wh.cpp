@@ -2792,6 +2792,32 @@ static std::vector<std::wstring> SplitCommaList(const std::wstring& s) {
     }
     return out;
 }
+
+// A checklist as the settings window saved it: "<base>.__order" (plus any
+// keyword newer than that order), keeping those whose "<base>.__item.<keyword>"
+// is on. `get(key, fallback)` reads a saved value.
+template <class Get>
+static std::vector<std::wstring> CheckedInOrder(const std::wstring& base, const std::vector<std::wstring>& all, Get const& get) {
+    std::vector<std::wstring> order = SplitCommaList(get(base + L".__order", L""));
+    for (const auto& k : all)
+        if (std::find(order.begin(), order.end(), k) == order.end()) order.push_back(k);
+    std::erase_if(order, [&](const std::wstring& k) { return get(base + L".__item." + k, L"0") == L"0"; });
+    return order;
+}
+
+// A list setting as Windhawk's page has it: entries up to the first empty one,
+// each once. `fmt` is "...[%d]".
+static std::vector<std::wstring> WindhawkList(const wchar_t* fmt, int max) {
+    std::vector<std::wstring> out;
+    for (int i = 0; i < max; i++) {
+        PCWSTR p = Wh_GetStringSetting(fmt, i);
+        const std::wstring v = p ? p : L"";
+        Wh_FreeStringSetting(p);
+        if (v.empty()) break;
+        if (std::find(out.begin(), out.end(), v) == out.end()) out.push_back(v);
+    }
+    return out;
+}
 static std::wstring JoinCommaList(const std::vector<std::wstring>& v) {
     std::wstring out;
     std::vector<std::wstring> seen;
@@ -3526,13 +3552,18 @@ static std::chrono::milliseconds AnimMs(int ms) {
     return std::chrono::milliseconds(std::max(1, ms * 100 / speed));
 }
 
-static void ParseTwoInts(const std::wstring& s, int& a, int& b) {
-    size_t sp = s.find(L' ');
-    if (sp == std::wstring::npos) return;
+// "a b", or one number for both. False when it's neither (a may be set already).
+static bool ParsePair(const std::wstring& s, int& a, int& b) {
     try {
+        const size_t sp = s.find(L' ');
         a = std::stoi(s.substr(0, sp));
-        b = std::stoi(s.substr(sp + 1));
-    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        b = sp == std::wstring::npos ? a : std::stoi(s.substr(sp + 1));
+        return true;
+    } catch (...) { return false; }
+}
+// Two numbers only: a single one is left alone.
+static void ParseTwoInts(const std::wstring& s, int& a, int& b) {
+    if (s.find(L' ') != std::wstring::npos) ParsePair(s, a, b);
 }
 
 // Every command sent to the media session. The values are this mod's own (logged
@@ -4112,27 +4143,7 @@ COLD_UNOPTIMIZED static void LoadSettings() {
         return GetIndexedSettingOverrideAware(fmt, i);
     };
     auto ParseMargin = [&Str](const wchar_t* key, const wchar_t* def, int& left, int& right) {
-        std::wstring val = Str(key, def);
-        try {
-            size_t space = val.find(L' ');
-            if (space != std::wstring::npos) {
-                left  = std::stoi(val.substr(0, space));
-                right = std::stoi(val.substr(space + 1));
-            } else if (!val.empty()) {
-                left = right = std::stoi(val);
-            }
-        } catch (...) {
-            std::wstring d(def);
-            size_t space = d.find(L' ');
-            try {
-                if (space != std::wstring::npos) {
-                    left  = std::stoi(d.substr(0, space));
-                    right = std::stoi(d.substr(space + 1));
-                } else {
-                    left = right = std::stoi(d);
-                }
-            } catch (...) { left = right = 0; }
-        }
+        if (!ParsePair(Str(key, def), left, right) && !ParsePair(def, left, right)) left = right = 0;
     };
     // Pixels, or "N%" of the shorter side, kept as -N (see CornerPx).
     auto ParseCornerRadius = [&Str](const wchar_t* key, const wchar_t* def, double& tl, double& tr, double& br, double& bl) {
@@ -4535,66 +4546,40 @@ COLD_UNOPTIMIZED static void LoadSettings() {
     g_settings.playerRightDoubleClick   = L"none";
     g_settings.playerMiddleDoubleClick  = L"none";
 
-    for (int i = 0; i < 20; i++) {
-        std::wstring object = IdxStr(L"BehaviorSettings.ClickActionSettings[%d].object", i);
-        std::wstring click  = IdxStr(L"BehaviorSettings.ClickActionSettings[%d].click", i);
-        std::wstring action = IdxStr(L"BehaviorSettings.ClickActionSettings[%d].action", i);
-
-        if (object.empty() || click.empty() || action.empty()) {
-            break;
+    // Each "object, click, action" rule, up to the first incomplete one.
+    auto ForEachRule = [&](const std::wstring& list, auto&& apply) {
+        for (int i = 0; i < 20; i++) {
+            const std::wstring object = IdxStr((list + L"[%d].object").c_str(), i);
+            const std::wstring click  = IdxStr((list + L"[%d].click").c_str(), i);
+            const std::wstring action = IdxStr((list + L"[%d].action").c_str(), i);
+            if (object.empty() || click.empty() || action.empty()) break;
+            if (object != L"none" && click != L"none") apply(object, click, action);
         }
-
-        if (object.empty()) object = L"none";
-        if (click.empty()) click = L"none";
-        if (action.empty()) action = L"none";
-
-        if (object == L"none" || click == L"none") {
-            continue;
+    };
+    ForEachRule(L"BehaviorSettings.ClickActionSettings", [](const std::wstring& object, const std::wstring& click, const std::wstring& action) {
+        static const struct { const wchar_t* click; std::wstring ModSettings::* art; std::wstring ModSettings::* player; } CLICKS[] = {
+            { L"left_click",          &ModSettings::albumArtLeftClick,         &ModSettings::playerLeftClick },
+            { L"right_click",         &ModSettings::albumArtRightClick,        &ModSettings::playerRightClick },
+            { L"middle_click",        &ModSettings::albumArtMiddleClick,       &ModSettings::playerMiddleClick },
+            { L"left_double_click",   &ModSettings::albumArtLeftDoubleClick,   &ModSettings::playerLeftDoubleClick },
+            { L"right_double_click",  &ModSettings::albumArtRightDoubleClick,  &ModSettings::playerRightDoubleClick },
+            { L"middle_double_click", &ModSettings::albumArtMiddleDoubleClick, &ModSettings::playerMiddleDoubleClick },
+        };
+        for (const auto& c : CLICKS) {
+            if (click != c.click) continue;
+            if (object == L"album_art") g_settings.*c.art = action;
+            else if (object == L"player") g_settings.*c.player = action;
         }
-
-        if (object == L"album_art") {
-            if (click == L"left_click") g_settings.albumArtLeftClick = action;
-            else if (click == L"right_click") g_settings.albumArtRightClick = action;
-            else if (click == L"middle_click") g_settings.albumArtMiddleClick = action;
-            else if (click == L"left_double_click") g_settings.albumArtLeftDoubleClick = action;
-            else if (click == L"right_double_click") g_settings.albumArtRightDoubleClick = action;
-            else if (click == L"middle_double_click") g_settings.albumArtMiddleDoubleClick = action;
-        } else if (object == L"player") {
-            if (click == L"left_click") g_settings.playerLeftClick = action;
-            else if (click == L"right_click") g_settings.playerRightClick = action;
-            else if (click == L"middle_click") g_settings.playerMiddleClick = action;
-            else if (click == L"left_double_click") g_settings.playerLeftDoubleClick = action;
-            else if (click == L"right_double_click") g_settings.playerRightDoubleClick = action;
-            else if (click == L"middle_double_click") g_settings.playerMiddleDoubleClick = action;
-        }
-    }
+    });
 
     g_settings.albumArtWheelAction = L"none";
     g_settings.playerWheelAction   = L"none";
 
-    for (int i = 0; i < 20; i++) {
-        std::wstring object = IdxStr(L"BehaviorSettings.MouseWheelActionSettings[%d].object", i);
-        std::wstring click  = IdxStr(L"BehaviorSettings.MouseWheelActionSettings[%d].click", i);
-        std::wstring action = IdxStr(L"BehaviorSettings.MouseWheelActionSettings[%d].action", i);
-
-        if (object.empty() || click.empty() || action.empty()) {
-            break;
-        }
-
-        if (object.empty()) object = L"none";
-        if (click.empty()) click = L"none";
-        if (action.empty()) action = L"none";
-
-        if (object == L"none" || click == L"none") {
-            continue;
-        }
-
-        if (object == L"album_art" && click == L"mouse_wheel") {
-            g_settings.albumArtWheelAction = action;
-        } else if (object == L"player" && click == L"mouse_wheel") {
-            g_settings.playerWheelAction = action;
-        }
-    }
+    ForEachRule(L"BehaviorSettings.MouseWheelActionSettings", [](const std::wstring& object, const std::wstring& click, const std::wstring& action) {
+        if (click != L"mouse_wheel") return;
+        if (object == L"album_art") g_settings.albumArtWheelAction = action;
+        else if (object == L"player") g_settings.playerWheelAction = action;
+    });
     g_settings.idleHideSeconds      = std::max(IntRaw(L"BehaviorSettings.idleHideSeconds"), 0);
     g_settings.playerHoverEffectMode = HoverMode(L"AppearanceSettings.BackgroundStyleSettings.enablePlayerHoverEffect");
     g_settings.mediaButtonsHoverEffectMode = HoverMode(L"AppearanceSettings.BackgroundStyleSettings.enableMediaButtonsHoverEffect");
@@ -4608,41 +4593,13 @@ COLD_UNOPTIMIZED static void LoadSettings() {
     g_settings.contextMenuIconStyle    = ParseSettingChoice(Str(L"ContextMenuSettings.contextMenuIconStyle", L"as_media_buttons"),
                                                             ICON_STYLES, IconStyle::AsMediaButtons);
     {
-        g_settings.contextMenuItems.clear();
-        const auto& defaultItems = CONTEXT_MENU_KEYWORDS;
+        const std::vector<std::wstring> all(std::begin(CONTEXT_MENU_KEYWORDS), std::end(CONTEXT_MENU_KEYWORDS));
         if (HasOverridePrefix(L"ContextMenuSettings.contextMenuItems.__item.")) {
-            // A custom order from the Settings Viewer's reorder arrows (see
-            // GetChecklistOrder) takes priority over the fixed pool order so
-            // the taskbar's actual menu matches what was arranged on screen.
-            std::wstring savedOrder = OverrideStr(L"ContextMenuSettings.contextMenuItems.__order", L"");
-            std::vector<std::wstring> order = savedOrder.empty() ? std::vector<std::wstring>() : SplitCommaList(savedOrder);
-            // Same gap as the media-buttons block below - keep both in sync.
-            for (auto* item : defaultItems) {
-                if (std::find(order.begin(), order.end(), std::wstring(item)) == order.end())
-                    order.push_back(item);
-            }
-            for (auto& item : order) {
-                std::wstring key = L"ContextMenuSettings.contextMenuItems.__item." + item;
-                if (OverrideStr(key, L"0") != L"0")
-                    g_settings.contextMenuItems.push_back(item);
-            }
+            // The order arranged in the settings window.
+            g_settings.contextMenuItems = CheckedInOrder(L"ContextMenuSettings.contextMenuItems", all, OverrideStr);
         } else {
-            bool hasAny = false;
-            std::set<std::wstring> seen;
-            for (int i = 0; i < 20; i++) {
-                PCWSTR p = Wh_GetStringSetting(L"ContextMenuSettings.contextMenuItems[%d]", i);
-                if (!p || !*p) { Wh_FreeStringSetting(p); break; }
-                std::wstring s(p);
-                Wh_FreeStringSetting(p);
-                if (seen.insert(s).second) {
-                    g_settings.contextMenuItems.push_back(s);
-                    hasAny = true;
-                }
-            }
-            if (!hasAny) {
-                for (auto& d : defaultItems)
-                    g_settings.contextMenuItems.push_back(d);
-            }
+            g_settings.contextMenuItems = WindhawkList(L"ContextMenuSettings.contextMenuItems[%d]", 20);
+            if (g_settings.contextMenuItems.empty()) g_settings.contextMenuItems = all;
         }
         bool named = false;
         for (auto* k : CONTEXT_MENU_MOD_ITEMS)
@@ -4657,48 +4614,20 @@ COLD_UNOPTIMIZED static void LoadSettings() {
         g_mediaButtons.clear();
         std::set<MediaButtonType> seen;
 
+        std::vector<std::wstring> keywords;
         if (HasOverridePrefix(L"MainSettings.MediaButtonsSettings.mediaButtons.__item.")) {
-            // An order from the reorder arrows wins over the default button order.
-            std::wstring savedOrder = OverrideStr(L"MainSettings.MediaButtonsSettings.mediaButtons.__order", L"");
-            std::vector<std::wstring> order = savedOrder.empty() ? std::vector<std::wstring>() : SplitCommaList(savedOrder);
-            // The saved order can lack a keyword (it was seeded from the first saved
-            // list), and then turning that button on did nothing. Append the missing
-            // known keywords, like GetChecklistOrder does.
-            for (const auto& def : g_mediaButtonDefinitions) {
-                if (std::find(order.begin(), order.end(), def.keyword) == order.end())
-                    order.push_back(def.keyword);
-            }
-            for (auto& kw : order) {
-                std::wstring key = L"MainSettings.MediaButtonsSettings.mediaButtons.__item." + kw;
-                if (OverrideStr(key, L"0") != L"0") {
-                    for (const auto& def : g_mediaButtonDefinitions) {
-                        if (def.keyword == kw && seen.insert(def.type).second) {
-                            g_mediaButtons.push_back({def.type, def.cmd});
-                            break;
-                        }
-                    }
-                }
-            }
+            // The order arranged in the settings window.
+            std::vector<std::wstring> all;
+            for (const auto& def : g_mediaButtonDefinitions) all.push_back(def.keyword);
+            keywords = CheckedInOrder(L"MainSettings.MediaButtonsSettings.mediaButtons", all, OverrideStr);
         } else {
-            for (int i = 0; i < 10; i++) {
-                try {
-                    PCWSTR itemStr = Wh_GetStringSetting(L"MainSettings.MediaButtonsSettings.mediaButtons[%d]", i);
-                    if (!itemStr || !*itemStr) {
-                        Wh_FreeStringSetting(itemStr);
-                        break;
-                    }
-
-                    std::wstring keyword(itemStr);
-                    Wh_FreeStringSetting(itemStr);
-
-                    for (const auto& def : g_mediaButtonDefinitions) {
-                        if (def.keyword == keyword && seen.insert(def.type).second) {
-                            g_mediaButtons.push_back({def.type, def.cmd});
-                            break;
-                        }
-                    }
-                } catch (...) {
-                    Wh_Log(L"LoadSettings: Exception parsing media button at index %d", i);
+            keywords = WindhawkList(L"MainSettings.MediaButtonsSettings.mediaButtons[%d]", 10);
+        }
+        for (const auto& kw : keywords) {
+            for (const auto& def : g_mediaButtonDefinitions) {
+                if (def.keyword == kw && seen.insert(def.type).second) {
+                    g_mediaButtons.push_back({def.type, def.cmd});
+                    break;
                 }
             }
         }
@@ -5175,6 +5104,19 @@ static std::chrono::steady_clock::time_point g_lastMediaTime = std::chrono::stea
 
 static void SwitchMediaSession();
 
+// Asks the session for a repeat mode; the player shows it once it's taken.
+template <class Session>
+static void SetRepeatMode(Session const& session, RepeatMode to) {
+    using Mode = winrt::Windows::Media::MediaPlaybackAutoRepeatMode;
+    try {
+        const Mode mode = to == RepeatMode::All ? Mode::List : to == RepeatMode::One ? Mode::Track : Mode::None;
+        if (AwaitOrCancel(session.TryChangeAutoRepeatModeAsync(mode))) {
+            g_repeatMode = to;
+            DispatchMediaUpdate();
+        }
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+}
+
 static void SendMediaCommandAsync(MediaCommand cmd) {
     SpawnTrackedWorker([cmd]() {
         if (g_unloading) return;
@@ -5250,61 +5192,18 @@ static void SendMediaCommandAsync(MediaCommand cmd) {
                             }
                         } catch (...) { LOG_IGNORED_EXCEPTION(); }
                         break;
-                    case MediaCommand::Repeat:
-                        try {
-                            RepeatMode current = g_repeatMode.load();
-                            winrt::Windows::Media::MediaPlaybackAutoRepeatMode mode;
-                            RepeatMode next;
-
-                            switch (current) {
-                                case RepeatMode::Off:
-                                    mode = winrt::Windows::Media::MediaPlaybackAutoRepeatMode::List;
-                                    next = RepeatMode::All;
-                                    break;
-                                case RepeatMode::All:
-                                    mode = winrt::Windows::Media::MediaPlaybackAutoRepeatMode::Track;
-                                    next = RepeatMode::One;
-                                    break;
-                                case RepeatMode::One:
-                                default:
-                                    mode = winrt::Windows::Media::MediaPlaybackAutoRepeatMode::None;
-                                    next = RepeatMode::Off;
-                                    break;
-                            }
-
-                            if (AwaitOrCancel(session.TryChangeAutoRepeatModeAsync(mode))) {
-                                g_repeatMode = next;
-                                DispatchMediaUpdate();
-                            }
-                        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+                    case MediaCommand::Repeat: {   // the next of off, all, one
+                        const RepeatMode now = g_repeatMode.load();
+                        SetRepeatMode(session, now == RepeatMode::Off ? RepeatMode::All :
+                                               now == RepeatMode::All ? RepeatMode::One : RepeatMode::Off);
                         break;
+                    }
                     case MediaCommand::SwitchSessions:
                         SwitchMediaSession();
                         break;
-                    case MediaCommand::RepeatOff:
-                        try {
-                            if (AwaitOrCancel(session.TryChangeAutoRepeatModeAsync(winrt::Windows::Media::MediaPlaybackAutoRepeatMode::None))) {
-                                g_repeatMode = RepeatMode::Off;
-                                DispatchMediaUpdate();
-                            }
-                        } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                        break;
-                    case MediaCommand::RepeatAll:
-                        try {
-                            if (AwaitOrCancel(session.TryChangeAutoRepeatModeAsync(winrt::Windows::Media::MediaPlaybackAutoRepeatMode::List))) {
-                                g_repeatMode = RepeatMode::All;
-                                DispatchMediaUpdate();
-                            }
-                        } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                        break;
-                    case MediaCommand::RepeatOne:
-                        try {
-                            if (AwaitOrCancel(session.TryChangeAutoRepeatModeAsync(winrt::Windows::Media::MediaPlaybackAutoRepeatMode::Track))) {
-                                g_repeatMode = RepeatMode::One;
-                                DispatchMediaUpdate();
-                            }
-                        } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                        break;
+                    case MediaCommand::RepeatOff: SetRepeatMode(session, RepeatMode::Off); break;
+                    case MediaCommand::RepeatAll: SetRepeatMode(session, RepeatMode::All); break;
+                    case MediaCommand::RepeatOne: SetRepeatMode(session, RepeatMode::One); break;
                 }
             }
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -5427,6 +5326,17 @@ static std::mutex g_appIdProcessMtx;
 static std::unordered_map<std::wstring, AppIdProcessCacheEntry> g_appIdProcessCache;
 static constexpr ULONGLONG APP_ID_PROCESS_RETRY_MS = 30000;
 
+// A process's exe path, or empty when it can't be asked.
+static std::wstring ProcessImagePath(DWORD pid) {
+    wchar_t path[MAX_PATH]{};
+    if (HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
+        DWORD size = MAX_PATH;
+        QueryFullProcessImageNameW(process, 0, path, &size);
+        CloseHandle(process);
+    }
+    return path;
+}
+
 static std::wstring ProcessStemForAppId(const std::wstring& appLower) {
     const ULONGLONG now = GetTickCount64();
     {
@@ -5448,10 +5358,7 @@ static std::wstring ProcessStemForAppId(const std::wstring& appLower) {
 
     std::wstring stem;
     if (ctx.pid) {
-        wchar_t path[MAX_PATH]{};
-        HANDLE hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, ctx.pid);
-        if (hProc) { DWORD sz = MAX_PATH; QueryFullProcessImageNameW(hProc, 0, path, &sz); CloseHandle(hProc); }
-        stem = ToLowerCopy(PathFileStem(path));
+        stem = ToLowerCopy(PathFileStem(ProcessImagePath(ctx.pid)));
     }
     std::lock_guard<std::mutex> lk(g_appIdProcessMtx);
     g_appIdProcessCache[appLower] = { stem, now };
@@ -5537,13 +5444,7 @@ static bool AppIdMatchesProcess(const std::wstring& appUserModelId, HWND hWnd, D
         return true;
     }
 
-    wchar_t procPath[MAX_PATH] = {};
-    HANDLE hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (hProc) {
-        DWORD sz = MAX_PATH;
-        QueryFullProcessImageNameW(hProc, 0, procPath, &sz);
-        CloseHandle(hProc);
-    }
+    const std::wstring procPath = ProcessImagePath(pid);
     if (outProcPath) *outProcPath = procPath;
 
     std::wstring procLower = ToLowerCopy(PathFileStem(procPath));
@@ -5682,7 +5583,8 @@ static std::vector<BYTE> FetchAppIconBytes(const std::wstring& appUserModelId, i
                 if (SendMessageTimeoutW(w, WM_GETICON, size, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 100, &r) && r)
                     return (HICON)r;
             }
-            return nullptr;
+            if (HICON big = (HICON)GetClassLongPtrW(w, GCLP_HICON)) return big;
+            return (HICON)GetClassLongPtrW(w, GCLP_HICONSM);
         };
 
         EnumWindows([](HWND hWnd, LPARAM lParam) CALLBACK -> BOOL {
@@ -5704,15 +5606,10 @@ static std::vector<BYTE> FetchAppIconBytes(const std::wstring& appUserModelId, i
                         std::wstring wantAumid = ToLowerCopy(*c->aumid);
                         if (winAumid == wantAumid) {
                             HICON icon = WindowIconNoHang(hWnd);
-                            if (!icon) icon = (HICON)GetClassLongPtrW(hWnd, GCLP_HICON);
-                            if (!icon) icon = (HICON)GetClassLongPtrW(hWnd, GCLP_HICONSM);
                             if (icon) {
                                 c->exactIcon = icon;
                                 GetWindowThreadProcessId(hWnd, &c->exactPid);
-                                wchar_t path[MAX_PATH]{};
-                                HANDLE hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, c->exactPid);
-                                if (hProc) { DWORD sz = MAX_PATH; QueryFullProcessImageNameW(hProc, 0, path, &sz); CloseHandle(hProc); }
-                                c->exactPath = path;
+                                c->exactPath = ProcessImagePath(c->exactPid);
                                 return FALSE;
                             }
                         }
@@ -5727,8 +5624,6 @@ static std::vector<BYTE> FetchAppIconBytes(const std::wstring& appUserModelId, i
                     std::wstring procPath;
                     if (AppIdMatchesProcess(*c->aumid, hWnd, &pid, &procPath)) {
                         HICON icon = WindowIconNoHang(hWnd);
-                        if (!icon) icon = (HICON)GetClassLongPtrW(hWnd, GCLP_HICON);
-                        if (!icon) icon = (HICON)GetClassLongPtrW(hWnd, GCLP_HICONSM);
                         if (icon) {
                             c->fuzzyIcon = icon;
                             c->fuzzyPid  = pid;
@@ -5759,14 +5654,6 @@ static std::vector<BYTE> FetchAppIconBytes(const std::wstring& appUserModelId, i
             }
         }
 
-        auto resolvePid = [](DWORD pid) -> std::wstring {
-            if (!pid) return {};
-            wchar_t path[MAX_PATH]{};
-            HANDLE hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-            if (hProc) { DWORD sz = MAX_PATH; QueryFullProcessImageNameW(hProc, 0, path, &sz); CloseHandle(hProc); }
-            return path;
-        };
-
         auto tryExePath = [&](const std::wstring& path) -> bool {
             if (path.empty()) return false;
             SHFILEINFOW sfi{};
@@ -5792,8 +5679,8 @@ static std::vector<BYTE> FetchAppIconBytes(const std::wstring& appUserModelId, i
             return false;
         };
 
-        std::wstring ep = ctx.exactPath.empty() ? resolvePid(ctx.exactPid) : ctx.exactPath;
-        std::wstring fp = ctx.fuzzyPath.empty() ? resolvePid(ctx.fuzzyPid) : ctx.fuzzyPath;
+        std::wstring ep = ctx.exactPath.empty() ? ProcessImagePath(ctx.exactPid) : ctx.exactPath;
+        std::wstring fp = ctx.fuzzyPath.empty() ? ProcessImagePath(ctx.fuzzyPid) : ctx.fuzzyPath;
 
         if (tryExePath(ep))        return result;
         if (tryExePath(fp))        return result;
@@ -5824,6 +5711,16 @@ static std::vector<BYTE> FetchAppIconBytes(const std::wstring& appUserModelId, i
 
     return result;
 }
+
+// Tells covers apart cheaply: every 1024th byte, and the size so two that share
+// every sampled byte still differ.
+static uint64_t CoverHash(const std::vector<BYTE>& bytes) {
+    uint64_t hash = 0;
+    for (size_t i = 0; i < bytes.size(); i += 1024) hash = hash * 31 + bytes[i];
+    if (!bytes.empty()) hash = hash * 31 + bytes.size();
+    return hash;
+}
+
 // ---- [Playback] GSMTC session tracking and media thread ----
 // Reads a session thumbnail. LoadAsync can return fewer bytes than asked, so
 // keep loading until it's all there (GitHub #81), and log why art is skipped.
@@ -6007,11 +5904,7 @@ static void FetchMediaPropertiesAsync() {
 
                 if (auto thumbRef = props.Thumbnail()) {
                     thumbBytes = ReadThumbnailBytes(thumbRef, L"player");
-                    for (size_t i = 0; i < thumbBytes.size(); i += 1024)
-                        thumbHash = thumbHash * 31 + thumbBytes[i];
-                    // Mixing in the size keeps two covers that happen to share
-                    // every sampled byte from looking identical.
-                    if (!thumbBytes.empty()) thumbHash = thumbHash * 31 + thumbBytes.size();
+                    thumbHash = CoverHash(thumbBytes);
                 }
                 // Apps often send a new song's details first and its cover a moment
                 // later: from the same app, for the same song or within 2.5 s, the
@@ -6060,9 +5953,7 @@ static void FetchMediaPropertiesAsync() {
                     (browserCover || g_settings.albumArtEmptyBehavior == AlbumArtEmptyBehavior::Generated) &&
                     !(songTitle.empty() && songArtist.empty())) {
                     thumbBytes = MakeGeneratedCover(songTitle + L"\x1f" + songArtist);
-                    for (size_t i = 0; i < thumbBytes.size(); i += 1024)
-                        thumbHash = thumbHash * 31 + thumbBytes[i];
-                    if (!thumbBytes.empty()) thumbHash = thumbHash * 31 + thumbBytes.size();
+                    thumbHash = CoverHash(thumbBytes);
                 }
                 // "Album art shows": the app's icon, or no picture at all (the
                 // stand-in icon), in the cover's place (GitHub #113, #120).
@@ -6070,9 +5961,7 @@ static void FetchMediaPropertiesAsync() {
                     thumbBytes.clear();
                     thumbHash = 0;
                     if (g_settings.albumArtSource == 1) thumbBytes = FetchAppIconAsCover(aumid);
-                    for (size_t i = 0; i < thumbBytes.size(); i += 1024)
-                        thumbHash = thumbHash * 31 + thumbBytes[i];
-                    if (!thumbBytes.empty()) thumbHash = thumbHash * 31 + thumbBytes.size();
+                    thumbHash = CoverHash(thumbBytes);
                 }
 
                 // The cover's colors, here: decoding a big cover on the taskbar's
@@ -6764,38 +6653,23 @@ static void EnsureHoverBrushes() {
     }
 }
 
-static void UpdateHoverBrushColors() {
-    if (g_mediaHoverBrush) {
-        try { g_mediaHoverBrush.Color(GetSystemButtonHoverColor(g_settings.mediaButtonsHoverEffectMode)); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    } else {
-        try { g_mediaHoverBrush = SolidColorBrush(GetSystemButtonHoverColor(g_settings.mediaButtonsHoverEffectMode)); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    }
-    if (g_mediaPressedBrush) {
-        try { g_mediaPressedBrush.Color(GetSystemButtonPressedColor(g_settings.mediaButtonsHoverEffectMode)); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    } else {
-        try { g_mediaPressedBrush = SolidColorBrush(GetSystemButtonPressedColor(g_settings.mediaButtonsHoverEffectMode)); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    }
+// Recolors a brush in place (what's painted with it follows), or makes it.
+template <class ColorFor>
+static void PaintHoverBrush(SolidColorBrush& brush, ColorFor colorFor, HoverEffect mode) {
+    try {
+        if (brush) brush.Color(colorFor(mode));
+        else brush = SolidColorBrush(colorFor(mode));
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+}
 
-    if (g_playerHoverBrush) {
-        try { g_playerHoverBrush.Color(GetSystemButtonHoverColor(g_settings.playerHoverEffectMode)); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    } else {
-        try { g_playerHoverBrush = SolidColorBrush(GetSystemButtonHoverColor(g_settings.playerHoverEffectMode)); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    }
-    if (g_playerPressedBrush) {
-        try { g_playerPressedBrush.Color(GetSystemButtonPressedColor(g_settings.playerHoverEffectMode)); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    } else {
-        try { g_playerPressedBrush = SolidColorBrush(GetSystemButtonPressedColor(g_settings.playerHoverEffectMode)); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    }
-    if (g_playerBorderBrush) {
-        try { g_playerBorderBrush.Color(GetSystemButtonBorderColor(g_settings.playerHoverEffectMode)); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    } else {
-        try { g_playerBorderBrush = SolidColorBrush(GetSystemButtonBorderColor(g_settings.playerHoverEffectMode)); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    }
-    if (g_playerBorderPressedBrush) {
-        try { g_playerBorderPressedBrush.Color(GetSystemButtonBorderPressedColor(g_settings.playerHoverEffectMode)); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    } else {
-        try { g_playerBorderPressedBrush = SolidColorBrush(GetSystemButtonBorderPressedColor(g_settings.playerHoverEffectMode)); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    }
+static void UpdateHoverBrushColors() {
+    const HoverEffect media = g_settings.mediaButtonsHoverEffectMode, player = g_settings.playerHoverEffectMode;
+    PaintHoverBrush(g_mediaHoverBrush, GetSystemButtonHoverColor, media);
+    PaintHoverBrush(g_mediaPressedBrush, GetSystemButtonPressedColor, media);
+    PaintHoverBrush(g_playerHoverBrush, GetSystemButtonHoverColor, player);
+    PaintHoverBrush(g_playerPressedBrush, GetSystemButtonPressedColor, player);
+    PaintHoverBrush(g_playerBorderBrush, GetSystemButtonBorderColor, player);
+    PaintHoverBrush(g_playerBorderPressedBrush, GetSystemButtonBorderPressedColor, player);
 }
 
 static ObjectAnimationUsingKeyFrames MakeDiscreteObjectAnimation(
@@ -7161,30 +7035,44 @@ static void SetupHoverCommonStatesForMode(Button const& btn, Brush const& normal
         transparent);
 }
 
-// ---- [Graphics] Image decoding, blur, album palette extraction ----
-// maxDim > 0 scales the longest side down to it while decoding.
-static bool DecodeImageToBGRA(const std::vector<BYTE>& imgBytes,
-                               std::vector<BYTE>& outPixels,
-                               int& outW, int& outH, int maxDim = 0)
-{
+// The bytes as the WinRT stream a BitmapImage reads; null when it can't be made.
+static winrt::Windows::Storage::Streams::IRandomAccessStream BytesStream(const std::vector<BYTE>& bytes) {
+    winrt::Windows::Storage::Streams::IRandomAccessStream stream{ nullptr };
+    winrt::com_ptr<IStream> memory;
+    memory.attach(SHCreateMemStream(bytes.data(), (UINT)bytes.size()));
+    if (memory)
+        ::CreateRandomAccessStreamOverStream(memory.get(), BSOS_DEFAULT,
+            winrt::guid_of<winrt::Windows::Storage::Streams::IRandomAccessStream>(), winrt::put_abi(stream));
+    return stream;
+}
+
+// The first frame of an encoded picture, through WIC. com_ptr releases every
+// interface on every path, including the bad_alloc a huge image can throw later.
+// `decoderResult`: what the decoder made of the bytes, for the log.
+static bool OpenImageFrame(const std::vector<BYTE>& imgBytes, winrt::com_ptr<IWICImagingFactory>& factory,
+                           winrt::com_ptr<IWICBitmapFrameDecode>& frame, HRESULT* decoderResult = nullptr) {
     if (imgBytes.empty()) return false;
-    // com_ptr releases every interface on every exit path, including the
-    // bad_alloc outPixels.resize() can throw on a huge or corrupt image, which
-    // used to leak all four objects.
-    winrt::com_ptr<IWICImagingFactory> factory;
     if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
                                 IID_PPV_ARGS(factory.put()))) || !factory)
         return false;
     winrt::com_ptr<IStream> stream;
     stream.attach(SHCreateMemStream(imgBytes.data(), (UINT)imgBytes.size()));
     if (!stream) return false;
-
     winrt::com_ptr<IWICBitmapDecoder> decoder;
-    if (FAILED(factory->CreateDecoderFromStream(stream.get(), nullptr,
-                                                WICDecodeMetadataCacheOnDemand, decoder.put())))
-        return false;
+    const HRESULT hr = factory->CreateDecoderFromStream(stream.get(), nullptr, WICDecodeMetadataCacheOnDemand, decoder.put());
+    if (decoderResult) *decoderResult = hr;
+    return SUCCEEDED(hr) && SUCCEEDED(decoder->GetFrame(0, frame.put()));
+}
+
+// ---- [Graphics] Image decoding, blur, album palette extraction ----
+// maxDim > 0 scales the longest side down to it while decoding.
+static bool DecodeImageToBGRA(const std::vector<BYTE>& imgBytes,
+                               std::vector<BYTE>& outPixels,
+                               int& outW, int& outH, int maxDim = 0)
+{
+    winrt::com_ptr<IWICImagingFactory> factory;
     winrt::com_ptr<IWICBitmapFrameDecode> frame;
-    if (FAILED(decoder->GetFrame(0, frame.put()))) return false;
+    if (!OpenImageFrame(imgBytes, factory, frame)) return false;
     winrt::com_ptr<IWICBitmapSource> source = frame;
     UINT fw = 0, fh = 0;
     if (maxDim > 0 && SUCCEEDED(frame->GetSize(&fw, &fh)) && std::max(fw, fh) > (UINT)maxDim) {
@@ -7239,21 +7127,15 @@ static const wchar_t* ImageBytesFormatName(const std::vector<BYTE>& b) {
     outInfo = ImageBytesFormatName(imgBytes);
     if (imgBytes.empty() || maxDim <= 0) return false;
     winrt::com_ptr<IWICImagingFactory> factory;
-    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
-                                IID_PPV_ARGS(factory.put()))) || !factory)
-        return false;
-    winrt::com_ptr<IStream> stream;
-    stream.attach(SHCreateMemStream(imgBytes.data(), (UINT)imgBytes.size()));
-    if (!stream) return false;
-    winrt::com_ptr<IWICBitmapDecoder> decoder;
-    HRESULT hr = factory->CreateDecoderFromStream(stream.get(), nullptr, WICDecodeMetadataCacheOnDemand, decoder.put());
-    if (FAILED(hr)) {
-        wchar_t code[16]; swprintf_s(code, L"0x%08X", (unsigned)hr);
-        outInfo += L", WIC can't read it (" + std::wstring(code) + L")";
+    winrt::com_ptr<IWICBitmapFrameDecode> frame;
+    HRESULT hr = S_OK;
+    if (!OpenImageFrame(imgBytes, factory, frame, &hr)) {
+        if (FAILED(hr)) {
+            wchar_t code[16]; swprintf_s(code, L"0x%08X", (unsigned)hr);
+            outInfo += L", WIC can't read it (" + std::wstring(code) + L")";
+        }
         return false;
     }
-    winrt::com_ptr<IWICBitmapFrameDecode> frame;
-    if (FAILED(decoder->GetFrame(0, frame.put()))) return false;
 
     UINT srcW = 0, srcH = 0;
     frame->GetSize(&srcW, &srcH);
@@ -13929,16 +13811,7 @@ static void ClearImageWithFade(Controls::Image const& img, Storyboard& running) 
 static void LoadMiniPlayerArtBitmap(Controls::Image const& img, std::vector<BYTE> const& thumbBytes) {
     if (!img || thumbBytes.empty()) return;
     try {
-        IStream* pRawStream = SHCreateMemStream(
-            thumbBytes.data(), static_cast<UINT>(thumbBytes.size()));
-        if (!pRawStream) return;
-        winrt::com_ptr<IStream> comStream;
-        comStream.attach(pRawStream);
-        winrt::Windows::Storage::Streams::IRandomAccessStream rasStream{nullptr};
-        ::CreateRandomAccessStreamOverStream(
-            comStream.get(), BSOS_DEFAULT,
-            winrt::guid_of<winrt::Windows::Storage::Streams::IRandomAccessStream>(),
-            winrt::put_abi(rasStream));
+        auto rasStream = BytesStream(thumbBytes);
         if (!rasStream) return;
         BitmapImage bmp;
         SetImageSourceWithFade(img, bmp, g_miniArtFade);
@@ -14283,29 +14156,19 @@ static void RefreshMiniPlayerFlyoutUI() {
                                                 g_miniSessionCachedThumbSizes[i] = newSize;
                                             if (!infos[i].thumbBytes.empty()) {
                                                 try {
-                                                    IStream* ps = SHCreateMemStream(
-                                                        infos[i].thumbBytes.data(),
-                                                        (UINT)infos[i].thumbBytes.size());
-                                                    if (ps) {
-                                                        winrt::com_ptr<IStream> cs; cs.attach(ps);
-                                                        winrt::Windows::Storage::Streams::IRandomAccessStream rs{nullptr};
-                                                        ::CreateRandomAccessStreamOverStream(
-                                                            cs.get(), BSOS_DEFAULT,
-                                                            winrt::guid_of<winrt::Windows::Storage::Streams::IRandomAccessStream>(),
-                                                            winrt::put_abi(rs));
-                                                        if (rs) {
-                                                            Controls::Image rowImg;
-                                                            rowImg.Width(32);
-                                                            rowImg.Height(32);
-                                                            rowImg.Stretch(Stretch::Uniform);
-                                                            BitmapImage bmp;
-                                                            bmp.DecodePixelHeight(32);
-                                                            rowImg.Source(bmp);
-                                                            AttachArtDecodeFallback(rowImg, bmp,
-                                                                std::make_shared<const std::vector<BYTE>>(infos[i].thumbBytes), 96, L"session list");
-                                                            bmp.SetSourceAsync(rs);
-                                                            artBdr.Child(rowImg);
-                                                        }
+                                                    auto rs = BytesStream(infos[i].thumbBytes);
+                                                    if (rs) {
+                                                        Controls::Image rowImg;
+                                                        rowImg.Width(32);
+                                                        rowImg.Height(32);
+                                                        rowImg.Stretch(Stretch::Uniform);
+                                                        BitmapImage bmp;
+                                                        bmp.DecodePixelHeight(32);
+                                                        rowImg.Source(bmp);
+                                                        AttachArtDecodeFallback(rowImg, bmp,
+                                                            std::make_shared<const std::vector<BYTE>>(infos[i].thumbBytes), 96, L"session list");
+                                                        bmp.SetSourceAsync(rs);
+                                                        artBdr.Child(rowImg);
                                                     }
                                                 } catch (...) { LOG_IGNORED_EXCEPTION(); }
                                             } else {
@@ -14527,26 +14390,19 @@ static Button BuildSessionRowButton(const MiniSessionInfo& info, bool isCurrent,
     rowArt.VerticalAlignment(VerticalAlignment::Center);
     if (!info.thumbBytes.empty()) {
         try {
-            IStream* ps = SHCreateMemStream(info.thumbBytes.data(), (UINT)info.thumbBytes.size());
-            if (ps) {
-                winrt::com_ptr<IStream> cs; cs.attach(ps);
-                winrt::Windows::Storage::Streams::IRandomAccessStream rs{nullptr};
-                ::CreateRandomAccessStreamOverStream(cs.get(), BSOS_DEFAULT,
-                    winrt::guid_of<winrt::Windows::Storage::Streams::IRandomAccessStream>(),
-                    winrt::put_abi(rs));
-                if (rs) {
-                    Controls::Image rowImg;
-                    rowImg.Name(winrt::hstring(L"FluentMediaSessionRowImage" + std::to_wstring(rowIndex)));
-                    rowImg.Stretch(Stretch::None);
-                    rowImg.HorizontalAlignment(HorizontalAlignment::Center);
-                    rowImg.VerticalAlignment(VerticalAlignment::Center);
-                    BitmapImage bmp;
-                    bmp.DecodePixelHeight(32);
-                    rowImg.Source(bmp);
-                    AttachArtDecodeFallback(rowImg, bmp, std::make_shared<const std::vector<BYTE>>(info.thumbBytes), 32, L"session list");
-                    bmp.SetSourceAsync(rs);
-                    rowArt.Child(rowImg);
-                }
+            auto rs = BytesStream(info.thumbBytes);
+            if (rs) {
+                Controls::Image rowImg;
+                rowImg.Name(winrt::hstring(L"FluentMediaSessionRowImage" + std::to_wstring(rowIndex)));
+                rowImg.Stretch(Stretch::None);
+                rowImg.HorizontalAlignment(HorizontalAlignment::Center);
+                rowImg.VerticalAlignment(VerticalAlignment::Center);
+                BitmapImage bmp;
+                bmp.DecodePixelHeight(32);
+                rowImg.Source(bmp);
+                AttachArtDecodeFallback(rowImg, bmp, std::make_shared<const std::vector<BYTE>>(info.thumbBytes), 32, L"session list");
+                bmp.SetSourceAsync(rs);
+                rowArt.Child(rowImg);
             }
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
     }
@@ -19065,72 +18921,59 @@ static bool RefreshAlbumArt(const PlayerSnapshot& m) {
 
                 if (!isSameAlbum) {
                     try {
-                        IStream* pRawStream = SHCreateMemStream(
-                            thumbBytes.data(), static_cast<UINT>(thumbBytes.size()));
-                        if (pRawStream) {
-                            winrt::com_ptr<IStream> comStream;
-                            comStream.attach(pRawStream);
+                        auto rasStream = BytesStream(thumbBytes);
+                        if (rasStream) {
+                            BitmapImage bmp;
 
-                            winrt::Windows::Storage::Streams::IRandomAccessStream rasStream{ nullptr };
-                            ::CreateRandomAccessStreamOverStream(
-                                comStream.get(),
-                                BSOS_DEFAULT,
-                                winrt::guid_of<winrt::Windows::Storage::Streams::IRandomAccessStream>(),
-                                winrt::put_abi(rasStream));
-
-                            if (rasStream) {
-                                BitmapImage bmp;
-
-                                if (g_settings.albumArtQuality == AlbumArtQuality::Low) {
-                                    int baseHeight = g_settings.albumArtMaxHeight > 0 ? g_settings.albumArtMaxHeight : 64;
-                                    int decodeHeight = baseHeight / 2;
-                                    if (decodeHeight < 16) decodeHeight = 16;
-                                    bmp.DecodePixelHeight(decodeHeight);
-                                } else if (g_settings.albumArtQuality == AlbumArtQuality::Medium) {
-                                    if (g_settings.albumArtMaxHeight > 0) {
-                                        bmp.DecodePixelHeight(g_settings.albumArtMaxHeight);
-                                    }
+                            if (g_settings.albumArtQuality == AlbumArtQuality::Low) {
+                                int baseHeight = g_settings.albumArtMaxHeight > 0 ? g_settings.albumArtMaxHeight : 64;
+                                int decodeHeight = baseHeight / 2;
+                                if (decodeHeight < 16) decodeHeight = 16;
+                                bmp.DecodePixelHeight(decodeHeight);
+                            } else if (g_settings.albumArtQuality == AlbumArtQuality::Medium) {
+                                if (g_settings.albumArtMaxHeight > 0) {
+                                    bmp.DecodePixelHeight(g_settings.albumArtMaxHeight);
                                 }
+                            }
 
-                                bmp.ImageOpened([](auto const&, auto const&) {
-                                    if (g_unloading || g_applyingSettings || !HasAnyPlayerUi()) return;
-                                    try {
-                                        if (auto panelFe = FindMediaChild(PANEL_GRID_NAME)) {
-                                            panelFe.UpdateLayout();
-                                        }
-                                        g_needsUiUpdate = true;
-                                        if (g_timerUpdateEvent) SetEvent(g_timerUpdateEvent);
-                                    } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                                });
+                            bmp.ImageOpened([](auto const&, auto const&) {
+                                if (g_unloading || g_applyingSettings || !HasAnyPlayerUi()) return;
+                                try {
+                                    if (auto panelFe = FindMediaChild(PANEL_GRID_NAME)) {
+                                        panelFe.UpdateLayout();
+                                    }
+                                    g_needsUiUpdate = true;
+                                    if (g_timerUpdateEvent) SetEvent(g_timerUpdateEvent);
+                                } catch (...) { LOG_IGNORED_EXCEPTION(); }
+                            });
 
-                                SetImageSourceWithFade(img, bmp, g_mainArtFade);
-                                AttachArtDecodeFallback(img, bmp, std::make_shared<const std::vector<BYTE>>(thumbBytes),
-                                                        std::max(64, g_settings.albumArtMaxHeight * 3), L"player");
-                                bmp.SetSourceAsync(rasStream);
-                                img.Visibility(Visibility::Visible);
+                            SetImageSourceWithFade(img, bmp, g_mainArtFade);
+                            AttachArtDecodeFallback(img, bmp, std::make_shared<const std::vector<BYTE>>(thumbBytes),
+                                                    std::max(64, g_settings.albumArtMaxHeight * 3), L"player");
+                            bmp.SetSourceAsync(rasStream);
+                            img.Visibility(Visibility::Visible);
 
-                                g_cachedAlbumTitle = title;
-                                g_cachedAlbumArtist = artist;
-                                g_cachedThumbnailBytes = thumbBytes;
+                            g_cachedAlbumTitle = title;
+                            g_cachedAlbumArtist = artist;
+                            g_cachedThumbnailBytes = thumbBytes;
 
-                                if (auto parent = VisualTreeHelper::GetParent(img)) {
-                                    if (auto artInnerGrid = parent.try_as<Grid>()) {
-                                        if (auto grandParent = VisualTreeHelper::GetParent(artInnerGrid)) {
-                                            if (auto container = grandParent.try_as<FrameworkElement>()) {
-                                                if (auto greatGrandParent = VisualTreeHelper::GetParent(container)) {
-                                                    if (auto artContainer = greatGrandParent.try_as<Grid>()) {
-                                                        artContainer.Visibility(Visibility::Visible);
-                                                    }
+                            if (auto parent = VisualTreeHelper::GetParent(img)) {
+                                if (auto artInnerGrid = parent.try_as<Grid>()) {
+                                    if (auto grandParent = VisualTreeHelper::GetParent(artInnerGrid)) {
+                                        if (auto container = grandParent.try_as<FrameworkElement>()) {
+                                            if (auto greatGrandParent = VisualTreeHelper::GetParent(container)) {
+                                                if (auto artContainer = greatGrandParent.try_as<Grid>()) {
+                                                    artContainer.Visibility(Visibility::Visible);
                                                 }
                                             }
                                         }
-                                        for (uint32_t i = 0; i < artInnerGrid.Children().Size(); ++i) {
-                                            auto child = artInnerGrid.Children().GetAt(i);
-                                            if (auto border = child.try_as<Border>()) {
-                                                if (border.Name() == L"EmptyIconBorder") {
-                                                    border.Visibility(Visibility::Collapsed);
-                                                    break;
-                                                }
+                                    }
+                                    for (uint32_t i = 0; i < artInnerGrid.Children().Size(); ++i) {
+                                        auto child = artInnerGrid.Children().GetAt(i);
+                                        if (auto border = child.try_as<Border>()) {
+                                            if (border.Name() == L"EmptyIconBorder") {
+                                                border.Visibility(Visibility::Collapsed);
+                                                break;
                                             }
                                         }
                                     }
@@ -23285,14 +23128,8 @@ static void ExecuteMediaAction(const std::wstring& action, FrameworkElement cons
                     DWORD pid = 0;
                     GetWindowThreadProcessId(hwnd, &pid);
                     if (pid) {
-                        wchar_t procPath[MAX_PATH]{};
-                        HANDLE hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-                        if (hProc) {
-                            DWORD sz = MAX_PATH;
-                            QueryFullProcessImageNameW(hProc, 0, procPath, &sz);
-                            CloseHandle(hProc);
-                        }
-                        if (procPath[0]) {
+                        const std::wstring procPath = ProcessImagePath(pid);
+                        if (!procPath.empty()) {
                             std::wstring stem = procPath;
                             auto slash = stem.find_last_of(L"\\/");
                             if (slash != std::wstring::npos) stem = stem.substr(slash + 1);
@@ -23372,12 +23209,7 @@ static void ExecuteMediaAction(const std::wstring& action, FrameworkElement cons
                         if (auto dot = stem.rfind(L'.'); dot != std::wstring::npos) stem.resize(dot);
                         std::transform(stem.begin(), stem.end(), stem.begin(), ::towlower);
                         if (stem != search.targetExe) continue;
-                        if (HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID)) {
-                            wchar_t path[MAX_PATH]{};
-                            DWORD len = MAX_PATH;
-                            if (QueryFullProcessImageNameW(proc, 0, path, &len)) exePath = path;
-                            CloseHandle(proc);
-                        }
+                        if (std::wstring path = ProcessImagePath(pe.th32ProcessID); !path.empty()) exePath = path;
                     }
                     CloseHandle(snap);
                 }
@@ -25854,17 +25686,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             for (auto& it : cmItemLabels) if (kw == it.kw) return it.label;
             return kw.c_str();
         };
-        std::vector<std::wstring> realItems;
-        bool hasAnyReal = false;
-        for (int i = 0; i < 20; i++) {
-            PCWSTR p = Wh_GetStringSetting(L"ContextMenuSettings.contextMenuItems[%d]", i);
-            bool empty = !p || !*p;
-            std::wstring s = p ? p : L"";
-            Wh_FreeStringSetting(p);
-            if (empty) break;
-            realItems.push_back(s);
-            hasAnyReal = true;
-        }
+        const std::vector<std::wstring> realItems = WindhawkList(L"ContextMenuSettings.contextMenuItems[%d]", 20);
+        const bool hasAnyReal = !realItems.empty();
         std::vector<std::wstring> allCmKeywords;
         for (auto& it : cmItemLabels) allCmKeywords.push_back(it.kw);
         static const std::wstring CONTEXT_MENU_ORDER_KEY = L"ContextMenuSettings.contextMenuItems.__order";
@@ -26072,47 +25895,18 @@ COLD_UNOPTIMIZED static std::wstring BuildSettingsExportYaml() {
     auto I = [](const wchar_t* key) { return std::to_wstring(SVGetInt(key)); };
 
     auto ExportList = [&](const std::wstring& key, int indent) {
+        auto checklist = [&](const std::vector<std::wstring>& all, const wchar_t* fmt, int max) {
+            const auto items = HasSettingOverridePrefix(key + L".__item.")
+                ? CheckedInOrder(key, all, GetSettingOverride) : WindhawkList(fmt, max);
+            for (const auto& kw : items) Ln(indent + 2, L"- " + kw);
+        };
         if (key == L"MainSettings.MediaButtonsSettings.mediaButtons") {
-            if (HasSettingOverridePrefix(L"MainSettings.MediaButtonsSettings.mediaButtons.__item.")) {
-                std::wstring savedOrder = GetSettingOverride(L"MainSettings.MediaButtonsSettings.mediaButtons.__order", L"");
-                std::vector<std::wstring> order = savedOrder.empty() ? std::vector<std::wstring>() : SplitCommaList(savedOrder);
-                if (order.empty()) {
-                    for (const auto& def : g_mediaButtonDefinitions) order.push_back(def.keyword);
-                }
-                for (auto& kw : order) {
-                    std::wstring key = L"MainSettings.MediaButtonsSettings.mediaButtons.__item." + kw;
-                    if (GetSettingOverride(key, L"0") != L"0") Ln(indent + 2, L"- " + kw);
-                }
-            } else {
-                std::set<std::wstring> seenItems;
-                for (int i = 0; i < 10; i++) {
-                    PCWSTR p = Wh_GetStringSetting(L"MainSettings.MediaButtonsSettings.mediaButtons[%d]", i);
-                    if (!p || !*p) { Wh_FreeStringSetting(p); break; }
-                    std::wstring v(p);
-                    Wh_FreeStringSetting(p);
-                    if (seenItems.insert(v).second) Ln(indent + 2, L"- " + v);
-                }
-            }
+            std::vector<std::wstring> all;
+            for (const auto& def : g_mediaButtonDefinitions) all.push_back(def.keyword);
+            checklist(all, L"MainSettings.MediaButtonsSettings.mediaButtons[%d]", 10);
         } else if (key == L"ContextMenuSettings.contextMenuItems") {
-            if (HasSettingOverridePrefix(L"ContextMenuSettings.contextMenuItems.__item.")) {
-                std::wstring savedOrder = GetSettingOverride(L"ContextMenuSettings.contextMenuItems.__order", L"");
-                std::vector<std::wstring> order = savedOrder.empty() ? std::vector<std::wstring>() : SplitCommaList(savedOrder);
-                for (auto* item : CONTEXT_MENU_KEYWORDS)   // ones newer than the saved order too
-                    if (std::find(order.begin(), order.end(), item) == order.end()) order.push_back(item);
-                for (auto& item : order) {
-                    std::wstring key = L"ContextMenuSettings.contextMenuItems.__item." + item;
-                    if (GetSettingOverride(key, L"0") != L"0") Ln(indent + 2, L"- " + item);
-                }
-            } else {
-                std::set<std::wstring> seenItems;
-                for (int i = 0; i < 20; i++) {
-                    PCWSTR p = Wh_GetStringSetting(L"ContextMenuSettings.contextMenuItems[%d]", i);
-                    if (!p || !*p) { Wh_FreeStringSetting(p); break; }
-                    std::wstring v(p);
-                    Wh_FreeStringSetting(p);
-                    if (seenItems.insert(v).second) Ln(indent + 2, L"- " + v);
-                }
-            }
+            checklist({ std::begin(CONTEXT_MENU_KEYWORDS), std::end(CONTEXT_MENU_KEYWORDS) },
+                      L"ContextMenuSettings.contextMenuItems[%d]", 20);
         } else {
             for (int i = 0; i < 20; i++) {
                 std::wstring obj = GetIndexedSettingOverrideAware((key + L"[%d].object").c_str(), i);
