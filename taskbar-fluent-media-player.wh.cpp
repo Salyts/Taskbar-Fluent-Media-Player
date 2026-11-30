@@ -4700,12 +4700,22 @@ static bool SleepUnlessUnloading(int ms) {
 }
 
 // .get() for a WinRT async call made from a worker, except that it cancels the
-// call and throws hresult_canceled once the mod starts unloading: a hung media
-// app must not keep a worker (and so the unload) waiting.
+// call and throws hresult_canceled once the mod starts unloading, or after 10 s:
+// a hung media app must not keep a worker (and so the player, or the unload)
+// waiting. It asks for the status: no completion handler, which could run in the
+// freed DLL later, and wait_for() can't be used, as each call sets one and the
+// second throws (every call slower than the first wait failed).
 template <typename Async>
 static auto AwaitOrCancel(Async const& op) {
-    while (op.wait_for(std::chrono::milliseconds(50)) == winrt::Windows::Foundation::AsyncStatus::Started) {
-        if (g_unloading) {
+    const ULONGLONG giveUpAt = GetTickCount64() + 10000;
+    while (op.Status() == winrt::Windows::Foundation::AsyncStatus::Started) {
+        Sleep(5);
+        const bool hung = GetTickCount64() >= giveUpAt;
+        if (hung) {   // once per dropped call, kept for the bug report
+            Wh_Log(L"A media app didn't answer in 10 s: call dropped");
+            RememberError(L"A media app didn't answer in 10 s");
+        }
+        if (g_unloading || hung) {
             try { op.Cancel(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
             throw winrt::hresult_canceled();
         }
@@ -21241,8 +21251,9 @@ static void InjectDetachedWidgetOnThread(void* p) {
         wrapGrid.HorizontalAlignment(HorizontalAlignment::Left);
         wrapGrid.Children().Append(content);
 
-        if (targetStack) RemoveDetachedWidgetChildrenPanel(targetStack, state.markerName);
-        else             RemoveDetachedWidgetChildren(targetGrid, state.markerName);
+        // A copy of this part anywhere on the taskbar is a leftover (see SweepModElements).
+        if (const int left = SweepModElements(root, state.markerName))
+            Wh_Log(L"InjectDetachedWidget: removed %d leftover(s) of %s", left, state.markerName);
         TaskbarPlacement placed = PlaceInTaskbar(hWnd, root, dt, position, wrapGrid, 999, state.markerName);
         state.column = placed.column;
 

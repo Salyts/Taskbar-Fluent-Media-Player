@@ -190,6 +190,8 @@
 - Mini player: clicking a session in the list switches to the right one after the list changes. It opens on the monitor you clicked on, and the seek bar doesn't stay stuck after closing mid-drag.
 - Layout page: the player is no longer drawn too small right after a part moves in or out of it, and double-clicks work on the first try.
 - Explorer could crash on the next mouse move after the mod was updated or turned off, if a copy of the player had been left on a taskbar. Unloading now clears anything of the mod's from every taskbar, and there is never a second player.
+- A media app that took more than a twentieth of a second to answer was treated as an error, so its album art or song details could go missing, and play, skip, repeat or shuffle might not update. This was also in 1.7.0. Slow apps are now waited for, and one that doesn't answer for 10 seconds is given up on.
+- A part moved between panels can't leave an old copy of itself on the taskbar.
 - Turning the mod off or updating it while the mini player's bars were moving, or just after a part moved or the pointer left a grown player, could crash Explorer. Those timers now stop first.
 - The bar-style seek bar no longer redraws while it's hidden, and follows "On battery" like the visualizer.
 - Settings window: Placement mode shows the real default, and Animation speed and Lyrics timing go as far as the mod accepts.
