@@ -2000,7 +2000,7 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
   $name: Settings Window
 
 - ContextMenuSettings:
-  - contextMenuItems: [repeat, shuffle, switch_sessions, open_app]
+  - contextMenuItems: [repeat, shuffle, switch_sessions, open_app, open_windhawk, move_monitor, settings]
     $name: Context menu items
     $description: Select which items to show in the context menu and their order. Duplicates are ignored.
     $options:
@@ -2013,6 +2013,9 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - prev:             Previous Track
     - switch_sessions:  Switch Sessions
     - open_app:         Open media app
+    - open_windhawk:    Open Windhawk
+    - move_monitor:     Move to monitor (with more than one monitor)
+    - settings:         Settings
   - repeatStyle: "submenu"
     #! $showIf: {settingsView: full}
     $name: Repeat style
@@ -2037,11 +2040,6 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     #! $showIf: {settingsView: full}
     $name: Positions per monitor (kept by the mod)
     $description: Where the player was on each monitor, for "A position for each monitor". Filled in when you move it; leave it as it is.
-  - showOpenWindhawk: true
-    $name: Show "Open Windhawk" button
-  - showSettingsButton: true
-    $name: Show "Settings" button
-    $description: Adds a "Settings" item to the context menu that opens the mod's settings window.
   - contextMenuIconStyle: "as_media_buttons"
     #! $showIf: {settingsView: full}
     $name: Context menu icon style
@@ -3449,8 +3447,6 @@ struct ModSettings {
     ContextMenuToggleStyle contextMenuRepeatStyle  = ContextMenuToggleStyle::Submenu;
     ContextMenuToggleStyle contextMenuMonitorStyle = ContextMenuToggleStyle::Submenu;   // toggle: one click, next monitor
     ContextMenuToggleStyle contextMenuShuffleStyle = ContextMenuToggleStyle::Toggle;
-    bool         showOpenWindhawk         = true;
-    bool         showSettingsButton       = true;
     IconStyle    contextMenuIconStyle     = IconStyle::AsMediaButtons;
     std::wstring contextMenuIconColor     = L"0 0 0$255 255 255";
     int          contextMenuIconOpacity   = 100;
@@ -4028,8 +4024,6 @@ static constexpr SettingSpec SETTINGS[] = {
     SStr(L"ContextMenuSettings.monitorStyle", L"submenu"),
     SBool(L"ContextMenuSettings.positionPerMonitor", &ModSettings::positionPerMonitor),
     SStr(L"ContextMenuSettings.monitorPositions", L"", &ModSettings::monitorPositions),
-    SBool(L"ContextMenuSettings.showOpenWindhawk", &ModSettings::showOpenWindhawk),
-    SBool(L"ContextMenuSettings.showSettingsButton", &ModSettings::showSettingsButton),
     SStr(L"ContextMenuSettings.contextMenuIconStyle", L"as_media_buttons"),
     SStrRaw(L"ContextMenuSettings.contextMenuIconColor", L"0 0 0$255 255 255", &ModSettings::contextMenuIconColor),
     SInt(L"ContextMenuSettings.contextMenuIconOpacity", 0, 100, &ModSettings::contextMenuIconOpacity),
@@ -4051,8 +4045,12 @@ static const SettingSpec* FindSettingSpec(const std::wstring& key) {
 
 // The context menu's items, in their default order.
 static const wchar_t* const CONTEXT_MENU_KEYWORDS[] = {
-    L"repeat", L"shuffle", L"forward", L"rewind", L"next", L"prev", L"switch_sessions", L"open_app"
+    L"repeat", L"shuffle", L"forward", L"rewind", L"next", L"prev", L"switch_sessions", L"open_app",
+    L"open_windhawk", L"move_monitor", L"settings"
 };
+// The mod's own items. Before they were items they were always last, under their
+// own switches, so a list saved then names none of them: they're shown.
+static const wchar_t* const CONTEXT_MENU_MOD_ITEMS[] = { L"open_windhawk", L"move_monitor", L"settings" };
 
 COLD_UNOPTIMIZED static void LoadSettings() {
     // One lock for the whole load: every getter below reads this copy of the
@@ -4639,6 +4637,12 @@ COLD_UNOPTIMIZED static void LoadSettings() {
                     g_settings.contextMenuItems.push_back(d);
             }
         }
+        bool named = false;
+        for (auto* k : CONTEXT_MENU_MOD_ITEMS)
+            named = named || std::find(g_settings.contextMenuItems.begin(), g_settings.contextMenuItems.end(), k) != g_settings.contextMenuItems.end()
+                          || OverrideStr(std::wstring(L"ContextMenuSettings.contextMenuItems.__item.") + k, L"?") != L"?";
+        if (!named)
+            for (auto* k : CONTEXT_MENU_MOD_ITEMS) g_settings.contextMenuItems.push_back(k);
     }
 
     try {
@@ -12285,6 +12289,53 @@ static void ShowMediaContextMenu(FrameworkElement const& target) {
             }
         };
 
+        // "Move to monitor": with a taskbar on more than one monitor, the player
+        // goes to another, saved, like picking it in the settings window.
+        auto addMoveToMonitor = [&]() {
+            std::vector<HMONITOR> monitors;
+            EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR m, HDC, LPRECT, LPARAM lp) CALLBACK -> BOOL {
+                reinterpret_cast<std::vector<HMONITOR>*>(lp)->push_back(m);
+                return TRUE;
+            }, reinterpret_cast<LPARAM>(&monitors));
+            std::vector<int> withTaskbar;   // 1-based, as the setting stores them
+            for (size_t i = 0; i < monitors.size(); i++)
+                if (Taskbar::FindTaskbarWndForMonitor(monitors[i])) withTaskbar.push_back((int)i + 1);
+            if (withTaskbar.size() > 1) {
+                ensureSeparator();
+                const int current = GetEffectiveMonitorSetting();
+                auto monitorIcon = [](double opacity) {   // styled like the other items' icons
+                    FontIcon ic;
+                    ic.Glyph(L"\uE7F4");
+                    ic.FontSize((double)g_settings.buttonIconSize);
+                    try {
+                        ic.FontFamily(FontFamily(IsFluentIconStyle(ContextMenuIconStyle()) ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets"));
+                    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+                    ic.Foreground(ContextMenuIconBrush());
+                    ic.Opacity(opacity);
+                    return ic;
+                };
+                if (g_settings.contextMenuMonitorStyle == ContextMenuToggleStyle::Toggle) {
+                    // One click: the next monitor in the list, round to the first.
+                    auto at = std::find(withTaskbar.begin(), withTaskbar.end(), current);
+                    const int next = (at == withTaskbar.end() || at + 1 == withTaskbar.end()) ? withTaskbar.front() : *(at + 1);
+                    menu.Items().Append(MakeActionContextMenuItem(L"\uE7F4",
+                        (Loc(L"Move to monitor") + L" " + std::to_wstring(next)).c_str(), [next]() { MovePlayerToMonitor(next); }));
+                } else {
+                    MenuFlyoutSubItem move;
+                    move.Text(winrt::hstring{ Loc(L"Move to monitor") });
+                    move.Icon(monitorIcon(1.0));
+                    for (int n : withTaskbar) {
+                        MenuFlyoutItem item;
+                        item.Text(winrt::hstring{ Loc(L"Monitor") + L" " + std::to_wstring(n) });
+                        item.Icon(monitorIcon(n == current ? 1.0 : 0.5));   // like Repeat's: the current one bright
+                        item.Click([n](auto const&, auto const&) { MovePlayerToMonitor(n); });
+                        move.Items().Append(item);
+                    }
+                    menu.Items().Append(move);
+                }
+            }
+        };
+
         for (const auto& item : g_settings.contextMenuItems) {
             if (item == L"repeat") {
                 if (g_settings.contextMenuRepeatStyle == ContextMenuToggleStyle::Toggle) {
@@ -12400,14 +12451,24 @@ static void ShowMediaContextMenu(FrameworkElement const& target) {
                 menu.Items().Append(MakeActionContextMenuItem(L"\uE8A7", Loc(L"Open media app").c_str(), []() {
                     ExecuteMediaAction(L"open_app");
                 }));
+            } else if (item == L"open_windhawk") {   // the mod's own items, after a line
+                ensureSeparator();
+                menu.Items().Append(MakeActionContextMenuItem(L"\uEA86", Loc(L"Open Windhawk").c_str(), []() {
+                    OpenWindhawk();
+                }));
+            } else if (item == L"move_monitor") {
+                addMoveToMonitor();
+            } else if (item == L"settings") {
+                ensureSeparator();
+                menu.Items().Append(MakeActionContextMenuItem(L"\uE115", Loc(L"Settings").c_str(), []() {
+                    // The settings window, on its own thread (xs::Show).
+                    ShowXamlSettingsWindow();
+                }));
             }
         }
 
-        if (g_settings.showRestartButton || g_settings.showOpenWindhawk || g_settings.showSettingsButton) {
-            ensureSeparator();
-        }
-
         if (g_settings.showRestartButton) {
+            ensureSeparator();
             menu.Items().Append(MakeActionContextMenuItem(L"\uE72C", Loc(L"Restart Player").c_str(), []() {
                 try {
                     Wh_Log(L"Restart Player: Starting");
@@ -12426,67 +12487,6 @@ static void ShowMediaContextMenu(FrameworkElement const& target) {
                 } catch (...) {
                     Wh_Log(L"Restart Player: exception");
                 }
-            }));
-        }
-
-        if (g_settings.showOpenWindhawk) {
-            // Puzzle piece (mods); the gear is the Settings item right below.
-            menu.Items().Append(MakeActionContextMenuItem(L"\uEA86", Loc(L"Open Windhawk").c_str(), []() {
-                OpenWindhawk();
-            }));
-        }
-
-        // "Move to monitor": with a taskbar on more than one monitor, the player
-        // goes to another, saved, like picking it in the settings window.
-        {
-            std::vector<HMONITOR> monitors;
-            EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR m, HDC, LPRECT, LPARAM lp) CALLBACK -> BOOL {
-                reinterpret_cast<std::vector<HMONITOR>*>(lp)->push_back(m);
-                return TRUE;
-            }, reinterpret_cast<LPARAM>(&monitors));
-            std::vector<int> withTaskbar;   // 1-based, as the setting stores them
-            for (size_t i = 0; i < monitors.size(); i++)
-                if (Taskbar::FindTaskbarWndForMonitor(monitors[i])) withTaskbar.push_back((int)i + 1);
-            if (withTaskbar.size() > 1) {
-                ensureSeparator();
-                const int current = GetEffectiveMonitorSetting();
-                auto monitorIcon = [](double opacity) {   // styled like the other items' icons
-                    FontIcon ic;
-                    ic.Glyph(L"\uE7F4");
-                    ic.FontSize((double)g_settings.buttonIconSize);
-                    try {
-                        ic.FontFamily(FontFamily(IsFluentIconStyle(ContextMenuIconStyle()) ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets"));
-                    } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                    ic.Foreground(ContextMenuIconBrush());
-                    ic.Opacity(opacity);
-                    return ic;
-                };
-                if (g_settings.contextMenuMonitorStyle == ContextMenuToggleStyle::Toggle) {
-                    // One click: the next monitor in the list, round to the first.
-                    auto at = std::find(withTaskbar.begin(), withTaskbar.end(), current);
-                    const int next = (at == withTaskbar.end() || at + 1 == withTaskbar.end()) ? withTaskbar.front() : *(at + 1);
-                    menu.Items().Append(MakeActionContextMenuItem(L"\uE7F4",
-                        (Loc(L"Move to monitor") + L" " + std::to_wstring(next)).c_str(), [next]() { MovePlayerToMonitor(next); }));
-                } else {
-                    MenuFlyoutSubItem move;
-                    move.Text(winrt::hstring{ Loc(L"Move to monitor") });
-                    move.Icon(monitorIcon(1.0));
-                    for (int n : withTaskbar) {
-                        MenuFlyoutItem item;
-                        item.Text(winrt::hstring{ Loc(L"Monitor") + L" " + std::to_wstring(n) });
-                        item.Icon(monitorIcon(n == current ? 1.0 : 0.5));   // like Repeat's: the current one bright
-                        item.Click([n](auto const&, auto const&) { MovePlayerToMonitor(n); });
-                        move.Items().Append(item);
-                    }
-                    menu.Items().Append(move);
-                }
-            }
-        }
-
-        if (g_settings.showSettingsButton) {
-            menu.Items().Append(MakeActionContextMenuItem(L"\uE115", Loc(L"Settings").c_str(), []() {
-                // The settings window, on its own thread (xs::Show).
-                ShowXamlSettingsWindow();
             }));
         }
 
@@ -25920,7 +25920,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         picker.title = L"Items shown";
         struct { const wchar_t* kw; const wchar_t* label; } cmItemLabels[] = {
             {L"repeat", L"Repeat"}, {L"shuffle", L"Shuffle"}, {L"forward", L"Forward 5s"}, {L"rewind", L"Rewind 5s"},
-            {L"next", L"Next Track"}, {L"prev", L"Previous Track"}, {L"switch_sessions", L"Switch Sessions"}, {L"open_app", L"Open media app"}
+            {L"next", L"Next Track"}, {L"prev", L"Previous Track"}, {L"switch_sessions", L"Switch Sessions"}, {L"open_app", L"Open media app"},
+            {L"open_windhawk", L"Open Windhawk"}, {L"move_monitor", L"Move to monitor"}, {L"settings", L"Settings"}
         };
         auto cmItemLabelFor = [&](const std::wstring& kw) -> const wchar_t* {
             for (auto& it : cmItemLabels) if (kw == it.kw) return it.label;
@@ -25943,9 +25944,13 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         if (GetSettingOverride(CONTEXT_MENU_ORDER_KEY, L"").empty() && hasAnyReal) {
             SeedSettingOverride(CONTEXT_MENU_ORDER_KEY, JoinCommaList(realItems));
         }
+        bool modItemsNamed = false;   // see CONTEXT_MENU_MOD_ITEMS
+        for (auto* k : CONTEXT_MENU_MOD_ITEMS)
+            modItemsNamed = modItemsNamed || std::find(realItems.begin(), realItems.end(), k) != realItems.end();
         for (auto& kw : GetChecklistOrder(CONTEXT_MENU_ORDER_KEY, allCmKeywords)) {
             std::wstring key = L"ContextMenuSettings.contextMenuItems.__item." + kw;
-            bool on = hasAnyReal ? (std::find(realItems.begin(), realItems.end(), kw) != realItems.end()) : true;
+            const bool modItem = std::find(std::begin(CONTEXT_MENU_MOD_ITEMS), std::end(CONTEXT_MENU_MOD_ITEMS), kw) != std::end(CONTEXT_MENU_MOD_ITEMS);
+            bool on = !hasAnyReal || (modItem && !modItemsNamed) || std::find(realItems.begin(), realItems.end(), kw) != realItems.end();
             picker.rows.push_back(RowChecklistItemOrdered(cmItemLabelFor(kw), key, on, kw, CONTEXT_MENU_ORDER_KEY));
         }
 
@@ -25956,8 +25961,6 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowCombo(L"Move to monitor style", L"ContextMenuSettings.monitorStyle", L"submenu", monitorStyleOptions),
             WithDesc(RowBool(L"A position for each monitor", L"ContextMenuSettings.positionPerMonitor"),
                      L"Moving the player to another monitor from its context menu puts it where it last was there."),
-            RowBool(L"Show \"Open Windhawk\"", L"ContextMenuSettings.showOpenWindhawk"),
-            RowBool(L"Show \"Settings\"", L"ContextMenuSettings.showSettingsButton"),
             RowCombo(L"Icon style", L"ContextMenuSettings.contextMenuIconStyle", L"as_media_buttons", contextMenuIconStyleOptions),
             RowColorAlpha(L"Icon color", L"ContextMenuSettings.contextMenuIconColor", L"",
                           L"Icon opacity", L"ContextMenuSettings.contextMenuIconOpacity"),
@@ -26165,12 +26168,10 @@ COLD_UNOPTIMIZED static std::wstring BuildSettingsExportYaml() {
             }
         } else if (key == L"ContextMenuSettings.contextMenuItems") {
             if (HasSettingOverridePrefix(L"ContextMenuSettings.contextMenuItems.__item.")) {
-                const wchar_t* pool[] = { L"repeat", L"shuffle", L"forward", L"rewind", L"next", L"prev", L"switch_sessions", L"open_app" };
                 std::wstring savedOrder = GetSettingOverride(L"ContextMenuSettings.contextMenuItems.__order", L"");
                 std::vector<std::wstring> order = savedOrder.empty() ? std::vector<std::wstring>() : SplitCommaList(savedOrder);
-                if (order.empty()) {
-                    for (auto* item : pool) order.push_back(item);
-                }
+                for (auto* item : CONTEXT_MENU_KEYWORDS)   // ones newer than the saved order too
+                    if (std::find(order.begin(), order.end(), item) == order.end()) order.push_back(item);
                 for (auto& item : order) {
                     std::wstring key = L"ContextMenuSettings.contextMenuItems.__item." + item;
                     if (GetSettingOverride(key, L"0") != L"0") Ln(indent + 2, L"- " + item);
@@ -28980,7 +28981,7 @@ static int ImportSettingsText(const std::wstring& text) {
         for (const auto& def : g_mediaButtonDefinitions) buttons.push_back(def.keyword);
         takeList(L"MainSettings.MediaButtonsSettings.mediaButtons", buttons);
         takeList(L"ContextMenuSettings.contextMenuItems",
-                 { L"repeat", L"shuffle", L"forward", L"rewind", L"next", L"prev", L"switch_sessions", L"open_app" });
+                 std::vector<std::wstring>(std::begin(CONTEXT_MENU_KEYWORDS), std::end(CONTEXT_MENU_KEYWORDS)));
     }
     auto takeActions = [&](const std::wstring& key, int& cards) {
         auto it = actions.find(key);
