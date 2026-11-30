@@ -31612,18 +31612,16 @@ static wuxc::Border MakeLpPlaceholder(int part, double w, double h, bool live) {
         case 2: row.Children().Append(text(w - 8)); break;
         case 3: row.Children().Append(buttons()); break;
         case LP_WEATHER: {
-            WeatherInfo wi;
-            { std::lock_guard<std::mutex> lk(g_weatherMtx); wi = g_weather; }
             row.Children().Append(LpGlyph(L"\uE706", ih * 0.5));
             const std::wstring look = RuleCurrentValue(L"MainSettings.WeatherSetting.weatherLook");
             if (look == L"icon") break;
             wuxc::StackPanel two;
             two.VerticalAlignment(wux::VerticalAlignment::Center);
-            wuxc::TextBlock a; a.Text(winrt::hstring{ wi.temp.empty() ? std::wstring(L"18\u00B0") : wi.temp });
+            wuxc::TextBlock a; a.Text(L"18\u00B0");
             a.FontSize(std::max(7.0, ih * 0.36)); a.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
             two.Children().Append(a);
             if (ih >= 18 && look != L"temp") {
-                wuxc::TextBlock b2; b2.Text(winrt::hstring{ wi.condition.empty() ? Loc(L"Weather") : wi.condition });
+                wuxc::TextBlock b2; b2.Text(winrt::hstring{ Loc(L"Weather") });
                 b2.FontSize(std::max(6.0, ih * 0.3)); b2.Opacity(0.7); b2.TextTrimming(wux::TextTrimming::CharacterEllipsis);
                 b2.MaxWidth(std::max(10.0, w - ih - 20));
                 two.Children().Append(b2);
