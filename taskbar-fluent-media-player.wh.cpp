@@ -31377,6 +31377,37 @@ static bool LpOrderFor(const LpSlot& slot, int moved, std::wstring& outOrder) {
 // taskbar has them (the hidden Widgets shell is zero wide there), so whatever
 // overlaps is pushed along, then pulled back from the end if it runs past it.
 // Spots move with what they sit against. Overlays float and aren't part of it.
+// Gives a showing part its set size and closes up (or makes) the difference
+// around it, so nothing of its real size stays in the preview. In the tray it
+// keeps its right end and what's before it moves; elsewhere what follows moves.
+// In the icon group only the width changes: CompactLpSnap lays that out.
+static void ResizeLpPart(LpSnap& s, size_t index, double w) {
+    LpPartRect& part = s.parts[index];
+    const std::wstring position = LpPosition(LP_PARTS[part.part]);
+    const double delta = part.w - w, x = part.x, end = part.x + part.w;
+    part.w = w;
+    if (LpIsGroupPosition(position)) return;
+    if (position == L"taskbar_right_edge") { part.x += delta; return; }   // floating ones keep their anchor
+    if (position == L"taskbar_center_edge") { part.x += delta / 2; return; }
+    if (position == L"taskbar_left_edge") return;
+    double trayStart = s.width;
+    for (const auto& it : s.items) if (it.kind >= LpChevron) trayStart = std::min(trayStart, it.x);
+    if (position.starts_with(L"tray")) {
+        for (auto& it : s.items) if (it.kind >= LpChevron && it.x < x - 0.5) it.x += delta;
+        for (auto& o : s.parts)
+            if (&o != &part && o.x < x - 0.5 && LpPosition(LP_PARTS[o.part]).starts_with(L"tray")) o.x += delta;
+        for (auto& sl : s.slots) if (!sl.overlay && sl.x >= trayStart - 5 && sl.x < x - 0.5) sl.x += delta;
+        part.x += delta;
+    } else {
+        for (auto& it : s.items) if (it.kind < LpChevron && !LpIsGroupKind(it.kind) && it.x >= end - 1) it.x -= delta;
+        for (auto& o : s.parts) {
+            const std::wstring other = LpPosition(LP_PARTS[o.part]);
+            if (&o != &part && o.x >= end - 1 && !other.starts_with(L"tray") && !LpIsGroupPosition(other)) o.x -= delta;
+        }
+        for (auto& sl : s.slots) if (!sl.overlay && sl.x >= end - 1 && sl.x < trayStart - 5) sl.x -= delta;
+    }
+}
+
 // A part set to this taskbar but not showing now (lyrics with none, weather
 // while music plays) takes its room at its spot all the same, so PackLpSnap
 // moves things aside instead of it being drawn over them. False for one that is
@@ -31628,26 +31659,15 @@ static wuxc::Border MakeLpPlaceholder(int part, double w, double h, bool live) {
     return b;
 }
 
-// Roughly how wide the song text is at MakeLpPlaceholder's sizes, for a part
-// that isn't on the taskbar to measure.
-static double LpTextWidth(double ih) {
-    std::wstring t, a;
-    { std::lock_guard<std::mutex> lk(g_mediaMtx); t = g_media.title; a = g_media.artist; }
-    if (t.empty()) { t = Loc(L"Name"); a = Loc(L"Artist"); }
-    const double title = (double)std::min<size_t>(t.size(), 32) * ih * 0.36 * 0.58;
-    const double artist = (double)std::min<size_t>(a.size(), 32) * ih * 0.30 * 0.56;
-    return std::max(title, artist) + 4;
-}
-
-// How wide a part is drawn when it isn't on the taskbar to measure, for a
-// box `h` tall: its contents plus some room at the ends, like MakeLpPlaceholder.
+// How wide a part is drawn in the preview, for a box `h` tall: a set size for
+// each. Not the real one, which follows the song's text and the weather.
 static double LpDefaultWidth(int part, double h) {
     const double ih = std::max(8.0, h - 8);
     switch (part) {
-        case 0: {
+        case 0: {   // the player: a set size for each thing in it
             std::vector<double> items;
             if (LpInPlayer(1)) items.push_back(ih);
-            if (LpInPlayer(2)) items.push_back(LpTextWidth(ih));
+            if (LpInPlayer(2)) items.push_back(ih * 3);
             if (LpInPlayer(3)) items.push_back(ih * 2.3);
             if (LpInPlayer(4)) items.push_back(ih * 1.2);
             if (LpInPlayer(LP_LYRICS)) items.push_back(ih);
@@ -31656,15 +31676,12 @@ static double LpDefaultWidth(int part, double h) {
             for (double x : items) w += x;
             return w;
         }
-        case 1: return h;   // a square, the cover 4 px in from every side
-        case LP_LYRICS: return h;   // a square too: the real one is as wide as the song's longest line
-        case 2: return LpTextWidth(ih) + 18;
-        case 3: return ih * 2.3 + 20;
-        default: {   // weather, clock, bars: as wide as what they show, with the same room at both ends
-            auto row = MakeLpPlaceholder(part, 1000, h, false).Child();
-            row.Measure({ 1000, (float)h });
-            return std::ceil(row.DesiredSize().Width) + 2 * std::max(6.0, ih * 0.4);
-        }
+        case 1: return h;              // the cover: a square
+        case 2: return ih * 3 + 18;    // title and artist
+        case 3: return ih * 2.3 + 20;  // three buttons
+        case LP_LYRICS: return h;      // one note
+        case LP_WEATHER: return RuleCurrentValue(L"MainSettings.WeatherSetting.weatherLook") == L"icon" ? h : h * 2.0;
+        default: return h * 1.7;       // clock, bars
     }
 }
 
@@ -32337,7 +32354,7 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
         {
             // Widgets shows a stand-in (it can hold news), so it gets the
             // stand-in's width and what follows it in its section closes up.
-            // The parts show the real song, so they keep their real width.
+            // (Our own parts get set sizes below.)
             double trayS = snap.width, groupS = snap.width;
             for (const auto& it : snap.items) {
                 if (it.kind >= LpChevron) trayS = std::min(trayS, it.x);
@@ -32359,22 +32376,15 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
                 for (auto& p : snap.parts) if (p.x >= end - 1 && section(p.x) == sec) p.x -= delta;
             }
         }
-        // Lyrics are drawn as that square, whatever the real part's width; in the
-        // tray it keeps its right end, so it stays against what follows it.
-        for (auto& p : snap.parts) {
-            if (p.part != LP_LYRICS) continue;
-            if (LpPosition(LP_PARTS[p.part]).starts_with(L"tray")) p.x += p.w - snap.height;
-            p.w = snap.height;
-        }
+        // Ours are drawn at their set sizes, not the ones they have on the taskbar.
+        for (size_t i = 0; i < snap.parts.size(); i++)
+            ResizeLpPart(snap, i, LpDefaultWidth(snap.parts[i].part, snap.height));
         std::set<int> absent;   // seated for the preview, not on the taskbar now
         for (const Placed& pl : placed) {
             if (pl.zone != 0 || pl.monitor != m.value) continue;
             const double w = pl.part == 1 ? snap.height : LpDefaultWidth(pl.part, snap.height);
             if (SeatLpPart(snap, pl.part, pl.position, w, 0.01 * (double)absent.size())) absent.insert(pl.part);
         }
-        // Read mid-resize (a part just moved in or out, a glide), a part can be
-        // caught far too narrow: never less than what it holds needs.
-        for (auto& p : snap.parts) p.w = std::max(p.w, LpDefaultWidth(p.part, snap.height) * 0.4);
         CompactLpSnap(snap, TaskbarIconsCentered());
         PackLpSnap(snap);
 
@@ -32555,7 +32565,7 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
             strip.pad = pad;
         }
 
-        // Ours: where and as wide as they really are, scaled like Windows' own
+        // Ours: where they are, at their set sizes, scaled like Windows' own
         // things. A part that isn't showing gets the size of its tile in the
         // boxes below, at its spot. Parts that would overlap are moved apart.
         struct Beside { int part; double x, w; const wchar_t* value; };
