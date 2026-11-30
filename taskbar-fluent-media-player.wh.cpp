@@ -31559,6 +31559,7 @@ static wuxc::Border MakeLpPlaceholder(int part, double w, double h, bool live) {
     };
     auto buttons = [&]() {
         wuxc::StackPanel s; s.Orientation(wuxc::Orientation::Horizontal); s.Spacing(ih * 0.5);
+        s.Width(ih * 2.3);
         s.VerticalAlignment(wux::VerticalAlignment::Center);
         for (auto* g : { L"\uE892", L"\uE768", L"\uE893" }) s.Children().Append(LpGlyph(g, ih * 0.42));
         return s;
@@ -31594,12 +31595,17 @@ static wuxc::Border MakeLpPlaceholder(int part, double w, double h, bool live) {
     switch (part) {
         case 0: {
             const bool a = LpInPlayer(1), i = LpInPlayer(2), bt = LpInPlayer(3), v = LpInPlayer(4), ly = LpInPlayer(LP_LYRICS);
-            // The text gives way (ellipsis) so the buttons and bars always fit.
-            const double gap = std::max(4.0, ih * 0.4);
-            double rest = w - 16 - (a ? ih + gap : 0) - (bt ? ih * 2.3 + gap : 0) - (v ? ih * 1.2 + gap : 0) - (ly ? ih + gap : 0);
             if (a) row.Children().Append(art());
-            if (i) row.Children().Append(text(rest));
-            if (ly) row.Children().Append(LpGlyph(L"\uEC4F", ih * 0.45));
+            if (i) {   // a set width, whatever the song is called
+                auto t = text(ih * 2.4);
+                t.Width(ih * 2.4);
+                row.Children().Append(t);
+            }
+            if (ly) {
+                auto note = LpGlyph(L"\uEC4F", ih * 0.45);
+                note.Width(ih * 0.6);
+                row.Children().Append(note);
+            }
             if (bt) row.Children().Append(buttons());
             if (v) row.Children().Append(viz());
             if (!a && !i && !bt && !v) row.Children().Append(LpGlyph(L"\uE8D6", ih * 0.5));
@@ -31664,17 +31670,17 @@ static wuxc::Border MakeLpPlaceholder(int part, double w, double h, bool live) {
 static double LpDefaultWidth(int part, double h) {
     const double ih = std::max(8.0, h - 8);
     switch (part) {
-        case 0: {   // the player: a set size for each thing in it
-            std::vector<double> items;
-            if (LpInPlayer(1)) items.push_back(ih);
-            if (LpInPlayer(2)) items.push_back(ih * 3);
-            if (LpInPlayer(3)) items.push_back(ih * 2.3);
-            if (LpInPlayer(4)) items.push_back(ih * 1.2);
-            if (LpInPlayer(LP_LYRICS)) items.push_back(ih);
+        case 0: {   // the player: the things in it, each at the width MakeLpPlaceholder gives it
+            std::vector<double> items;   // added up, not measured: the icon font may not be loaded yet
+            if (LpInPlayer(1)) items.push_back(ih);                    // cover
+            if (LpInPlayer(2)) items.push_back(ih * 2.4);              // title and artist
+            if (LpInPlayer(LP_LYRICS)) items.push_back(ih * 0.6);      // one note
+            if (LpInPlayer(3)) items.push_back(ih * 2.3);              // buttons
+            if (LpInPlayer(4)) items.push_back(7 * std::max(2.0, ih * 0.1) + 6 * std::max(1.0, ih * 0.08));   // bars
             if (items.empty()) return h;
-            double w = 16 + std::max(4.0, ih * 0.4) * (double)(items.size() - 1);
+            double w = 18 + std::max(4.0, ih * 0.4) * (double)(items.size() - 1);   // 8 + 1 border at each end
             for (double x : items) w += x;
-            return w;
+            return std::max(h, std::ceil(w));
         }
         case 1: return h;              // the cover: a square
         case 2: return ih * 3 + 18;    // title and artist
@@ -32377,13 +32383,18 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
             }
         }
         // Ours are drawn at their set sizes, not the ones they have on the taskbar.
+        // A box's width is scaled with the strip but its contents are drawn at the
+        // strip's own item height (see below), so the width is worked out for that
+        // height and given back in the taskbar's units: the box then hugs them.
+        const double isGuess = std::max((W - 24) / snap.width, 0.62);
+        const double ihGuess = std::round(std::clamp(snap.height * isGuess, 42.0, 60.0) * 0.74);
+        auto setWidth = [&](int part) { return LpDefaultWidth(part, ihGuess) / isGuess; };
         for (size_t i = 0; i < snap.parts.size(); i++)
-            ResizeLpPart(snap, i, LpDefaultWidth(snap.parts[i].part, snap.height));
+            ResizeLpPart(snap, i, setWidth(snap.parts[i].part));
         std::set<int> absent;   // seated for the preview, not on the taskbar now
         for (const Placed& pl : placed) {
             if (pl.zone != 0 || pl.monitor != m.value) continue;
-            const double w = pl.part == 1 ? snap.height : LpDefaultWidth(pl.part, snap.height);
-            if (SeatLpPart(snap, pl.part, pl.position, w, 0.01 * (double)absent.size())) absent.insert(pl.part);
+            if (SeatLpPart(snap, pl.part, pl.position, setWidth(pl.part), 0.01 * (double)absent.size())) absent.insert(pl.part);
         }
         CompactLpSnap(snap, TaskbarIconsCentered());
         PackLpSnap(snap);
