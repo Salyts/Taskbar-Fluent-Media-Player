@@ -14725,7 +14725,7 @@ static int g_miniVizUsers = 0;   // strips in the open mini player that need the
 // The mini player's bars listen even with the player's visualizer off: the
 // capture starts with the first strip and stops with the last (unless the
 // player's own visualizer is using it). On the taskbar's thread, which owns it.
-static void MiniVizCaptureAcquire() {
+[[maybe_unused]] static void MiniVizCaptureAcquire() {
     if (HWND h = g_taskbarWnd; h && IsWindow(h))
         RunFromWindowThread(h, [](void*) {
             g_miniVizUsers++;
@@ -14734,7 +14734,7 @@ static void MiniVizCaptureAcquire() {
             g_miniVizStartedCapture = true;
         }, nullptr);
 }
-static void MiniVizCaptureRelease() {
+[[maybe_unused]] static void MiniVizCaptureRelease() {
     if (HWND h = g_taskbarWnd; h && IsWindow(h))
         RunFromWindowThread(h, [](void*) {
             g_miniVizUsers = std::max(0, g_miniVizUsers - 1);
@@ -14745,7 +14745,7 @@ static void MiniVizCaptureRelease() {
 }
 
 // False when anything from `node` up is collapsed (a hidden player, a folded part).
-static bool ShownOnScreen(DependencyObject node) {
+[[maybe_unused]] static bool ShownOnScreen(DependencyObject node) {
     for (; node; node = VisualTreeHelper::GetParent(node))
         if (auto el = node.try_as<UIElement>(); el && el.Visibility() == Visibility::Collapsed) return false;
     return true;
