@@ -14734,6 +14734,37 @@ static void MiniVizCaptureRelease() {
         }, nullptr);
 }
 
+// False when anything from `node` up is collapsed (a hidden player, a folded part).
+static bool ShownOnScreen(DependencyObject node) {
+    for (; node; node = VisualTreeHelper::GetParent(node))
+        if (auto el = node.try_as<UIElement>(); el && el.Visibility() == Visibility::Collapsed) return false;
+    return true;
+}
+
+// The 30 fps redraw of a strip of bars: on while the strip is in the tree, with
+// the audio capture held; draws only when it can be seen. The timer is counted
+// (OwnTimer), so it can't tick into the freed DLL.
+static void RunBarsWhileLoaded(Grid const& strip, std::function<void()> draw) {
+    auto own = std::make_shared<OwnTimer>();
+    own->timer.Interval(std::chrono::milliseconds(33));
+    std::weak_ptr<OwnTimer> weakOwn = own;   // the timer holds its handler: no cycle
+    own->timer.Tick([weak = winrt::make_weak(strip), weakOwn, draw](auto const&, auto const&) {
+        if (g_unloading) { if (auto o = weakOwn.lock()) o->Stop(); return; }
+        if (g_displayOff || g_vizPowerPaused.load()) return;
+        try {
+            if (auto el = weak.get(); el && ShownOnScreen(el)) draw();
+        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    });
+    strip.Loaded([own](auto const&, auto const&) {
+        if (!g_unloading) own->Start();
+        MiniVizCaptureAcquire();   // listens even with the player's visualizer off
+    });
+    strip.Unloaded([weakOwn](auto const&, auto const&) {
+        if (auto o = weakOwn.lock()) o->Stop();
+        MiniVizCaptureRelease();
+    });
+}
+
 static Grid BuildMiniPlayerVisualizer() {
     static constexpr int BARS = 28;
     static constexpr double STRIP_H = 30.0;
@@ -14757,9 +14788,7 @@ static Grid BuildMiniPlayerVisualizer() {
         bars->push_back(r);
     }
     auto peaks = std::make_shared<std::vector<float>>(BARS, 0.f);
-    DispatcherTimer timer;
-    timer.Interval(winrt::Windows::Foundation::TimeSpan{ std::chrono::milliseconds(33) });
-    timer.Tick([bars, peaks](auto const&, auto const&) {
+    RunBarsWhileLoaded(strip, [bars, peaks]() {
         float bands[VIZ_NUM_BANDS];
         for (int b = 0; b < VIZ_NUM_BANDS; b++) bands[b] = g_vizBands[b].load(std::memory_order_relaxed);
         for (int i = 0; i < BARS; i++) {
@@ -14773,15 +14802,6 @@ static Grid BuildMiniPlayerVisualizer() {
             const double h = std::round((3.0 + p * (STRIP_H - 3.0)) * 2.0) / 2.0;
             try { if (std::abs((*bars)[i].Height() - h) > 0.4) (*bars)[i].Height(h); } catch (...) { LOG_IGNORED_EXCEPTION(); }
         }
-    });
-    winrt::weak_ref<DispatcherTimer> weakTimer = timer;
-    strip.Loaded([timer](winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&) {
-        try { timer.Start(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-        MiniVizCaptureAcquire();
-    });
-    strip.Unloaded([weakTimer](winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&) {
-        try { if (auto t = weakTimer.get()) t.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-        MiniVizCaptureRelease();
     });
     return strip;
 }
@@ -14848,11 +14868,8 @@ static Grid BuildSeekBars(int maxCount, double height, double minBar,
         const int fits = std::clamp((int)((e.NewSize().Width + look.gap) / (look.width + look.gap)), 4, maxCount);
         if (fits != (int)bars->size()) build(fits);
     });
-    DispatcherTimer timer;
-    timer.Interval(winrt::Windows::Foundation::TimeSpan{ std::chrono::milliseconds(33) });
-    timer.Tick([bars, height, minBar, progress, colors, look](winrt::Windows::Foundation::IInspectable const&,
-                                                        winrt::Windows::Foundation::IInspectable const&) {
-        if (g_displayOff || bars->empty()) return;
+    RunBarsWhileLoaded(strip, [bars, height, minBar, progress, colors, look]() {
+        if (bars->empty()) return;
         const int count = (int)bars->size();
         const double p = progress();
         const SeekBarColors c = colors();
@@ -14882,15 +14899,6 @@ static Grid BuildSeekBars(int maxCount, double height, double minBar,
                 }
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
         }
-    });
-    winrt::weak_ref<DispatcherTimer> weakTimer = timer;
-    strip.Loaded([timer](winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&) {
-        try { timer.Start(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-        MiniVizCaptureAcquire();   // listens even with the player's visualizer off
-    });
-    strip.Unloaded([weakTimer](winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&) {
-        try { if (auto t = weakTimer.get()) t.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-        MiniVizCaptureRelease();
     });
     return strip;
 }
@@ -17022,7 +17030,7 @@ static void WireProgressBarHover(Border const& track) {
 // player's MaxWidth, so what's past the cover is cut off rather than moved.
 static bool g_playerPeekExpanded = false;
 [[clang::no_destroy]] static Storyboard g_playerPeekSb{nullptr};
-[[clang::no_destroy]] static DispatcherTimer g_playerPeekCollapseTimer{nullptr};
+[[clang::no_destroy]] static std::shared_ptr<OwnTimer> g_playerPeekCollapseTimer;   // counted: see OwnTimer
 
 static double PlayerBaseMaxWidth() {
     return g_settings.playerMaxWidth > 0 ? (double)g_settings.playerMaxWidth : std::numeric_limits<double>::infinity();
@@ -17130,7 +17138,7 @@ static void WirePlayerPeek(Grid const& wrapper) {
     g_playerPeekExpanded = false;
     wrapper.AddHandler(UIElement::PointerEnteredEvent(), winrt::box_value(PointerEventHandler(
         [](winrt::Windows::Foundation::IInspectable const&, PointerRoutedEventArgs const&) {
-            try { if (g_playerPeekCollapseTimer) g_playerPeekCollapseTimer.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+            try { if (g_playerPeekCollapseTimer) g_playerPeekCollapseTimer->Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
             if (g_playerPeekExpanded) return;
             g_playerPeekExpanded = true;
             ApplyPlayerPeek(true, true);
@@ -17140,17 +17148,17 @@ static void WirePlayerPeek(Grid const& wrapper) {
             try {
                 // A moment's grace, so a pointer passing over the edge doesn't snap it shut.
                 if (!g_playerPeekCollapseTimer) {
-                    g_playerPeekCollapseTimer = DispatcherTimer();
-                    g_playerPeekCollapseTimer.Interval(winrt::Windows::Foundation::TimeSpan{ std::chrono::milliseconds(600) });
-                    g_playerPeekCollapseTimer.Tick([](winrt::Windows::Foundation::IInspectable const& t, winrt::Windows::Foundation::IInspectable const&) {
-                        try { if (auto timer = t.try_as<DispatcherTimer>()) timer.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                        if (!g_playerPeekExpanded || g_miniPlayerFlyoutOpen) return;   // the mini player keeps it open
+                    g_playerPeekCollapseTimer = std::make_shared<OwnTimer>();
+                    g_playerPeekCollapseTimer->timer.Interval(std::chrono::milliseconds(600));
+                    g_playerPeekCollapseTimer->timer.Tick([](auto const&, auto const&) {
+                        try { g_playerPeekCollapseTimer->Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+                        if (g_unloading || !g_playerPeekExpanded || g_miniPlayerFlyoutOpen) return;   // the mini player keeps it open
                         g_playerPeekExpanded = false;
                         ApplyPlayerPeek(false, true);
                     });
                 }
-                g_playerPeekCollapseTimer.Stop();
-                g_playerPeekCollapseTimer.Start();
+                g_playerPeekCollapseTimer->Stop();   // from the start again
+                g_playerPeekCollapseTimer->Start();
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
         })), true);
 }
@@ -20177,23 +20185,23 @@ static void RecomputeTrackingGroup(const std::wstring& groupKey);
 // One more look shortly after the parts moved: a move nothing lays out again
 // after (a slide ending, a late size) can't leave them out of place.
 static void SettleTrackingGroupSoon(const std::wstring& groupKey) {
-    thread_local DispatcherTimer t_timer{ nullptr };
+    [[clang::no_destroy]] thread_local std::shared_ptr<OwnTimer> t_timer;   // counted: see OwnTimer
     thread_local std::set<std::wstring> t_keys;
     t_keys.insert(groupKey);
     try {
         if (!t_timer) {
-            t_timer = DispatcherTimer();
-            t_timer.Interval(std::chrono::milliseconds(450));
-            t_timer.Tick([](winrt::Windows::Foundation::IInspectable const&, winrt::Windows::Foundation::IInspectable const&) {
-                t_timer.Stop();
+            t_timer = std::make_shared<OwnTimer>();
+            t_timer->timer.Interval(std::chrono::milliseconds(450));
+            t_timer->timer.Tick([](auto const&, auto const&) {
+                t_timer->Stop();
                 auto keys = std::move(t_keys);
                 t_keys.clear();
                 if (g_unloading) return;
                 for (auto const& k : keys) RecomputeTrackingGroup(k);
             });
         }
-        t_timer.Stop();
-        t_timer.Start();
+        t_timer->Stop();   // from the start again
+        t_timer->Start();
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
 }
 
@@ -23393,7 +23401,7 @@ static DWORD WINAPI TimerThreadProc(void*) {
             }
         }
 
-        if (g_settings.vizEnabled) {
+        {   // "On battery": the visualizer and the bar-style seek bars
             static ULONGLONG s_nextPower = 0;
             static int s_powerMode = -1;
             const ULONGLONG nowMs = GetTickCount64();
@@ -24625,7 +24633,7 @@ COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
     SettingCard general;
     general.title = L"General";
     general.rows = {
-        RowCombo(L"Placement mode", L"PlayerMenuSettings.placementMode", L"screen",
+        RowCombo(L"Placement mode", L"PlayerMenuSettings.placementMode", L"near",
                  { {L"near", L"Near the media player"}, {L"screen", L"Fixed on the screen"} }),
         RowBool(L"Keep menu open on click-outside", L"PlayerMenuSettings.keepMiniPlayerOpen"),
     };
@@ -25010,7 +25018,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowBool(L"Fade album art on track change", L"AnimationSettings.enableAlbumArtFade"),
             WithDesc(RowBool(L"Smooth track changes", L"AnimationSettings.smoothTrackChange"),
                      L"The text fades in and the player glides to its new width."),
-            WithDesc(RowSlider(L"Animation speed (%)", L"AnimationSettings.animationSpeed", L"100", 50, 300),
+            WithDesc(RowSlider(L"Animation speed (%)", L"AnimationSettings.animationSpeed", L"100", 25, 400),
                      L"100 is as designed. Higher is faster."),
             WithDesc(RowBool(L"Press light", L"AnimationSettings.pressLight"),
                      L"A soft glow where you press a button."),
@@ -25549,7 +25557,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                          L"The old line slides up and out as the new one comes up from below. Off, lines change in place."),
                 WithDesc(RowSlider(L"Lyrics width", L"MainSettings.LyricsSetting.lyricsWidth", L"260", 120, 1600),
                          L"Up to 1600 for a wide or big monitor; a long line scrolls in whatever room it has."),
-                WithDesc(RowSlider(L"Lyrics timing (ms)", L"MainSettings.LyricsSetting.lyricsOffset", L"0", -5000, 5000),
+                WithDesc(RowSlider(L"Lyrics timing (ms)", L"MainSettings.LyricsSetting.lyricsOffset", L"0", -10000, 10000),
                          L"Minus shows the lyrics earlier, plus later, for when they don't match the song."),
             };
             lyricsCard.rows.insert(lyricsCard.rows.end(), all.rows.begin(), all.rows.end());   // "On its own", then where and how
