@@ -32398,7 +32398,9 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
         // height and given back in the taskbar's units: the box then hugs them.
         const double isGuess = std::max((W - 24) / snap.width, 0.62);
         const double ihGuess = std::round(std::clamp(snap.height * isGuess, 42.0, 60.0) * 0.74);
-        auto setWidth = [&](int part) { return LpDefaultWidth(part, ihGuess) / isGuess; };
+        // Each reserves 2px more on both sides, so ours stand 4px apart without any
+        // of them being nudged afterwards (into one of Windows' own icons).
+        auto setWidth = [&](int part) { return (LpDefaultWidth(part, ihGuess) + 4) / isGuess; };
         for (size_t i = 0; i < snap.parts.size(); i++)
             ResizeLpPart(snap, i, setWidth(snap.parts[i].part));
         std::set<int> absent;   // seated for the preview, not on the taskbar now
@@ -32601,7 +32603,10 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
             bool live = false;
             bool seated = false;
             for (auto& r : snap.parts)
-                if (r.part == pl.part) { x = MX(r.x); w = std::max(8.0, MW(r.x, r.w)); seated = true; live = !absent.count(pl.part); break; }
+                if (r.part == pl.part) {   // inside its room, 2px in from each side
+                    x = MX(r.x) + 2; w = std::max(8.0, MW(r.x, r.w) - 4);
+                    seated = true; live = !absent.count(pl.part); break;
+                }
             if (!seated) {
                 double sx = -1;
                 for (auto& sl : strip.slots) if (pl.position == sl.value) { sx = sl.x; break; }
