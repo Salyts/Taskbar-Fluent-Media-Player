@@ -51,8 +51,12 @@ Windhawk 2.0 is in alpha (alpha 6 as of Sept 21). Things in it that matter to th
 
 ## 1.7.1
 
-On `main`, not sent to Windhawk yet (see windhawk-pr.md):
+On the `1.7.1` branch, not sent to Windhawk yet (see windhawk-pr.md):
 
+- **Lyrics:** shipped, from lrclib.net, off by default (the changelog notes the permission from Windhawk's owner: have it at hand for the pull request).
+- **Color picker, corner radius in %, per-monitor positions, context menu items:** done.
+- **Stability:** leftover players are swept from every taskbar on unload, all timers that could outlive the mod are counted, and media calls over 50 ms no longer fail (they did in 1.7.0).
+- **Layout page:** rebuilt as one layout from set sizes and order (`LayLpStrip`).
 - **Idle mode:** partly. "Weather takes the player's place" keeps something in
   the player's spot when nothing plays, and "Show Widgets when nothing plays"
   does it with Windows' own button. Still open: the date/time, the last song
@@ -71,8 +75,6 @@ Before it goes to Windhawk: run the compatibility checklist below, with the
 weather part, hidden Windows buttons and a vertical taskbar added to it.
 
 ## Next
-
-**Lyrics (beta idea, on hold).** A lyrics part for the taskbar (detachable like the others, collapses when a song has none) and a lyrics view in the mini player, synced from lrclib.net. On hold because Windhawk doesn't allow mods to contact servers. If it happens, it would be an off-by-default beta outside the official build, or local .lrc files only.
 
 **The player on several monitors at once (#15, #90).** The main feature for the
 version after 1.7.
@@ -134,6 +136,11 @@ The number defaults have to move into the code first (see "Improve now").
 
 ## Compatibility checklist before a release
 
+- Update over 1.7.0 with "Open Windhawk" switched off: it stays off.
+- Turn the mod off with the mini player open and its bars moving: no crash.
+- Album art, skip, repeat and shuffle with a browser and Spotify.
+- Layout page: drag the player to both sides of a part sharing its spot, and next to Start and the tray arrow.
+- Lyrics on, with a song that has them and one that has none.
 - Fresh Explorer start, and disable/re-enable the mod (late-load paths).
 - Recompile while music plays and right after pressing Stop (unload paths).
 - Horizontal and vertical taskbar, top taskbar.

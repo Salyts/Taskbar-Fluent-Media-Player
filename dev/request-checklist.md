@@ -15,6 +15,13 @@ New since 2026-11-11 (fixed or added on the `1.7.1` branch; replies in `issue-re
 - [ ] Smart App Control blocks the 1.7.0 DLL (#119) — Windhawk/Windows signing, not something the mod can change
 - [ ] Riff app not recognized (#100) — needs a check that Riff shows in Windows' own media controls (Win + A)
 
+Discord, 2026-11-29 (on the `1.7.1` branch):
+
+- [x] Corner radius as a share of the size, not pixels (0-50, 50 = fully round) — the sliders are %; saved pixel values stay pixels
+- [x] A dark layer over the blurred cover background with the overlay set to None — the hidden wash is gone
+- [x] Choose between a monitor submenu and one click to the next, with a position per monitor — Context menu page
+- [x] Dropping the player in front of the clock part put it behind — it can go either side now
+
 New since the 2026-10-03 cleanup (replies drafted in `issue-replies.md`, not posted):
 
 - [x] "Tray - Left of Tray Icons" stopped working after a Windows update (#91) — 1.7 handles the StackPanel tray; tray anchors now use the tray's direct child, and a missing anchor puts the player at the tray start instead of nowhere

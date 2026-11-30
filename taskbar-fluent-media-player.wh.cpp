@@ -40,6 +40,10 @@ A full media player on your Windows 11 taskbar, styled to fit in with the rest o
 ## New in 1.7.1
 
 - **Synced lyrics:** the line being sung, on your taskbar or in the mini player. See [Lyrics](#lyrics) below.
+- **A new color picker:** gradients with up to three colors, five colors from the album cover, and RGB and HEX boxes.
+- **Corners by percentage:** from square to a full pill, at any size.
+- **More from the right-click menu:** move to another monitor with a position kept for each, and arrange Open Windhawk and Move to monitor like the other items.
+- **Fixed:** slow media apps lost album art, song details or button presses. Explorer could crash after turning the mod off or updating it.
 - **Weather:** the weather from Windows' Widgets button as a part of its own, anywhere on the taskbar. It can show only when nothing plays, or take the player's place until music plays again.
 - **Clock:** the time over the date as a part of its own, in your Windows format, with or without the year, in your colors.
 - **Hide Windows' own buttons:** Start, Search, Task View, Widgets, and in the tray the hidden icons arrow, network and volume, language, the clock and Show desktop. You can also hide the year on the clock.

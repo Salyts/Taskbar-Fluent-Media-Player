@@ -28,6 +28,7 @@ A media player built into the Windows 11 taskbar, styled to fit in with the rest
 - **Hide Windows' own buttons:** Start, Search, Task View, Widgets and the tray items.
 - **Round corners by percentage:** from square to a full pill, at any size.
 - **Move between monitors:** from the right-click menu, with a position remembered for each.
+- **Sturdier:** slow media apps no longer lose album art or button presses, and turning the mod off or updating it can no longer crash Explorer.
 
 ## Preview
 
