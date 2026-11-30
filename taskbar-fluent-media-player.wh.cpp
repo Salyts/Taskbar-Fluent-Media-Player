@@ -31894,7 +31894,7 @@ static wux::FrameworkElement MakeLpItem(const LpItem& it, double w, double ih,
             if (w > ih * 1.2) {
                 wuxc::StackPanel two;
                 two.VerticalAlignment(wux::VerticalAlignment::Center);
-                auto a = label(L"18\u00B0C", ih * 0.33);
+                auto a = label(L"18\u00B0", ih * 0.33);
                 a.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
                 a.HorizontalAlignment(wux::HorizontalAlignment::Left);
                 two.Children().Append(a);
