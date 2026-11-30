@@ -12,7 +12,7 @@ Windhawk only accepts an update from the account in the mod's `@github`, so this
 ```
 Taskbar Fluent Media Player v1.7.1
 
-Weather and clock parts, hiding Windows' own taskbar buttons, smooth song changes, Mica and Glass backgrounds and lighter on power.
+Synced lyrics, weather and clock parts, hiding Windows' own taskbar buttons, a new color picker with gradients, smooth song changes and lighter on power.
 ```
 
 ## Pull request text
@@ -22,6 +22,11 @@ Weather and clock parts, hiding Windows' own taskbar buttons, smooth song change
 
 <!-- changelog:start -->
 
+* Lyrics (off by default): synced lyrics from lrclib.net, in the player or as a part of their own, and in new Lyrics mini player layouts.
+* Color picker: gradients with up to three colors, five colors from the album cover, RGB and hex boxes.
+* Corner radius as a share of the size, so 50% is fully round.
+* Right-click menu: next monitor in one click or a submenu, a position for each monitor, and its own items can be reordered.
+* Fix: Explorer could crash after the mod was updated or turned off if a copy of the player had been left on a taskbar.
 * Weather: the weather from Windows' Widgets button as a part of its own, anywhere on the taskbar. It can show only when nothing plays, or take the player's place.
 * Clock: the time over the date as a part of its own, in Windows' own format, with or without the year, in its own colors.
 * Hide Windows' own buttons: Start, Search, Task View, Widgets and tray items, and the year on the clock. The Layout page shows them and lets you place parts around them.
@@ -37,5 +42,5 @@ Weather and clock parts, hiding Windows' own taskbar buttons, smooth song change
 
 ## Worth telling the reviewers
 
-- The mod contacts no server. "Report a bug" copies a report to the clipboard and opens the mod's Discord invite in the browser.
+- The only server contacted is lrclib.net (a free lyrics site), over HTTPS, and only while lyrics are shown: lyrics are off by default, and "Get lyrics from LRCLIB" turns the requests off. Only the song's title, artist and length are sent. "Report a bug" copies a report to the clipboard and opens the mod's Discord invite in the browser.
 - Settings saved in the settings window live in mod storage (`Wh_SetStringValue`), in a printable format that portable Windhawk keeps intact. Edits on Windhawk's Settings tab still come in, including ones made while the mod was off.

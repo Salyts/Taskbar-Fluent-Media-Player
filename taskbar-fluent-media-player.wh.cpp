@@ -98,7 +98,7 @@ A full media player on your Windows 11 taskbar, styled to fit in with the rest o
 ### Mouse and right-click menu
 
 - Bind volume, seeking, switching apps, the right-click menu, the mini player and more to the scroll wheel or to single, double and middle clicks, separately for the album art and the rest of the player.
-- The right-click menu shows repeat and shuffle as submenus or single toggles. Every item is optional and can be moved around.
+- The right-click menu shows repeat and shuffle as submenus or single toggles. Every item is optional and can be moved around, except Settings, which is always last. With more than one monitor it can move the player to another, keeping a position for each.
 
 ## Good to know
 

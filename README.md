@@ -90,8 +90,8 @@ A media player built into the Windows 11 taskbar, styled to fit in with the rest
 ### Mouse and right-click menu
 
 - Bind volume, seeking, skipping 5 seconds, switching apps, opening the menu and more to the wheel and to single, double and middle clicks, separately for the album art and the rest of the player.
-- The right-click menu shows repeat and shuffle as submenus or single toggles. Every item is optional and can be reordered.
-- With more than one monitor, "Move to monitor" in the right-click menu sends the player to another one.
+- The right-click menu shows repeat and shuffle as submenus or single toggles. Every item is optional and can be reordered, except Settings, which is always last.
+- With more than one monitor, "Move to monitor" in the right-click menu sends the player to another one, as a submenu or one click to the next, and it can keep a position for each monitor.
 
 ### Settings window
 
