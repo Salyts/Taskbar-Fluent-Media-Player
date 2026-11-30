@@ -31605,19 +31605,7 @@ static wuxc::Border MakeLpPlaceholder(int part, double w, double h, bool live) {
             row.Children().Append(fit);
             break;
         }
-        case LP_LYRICS: {
-            row.Children().Append(LpGlyph(L"\uEC4F", ih * 0.45));
-            wuxc::TextBlock t;
-            const LyricsNow v = CurrentLyrics();
-            t.Text(winrt::hstring{ v.index >= 0 && !v.now.empty() ? v.now : Loc(L"Lyrics") });
-            t.FontSize(std::max(7.0, ih * 0.36));
-            t.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
-            t.TextTrimming(wux::TextTrimming::CharacterEllipsis);
-            t.VerticalAlignment(wux::VerticalAlignment::Center);
-            t.MaxWidth(std::max(10.0, w - ih - 20));
-            row.Children().Append(t);
-            break;
-        }
+        case LP_LYRICS: row.Children().Append(LpGlyph(L"\uEC4F", ih * 0.5)); break;   // one note, not the words
         default: row.Children().Append(viz()); break;
     }
     // Only the box takes the pointer: the art, text and icons inside are decoration.
@@ -31655,6 +31643,7 @@ static double LpDefaultWidth(int part, double h) {
             return w;
         }
         case 1: return h;   // a square, the cover 4 px in from every side
+        case LP_LYRICS: return h;   // a square too: the real one is as wide as the song's longest line
         case 2: return LpTextWidth(ih) + 18;
         case 3: return ih * 2.3 + 20;
         default: {   // weather, clock, bars: as wide as what they show, with the same room at both ends
@@ -32355,6 +32344,13 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
                 for (auto& sl : snap.slots) if (!sl.overlay && sl.x >= end - 1 && section(sl.x) == sec) sl.x -= delta;
                 for (auto& p : snap.parts) if (p.x >= end - 1 && section(p.x) == sec) p.x -= delta;
             }
+        }
+        // Lyrics are drawn as that square, whatever the real part's width; in the
+        // tray it keeps its right end, so it stays against what follows it.
+        for (auto& p : snap.parts) {
+            if (p.part != LP_LYRICS) continue;
+            if (LpPosition(LP_PARTS[p.part]).starts_with(L"tray")) p.x += p.w - snap.height;
+            p.w = snap.height;
         }
         // Read mid-resize (a part just moved in or out, a glide), a part can be
         // caught far too narrow: never less than what it holds needs.
