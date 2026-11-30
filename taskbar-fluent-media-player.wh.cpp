@@ -4526,8 +4526,12 @@ COLD_UNOPTIMIZED static void LoadSettings() {
         for (auto* k : CONTEXT_MENU_MOD_ITEMS)
             named = named || std::find(g_settings.contextMenuItems.begin(), g_settings.contextMenuItems.end(), k) != g_settings.contextMenuItems.end()
                           || OverrideStr(std::wstring(L"ContextMenuSettings.contextMenuItems.__item.") + k, L"?") != L"?";
-        if (!named)
+        if (!named) {
             for (auto* k : CONTEXT_MENU_MOD_ITEMS) g_settings.contextMenuItems.push_back(k);
+            // 1.7.0 had a switch for "Open Windhawk": off stays off, until the list is edited.
+            if (OverrideStr(L"ContextMenuSettings.showOpenWindhawk", L"1") == L"0")
+                std::erase(g_settings.contextMenuItems, L"open_windhawk");
+        }
     }
 
     try {
@@ -25641,6 +25645,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             std::wstring key = L"ContextMenuSettings.contextMenuItems.__item." + kw;
             const bool modItem = std::find(std::begin(CONTEXT_MENU_MOD_ITEMS), std::end(CONTEXT_MENU_MOD_ITEMS), kw) != std::end(CONTEXT_MENU_MOD_ITEMS);
             bool on = !hasAnyReal || (modItem && !modItemsNamed) || std::find(realItems.begin(), realItems.end(), kw) != realItems.end();
+            if (kw == L"open_windhawk" && !modItemsNamed && GetSettingOverride(L"ContextMenuSettings.showOpenWindhawk", L"1") == L"0")
+                on = false;   // as 1.7.0's switch left it
             picker.rows.push_back(RowChecklistItemOrdered(cmItemLabelFor(kw), key, on, kw, CONTEXT_MENU_ORDER_KEY));
         }
 
