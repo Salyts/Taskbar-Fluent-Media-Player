@@ -29465,7 +29465,7 @@ static winrt::Windows::UI::Color HsvToRgb(double h, double s, double v) {
 
 // The gradient's middle color: added halfway between its two, or taken out.
 static void CommitColorHalf(ColorPickerState& st, const std::wstring& half);
-static void AddMiddleColor(ColorPickerState& st) {
+[[maybe_unused]] static void AddMiddleColor(ColorPickerState& st) {
     auto parts = GradientParts(EditedHalf(st));
     if (parts.size() != 2) return;
     winrt::Windows::UI::Color a, b;
@@ -29478,7 +29478,7 @@ static void AddMiddleColor(ColorPickerState& st) {
     st.end = 1;   // the new color is the one to pick
     CommitColorHalf(st, JoinGradientParts(parts));
 }
-static void RemoveMiddleColor(ColorPickerState& st) {
+[[maybe_unused]] static void RemoveMiddleColor(ColorPickerState& st) {
     auto parts = GradientParts(EditedHalf(st));
     if (parts.size() < 3) return;
     parts.erase(parts.begin() + 1);
@@ -31377,6 +31377,20 @@ static bool LpOrderFor(const LpSlot& slot, int moved, std::wstring& outOrder) {
 // taskbar has them (the hidden Widgets shell is zero wide there), so whatever
 // overlaps is pushed along, then pulled back from the end if it runs past it.
 // Spots move with what they sit against. Overlays float and aren't part of it.
+// A part set to this taskbar but not showing now (lyrics with none, weather
+// while music plays) takes its room at its spot all the same, so PackLpSnap
+// moves things aside instead of it being drawn over them. False for one that is
+// showing, or floats over the taskbar. `after` keeps two on one spot in order.
+static bool SeatLpPart(LpSnap& s, int part, const std::wstring& position, double w, double after) {
+    for (const auto& r : s.parts) if (r.part == part) return false;
+    for (const auto& sl : s.slots) {
+        if (sl.overlay || position != sl.value) continue;
+        s.parts.push_back({ part, sl.x - 0.5 + after, w });   // just before whatever starts at the spot
+        return true;
+    }
+    return false;
+}
+
 static void PackLpSnap(LpSnap& s) {
     // fixed: the icon group, already laid out (and centered) by CompactLpSnap.
     struct Entry { double x, w; int item, part; bool fixed; double nx; };
@@ -32352,6 +32366,12 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
             if (LpPosition(LP_PARTS[p.part]).starts_with(L"tray")) p.x += p.w - snap.height;
             p.w = snap.height;
         }
+        std::set<int> absent;   // seated for the preview, not on the taskbar now
+        for (const Placed& pl : placed) {
+            if (pl.zone != 0 || pl.monitor != m.value) continue;
+            const double w = pl.part == 1 ? snap.height : LpDefaultWidth(pl.part, snap.height);
+            if (SeatLpPart(snap, pl.part, pl.position, w, 0.01 * (double)absent.size())) absent.insert(pl.part);
+        }
         // Read mid-resize (a part just moved in or out, a glide), a part can be
         // caught far too narrow: never less than what it holds needs.
         for (auto& p : snap.parts) p.w = std::max(p.w, LpDefaultWidth(p.part, snap.height) * 0.4);
@@ -32548,8 +32568,10 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
             double w = std::max(ih, pl.part == 1 ? ih : LpDefaultWidth(pl.part, ih));
             double x = -1;
             bool live = false;
-            for (auto& r : snap.parts) if (r.part == pl.part) { x = MX(r.x); w = std::max(8.0, MW(r.x, r.w)); live = true; break; }
-            if (!live) {
+            bool seated = false;
+            for (auto& r : snap.parts)
+                if (r.part == pl.part) { x = MX(r.x); w = std::max(8.0, MW(r.x, r.w)); seated = true; live = !absent.count(pl.part); break; }
+            if (!seated) {
                 double sx = -1;
                 for (auto& sl : strip.slots) if (pl.position == sl.value) { sx = sl.x; break; }
                 if (sx < 0) sx = W / 2;
