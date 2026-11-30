@@ -26,6 +26,7 @@ Synced lyrics, weather and clock parts, hiding Windows' own taskbar buttons, a n
 * Color picker: gradients with up to three colors, five colors from the album cover, RGB and hex boxes.
 * Corner radius as a share of the size, so 50% is fully round.
 * Right-click menu: next monitor in one click or a submenu, a position for each monitor, and its own items can be reordered.
+* Fix: slow media apps (anything taking over 50 ms to answer) were treated as errors, losing album art, song details or button presses (also in 1.7.0).
 * Fix: Explorer could crash after the mod was updated or turned off if a copy of the player had been left on a taskbar.
 * Weather: the weather from Windows' Widgets button as a part of its own, anywhere on the taskbar. It can show only when nothing plays, or take the player's place.
 * Clock: the time over the date as a part of its own, in Windows' own format, with or without the year, in its own colors.
