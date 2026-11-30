@@ -2000,9 +2000,9 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
   $name: Settings Window
 
 - ContextMenuSettings:
-  - contextMenuItems: [repeat, shuffle, switch_sessions, open_app, open_windhawk, move_monitor, settings]
+  - contextMenuItems: [repeat, shuffle, switch_sessions, open_app, open_windhawk, move_monitor]
     $name: Context menu items
-    $description: Select which items to show in the context menu and their order. Duplicates are ignored.
+    $description: Select which items to show in the context menu and their order. Duplicates are ignored. "Settings" is always at the bottom.
     $options:
     - none:             Nothing
     - repeat:           Repeat
@@ -2015,7 +2015,6 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - open_app:         Open media app
     - open_windhawk:    Open Windhawk
     - move_monitor:     Move to monitor (with more than one monitor)
-    - settings:         Settings
   - repeatStyle: "submenu"
     #! $showIf: {settingsView: full}
     $name: Repeat style
@@ -4046,11 +4045,11 @@ static const SettingSpec* FindSettingSpec(const std::wstring& key) {
 // The context menu's items, in their default order.
 static const wchar_t* const CONTEXT_MENU_KEYWORDS[] = {
     L"repeat", L"shuffle", L"forward", L"rewind", L"next", L"prev", L"switch_sessions", L"open_app",
-    L"open_windhawk", L"move_monitor", L"settings"
+    L"open_windhawk", L"move_monitor"
 };
 // The mod's own items. Before they were items they were always last, under their
 // own switches, so a list saved then names none of them: they're shown.
-static const wchar_t* const CONTEXT_MENU_MOD_ITEMS[] = { L"open_windhawk", L"move_monitor", L"settings" };
+static const wchar_t* const CONTEXT_MENU_MOD_ITEMS[] = { L"open_windhawk", L"move_monitor" };
 
 COLD_UNOPTIMIZED static void LoadSettings() {
     // One lock for the whole load: every getter below reads this copy of the
@@ -12258,7 +12257,7 @@ static void ShowMediaContextMenu(FrameworkElement const& target) {
 
         bool addedSeparator = false;
         auto ensureSeparator = [&]() {
-            if (!addedSeparator) {
+            if (!addedSeparator && menu.Items().Size() > 0) {
                 try {
                     Controls::MenuFlyoutSeparator sep;
                     menu.Items().Append(sep);
@@ -12341,12 +12340,6 @@ static void ShowMediaContextMenu(FrameworkElement const& target) {
                 }));
             } else if (item == L"move_monitor") {
                 addMoveToMonitor();
-            } else if (item == L"settings") {
-                ensureSeparator();
-                menu.Items().Append(MakeActionContextMenuItem(L"\uE115", Loc(L"Settings").c_str(), []() {
-                    // The settings window, on its own thread (xs::Show).
-                    ShowXamlSettingsWindow();
-                }));
             }
         }
 
@@ -12372,6 +12365,13 @@ static void ShowMediaContextMenu(FrameworkElement const& target) {
                 }
             }));
         }
+
+        // Settings can't be turned off or moved: always the last item.
+        ensureSeparator();
+        menu.Items().Append(MakeActionContextMenuItem(L"\uE115", Loc(L"Settings").c_str(), []() {
+            // The settings window, on its own thread (xs::Show).
+            ShowXamlSettingsWindow();
+        }));
 
         // An open mini player on this taskbar holds the one flyout XAML allows
         // there, and with "Keep menu open" it refuses to close, so the menu
@@ -25804,7 +25804,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         struct { const wchar_t* kw; const wchar_t* label; } cmItemLabels[] = {
             {L"repeat", L"Repeat"}, {L"shuffle", L"Shuffle"}, {L"forward", L"Forward 5s"}, {L"rewind", L"Rewind 5s"},
             {L"next", L"Next Track"}, {L"prev", L"Previous Track"}, {L"switch_sessions", L"Switch Sessions"}, {L"open_app", L"Open media app"},
-            {L"open_windhawk", L"Open Windhawk"}, {L"move_monitor", L"Move to monitor"}, {L"settings", L"Settings"}
+            {L"open_windhawk", L"Open Windhawk"}, {L"move_monitor", L"Move to monitor"}
         };
         auto cmItemLabelFor = [&](const std::wstring& kw) -> const wchar_t* {
             for (auto& it : cmItemLabels) if (kw == it.kw) return it.label;
