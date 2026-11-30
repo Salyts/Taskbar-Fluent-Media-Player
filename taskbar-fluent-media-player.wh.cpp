@@ -2031,8 +2031,8 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
   - monitorStyle: "submenu"
     $name: Move to monitor style
     $options:
-    - "submenu": "Submenu (pick a monitor)"
-    - "toggle":  "Next monitor (one click)"
+    - "submenu": "Submenu (Monitor 1 / Monitor 2 / ...)"
+    - "toggle":  "Toggle (cycle through monitors)"
   - positionPerMonitor: false
     $name: A position for each monitor
     $description: Moving the player to another monitor from its context menu puts it where it last was on that monitor (position and offset).
@@ -12095,37 +12095,67 @@ static Grid AddLayoutAnchorOverlay(Grid const& target, const wchar_t* name, winr
 }
 
 // ---- [UI] Context menu ----
-static MenuFlyoutItem MakeActionContextMenuItem(const wchar_t* glyph, const wchar_t* label,
-                                                 std::function<void()> onClick) {
+// Every menu icon: the chosen icon set, color and size.
+static FontIcon ContextMenuIcon(const wchar_t* glyph, double opacity) {
+    FontIcon icon;
+    icon.Glyph(glyph);
+    icon.FontSize((double)g_settings.buttonIconSize);
+    try {
+        icon.FontFamily(FontFamily(IsFluentIconStyle(ContextMenuIconStyle()) ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets"));
+    } catch (...) {
+        try {
+            icon.FontFamily(FontFamily(L"Segoe MDL2 Assets"));
+        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    }
+    icon.Foreground(ContextMenuIconBrush());
+    icon.Opacity(opacity);
+    return icon;
+}
+
+static MenuFlyoutItem MakeContextMenuItem(const wchar_t* glyph, const std::wstring& label, bool enabled,
+                                          double iconOpacity, std::function<void()> onClick) {
     MenuFlyoutItem item;
     item.Text(label);
-    item.IsEnabled(true);
-
-    try {
-        FontIcon icon;
-        icon.Glyph(glyph);
-        icon.FontSize((double)g_settings.buttonIconSize);
-        bool useFluent = IsFluentIconStyle(ContextMenuIconStyle());
-        try {
-            icon.FontFamily(FontFamily(useFluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets"));
-        } catch (...) {
-            try {
-                icon.FontFamily(FontFamily(L"Segoe MDL2 Assets"));
-            } catch (...) { LOG_IGNORED_EXCEPTION(); }
-        }
-        icon.Foreground(ContextMenuIconBrush());
-        icon.Opacity(1.0);
-        item.Icon(icon);
-    } catch (...) { LOG_IGNORED_EXCEPTION(); }
-
+    item.IsEnabled(enabled);
+    try { item.Icon(ContextMenuIcon(glyph, iconOpacity)); } catch (...) { LOG_IGNORED_EXCEPTION(); }
     item.Click([onClick](winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&) {
         if (g_unloading) return;
         try {
             onClick();
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
     });
-
     return item;
+}
+
+static MenuFlyoutItem MakeActionContextMenuItem(const wchar_t* glyph, const wchar_t* label,
+                                                 std::function<void()> onClick) {
+    return MakeContextMenuItem(glyph, label, true, 1.0, std::move(onClick));
+}
+
+// One entry of an item with several choices (Repeat, Shuffle, Move to monitor).
+struct MenuChoice {
+    std::wstring label;
+    const wchar_t* glyph;
+    bool on;                       // the current choice; for the one-click item, whether it's on
+    std::function<void()> pick;
+};
+// Such an item in either style: a pop-out of its choices with the current one
+// bright, or the one-click item that goes to the next.
+static void AppendChoiceItem(MenuFlyout const& menu, ContextMenuToggleStyle style, const std::wstring& title,
+                             const wchar_t* glyph, bool enabled, const MenuChoice& oneClick,
+                             const std::vector<MenuChoice>& choices) {
+    if (style == ContextMenuToggleStyle::Toggle) {
+        menu.Items().Append(MakeContextMenuItem(oneClick.glyph, oneClick.label, enabled,
+                                                enabled && oneClick.on ? 1.0 : 0.4, oneClick.pick));
+        return;
+    }
+    MenuFlyoutSubItem sub;
+    sub.Text(title);
+    sub.IsEnabled(enabled);
+    try { sub.Icon(ContextMenuIcon(glyph, enabled ? 1.0 : 0.4)); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    for (const auto& c : choices)
+        sub.Items().Append(MakeContextMenuItem(c.glyph, c.label, enabled, c.on ? 1.0 : 0.5, c.pick));
+    menu.Items().Append(sub);
 }
 
 // windhawk.exe, found from the windhawk.dll loaded in this process
@@ -12163,36 +12193,10 @@ static void OpenWindhawk() {
 }
 
 static MenuFlyoutItem MakeMediaContextMenuItem(MediaCommand cmd, const wchar_t* label, bool enabled, double iconOpacity) {
-    MenuFlyoutItem item;
-    item.Text(label);
-    item.IsEnabled(enabled);
-
-    try {
-        FontIcon icon;
-        icon.Glyph(GetGlyphWithStyle(cmd, ContextMenuIconStyle()));
-        icon.FontSize((double)g_settings.buttonIconSize);
-        bool useFluent = IsFluentIconStyle(ContextMenuIconStyle());
-        try {
-            icon.FontFamily(FontFamily(useFluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets"));
-        } catch (...) {
-            try {
-                icon.FontFamily(FontFamily(L"Segoe MDL2 Assets"));
-            } catch (...) { LOG_IGNORED_EXCEPTION(); }
-        }
-        icon.Foreground(ContextMenuIconBrush());
-        icon.Opacity(iconOpacity);
-        item.Icon(icon);
-    } catch (...) { LOG_IGNORED_EXCEPTION(); }
-
-    item.Click([cmd](winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&) {
-        if (g_unloading) return;
-        try {
-            SendMediaCommandAsync(cmd);
-            DispatchMediaUpdate();
-        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    return MakeContextMenuItem(GetGlyphWithStyle(cmd, ContextMenuIconStyle()), label, enabled, iconOpacity, [cmd]() {
+        SendMediaCommandAsync(cmd);
+        DispatchMediaUpdate();
     });
-
-    return item;
 }
 
 // Moves the player to monitor n (1-based), saved. With "A position for each
@@ -12252,32 +12256,6 @@ static void ShowMediaContextMenu(FrameworkElement const& target) {
 
         RepeatMode curRepeat = g_repeatMode.load();
 
-        auto makeRepeatSubItem = [&](MediaCommand cmd, const wchar_t* label, const wchar_t* glyph, bool isCurrent) {
-            MenuFlyoutItem ri;
-            ri.Text(label);
-            ri.IsEnabled(canRepeat);
-            try {
-                FontIcon ic;
-                ic.Glyph(glyph);
-                ic.FontSize((double)g_settings.buttonIconSize);
-                bool useFluent = IsFluentIconStyle(ContextMenuIconStyle());
-                try {
-                    ic.FontFamily(FontFamily(useFluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets"));
-                } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                ic.Foreground(ContextMenuIconBrush());
-                ic.Opacity(isCurrent ? 1.0 : 0.5);
-                ri.Icon(ic);
-            } catch (...) { LOG_IGNORED_EXCEPTION(); }
-            ri.Click([cmd](winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&) {
-                if (g_unloading) return;
-                try {
-                    SendMediaCommandAsync(cmd);
-                    DispatchMediaUpdate();
-                } catch (...) { LOG_IGNORED_EXCEPTION(); }
-            });
-            return ri;
-        };
-
         bool addedSeparator = false;
         auto ensureSeparator = [&]() {
             if (!addedSeparator) {
@@ -12303,140 +12281,45 @@ static void ShowMediaContextMenu(FrameworkElement const& target) {
             if (withTaskbar.size() > 1) {
                 ensureSeparator();
                 const int current = GetEffectiveMonitorSetting();
-                auto monitorIcon = [](double opacity) {   // styled like the other items' icons
-                    FontIcon ic;
-                    ic.Glyph(L"\uE7F4");
-                    ic.FontSize((double)g_settings.buttonIconSize);
-                    try {
-                        ic.FontFamily(FontFamily(IsFluentIconStyle(ContextMenuIconStyle()) ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets"));
-                    } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                    ic.Foreground(ContextMenuIconBrush());
-                    ic.Opacity(opacity);
-                    return ic;
-                };
-                if (g_settings.contextMenuMonitorStyle == ContextMenuToggleStyle::Toggle) {
-                    // One click: the next monitor in the list, round to the first.
-                    auto at = std::find(withTaskbar.begin(), withTaskbar.end(), current);
-                    const int next = (at == withTaskbar.end() || at + 1 == withTaskbar.end()) ? withTaskbar.front() : *(at + 1);
-                    menu.Items().Append(MakeActionContextMenuItem(L"\uE7F4",
-                        (Loc(L"Move to monitor") + L" " + std::to_wstring(next)).c_str(), [next]() { MovePlayerToMonitor(next); }));
-                } else {
-                    MenuFlyoutSubItem move;
-                    move.Text(winrt::hstring{ Loc(L"Move to monitor") });
-                    move.Icon(monitorIcon(1.0));
-                    for (int n : withTaskbar) {
-                        MenuFlyoutItem item;
-                        item.Text(winrt::hstring{ Loc(L"Monitor") + L" " + std::to_wstring(n) });
-                        item.Icon(monitorIcon(n == current ? 1.0 : 0.5));   // like Repeat's: the current one bright
-                        item.Click([n](auto const&, auto const&) { MovePlayerToMonitor(n); });
-                        move.Items().Append(item);
-                    }
-                    menu.Items().Append(move);
-                }
+                // The next monitor in the list, round to the first.
+                auto at = std::find(withTaskbar.begin(), withTaskbar.end(), current);
+                const int next = (at == withTaskbar.end() || at + 1 == withTaskbar.end()) ? withTaskbar.front() : *(at + 1);
+                const std::wstring title = Loc(L"Move to monitor");
+                std::vector<MenuChoice> choices;
+                for (int n : withTaskbar)
+                    choices.push_back({ Loc(L"Monitor") + L" " + std::to_wstring(n), L"\uE7F4", n == current,
+                                        [n]() { MovePlayerToMonitor(n); } });
+                AppendChoiceItem(menu, g_settings.contextMenuMonitorStyle, title, L"\uE7F4", true,
+                                 { title + L" " + std::to_wstring(next), L"\uE7F4", true, [next]() { MovePlayerToMonitor(next); } },
+                                 choices);
             }
         };
 
         for (const auto& item : g_settings.contextMenuItems) {
             if (item == L"repeat") {
-                if (g_settings.contextMenuRepeatStyle == ContextMenuToggleStyle::Toggle) {
-                    std::wstring repeatLabel = Loc(
-                        (curRepeat == RepeatMode::All) ? L"Repeat all" :
-                        (curRepeat == RepeatMode::One) ? L"Repeat one" : L"Repeat off");
-                    double repeatOpacity = canRepeat ? (curRepeat != RepeatMode::Off ? 1.0 : 0.4) : 0.4;
-                    menu.Items().Append(MakeMediaContextMenuItem(MediaCommand::Repeat, repeatLabel.c_str(), canRepeat, repeatOpacity));
-                } else {
-                    MenuFlyoutSubItem repeatSubMenu;
-                    repeatSubMenu.Text(winrt::hstring{ Loc(L"Repeat") });
-                    try {
-                        FontIcon repeatIcon;
-                        repeatIcon.Glyph(GetGlyphWithStyle(MediaCommand::Repeat, ContextMenuIconStyle()));
-                        repeatIcon.FontSize((double)g_settings.buttonIconSize);
-                        bool useFluent = IsFluentIconStyle(ContextMenuIconStyle());
-                        try {
-                            repeatIcon.FontFamily(FontFamily(useFluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets"));
-                        } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                        repeatIcon.Foreground(ContextMenuIconBrush());
-                        repeatIcon.Opacity(canRepeat ? 1.0 : 0.4);
-                        repeatSubMenu.Icon(repeatIcon);
-                    } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                    repeatSubMenu.IsEnabled(canRepeat);
-                    repeatSubMenu.Items().Append(makeRepeatSubItem(MediaCommand::RepeatOff, Loc(L"Repeat off").c_str(), GetGlyphWithStyle(MediaCommand::RepeatOff, ContextMenuIconStyle()), curRepeat == RepeatMode::Off));
-                    repeatSubMenu.Items().Append(makeRepeatSubItem(MediaCommand::RepeatAll, Loc(L"Repeat all").c_str(), GetGlyphWithStyle(MediaCommand::RepeatAll, ContextMenuIconStyle()), curRepeat == RepeatMode::All));
-                    repeatSubMenu.Items().Append(makeRepeatSubItem(MediaCommand::RepeatOne, Loc(L"Repeat one").c_str(), GetGlyphWithStyle(MediaCommand::RepeatOne, ContextMenuIconStyle()), curRepeat == RepeatMode::One));
-                    menu.Items().Append(repeatSubMenu);
-                }
+                const IconStyle style = ContextMenuIconStyle();
+                auto send = [](MediaCommand cmd) {
+                    return std::function<void()>([cmd]() { SendMediaCommandAsync(cmd); DispatchMediaUpdate(); });
+                };
+                const wchar_t* glyph = GetGlyphWithStyle(MediaCommand::Repeat, style);
+                const wchar_t* state = curRepeat == RepeatMode::All ? L"Repeat all" :
+                                       curRepeat == RepeatMode::One ? L"Repeat one" : L"Repeat off";
+                AppendChoiceItem(menu, g_settings.contextMenuRepeatStyle, Loc(L"Repeat"), glyph, canRepeat,
+                    { Loc(state), glyph, curRepeat != RepeatMode::Off, send(MediaCommand::Repeat) },
+                    { { Loc(L"Repeat off"), GetGlyphWithStyle(MediaCommand::RepeatOff, style), curRepeat == RepeatMode::Off, send(MediaCommand::RepeatOff) },
+                      { Loc(L"Repeat all"), GetGlyphWithStyle(MediaCommand::RepeatAll, style), curRepeat == RepeatMode::All, send(MediaCommand::RepeatAll) },
+                      { Loc(L"Repeat one"), GetGlyphWithStyle(MediaCommand::RepeatOne, style), curRepeat == RepeatMode::One, send(MediaCommand::RepeatOne) } });
             } else if (item == L"shuffle") {
-                if (g_settings.contextMenuShuffleStyle == ContextMenuToggleStyle::Toggle) {
-                    std::wstring shuffleLabel = Loc(shuffleEnabled ? L"Shuffle on" : L"Shuffle off");
-                    double shuffleOpacity = canShuffle ? (shuffleEnabled ? 1.0 : 0.4) : 0.4;
-                    menu.Items().Append(MakeMediaContextMenuItem(MediaCommand::Shuffle, shuffleLabel.c_str(), canShuffle, shuffleOpacity));
-                } else {
-                    MenuFlyoutSubItem shuffleSubMenu;
-                    shuffleSubMenu.Text(winrt::hstring{ Loc(L"Shuffle") });
-                    try {
-                        FontIcon shuffleIcon;
-                        shuffleIcon.Glyph(GetGlyphWithStyle(MediaCommand::Shuffle, ContextMenuIconStyle()));
-                        shuffleIcon.FontSize((double)g_settings.buttonIconSize);
-                        bool useFluent = IsFluentIconStyle(ContextMenuIconStyle());
-                        try {
-                            shuffleIcon.FontFamily(FontFamily(useFluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets"));
-                        } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                        shuffleIcon.Foreground(ContextMenuIconBrush());
-                        shuffleIcon.Opacity(canShuffle ? 1.0 : 0.4);
-                        shuffleSubMenu.Icon(shuffleIcon);
-                    } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                    shuffleSubMenu.IsEnabled(canShuffle);
-
-                    MenuFlyoutItem shuffleOffItem;
-                    shuffleOffItem.Text(winrt::hstring{ Loc(L"Shuffle off") });
-                    shuffleOffItem.IsEnabled(canShuffle);
-                    try {
-                        FontIcon ic;
-                        ic.Glyph(GetGlyphWithStyle(MediaCommand::Shuffle, ContextMenuIconStyle()));
-                        ic.FontSize((double)g_settings.buttonIconSize);
-                        bool useFluent = IsFluentIconStyle(ContextMenuIconStyle());
-                        try { ic.FontFamily(FontFamily(useFluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets")); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                        ic.Foreground(ContextMenuIconBrush());
-                        ic.Opacity(!shuffleEnabled ? 1.0 : 0.5);
-                        shuffleOffItem.Icon(ic);
-                    } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                    shuffleOffItem.Click([](winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&) {
-                        if (g_unloading) return;
-                        try {
-                            if (g_shuffleEnabled.load()) {
-                                SendMediaCommandAsync(MediaCommand::Shuffle);
-                                DispatchMediaUpdate();
-                            }
-                        } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                    });
-
-                    MenuFlyoutItem shuffleOnItem;
-                    shuffleOnItem.Text(winrt::hstring{ Loc(L"Shuffle on") });
-                    shuffleOnItem.IsEnabled(canShuffle);
-                    try {
-                        FontIcon ic;
-                        ic.Glyph(GetGlyphWithStyle(MediaCommand::Shuffle, ContextMenuIconStyle()));
-                        ic.FontSize((double)g_settings.buttonIconSize);
-                        bool useFluent = IsFluentIconStyle(ContextMenuIconStyle());
-                        try { ic.FontFamily(FontFamily(useFluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets")); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                        ic.Foreground(ContextMenuIconBrush());
-                        ic.Opacity(shuffleEnabled ? 1.0 : 0.5);
-                        shuffleOnItem.Icon(ic);
-                    } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                    shuffleOnItem.Click([](winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&) {
-                        if (g_unloading) return;
-                        try {
-                            if (!g_shuffleEnabled.load()) {
-                                SendMediaCommandAsync(MediaCommand::Shuffle);
-                                DispatchMediaUpdate();
-                            }
-                        } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                    });
-
-                    shuffleSubMenu.Items().Append(shuffleOffItem);
-                    shuffleSubMenu.Items().Append(shuffleOnItem);
-                    menu.Items().Append(shuffleSubMenu);
-                }
+                const wchar_t* glyph = GetGlyphWithStyle(MediaCommand::Shuffle, ContextMenuIconStyle());
+                auto toggle = []() { SendMediaCommandAsync(MediaCommand::Shuffle); DispatchMediaUpdate(); };
+                // Picking a state only toggles when it isn't that already (checked at the click).
+                auto set = [toggle](bool on) {
+                    return std::function<void()>([toggle, on]() { if (g_shuffleEnabled.load() != on) toggle(); });
+                };
+                AppendChoiceItem(menu, g_settings.contextMenuShuffleStyle, Loc(L"Shuffle"), glyph, canShuffle,
+                    { Loc(shuffleEnabled ? L"Shuffle on" : L"Shuffle off"), glyph, shuffleEnabled, toggle },
+                    { { Loc(L"Shuffle off"), glyph, !shuffleEnabled, set(false) },
+                      { Loc(L"Shuffle on"), glyph, shuffleEnabled, set(true) } });
             } else if (item == L"forward") {
                 menu.Items().Append(MakeMediaContextMenuItem(MediaCommand::Forward5s, Loc(L"Forward 5s").c_str(), canSeek, canSeek ? 1.0 : 0.4));
             } else if (item == L"rewind") {
@@ -25212,7 +25095,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         {L"submenu", L"Submenu (Repeat off / Repeat all / Repeat one)"}, {L"toggle", L"Toggle (cycle through modes)"}
     };
     const std::vector<ComboOption> monitorStyleOptions = {
-        {L"submenu", L"Submenu (pick a monitor)"}, {L"toggle", L"Next monitor (one click)"}
+        {L"submenu", L"Submenu (Monitor 1 / Monitor 2 / ...)"}, {L"toggle", L"Toggle (cycle through monitors)"}
     };
     const std::vector<ComboOption> shuffleStyleOptions = {
         {L"submenu", L"Submenu (Shuffle off / Shuffle on)"}, {L"toggle", L"Toggle (single button)"}
@@ -27255,8 +27138,8 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"A position for each monitor", L"Своє місце на кожному моніторі", L"Своё место на каждом мониторе", L"Eigene Position je Monitor", L"हर मॉनिटर पर अपनी जगह", L"每个显示器各自的位置", L"每個顯示器各自的位置", L"Una posición para cada monitor", L"Une position par écran", L"Uma posição para cada monitor", L"Una posizione per ogni monitor", L"Osobna pozycja na każdym monitorze", L"Her monitör için ayrı konum", L"モニターごとの位置", L"모니터마다 위치 따로" },
     { L"Moving the player to another monitor from its context menu puts it where it last was there.", L"Коли переносите плеєр на інший монітор через контекстне меню, він стає туди, де був там востаннє.", L"Когда переносите плеер на другой монитор через контекстное меню, он встаёт туда, где был там в последний раз.", L"Wird der Player über sein Kontextmenü auf einen anderen Monitor verschoben, landet er dort, wo er zuletzt war.", L"संदर्भ मेनू से प्लेयर को दूसरे मॉनिटर पर ले जाने पर वह वहीं जाता है जहाँ वह पिछली बार था।", L"通过右键菜单把播放器移到另一个显示器时，它会回到上次在那里的位置。", L"透過右鍵選單把播放器移到另一個顯示器時，它會回到上次在那裡的位置。", L"Al mover el reproductor a otro monitor desde su menú contextual, vuelve a donde estuvo la última vez allí.", L"Déplacé vers un autre écran depuis son menu contextuel, le lecteur reprend sa dernière place sur cet écran.", L"Ao mover o player para outro monitor pelo menu de contexto, ele volta para onde esteve lá da última vez.", L"Spostando il player su un altro monitor dal menu contestuale, torna dove era l'ultima volta lì.", L"Po przeniesieniu odtwarzacza na inny monitor z menu kontekstowego wraca tam, gdzie był ostatnio.", L"Oynatıcı bağlam menüsünden başka bir monitöre taşındığında orada en son bulunduğu yere gider.", L"コンテキストメニューで別のモニターに移すと、そのモニターで最後にあった位置に戻ります。", L"컨텍스트 메뉴로 다른 모니터에 옮기면 그 모니터에서 마지막으로 있던 위치로 갑니다." },
     { L"Move to monitor style", L"Стиль переносу на монітор", L"Стиль переноса на монитор", L"Stil von Auf Monitor verschieben", L"मॉनिटर पर ले जाने की शैली", L"移到显示器的样式", L"移至顯示器的樣式", L"Estilo de Mover al monitor", L"Style de Déplacer vers l'écran", L"Estilo de Mover para o monitor", L"Stile di Sposta sul monitor", L"Styl przenoszenia na monitor", L"Monitöre taşıma stili", L"モニターへ移動の形式", L"모니터로 이동 방식" },
-    { L"Submenu (pick a monitor)", L"Підменю (вибрати монітор)", L"Подменю (выбрать монитор)", L"Untermenü (Monitor wählen)", L"उप-मेनू (मॉनिटर चुनें)", L"子菜单（选择显示器）", L"子選單（選擇顯示器）", L"Submenú (elegir un monitor)", L"Sous-menu (choisir un écran)", L"Submenu (escolher um monitor)", L"Sottomenu (scegli un monitor)", L"Podmenu (wybierz monitor)", L"Alt menü (monitör seç)", L"サブメニュー（モニターを選ぶ）", L"하위 메뉴(모니터 선택)" },
-    { L"Next monitor (one click)", L"Наступний монітор (один клік)", L"Следующий монитор (один клик)", L"Nächster Monitor (ein Klick)", L"अगला मॉनिटर (एक क्लिक)", L"下一个显示器（单击）", L"下一個顯示器（按一下）", L"Siguiente monitor (un clic)", L"Écran suivant (un clic)", L"Próximo monitor (um clique)", L"Monitor successivo (un clic)", L"Następny monitor (jedno kliknięcie)", L"Sonraki monitör (tek tık)", L"次のモニター（1クリック）", L"다음 모니터(한 번 클릭)" },
+    { L"Submenu (Monitor 1 / Monitor 2 / ...)", L"Підменю (Монітор 1 / Монітор 2 / ...)", L"Подменю (Монитор 1 / Монитор 2 / ...)", L"Untermenü (Monitor 1 / Monitor 2 / ...)", L"उप-मेनू (मॉनिटर 1 / मॉनिटर 2 / ...)", L"子菜单（显示器 1 / 显示器 2 / …）", L"子選單（顯示器 1 / 顯示器 2 / …）", L"Submenú (Monitor 1 / Monitor 2 / ...)", L"Sous-menu (Écran 1 / Écran 2 / ...)", L"Submenu (Monitor 1 / Monitor 2 / ...)", L"Sottomenu (Monitor 1 / Monitor 2 / ...)", L"Podmenu (Monitor 1 / Monitor 2 / ...)", L"Alt menü (Monitör 1 / Monitör 2 / ...)", L"サブメニュー（モニター 1 / モニター 2 / …）", L"하위 메뉴(모니터 1 / 모니터 2 / …)" },
+    { L"Toggle (cycle through monitors)", L"Перемикач (по колу моніторів)", L"Переключатель (по кругу мониторов)", L"Umschalten (Monitore durchlaufen)", L"टॉगल (मॉनिटर बारी-बारी)", L"切换（在显示器间循环）", L"切換（在顯示器間循環）", L"Alternar (recorre los monitores)", L"Bascule (parcourt les écrans)", L"Alternar (percorre os monitores)", L"Interruttore (scorre i monitor)", L"Przełącznik (kolejne monitory)", L"Geçiş (monitörler arasında döner)", L"切り替え（モニターを順に）", L"전환(모니터 순환)" },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
