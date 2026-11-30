@@ -31528,10 +31528,7 @@ static wuxc::Border MakeLpPlaceholder(int part, double w, double h, bool live) {
     wuxc::ToolTipService::SetToolTip(b, winrt::box_value(winrt::hstring{ Loc(LP_PARTS[part].label) }));
 
     const double ih = std::max(8.0, h - 8);
-    // The song playing, so a part is drawn as wide as it really is.
-    std::wstring title, artist;
-    { std::lock_guard<std::mutex> lk(g_mediaMtx); title = g_media.title; artist = g_media.artist; }
-    if (title.empty()) { title = Loc(L"Name"); artist = Loc(L"Artist"); }
+    const std::wstring title = Loc(L"Name"), artist = Loc(L"Artist");
 
     // Stand-ins, not the song playing: the preview shows the layout, not the music.
     auto art = [&]() {
@@ -31550,7 +31547,7 @@ static wuxc::Border MakeLpPlaceholder(int part, double w, double h, bool live) {
         a.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
         a.TextTrimming(wux::TextTrimming::CharacterEllipsis);
         t.Children().Append(a);
-        if (!artist.empty() && ih >= 18) {
+        if (ih >= 18) {
             wuxc::TextBlock r; r.Text(winrt::hstring{ artist }); r.FontSize(std::max(6.0, ih * 0.3)); r.Opacity(0.7);
             r.TextTrimming(wux::TextTrimming::CharacterEllipsis);
             t.Children().Append(r);
