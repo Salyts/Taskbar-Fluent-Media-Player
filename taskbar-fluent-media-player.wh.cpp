@@ -31145,6 +31145,26 @@ static void BuildLpSketch(LpSnap& s) {
     for (int i = 0; i < 4; i++) { x += ic + gap; s.items.push_back({ LpApp, x, ic }); }
 }
 
+// A sunny sky's icon, filled like the one on Windows' Widgets button.
+static wux::FrameworkElement LpSun(double size) {
+    winrt::Windows::UI::Xaml::Shapes::Ellipse sun;
+    sun.Width(size);
+    sun.Height(size);
+    sun.VerticalAlignment(wux::VerticalAlignment::Center);
+    wuxm::LinearGradientBrush warm;
+    warm.StartPoint({ 0.f, 0.f });
+    warm.EndPoint({ 1.f, 1.f });
+    for (auto [color, at] : { std::pair{ winrt::Windows::UI::Color{ 255, 0xFF, 0xD8, 0x4D }, 0.0 },
+                              std::pair{ winrt::Windows::UI::Color{ 255, 0xF7, 0x8C, 0x1F }, 1.0 } }) {
+        wuxm::GradientStop stop;
+        stop.Color(color);
+        stop.Offset(at);
+        warm.GradientStops().Append(stop);
+    }
+    sun.Fill(warm);
+    return sun;
+}
+
 static wuxc::TextBlock LpGlyph(const wchar_t* g, double size) {
     wuxc::TextBlock t;
     t.Text(winrt::hstring{ g });
@@ -31271,7 +31291,7 @@ static wuxc::Border MakeLpPlaceholder(int part, double w, double h, bool live) {
         case 2: row.Children().Append(text(w - 8)); break;
         case 3: row.Children().Append(buttons()); break;
         case LP_WEATHER: {
-            row.Children().Append(LpGlyph(L"\uE706", ih * 0.5));
+            row.Children().Append(LpSun(ih * 0.5));
             const std::wstring look = RuleCurrentValue(L"MainSettings.WeatherSetting.weatherLook");
             if (look == L"icon") break;
             wuxc::StackPanel two;
@@ -31868,20 +31888,18 @@ static wux::FrameworkElement MakeLpItem(const LpItem& it, double w, double ih,
         case LpTaskView: box.Child(LpGlyph(L"\uE7C4", ih * 0.42)); break;
         case LpWidgetsHidden:
         case LpWidgets: {
-            auto r = rowOf(ih * 0.22);
-            r.HorizontalAlignment(wux::HorizontalAlignment::Left);
-            r.Margin(wux::Thickness{ ih * 0.1, 0, 0, 0 });
+            auto r = rowOf(ih * 0.26);
             // Stand-ins, like the player's: the real button shows weather or news.
-            r.Children().Append(LpGlyph(L"\uE706", ih * 0.5));
+            r.Children().Append(LpSun(ih * 0.5));
             if (w > ih * 1.2) {
                 wuxc::StackPanel two;
                 two.VerticalAlignment(wux::VerticalAlignment::Center);
-                auto a = label(L"18\u00B0", ih * 0.32);
+                auto a = label(L"18\u00B0C", ih * 0.33);
                 a.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
                 a.HorizontalAlignment(wux::HorizontalAlignment::Left);
                 two.Children().Append(a);
                 auto b2 = label(Loc(L"Weather"), ih * 0.29);
-                b2.Opacity(0.75);
+                b2.Opacity(0.65);
                 b2.HorizontalAlignment(wux::HorizontalAlignment::Left);
                 two.Children().Append(b2);
                 r.Children().Append(two);
@@ -31922,18 +31940,17 @@ static wux::FrameworkElement MakeLpItem(const LpItem& it, double w, double ih,
         }
         case LpClock: {
             wuxc::StackPanel two;
-            auto a = label(timeText, ih * 0.3); a.HorizontalAlignment(wux::HorizontalAlignment::Right);
-            two.Children().Append(a);
-            if (w >= ih * 1.9) {
-                auto d = label(dateText, ih * 0.3); d.HorizontalAlignment(wux::HorizontalAlignment::Right);
-                two.Children().Append(d);
+            for (auto const& line : { timeText, dateText }) {
+                auto t = label(line, ih * 0.31);
+                t.HorizontalAlignment(wux::HorizontalAlignment::Right);
+                two.Children().Append(t);
             }
             // Wider than its box, text spills right, over the next one: it shrinks instead.
             wuxc::Viewbox fit;
             fit.StretchDirection(wuxc::StretchDirection::DownOnly);
             fit.VerticalAlignment(wux::VerticalAlignment::Center);
             fit.HorizontalAlignment(wux::HorizontalAlignment::Right);
-            fit.Margin(wux::Thickness{ ih * 0.1, 0, ih * 0.15, 0 });
+            fit.Margin(wux::Thickness{ ih * 0.15, 0, ih * 0.25, 0 });
             fit.Child(two);
             box.Child(fit);
             break;
@@ -31968,11 +31985,8 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
     st->overlay = winrt::make_weak(overlay);
 
     std::wstring timeText, dateText;
-    {
-        wchar_t buf[64];
-        if (GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, nullptr, nullptr, buf, 64)) timeText = buf;
-        if (GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_SHORTDATE, nullptr, nullptr, buf, 64, nullptr)) dateText = buf;
-    }
+    timeText = ClockWidgetText(true, true);
+    dateText = ClockWidgetText(false, !LpOn(L"MainSettings.NativeWidgetsSetting.clockHideYear"));
     // Over a see-through window (Mica, Acrylic, the album cover) the copy is a tint like the cards, not a solid slab.
     const auto stripBg = s_micaOn ? (s_light ? Brush(0x8C, 255, 255, 255) : Brush(0x59, 0, 0, 0))
                                   : (s_light ? Brush(255, 238, 238, 238) : Brush(255, 28, 28, 28));
@@ -32036,7 +32050,8 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
         for (size_t i = 0; i < snap.items.size(); i++) {
             const LpItem& it = snap.items[i];
             if (it.kind == LpApp) continue;   // running apps aren't shown
-            const double w = it.kind == LpWidgets ? ih * 2.7 : it.w * scale;   // Widgets: its stand-in's size, whatever its headline
+            const double w = it.kind == LpWidgets ? ih * 2.8 : it.kind == LpClock ? ih * 2.3   // their stand-ins' sizes
+                                                                                : it.w * scale;
             const double mid = it.x + it.w / 2;
             boxes.push_back({ sectionAt(it.kind >= LpChevron, LpIsGroupKind(it.kind), mid), mid, std::max(2.0, w), (int)i });
         }
@@ -32333,11 +32348,11 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
             { L"MainSettings.NativeWidgetsSetting.hideStartButton",         LpStart,      L"Start",          1.0 },
             { L"MainSettings.NativeWidgetsSetting.hideSearchButton",        LpSearchIcon, L"Search",         1.0 },
             { L"MainSettings.NativeWidgetsSetting.hideTaskViewButton",      LpTaskView,   L"Task View",      1.0 },
-            { L"MainSettings.NativeWidgetsSetting.hideNativeWidgetsButton", LpWidgets,    L"Weather widget", 2.6 },
+            { L"MainSettings.NativeWidgetsSetting.hideNativeWidgetsButton", LpWidgets,    L"Weather widget", 2.9 },
             { L"MainSettings.NativeWidgetsSetting.hideHiddenIconsButton",   LpChevron,    L"Hidden icons arrow", 0.8 },
             { L"MainSettings.NativeWidgetsSetting.hideNetworkButton",       LpOmni,       L"Network and volume", 1.8 },
             { L"MainSettings.NativeWidgetsSetting.hideLanguageButton",      LpLanguage,   L"Language",       1.2 },
-            { L"MainSettings.NativeWidgetsSetting.hideClock",               LpClock,      L"Clock",          2.0 },
+            { L"MainSettings.NativeWidgetsSetting.hideClock",               LpClock,      L"Clock",          2.4 },
             { L"MainSettings.NativeWidgetsSetting.hideShowDesktop",         LpShowDesktop, L"Show desktop",  0.4 },
         };
         wuxc::StackPanel chips;
