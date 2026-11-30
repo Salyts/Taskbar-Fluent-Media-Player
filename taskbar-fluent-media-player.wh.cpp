@@ -24273,6 +24273,7 @@ struct SettingRow {
     std::wstring key;                  // override key; indexed keys have the literal index baked in
     RowKind kind = RowKind::Text;
     bool narrow = false;                // Text rows only: short numeric value, don't stretch the input full-width
+    std::wstring example;               // Text rows only: shown greyed in the empty box, after "e.g."
     std::wstring description;           // optional muted second line under the label (any kind)
     bool colorSwatch = false;           // Text rows only: draw a live color chip from the "R G B" value
     bool colorPicker = false;           // Text rows only: open a color picker flyout instead of plain TextBox
@@ -24507,6 +24508,8 @@ static SettingRow RowTextAllowEmpty(const std::wstring& label, const std::wstrin
     SettingRow r; r.label = label; r.key = key; r.kind = RowKind::Text;
     return r;
 }
+// What could go in a text box, shown while it's empty.
+static SettingRow WithExample(SettingRow r, const wchar_t* example) { r.example = example; return r; }
 static SettingRow RowPair(const std::wstring& label, const std::wstring& key, const wchar_t* def,
                            const wchar_t* leftLabel = L"Left", const wchar_t* rightLabel = L"Right") {
     CheckRowAgainstSettings(key, def);
@@ -24802,7 +24805,7 @@ COLD_UNOPTIMIZED static SettingCategory BuildBehaviorClicksCategory() {
         RowBoolInverted(L"Clickable album art", L"BehaviorSettings.disableAlbumArtClick"),
         WithDesc(RowBool(L"A double-click doesn't run the single click too", L"BehaviorSettings.separateDoubleClick"),
                  L"Single clicks then wait a moment for a second click."),
-        WithDesc(RowTextAllowEmpty(L"App to open when nothing is playing", L"BehaviorSettings.defaultMediaApp"),
+        WithDesc(WithExample(RowTextAllowEmpty(L"App to open when nothing is playing", L"BehaviorSettings.defaultMediaApp"), L"spotify:"),
                  L"Opens on click when nothing is playing (app, path or link)."),
     };
 
@@ -24818,9 +24821,9 @@ COLD_UNOPTIMIZED static SettingCategory BuildBehaviorClicksCategory() {
     SettingCard apps;
     apps.title = L"Which apps";
     apps.rows = {
-        WithDesc(RowTextAllowEmpty(L"Only show these apps (separate with ;)", L"DebugSettings.allowedProcesses"),
+        WithDesc(WithExample(RowTextAllowEmpty(L"Only show these apps (separate with ;)", L"DebugSettings.allowedProcesses"), L"spotify;vlc"),
                  L"Empty shows every app."),
-        WithDesc(RowTextAllowEmpty(L"Ignored processes (separate with ;)", L"DebugSettings.ignoredProcesses"),
+        WithDesc(WithExample(RowTextAllowEmpty(L"Ignored processes (separate with ;)", L"DebugSettings.ignoredProcesses"), L"chrome;msedge"),
                  L"App names are enough, e.g. spotify;chrome"),
     };
 
@@ -25401,9 +25404,9 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             WithDesc(RowCombo(L"Text alignment", L"MainSettings.TextAreaSetting.infoTextAlign", L"auto",
                               { {L"auto", L"Auto"}, {L"left", L"Left"}, {L"center", L"Center"}, {L"right", L"Right"} }),
                      L"Auto is left, or right with Mirror layout."),
-            WithDesc(RowTextAllowEmpty(L"Title format", L"MainSettings.TextAreaSetting.titleFormat"),
+            WithDesc(WithExample(RowTextAllowEmpty(L"Title format", L"MainSettings.TextAreaSetting.titleFormat"), L"%title% - %album%"),
                      L"Empty = track title. %title%, %artist%, %album%, %artist_or_album%"),
-            WithDesc(RowTextAllowEmpty(L"Second line format", L"MainSettings.TextAreaSetting.artistFormat"),
+            WithDesc(WithExample(RowTextAllowEmpty(L"Second line format", L"MainSettings.TextAreaSetting.artistFormat"), L"%artist% - %album%"),
                      L"Empty = \"Second line shows\". Same placeholders."),
             RowBool(L"Swap title / artist", L"MainSettings.TextAreaSetting.swapTitleArtist"),
             RowBool(L"Show full title on hover", L"BehaviorSettings.showFullTitleOnHover"),
@@ -25435,10 +25438,10 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         fallback.rows = {
             WithDesc(RowBool(L"Hide text when nothing is playing", L"MainSettings.TextAreaSetting.hideTextWhenNoMedia"),
                      L"Removes the text area when nothing is playing."),
-            RowTextAllowEmpty(L"Empty title text", L"MainSettings.TextAreaSetting.emptyTitleText"),
-            RowTextAllowEmpty(L"No-media title text", L"MainSettings.TextAreaSetting.noMediaTitleText"),
-            RowTextAllowEmpty(L"Empty artist text", L"MainSettings.TextAreaSetting.emptyArtistText"),
-            RowTextAllowEmpty(L"No-media artist text", L"MainSettings.TextAreaSetting.noMediaArtistText"),
+            WithExample(RowTextAllowEmpty(L"Empty title text", L"MainSettings.TextAreaSetting.emptyTitleText"), L"Untitled"),
+            WithExample(RowTextAllowEmpty(L"No-media title text", L"MainSettings.TextAreaSetting.noMediaTitleText"), L"Not Playing"),
+            WithExample(RowTextAllowEmpty(L"Empty artist text", L"MainSettings.TextAreaSetting.emptyArtistText"), L"Unknown artist"),
+            WithExample(RowTextAllowEmpty(L"No-media artist text", L"MainSettings.TextAreaSetting.noMediaArtistText"), L"Press play"),
         };
         SettingCard titleStyle;
         titleStyle.title = L"Top line style";
@@ -25447,7 +25450,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                           L"Color opacity", L"AppearanceSettings.TitleTextStyleSettings.titleColorOpacity"),
             RowCombo(L"Font", L"AppearanceSettings.TitleTextStyleSettings.titleFont", L"segoe_ui_variable", fontOptions),
             RowSlider(L"Font size", L"AppearanceSettings.TitleTextStyleSettings.titleFontSize", L"12", 7, 24),
-            RowTextAllowEmpty(L"Font family (custom)", L"AppearanceSettings.TitleTextStyleSettings.titleFontFamily"),
+            WithExample(RowTextAllowEmpty(L"Font family (custom)", L"AppearanceSettings.TitleTextStyleSettings.titleFontFamily"), L"Bahnschrift"),
             RowCombo(L"Font weight", L"AppearanceSettings.TitleTextStyleSettings.titleFontWeight", L"", fontWeightOptions),
             RowCombo(L"Font style", L"AppearanceSettings.TitleTextStyleSettings.titleFontStyle", L"", fontStyleOptions),
             RowText(L"Character spacing", L"AppearanceSettings.TitleTextStyleSettings.titleCharacterSpacing", L"0", true),
@@ -25459,7 +25462,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                           L"Color opacity", L"AppearanceSettings.ArtistTextStyleSettings.artistColorOpacity", L"80"),
             RowCombo(L"Font", L"AppearanceSettings.ArtistTextStyleSettings.artistFont", L"segoe_ui_variable", fontOptions),
             RowSlider(L"Font size", L"AppearanceSettings.ArtistTextStyleSettings.artistFontSize", L"11", 7, 24),
-            RowTextAllowEmpty(L"Font family (custom)", L"AppearanceSettings.ArtistTextStyleSettings.artistFontFamily"),
+            WithExample(RowTextAllowEmpty(L"Font family (custom)", L"AppearanceSettings.ArtistTextStyleSettings.artistFontFamily"), L"Segoe UI Semibold"),
             RowCombo(L"Font weight", L"AppearanceSettings.ArtistTextStyleSettings.artistFontWeight", L"", fontWeightOptions),
             RowCombo(L"Font style", L"AppearanceSettings.ArtistTextStyleSettings.artistFontStyle", L"", fontStyleOptions),
             RowText(L"Character spacing", L"AppearanceSettings.ArtistTextStyleSettings.artistCharacterSpacing", L"0", true),
@@ -25523,7 +25526,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowCombo(L"Empty behavior", L"AppearanceSettings.AlbumArtDisplaySettings.albumArtEmptyBehavior", L"show", albumArtEmptyBehaviorOptions),
             WithDesc(RowBool(L"Made covers for browsers", L"AppearanceSettings.AlbumArtDisplaySettings.browserMadeCovers"),
                      L"A cover made from the song instead of a video frame or a site's logo."),
-            RowText(L"Empty icon glyph (hex)", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconGlyph", L"E189"),
+            WithExample(RowText(L"Empty icon glyph (hex)", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconGlyph", L"E189"), L"E189"),
             RowSlider(L"Empty icon size", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconSize", L"16", 1, 256),
             RowCombo(L"Empty icon font", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconFont", L"segoe_fluent", emptyIconFontOptions),
             RowColorAlpha(L"Empty icon color", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconColor", L"140 140 140",
@@ -25598,7 +25601,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                 r.description = L"The app ignores other sounds, like a Discord call (Windows 11).";
                 return r;
             }(),
-            WithDesc(RowTextAllowEmpty(L"Audio device", L"MainSettings.VisualizerFunctionsSettings.vizAudioDevice"),
+            WithDesc(WithExample(RowTextAllowEmpty(L"Audio device", L"MainSettings.VisualizerFunctionsSettings.vizAudioDevice"), L"Speakers"),
                      L"Part of a device name. Empty = default output."),
             RowSlider(L"Sensitivity", L"MainSettings.VisualizerFunctionsSettings.vizSensitivity", L"150", 0, 300),
             RowCombo(L"EQ preset", L"MainSettings.VisualizerFunctionsSettings.vizEQ", L"default", vizEQOptions),
@@ -25968,7 +25971,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                      L"A small bubble over the player when the mod loads."),
             RowCombo(L"Notification sound", L"NotificationSettings.successSound", L"chime",
                      { {L"chime", L"Windows' notification chime"}, {L"none", L"None"}, {L"custom", L"My own sound file"} }),
-            WithDesc(RowText(L"Sound file (.wav)", L"NotificationSettings.successSoundFile", L"", true),
+            WithDesc(WithExample(RowText(L"Sound file (.wav)", L"NotificationSettings.successSoundFile", L""), L"C:\\Windows\\Media\\chimes.wav"),
                      L"The full path to a .wav file."),
         };
 
@@ -27181,6 +27184,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Move to monitor style", L"Стиль переносу на монітор", L"Стиль переноса на монитор", L"Stil von Auf Monitor verschieben", L"मॉनिटर पर ले जाने की शैली", L"移到显示器的样式", L"移至顯示器的樣式", L"Estilo de Mover al monitor", L"Style de Déplacer vers l'écran", L"Estilo de Mover para o monitor", L"Stile di Sposta sul monitor", L"Styl przenoszenia na monitor", L"Monitöre taşıma stili", L"モニターへ移動の形式", L"모니터로 이동 방식" },
     { L"Submenu (Monitor 1 / Monitor 2 / ...)", L"Підменю (Монітор 1 / Монітор 2 / ...)", L"Подменю (Монитор 1 / Монитор 2 / ...)", L"Untermenü (Monitor 1 / Monitor 2 / ...)", L"उप-मेनू (मॉनिटर 1 / मॉनिटर 2 / ...)", L"子菜单（显示器 1 / 显示器 2 / …）", L"子選單（顯示器 1 / 顯示器 2 / …）", L"Submenú (Monitor 1 / Monitor 2 / ...)", L"Sous-menu (Écran 1 / Écran 2 / ...)", L"Submenu (Monitor 1 / Monitor 2 / ...)", L"Sottomenu (Monitor 1 / Monitor 2 / ...)", L"Podmenu (Monitor 1 / Monitor 2 / ...)", L"Alt menü (Monitör 1 / Monitör 2 / ...)", L"サブメニュー（モニター 1 / モニター 2 / …）", L"하위 메뉴(모니터 1 / 모니터 2 / …)" },
     { L"Toggle (cycle through monitors)", L"Перемикач (по колу моніторів)", L"Переключатель (по кругу мониторов)", L"Umschalten (Monitore durchlaufen)", L"टॉगल (मॉनिटर बारी-बारी)", L"切换（在显示器间循环）", L"切換（在顯示器間循環）", L"Alternar (recorre los monitores)", L"Bascule (parcourt les écrans)", L"Alternar (percorre os monitores)", L"Interruttore (scorre i monitor)", L"Przełącznik (kolejne monitory)", L"Geçiş (monitörler arasında döner)", L"切り替え（モニターを順に）", L"전환(모니터 순환)" },
+    { L"e.g.", L"напр.", L"напр.", L"z. B.", L"जैसे", L"例如", L"例如", L"p. ej.", L"ex.", L"ex.", L"es.", L"np.", L"örn.", L"例:", L"예:" },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
@@ -30220,6 +30224,7 @@ COLD_UNOPTIMIZED static wux::FrameworkElement BuildControl(const SettingRow& row
             return sp;
         }
         if (row.narrow) tb = MakeValueBox(GetSettingOverride(key, L""));
+        if (!row.example.empty()) tb.PlaceholderText(hstring{ Loc(L"e.g.") + L" " + row.example });
         tb.TextChanged([key](auto const& s, auto const&) {
             SetOverrideLive(key, std::wstring{ s.template as<wuxc::TextBox>().Text() }); ScheduleApply();
         });
