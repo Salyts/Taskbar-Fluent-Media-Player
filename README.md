@@ -2,7 +2,7 @@
 
 # Taskbar Fluent Media Player
 
-A media player built into the Windows 11 taskbar, styled to fit in with the rest of Windows.
+A media player built into the Windows 11 taskbar, styled to fit in with the rest of Windows. **Now with synced [lyrics](#lyrics)** on the taskbar and in the mini player.
 
 [![Install on Windhawk](https://img.shields.io/badge/Install-Windhawk-2ea043?style=for-the-badge)](https://windhawk.net/mods/taskbar-fluent-media-player)
 [![GitHub issues](https://img.shields.io/github/issues/Salyts/Taskbar-Fluent-Media-Player?style=for-the-badge)](https://github.com/Salyts/Taskbar-Fluent-Media-Player/issues)
@@ -51,6 +51,7 @@ A media player built into the Windows 11 taskbar, styled to fit in with the rest
 - Synced lyrics for the song playing, from LRCLIB (a free lyrics site): the line being sung, in the player after the title or as a part of its own anywhere on the taskbar. Each new line rolls up into place, and a long one scrolls.
 - It hides when a song has no lyrics and comes back with the next one that does. Only the song's title, artist and length are sent, and turning it off keeps the mod offline.
 - In the mini player: a Lyrics layout, a wide Lyrics beside layout, and a lyrics button for every other layout. Click a line to jump to it.
+- To turn it on: **Show lyrics** on the Custom widgets page of the settings window, or pick a Lyrics mini player layout. Not every song has lyrics.
 
 ### Windows buttons
 

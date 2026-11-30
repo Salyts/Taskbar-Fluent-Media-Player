@@ -1,8 +1,8 @@
 // ==WindhawkMod==
 // @id                  taskbar-fluent-media-player
 // @name                Taskbar Fluent Media Player
-// @description         A media player built into the Windows 11 taskbar in native Fluent Design: album art, track info, media controls, an audio visualizer and a mini player popup.
-// @description:ru-RU   Медиаплеер, встроенный в панель задач Windows 11 в стиле Fluent Design: обложка альбома, информация о треке, управление воспроизведением, аудиовизуализатор и мини-плеер.
+// @description         A media player built into the Windows 11 taskbar in native Fluent Design: album art, track info, media controls, synced lyrics, an audio visualizer and a mini player popup.
+// @description:ru-RU   Медиаплеер, встроенный в панель задач Windows 11 в стиле Fluent Design: обложка альбома, информация о треке, управление воспроизведением, синхронный текст песни, аудиовизуализатор и мини-плеер.
 // @version             1.7.1
 // @author              Salyts
 // @github              https://github.com/Salyts
@@ -39,6 +39,7 @@ A full media player on your Windows 11 taskbar, styled to fit in with the rest o
 
 ## New in 1.7.1
 
+- **Synced lyrics:** the line being sung, on your taskbar or in the mini player. See [Lyrics](#lyrics) below.
 - **Weather:** the weather from Windows' Widgets button as a part of its own, anywhere on the taskbar. It can show only when nothing plays, or take the player's place until music plays again.
 - **Clock:** the time over the date as a part of its own, in your Windows format, with or without the year, in your colors.
 - **Hide Windows' own buttons:** Start, Search, Task View, Widgets, and in the tray the hidden icons arrow, network and volume, language, the clock and Show desktop. You can also hide the year on the clock.
@@ -68,6 +69,13 @@ A full media player on your Windows 11 taskbar, styled to fit in with the rest o
 - When more than one app is playing, switch between them with a button, a click, or by scrolling over the album art.
 - It hides when nothing is playing, in fullscreen, or after a delay you choose, then comes back as soon as something plays.
 - Ignore specific apps, or only show the ones you pick.
+
+### Lyrics
+
+- Synced lyrics for the song playing, from [LRCLIB](https://lrclib.net) (a free lyrics site): the line being sung, in the player or as a part of its own anywhere on the taskbar. Each new line rolls up into place, and a long one scrolls.
+- In the mini player: a Lyrics layout, a wide Lyrics beside layout, and a lyrics button for every other layout. Click a line to jump to it.
+- Off until you want it: turn on **Show lyrics** on the Custom widgets page, or pick a Lyrics mini player layout. Only then does the mod go online, and only the song's title, artist and length are sent. Turn off **Get lyrics from LRCLIB** to keep it offline.
+- Not every song has lyrics; the part hides when there are none.
 
 ### Placement and layout
 
