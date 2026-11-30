@@ -31512,6 +31512,21 @@ static wuxc::TextBlock LpGlyph(const wchar_t* g, double size) {
 }
 
 // The player or a part, drawn as a small version of itself.
+// How wide "Name" over "Artist" is in a preview box with items `ih` tall (in any
+// language), so the box ends right after the words. Plain text font: measurable.
+static double LpNameWidth(double ih) {
+    double w = 0;
+    for (int i = 0; i < (ih >= 18 ? 2 : 1); i++) {
+        wuxc::TextBlock t;
+        t.Text(winrt::hstring{ Loc(i == 0 ? L"Name" : L"Artist") });
+        t.FontSize(i == 0 ? std::max(7.0, ih * 0.36) : std::max(6.0, ih * 0.3));
+        if (i == 0) t.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
+        t.Measure({ 1000, 1000 });
+        w = std::max(w, (double)t.DesiredSize().Width);
+    }
+    return std::ceil(w) + 1;
+}
+
 static wuxc::Border MakeLpPlaceholder(int part, double w, double h, bool live) {
     const auto ac = AccentTargetColor();
     const auto fg = s_light ? Brush(255, 20, 20, 20) : Brush(255, 255, 255, 255);
@@ -31593,9 +31608,9 @@ static wuxc::Border MakeLpPlaceholder(int part, double w, double h, bool live) {
         case 0: {
             const bool a = LpInPlayer(1), i = LpInPlayer(2), bt = LpInPlayer(3), v = LpInPlayer(4), ly = LpInPlayer(LP_LYRICS);
             if (a) row.Children().Append(art());
-            if (i) {   // a set width, whatever the song is called
-                auto t = text(ih * 2.4);
-                t.Width(ih * 2.4);
+            if (i) {
+                auto t = text(LpNameWidth(ih));
+                t.Width(LpNameWidth(ih));
                 row.Children().Append(t);
             }
             if (ly) {
@@ -31668,7 +31683,7 @@ static double LpDefaultWidth(int part, double h) {
         case 0: {   // the player: the things in it, each at the width MakeLpPlaceholder gives it
             std::vector<double> items;   // added up, not measured: the icon font may not be loaded yet
             if (LpInPlayer(1)) items.push_back(ih);                    // cover
-            if (LpInPlayer(2)) items.push_back(ih * 2.4);              // title and artist
+            if (LpInPlayer(2)) items.push_back(LpNameWidth(ih));       // title and artist
             if (LpInPlayer(LP_LYRICS)) items.push_back(ih * 0.6);      // one note
             if (LpInPlayer(3)) items.push_back(ih * 2.3);              // buttons
             if (LpInPlayer(4)) items.push_back(7 * std::max(2.0, ih * 0.1) + 6 * std::max(1.0, ih * 0.08));   // bars
@@ -31678,7 +31693,7 @@ static double LpDefaultWidth(int part, double h) {
             return std::max(h, std::ceil(w));
         }
         case 1: return h;              // the cover: a square
-        case 2: return ih * 3 + 18;    // title and artist
+        case 2: return LpNameWidth(ih) + 20;   // title and artist
         case 3: return ih * 2.3 + 20;  // three buttons
         case LP_LYRICS: return h;      // one note
         case LP_WEATHER: return RuleCurrentValue(L"MainSettings.WeatherSetting.weatherLook") == L"icon" ? h : h * 2.0;
