@@ -188,6 +188,7 @@
 - With the player off on every monitor, detached parts still update.
 - Mini player: clicking a session in the list switches to the right one after the list changes. It opens on the monitor you clicked on, and the seek bar doesn't stay stuck after closing mid-drag.
 - Layout page: the player is no longer drawn too small right after a part moves in or out of it, and double-clicks work on the first try.
+- Explorer could crash on the next mouse move after the mod was updated or turned off, if a copy of the player had been left on a taskbar. Unloading now clears anything of the mod's from every taskbar, and there is never a second player.
 - Settings window: color pickers open again, colors with a light and a dark half use the right half, and reopening the window after closing it without saving no longer crashes Explorer.
 - Scrolling the volume moves it once per notch instead of twice.
 - A vertical taskbar on another monitor no longer changes how the main player is laid out.

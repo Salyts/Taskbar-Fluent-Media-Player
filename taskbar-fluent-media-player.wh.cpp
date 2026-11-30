@@ -20783,6 +20783,29 @@ static int TraySlot(Panel const& tray, FrameworkElement const& anchor, bool afte
 
 // Panel-based sibling of RemovePlayerGridChildren so a StackPanel tray injection
 // can also be torn down. Works for both Grid and StackPanel (both are Panels).
+// Takes every element whose name starts with `prefix` out of the tree, found by
+// name rather than from what the mod remembers: one it lost track of keeps its
+// handlers, and they'd call into the freed DLL at the next mouse move (a crash).
+static int SweepModElements(DependencyObject const& node, std::wstring_view prefix, int depth = 48) {
+    if (!node || depth == 0) return 0;
+    int removed = 0;
+    auto panel = node.try_as<Panel>();
+    for (int i = VisualTreeHelper::GetChildrenCount(node) - 1; i >= 0; --i) {
+        auto child = VisualTreeHelper::GetChild(node, i);
+        if (auto fe = child.try_as<FrameworkElement>(); fe && panel) {
+            const auto name = fe.Name();
+            uint32_t at = 0;
+            if (std::wstring_view{ name }.starts_with(prefix) && panel.Children().IndexOf(fe, at)) {
+                panel.Children().RemoveAt(at);
+                removed++;
+                continue;
+            }
+        }
+        removed += SweepModElements(child, prefix, depth - 1);
+    }
+    return removed;
+}
+
 static void RemovePlayerGridChildrenPanel(Panel const& panel) {
     if (!panel) return;
     for (int i = (int)panel.Children().Size() - 1; i >= 0; --i) {
@@ -21090,6 +21113,7 @@ static TaskbarPlacement PlaceInTaskbar(HWND hWnd, FrameworkElement const& root, 
 
 static bool InjectPlayerGrid() {
     Wh_Log(L"InjectPlayerGrid: Starting");
+    if (g_playerGrid) RemovePlayerGrid();   // never two: the old one would be forgotten with its handlers
     // Re-resolve by the monitor setting, or changing it did nothing once cached.
     HWND hWnd = FindCurrentProcessTaskbarWnd();
     if (!hWnd) hWnd = g_taskbarWnd;
@@ -21152,6 +21176,10 @@ static bool InjectPlayerGrid() {
             }
             return false;
         }
+
+        // A player still on this taskbar is a leftover (even from an unloaded build).
+        if (const int left = SweepModElements(root, GRID_NAME))
+            Wh_Log(L"InjectPlayerGrid: removed %d leftover player(s)", left);
 
         Grid playerGrid = BuildPlayerGrid();
         if (!playerGrid) return false;
@@ -22981,11 +23009,8 @@ static void ApplyNativeButtonHidingOnThread(void* param) {
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
 }
 
-static void EnsureNativeButtonsHidden() {
-    {
-        std::lock_guard<std::mutex> lk(g_hiddenNativeButtonsMtx);
-        if (g_hiddenNativeButtons->empty() && g_clockDateHooks->empty() && (g_unloading || !AnyNativeButtonHidden())) return;
-    }
+// Every taskbar window in this process (primary and secondary).
+static std::vector<HWND> ProcessTaskbarWnds() {
     std::vector<HWND> taskbars;
     EnumWindows([](HWND h, LPARAM out) -> BOOL {
         wchar_t cls[64] = {};
@@ -22996,7 +23021,15 @@ static void EnsureNativeButtonsHidden() {
             reinterpret_cast<std::vector<HWND>*>(out)->push_back(h);
         return TRUE;
     }, reinterpret_cast<LPARAM>(&taskbars));
-    for (HWND h : taskbars) RunFromWindowThread(h, ApplyNativeButtonHidingOnThread, reinterpret_cast<void*>(h));
+    return taskbars;
+}
+
+static void EnsureNativeButtonsHidden() {
+    {
+        std::lock_guard<std::mutex> lk(g_hiddenNativeButtonsMtx);
+        if (g_hiddenNativeButtons->empty() && g_clockDateHooks->empty() && (g_unloading || !AnyNativeButtonHidden())) return;
+    }
+    for (HWND h : ProcessTaskbarWnds()) RunFromWindowThread(h, ApplyNativeButtonHidingOnThread, reinterpret_cast<void*>(h));
 }
 
 static void EnsureWidgetsHideStateApplied() {
@@ -34949,6 +34982,16 @@ void Wh_ModUninit() {
     WaitForDispatcherWork();
     WaitForTrackedWorkers();
     WaitForOwnTimers();
+    // Last: anything of the mod's still on a taskbar goes, remembered or not.
+    for (HWND h : ProcessTaskbarWnds())
+        RunFromWindowThread(h, [](void* w) {
+            try {
+                auto xr = GetTaskbarXamlRoot(static_cast<HWND>(w));
+                if (!xr) return;
+                if (const int left = SweepModElements(xr.Content(), L"FluentMedia"))
+                    Wh_Log(L"Wh_ModUninit: removed %d leftover element(s)", left);
+            } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        }, h);
     if (g_trackingGroups->empty()) g_trackingGroups.reset();  // nothing XAML left in it
     if (g_timerUpdateEvent) { CloseHandle(g_timerUpdateEvent); g_timerUpdateEvent = nullptr; }
     { std::lock_guard<std::mutex> lk(g_materialMtx); g_materialBrushes.clear(); }
