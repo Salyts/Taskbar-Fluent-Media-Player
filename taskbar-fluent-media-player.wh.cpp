@@ -31083,48 +31083,6 @@ static bool LpIsGroupKind(int kind) {
     return kind == LpStart || kind == LpSearchIcon || kind == LpSearchBox || kind == LpTaskView || kind == LpOtherButton;
 }
 
-// Apps aren't drawn, so the buttons (and ours among them) close up: centered
-// like Windows does when nothing is pinned, or from where the group starts.
-static void CompactLpSnap(LpSnap& s, bool centered) {
-    auto inGroup = [](int k) {
-        return k == LpStart || k == LpSearchIcon || k == LpSearchBox || k == LpTaskView || k == LpApp || k == LpOtherButton;
-    };
-    double gl = 1e9, gr = -1e9;
-    for (auto& it : s.items) if (inGroup(it.kind)) { gl = std::min(gl, it.x); gr = std::max(gr, it.x + it.w); }
-    if (gl > gr) return;
-    struct Member { double x, w; int item, part; bool drop; double nx; };
-    std::vector<Member> ms;
-    for (size_t i = 0; i < s.items.size(); i++)
-        if (inGroup(s.items[i].kind)) ms.push_back({ s.items[i].x, s.items[i].w, (int)i, -1, s.items[i].kind == LpApp, 0 });
-    for (size_t i = 0; i < s.parts.size(); i++) {
-        const auto& p = s.parts[i];
-        if (!LpIsGroupPosition(LpPosition(LP_PARTS[p.part]))) continue;   // overlays float over it, others sit elsewhere
-        if (p.x + p.w > gl - 4 && p.x < gr + 4) ms.push_back({ p.x, p.w, -1, (int)i, false, 0 });
-    }
-    std::sort(ms.begin(), ms.end(), [](const Member& a, const Member& b) { return a.x < b.x; });
-    double cur = 0;
-    for (auto& m : ms) if (!m.drop) { m.nx = cur; cur += m.w; }
-    const double origin = centered ? s.width / 2 - cur / 2 : gl;
-    for (auto& m : ms) m.nx += origin;
-    // A spot moves with the member it sits against.
-    for (auto& sl : s.slots) {
-        if (sl.overlay) continue;
-        const Member* best = nullptr;
-        double bd = 1e9;
-        for (auto& m : ms) {
-            if (m.drop) continue;
-            const double d = sl.x < m.x ? m.x - sl.x : (sl.x > m.x + m.w ? sl.x - (m.x + m.w) : 0);
-            if (d < bd) { bd = d; best = &m; }
-        }
-        if (best && bd <= 8) sl.x += best->nx - best->x;
-    }
-    for (auto& m : ms) {
-        if (m.item >= 0) s.items[m.item].x = m.nx;
-        if (m.part >= 0) s.parts[m.part].x = m.nx;
-    }
-    s.items.erase(std::remove_if(s.items.begin(), s.items.end(), [](const LpItem& it) { return it.kind == LpApp; }), s.items.end());
-}
-
 // Parts sharing a spot: +1 when left to right is the order they're placed in.
 // Next to a taskbar button the first one sits closest to it; in the tray the
 // last one does.
@@ -31167,92 +31125,44 @@ static bool LpOrderFor(const LpSlot& slot, int moved, std::wstring& outOrder) {
     return true;
 }
 
-// Nothing on the copy overlaps: the copy draws some things wider than the
-// taskbar has them (the hidden Widgets shell is zero wide there), so whatever
-// overlaps is pushed along, then pulled back from the end if it runs past it.
-// Spots move with what they sit against. Overlays float and aren't part of it.
-// Gives a showing part its set size and closes up (or makes) the difference
-// around it, so nothing of its real size stays in the preview. In the tray it
-// keeps its right end and what's before it moves; elsewhere what follows moves.
-// In the icon group only the width changes: CompactLpSnap lays that out.
-static void ResizeLpPart(LpSnap& s, size_t index, double w) {
-    LpPartRect& part = s.parts[index];
-    const std::wstring position = LpPosition(LP_PARTS[part.part]);
-    const double delta = part.w - w, x = part.x, end = part.x + part.w;
-    part.w = w;
-    if (LpIsGroupPosition(position)) return;
-    if (position == L"taskbar_right_edge") { part.x += delta; return; }   // floating ones keep their anchor
-    if (position == L"taskbar_center_edge") { part.x += delta / 2; return; }
-    if (position == L"taskbar_left_edge") return;
-    double trayStart = s.width;
-    for (const auto& it : s.items) if (it.kind >= LpChevron) trayStart = std::min(trayStart, it.x);
-    if (position.starts_with(L"tray")) {
-        for (auto& it : s.items) if (it.kind >= LpChevron && it.x < x - 0.5) it.x += delta;
-        for (auto& o : s.parts)
-            if (&o != &part && o.x < x - 0.5 && LpPosition(LP_PARTS[o.part]).starts_with(L"tray")) o.x += delta;
-        for (auto& sl : s.slots) if (!sl.overlay && sl.x >= trayStart - 5 && sl.x < x - 0.5) sl.x += delta;
-        part.x += delta;
-    } else {
-        for (auto& it : s.items) if (it.kind < LpChevron && !LpIsGroupKind(it.kind) && it.x >= end - 1) it.x -= delta;
-        for (auto& o : s.parts) {
-            const std::wstring other = LpPosition(LP_PARTS[o.part]);
-            if (&o != &part && o.x >= end - 1 && !other.starts_with(L"tray") && !LpIsGroupPosition(other)) o.x -= delta;
-        }
-        for (auto& sl : s.slots) if (!sl.overlay && sl.x >= end - 1 && sl.x < trayStart - 5) sl.x -= delta;
+// One box on the copy: in the left end (0), the icon group (1) or the tray (2),
+// at `order` along the real taskbar (only that order is used), `w` pixels wide.
+struct LpBox { int section; double order, w; int item = -1, part = -1; double x = 0; };
+
+// Lays the copy out from nothing: each section's boxes side by side in their
+// order, the left end from the left, the icon group in the middle, the tray
+// against the right. Nothing is moved afterwards, so no box overlaps another
+// and no leftover room shows.
+static void LayLpStrip(std::vector<LpBox>& boxes, double W, double pad) {
+    std::stable_sort(boxes.begin(), boxes.end(), [](const LpBox& a, const LpBox& b) {
+        return a.section != b.section ? a.section < b.section : a.order < b.order;
+    });
+    constexpr double GAP = 4, APART = 8;   // between boxes, between sections
+    double width[3] = {};
+    for (const auto& b : boxes) width[b.section] += b.w + (width[b.section] > 0 ? GAP : 0);
+    const double all = width[0] + width[1] + width[2], room = W - 2 * pad - 2 * APART;
+    const double k = all > room ? room / all : 1;   // too crowded: everything smaller
+    for (double& w : width) w *= k;
+    const double groupMin = pad + width[0] + APART, groupMax = W - pad - width[2] - APART - width[1];
+    double at[3] = { pad, std::max(groupMin, std::min(W / 2 - width[1] / 2, groupMax)), W - pad - width[2] };
+    for (auto& b : boxes) {
+        b.w *= k;
+        b.x = at[b.section];
+        at[b.section] += b.w + GAP * k;
     }
 }
 
-// A part set to this taskbar but not showing now (lyrics with none, weather
-// while music plays) takes its room at its spot all the same, so PackLpSnap
-// moves things aside instead of it being drawn over them. False for one that is
-// showing, or floats over the taskbar. `after` keeps two on one spot in order.
-static bool SeatLpPart(LpSnap& s, int part, const std::wstring& position, double w, double after) {
-    for (const auto& r : s.parts) if (r.part == part) return false;
-    for (const auto& sl : s.slots) {
-        if (sl.overlay || position != sl.value) continue;
-        s.parts.push_back({ part, sl.x - 0.5 + after, w });   // just before whatever starts at the spot
-        return true;
+// Where a spot falls once laid out: just after the box that comes before it in
+// its section, or just before the first one.
+static double LpSpotX(const std::vector<LpBox>& boxes, int section, double order, double W, double pad) {
+    const LpBox* before = nullptr;
+    for (const auto& b : boxes) {
+        if (b.section != section) continue;
+        if (b.order >= order) return before ? before->x + before->w + 2 : b.x - 2;
+        before = &b;
     }
-    return false;
-}
-
-static void PackLpSnap(LpSnap& s) {
-    // fixed: the icon group, already laid out (and centered) by CompactLpSnap.
-    struct Entry { double x, w; int item, part; bool fixed; double nx; };
-    std::vector<Entry> row;
-    for (size_t i = 0; i < s.items.size(); i++)
-        if (s.items[i].kind != LpApp) row.push_back({ s.items[i].x, s.items[i].w, (int)i, -1, LpIsGroupKind(s.items[i].kind), 0 });
-    for (size_t i = 0; i < s.parts.size(); i++) {
-        const std::wstring v = LpPosition(LP_PARTS[s.parts[i].part]);
-        if (!IsEdgePosition(ParseSettingChoice(v, PLAYER_POSITIONS, PlayerPosition::TrayLeft)))
-            row.push_back({ s.parts[i].x, s.parts[i].w, -1, (int)i, LpIsGroupPosition(v), 0 });
-    }
-    // Same start: the taskbar's own thing first, ours after it.
-    std::sort(row.begin(), row.end(), [](const Entry& a, const Entry& b) { return a.x != b.x ? a.x < b.x : a.item > b.item; });
-    double prevEnd = -1e9;
-    for (auto& r : row) {
-        r.nx = r.fixed ? r.x : std::max(r.x, prevEnd);
-        prevEnd = std::max(prevEnd, r.nx + r.w);
-    }
-    double limit = s.width;
-    for (size_t i = row.size(); i-- > 0;) {
-        if (!row[i].fixed) row[i].nx = std::min(row[i].nx, limit - row[i].w);
-        limit = std::min(limit, row[i].nx);
-    }
-    for (auto& sl : s.slots) {
-        if (sl.overlay) continue;
-        const Entry* best = nullptr;
-        double bd = 1e9;
-        for (auto& r : row) {
-            const double d = sl.x < r.x ? r.x - sl.x : (sl.x > r.x + r.w ? sl.x - (r.x + r.w) : 0);
-            if (d < bd) { bd = d; best = &r; }
-        }
-        if (best && bd <= 8) sl.x += best->nx - best->x;
-    }
-    for (auto& r : row) {
-        if (r.item >= 0) s.items[r.item].x = r.nx;
-        if (r.part >= 0) s.parts[r.part].x = r.nx;
-    }
+    if (before) return before->x + before->w + 2;
+    return section == 0 ? pad : section == 1 ? W / 2 : W - pad;
 }
 
 // Used when a taskbar can't be read: a typical one at 1080p.
@@ -32161,85 +32071,55 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
         snap.hwnd = FindTaskbarWndForMonitorWithHopBack(m.value);
         if (snap.hwnd && !g_unloading) RunFromWindowThread(snap.hwnd, TakeLpSnapOnThread, &snap);
         if (!snap.ok || snap.width <= 0) BuildLpSketch(snap);
-        {
-            // Widgets shows a stand-in (it can hold news), so it gets the
-            // stand-in's width and what follows it in its section closes up.
-            // (Our own parts get set sizes below.)
-            double trayS = snap.width, groupS = snap.width;
-            for (const auto& it : snap.items) {
-                if (it.kind >= LpChevron) trayS = std::min(trayS, it.x);
-                if (it.kind == LpStart || it.kind == LpSearchIcon || it.kind == LpSearchBox || it.kind == LpTaskView || it.kind == LpOtherButton)
-                    groupS = std::min(groupS, it.x);
-            }
-            auto section = [&](double x) { return x >= trayS - 1 ? 2 : x >= std::min(groupS, trayS) - 6 ? 1 : 0; };
-            // Widgets: the stand-in's width; a long headline made the real one wide.
-            for (auto& it : snap.items) {
-                if (it.kind != LpWidgets) continue;
-                const double target = snap.height * 2.4;
-                const double delta = it.w - target;
-                if (delta <= 2) continue;
-                const double end = it.x + it.w;
-                const int sec = section(it.x);
-                it.w = target;
-                for (auto& o : snap.items) if (&o != &it && o.x >= end - 1 && section(o.x) == sec) o.x -= delta;
-                for (auto& sl : snap.slots) if (!sl.overlay && sl.x >= end - 1 && section(sl.x) == sec) sl.x -= delta;
-                for (auto& p : snap.parts) if (p.x >= end - 1 && section(p.x) == sec) p.x -= delta;
-            }
-        }
-        // Ours are drawn at their set sizes, not the ones they have on the taskbar.
-        // A box's width is scaled with the strip but its contents are drawn at the
-        // strip's own item height (see below), so the width is worked out for that
-        // height and given back in the taskbar's units: the box then hugs them.
-        const double isGuess = std::max((W - 24) / snap.width, 0.62);
-        const double ihGuess = std::round(std::clamp(snap.height * isGuess, 42.0, 60.0) * 0.74);
-        // Each reserves 2px more on both sides, so ours stand 4px apart without any
-        // of them being nudged afterwards (into one of Windows' own icons).
-        auto setWidth = [&](int part) { return (LpDefaultWidth(part, ihGuess) + 4) / isGuess; };
-        for (size_t i = 0; i < snap.parts.size(); i++)
-            ResizeLpPart(snap, i, setWidth(snap.parts[i].part));
-        std::set<int> absent;   // seated for the preview, not on the taskbar now
-        for (const Placed& pl : placed) {
-            if (pl.zone != 0 || pl.monitor != m.value) continue;
-            if (SeatLpPart(snap, pl.part, pl.position, setWidth(pl.part), 0.01 * (double)absent.size())) absent.insert(pl.part);
-        }
-        CompactLpSnap(snap, TaskbarIconsCentered());
-        PackLpSnap(snap);
-
         const double pad = 12;   // nothing touches the ends
-        // Things keep a readable size; it's the empty stretches between them
-        // that shrink to fit. Only when even the things don't fit does all of it scale.
-        const double avail = W - 2 * pad;
-        const double s = avail / snap.width;
-        std::vector<std::pair<double, double>> solid;   // [start, end) of what's drawn, merged
-        for (const auto& it : snap.items) if (it.kind != LpApp) solid.push_back({ it.x, it.x + it.w });
-        for (const auto& p : snap.parts) solid.push_back({ p.x, p.x + p.w });
-        std::sort(solid.begin(), solid.end());
-        std::vector<std::pair<double, double>> merged;
-        for (auto& iv : solid) {
-            if (!merged.empty() && iv.first <= merged.back().second) merged.back().second = std::max(merged.back().second, iv.second);
-            else merged.push_back(iv);
-        }
-        double solidW = 0;
-        for (auto& iv : merged) solidW += iv.second - iv.first;
-        const double emptyW = std::max(1.0, snap.width - solidW);
-        double is = std::max(s, 0.62);                                  // scale for Windows' own things
-        if (solidW * is > avail * 0.9) is = std::max(s, avail * 0.9 / std::max(1.0, solidW));
-        const double gs = std::max(0.0, (avail - solidW * is) / emptyW);  // scale for the gaps
-        auto MX = [&](double x) {
-            double out = pad, at = 0;
-            for (auto& iv : merged) {
-                if (x <= iv.first) return out + (x - at) * gs;
-                out += (iv.first - at) * gs;
-                if (x <= iv.second) return out + (x - iv.first) * is;
-                out += (iv.second - iv.first) * is;
-                at = iv.second;
-            }
-            return out + (x - at) * gs;
-        };
-        auto MW = [&](double x, double w) { return std::max(0.0, MX(x + w) - MX(x)); };
-        const double H = std::clamp(snap.height * is, 42.0, 60.0);
+        // Only the order of things comes from the taskbar: Windows' own are drawn
+        // to a set scale, ours at set sizes (LpDefaultWidth).
+        const double scale = std::max((W - 2 * pad) / snap.width, 0.62);
+        const double H = std::clamp(snap.height * scale, 42.0, 60.0);
         const double ih = std::round(H * 0.74);
         const double y0 = std::round((H - ih) / 2);
+
+        const bool centered = TaskbarIconsCentered();
+        double groupEnd = 0;
+        for (const auto& it : snap.items)
+            if (LpIsGroupKind(it.kind) || it.kind == LpApp) groupEnd = std::max(groupEnd, it.x + it.w);
+        auto sectionAt = [&](bool tray, bool group, double order) {
+            if (tray) return 2;
+            if (group) return centered ? 1 : 0;
+            return !centered && order > groupEnd ? 2 : 0;   // left-aligned: Widgets sit by the tray
+        };
+        auto spotSection = [&](const std::wstring& position, double order) {
+            return sectionAt(position.starts_with(L"tray"), LpIsGroupPosition(position), order);
+        };
+
+        std::vector<LpBox> boxes;
+        for (size_t i = 0; i < snap.items.size(); i++) {
+            const LpItem& it = snap.items[i];
+            if (it.kind == LpApp) continue;   // running apps aren't shown
+            const double w = it.kind == LpWidgets ? ih * 2.7 : it.w * scale;   // Widgets: its stand-in's size, whatever its headline
+            const double mid = it.x + it.w / 2;
+            boxes.push_back({ sectionAt(it.kind >= LpChevron, LpIsGroupKind(it.kind), mid), mid, std::max(2.0, w), (int)i });
+        }
+        struct Ours { const Placed* pl; double w; bool live; PlayerPosition at; };
+        std::vector<Ours> ours;
+        for (const Placed& pl : placed) {
+            if (pl.zone != 0 || pl.monitor != m.value) continue;
+            Ours o{ &pl, std::max(ih, LpDefaultWidth(pl.part, ih)), false,
+                    ParseSettingChoice(pl.position, PLAYER_POSITIONS, PlayerPosition::TrayLeft) };
+            double order = -1;
+            for (const auto& r : snap.parts)
+                if (r.part == pl.part) { order = r.x + r.w / 2; o.live = true; }
+            if (!IsEdgePosition(o.at)) {
+                // Not showing now: at its spot, after any others waiting there.
+                if (order < 0)
+                    for (const auto& sl : snap.slots)
+                        if (!sl.overlay && pl.position == sl.value) { order = sl.x - 0.5 + 0.01 * (double)ours.size(); break; }
+                if (order < 0) order = snap.width / 2;
+                boxes.push_back({ spotSection(pl.position, order), order, o.w, -1, (int)ours.size() });
+            }
+            ours.push_back(o);
+        }
+        LayLpStrip(boxes, W, pad);
 
         wuxc::TextBlock label;
         label.Text(hstring{ Loc(L"Monitor") + L" " + std::to_wstring(m.number) + (m.name.empty() ? L"" : L"  \u00B7  " + m.name) });
@@ -32264,9 +32144,10 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
 
         std::vector<LpStrip::Mover> movers;
         double trayX = W, groupX = W;
-        for (const LpItem& it : snap.items) {
-            if (it.kind == LpApp) continue;
-            auto el = MakeLpItem(it, MW(it.x, it.w), ih, timeText, dateText);
+        for (const LpBox& box : boxes) {
+            if (box.item < 0) continue;
+            const LpItem& it = snap.items[box.item];
+            auto el = MakeLpItem(it, box.w, ih, timeText, dateText);
             if (auto b = el.try_as<wuxc::Border>()) {
                 const auto ac = AccentTargetColor();
                 b.BorderThickness(wux::Thickness{ 1, 1, 1, 1 });
@@ -32283,12 +32164,12 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
                     LpSetNativeHidden(key, true);
                 });
             }
-            const double ex = MX(it.x);
+            const double ex = box.x;
             wuxc::Canvas::SetLeft(el, ex);
             wuxc::Canvas::SetTop(el, y0 + (ih - el.Height()) / 2);
             el.RenderTransform(wuxm::TranslateTransform());
             cv.Children().Append(el);
-            movers.push_back({ winrt::make_weak(el), ex, std::max(2.0, MW(it.x, it.w)), false, 0, LpIsGroupKind(it.kind) });
+            movers.push_back({ winrt::make_weak(el), ex, box.w, false, 0, LpIsGroupKind(it.kind) });
             if (it.kind >= LpChevron) trayX = std::min(trayX, ex);
             if (it.kind == LpStart || it.kind == LpSearchIcon || it.kind == LpSearchBox || it.kind == LpTaskView || it.kind == LpOtherButton)
                 groupX = std::min(groupX, ex);
@@ -32311,7 +32192,9 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
         strip.ovCanvas = winrt::make_weak(ovRow);
         strip.ovH = 26;
         for (const LpSlot& sl : snap.slots) {
-            LpSlot scaled{ sl.value, MX(sl.x), sl.overlay };
+            // (A floating spot's x is set by its pill below.)
+            LpSlot scaled{ sl.value, sl.overlay ? sl.x * W / snap.width
+                                                : LpSpotX(boxes, spotSection(sl.value, sl.x), sl.x, W, pad), sl.overlay };
             bool merged = false;
             for (auto& o : strip.slots) merged = merged || (o.overlay == scaled.overlay && std::abs(o.x - scaled.x) < 7);
             if (merged) continue;
@@ -32382,41 +32265,22 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
             strip.pad = pad;
         }
 
-        // Ours: where they are, at their set sizes, scaled like Windows' own
-        // things. A part that isn't showing gets the size of its tile in the
-        // boxes below, at its spot. Parts that would overlap are moved apart.
+        // Ours: where the layout put them; floating ones over their end or middle.
         struct Beside { int part; double x, w; const wchar_t* value; };
         std::vector<Beside> beside;
         struct Spot { const Placed* pl; double x, w; bool live; };
         std::vector<Spot> spots;
-        std::map<std::wstring, double> stacked;
-        for (const Placed& pl : placed) {
-            if (pl.zone != 0 || pl.monitor != m.value) continue;
-            double w = std::max(ih, pl.part == 1 ? ih : LpDefaultWidth(pl.part, ih));
-            double x = -1;
-            bool live = false;
-            bool seated = false;
-            for (auto& r : snap.parts)
-                if (r.part == pl.part) {   // inside its room, 2px in from each side
-                    x = MX(r.x) + 2; w = std::max(8.0, MW(r.x, r.w) - 4);
-                    seated = true; live = !absent.count(pl.part); break;
-                }
-            if (!seated) {
-                double sx = -1;
-                for (auto& sl : strip.slots) if (pl.position == sl.value) { sx = sl.x; break; }
-                if (sx < 0) sx = W / 2;
-                double& off = stacked[pl.position];
-                x = sx - w / 2 + off;
-                off += w + 4;
-            }
-            spots.push_back({ &pl, x, w, live });
-        }
-        std::sort(spots.begin(), spots.end(), [](const Spot& l, const Spot& r) { return l.x < r.x; });
-        for (size_t i = 1; i < spots.size(); i++)
-            spots[i].x = std::max(spots[i].x, spots[i - 1].x + spots[i - 1].w + 4);
-        for (size_t i = spots.size(); i-- > 0;) {   // what runs past the end comes back
-            const double limit = (i + 1 < spots.size() ? spots[i + 1].x - 4 : W - pad) - spots[i].w;
-            spots[i].x = std::max(pad, std::min(spots[i].x, limit));
+        double trayStart = W - pad;
+        for (const auto& box : boxes) if (box.section == 2) trayStart = std::min(trayStart, box.x);
+        double floatLeft = pad, floatMiddle = W / 2, floatRight = trayStart - 4;
+        for (size_t k = 0; k < ours.size(); k++) {
+            const Ours& o = ours[k];
+            double x = pad, w = o.w;
+            if (o.at == PlayerPosition::TaskbarLeftEdge) { x = floatLeft; floatLeft += w + 4; }
+            else if (o.at == PlayerPosition::TaskbarCenterEdge) { x = floatMiddle - w / 2; floatMiddle += w + 4; }
+            else if (o.at == PlayerPosition::TaskbarRightEdge) { floatRight -= w; x = floatRight; floatRight -= 4; }
+            else for (const auto& box : boxes) if (box.part == (int)k) { x = box.x; w = box.w; }
+            spots.push_back({ o.pl, x, w, o.live });
         }
         for (const Spot& sp : spots) {
             const Placed& pl = *sp.pl;
@@ -32432,6 +32296,7 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
             const PlayerPosition pos = ParseSettingChoice(pl.position, PLAYER_POSITIONS, PlayerPosition::TrayLeft);
             strip.movers.push_back({ winrt::make_weak(ph.as<wux::FrameworkElement>()), x, w, IsEdgePosition(pos), 0, LpIsGroupPosition(PositionKey(pos)) });
             if (!IsTaskbarPosition(pos)) strip.trayX = std::min(strip.trayX, x);
+            if (LpIsGroupPosition(PositionKey(pos))) strip.groupX = std::min(strip.groupX, x);   // part of the icon group
             if (!IsEdgePosition(pos)) beside.push_back({ pl.part, x, w, PositionKey(pos) });
         }
 
