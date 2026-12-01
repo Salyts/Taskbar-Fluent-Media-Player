@@ -23,6 +23,7 @@ Discord, 2026-11-29 (on the `1.7.1` branch):
 - [x] Dropping the player in front of the clock part put it behind — it can go either side now
 - [x] Mini player centered over the player, kept off the screen edges
 - [x] Hide the knob on the mini player's seek bar
+- [x] Settings window opened too big, off the screen, and forgot its size (Yumekii)
 - [ ] Playback queue in the mini player — Windows doesn't hand media apps' queues to other programs, not possible
 - [ ] Other date layouts on Windows' clock, like "lun. 30 nov." (TanPy)
 - [ ] Hide the tray's microphone icon (TanPy)

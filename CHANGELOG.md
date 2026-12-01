@@ -99,6 +99,7 @@
 
 ### Settings window
 
+- **Keeps its size.** The window opens at the size you closed it at (maximized too), and never bigger than the screen. Before, it always opened at 1000 x 720 times your scaling, which hung off the edges of smaller screens.
 - **Paste settings.** Other, Tools: settings copied with "Copy settings to clipboard", from your PC or shared by someone, go in as edits: only what they name changes (lists and click actions too), names this version doesn't know are skipped, and Save keeps them.
 - **Presets.** Other, Presets: Minimal, Full player, Glass and Album colors, applied the same way as pasted settings.
 - **Readable text on a blurred cover.** The "Blurred album cover" background has an overlay (None, Dark, Light or Auto, with a strength) so very bright or very dark covers don't swallow the text; Auto picks dark or light from the text's color and gets stronger the more the cover fights it. "Solid color under the blur" fills the player with the solid color and mixes the cover over it, so nothing behind the taskbar shows through.

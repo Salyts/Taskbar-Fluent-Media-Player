@@ -44,6 +44,7 @@ A full media player on your Windows 11 taskbar, styled to fit in with the rest o
 - **Corners by percentage:** from square to a full pill, at any size.
 - **More from the right-click menu:** move to another monitor with a position kept for each, and arrange Open Windhawk and Move to monitor like the other items.
 - **Mini player:** centered over the player, and a switch for the seek bar's round handle.
+- **Settings window:** opens at the size you closed it at, and never bigger than the screen.
 - **Fixed:** slow media apps lost album art, song details or button presses. Explorer could crash after turning the mod off or updating it.
 - **Weather:** the weather from Windows' Widgets button as a part of its own, anywhere on the taskbar. It can show only when nothing plays, or take the player's place until music plays again.
 - **Clock:** the time over the date as a part of its own, in your Windows format, with or without the year, in your colors.
@@ -26437,13 +26438,6 @@ static void SetOverrideLive(const std::wstring& key, const std::wstring& value) 
     g_settingsDraftDirty = true;
 }
 
-static int GetCurrentDpi() {
-    HDC hdc = GetDC(nullptr);
-    int dpi = hdc ? GetDeviceCaps(hdc, LOGPIXELSX) : 96;
-    if (hdc) ReleaseDC(nullptr, hdc);
-    return dpi > 0 ? dpi : 96;
-}
-
 static void CopyTextToClipboard(HWND hwnd, const std::wstring& text) {
     if (!OpenClipboard(hwnd)) return;
     EmptyClipboard();
@@ -34150,6 +34144,32 @@ static void RebuildPageInPlace() {
     }
 }
 
+// The size the window was closed at, kept in 96-dpi units so it looks as big on
+// a monitor with other scaling.
+static constexpr const wchar_t* STORE_WIN_W = L"SettingsWindowWidth";
+static constexpr const wchar_t* STORE_WIN_H = L"SettingsWindowHeight";
+static constexpr const wchar_t* STORE_WIN_MAX = L"SettingsWindowMaximized";
+
+// Centered on a monitor's work area and never bigger than it.
+static RECT FitInWorkArea(const RECT& work, int dpi, int width, int height) {
+    const int w = std::min<int>(MulDiv(width, dpi, 96), work.right - work.left);
+    const int h = std::min<int>(MulDiv(height, dpi, 96), work.bottom - work.top);
+    const int x = work.left + (work.right - work.left - w) / 2;
+    const int y = work.top + (work.bottom - work.top - h) / 2;
+    return { x, y, x + w, y + h };
+}
+
+static void SaveWindowSize(HWND h) {
+    WINDOWPLACEMENT wp{ sizeof(wp) };
+    const int dpi = (int)GetDpiForWindow(h);
+    if (!dpi || !GetWindowPlacement(h, &wp)) return;
+    // The un-maximized size, also while maximized or minimized.
+    Wh_SetIntValue(STORE_WIN_W, MulDiv(wp.rcNormalPosition.right - wp.rcNormalPosition.left, 96, dpi));
+    Wh_SetIntValue(STORE_WIN_H, MulDiv(wp.rcNormalPosition.bottom - wp.rcNormalPosition.top, 96, dpi));
+    Wh_SetIntValue(STORE_WIN_MAX, wp.showCmd == SW_SHOWMAXIMIZED ||
+                   (wp.showCmd == SW_SHOWMINIMIZED && (wp.flags & WPF_RESTORETOMAXIMIZED)));
+}
+
 static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
         case WM_TIMER:
@@ -34244,6 +34264,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             DestroyWindow(h);  // ends the thread, which releases its XAML
             return 0;
         case WM_DESTROY:
+            SaveWindowSize(h);
             try { if (s_src) s_src.Close(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
             s_src = nullptr;
             s_pagePanel = nullptr;
@@ -34324,14 +34345,9 @@ static DWORD WINAPI ThreadProc(void*) {
         else { DeleteObject(s_classBrush); s_classBrush = nullptr; }  // not the class's to free then
     }
 
-    int dpi = GetCurrentDpi();
-    float scale = dpi / 96.0f;
-    int width = (int)(1000 * scale), height = (int)(720 * scale);
     POINT pt{}; GetCursorPos(&pt);
     HMONITOR mon = MonitorFromPoint(pt, MONITOR_DEFAULTTOPRIMARY);
     MONITORINFO mi{ sizeof(mi) }; GetMonitorInfo(mon, &mi);
-    int x = mi.rcWork.left + ((mi.rcWork.right - mi.rcWork.left) - width) / 2;
-    int y = mi.rcWork.top + ((mi.rcWork.bottom - mi.rcWork.top) - height) / 2;
 
 #ifdef WH_MOD_VERSION
     const std::wstring windowTitle = std::wstring(L"Taskbar Fluent Media Player ") + WH_MOD_VERSION;
@@ -34339,10 +34355,15 @@ static DWORD WINAPI ThreadProc(void*) {
     const std::wstring windowTitle = L"Taskbar Fluent Media Player";
 #endif
     s_hostWnd = CreateWindowExW(WS_EX_APPWINDOW, s_windowClass, windowTitle.c_str(),
-                             WS_OVERLAPPEDWINDOW, x, y, width, height,
+                             WS_OVERLAPPEDWINDOW, mi.rcWork.left, mi.rcWork.top, 100, 100,
                              nullptr, nullptr, s_classModule, nullptr);
     if (!s_hostWnd) { try { s_mgr.Close(); } catch (...) { LOG_IGNORED_EXCEPTION(); } s_mgr = nullptr; winrt::uninit_apartment(); return 0; }
     Wh_Log(L"[settings] window created (class %s)", s_windowClass);
+    {   // sized once it's on the monitor, whose scaling it then knows
+        const RECT r = FitInWorkArea(mi.rcWork, (int)GetDpiForWindow(s_hostWnd),
+                                     Wh_GetIntValue(STORE_WIN_W, 1000), Wh_GetIntValue(STORE_WIN_H, 720));
+        SetWindowPos(s_hostWnd, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
+    }
     SetTimer(s_hostWnd, WATCH_TIMER, WATCH_TIMER_MS, nullptr);
     HideTitleBarText(s_hostWnd);
 
@@ -34392,7 +34413,7 @@ static DWORD WINAPI ThreadProc(void*) {
         return 0;
     }
 
-    ShowWindow(s_hostWnd, SW_SHOW);
+    ShowWindow(s_hostWnd, Wh_GetIntValue(STORE_WIN_MAX, 0) ? SW_SHOWMAXIMIZED : SW_SHOW);
     UpdateWindow(s_hostWnd);
     SetForegroundWindow(s_hostWnd);
     Wh_Log(L"[settings] shown");
