@@ -146,7 +146,8 @@ A media player built into the Windows 11 taskbar, styled to fit in with the rest
 <summary><b>Mini player</b></summary>
 
 - Album art, title and artist, a seek bar, playback buttons and the list of what's playing.
-- Opens right next to the player or at a fixed spot on screen.
+- Opens centered over the player or at a fixed spot on screen.
+- The seek bar's round handle can be turned off for a plain line.
 - 11 layouts: Full, Poster, Cover, Compact, Tile, Small tile, Bar, Pill, Wave, Lyrics and Lyrics beside, with its own visualizer if you want one, and a seek bar that can be a visualizer too.
 - Long titles scroll. Set its width and how thick the seek bar is.
 - Acrylic, Mica, Mica Alt, solid, album gradient or blurred cover background.

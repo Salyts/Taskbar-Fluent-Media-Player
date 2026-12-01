@@ -21,6 +21,12 @@ Discord, 2026-11-29 (on the `1.7.1` branch):
 - [x] A dark layer over the blurred cover background with the overlay set to None — the hidden wash is gone
 - [x] Choose between a monitor submenu and one click to the next, with a position per monitor — Context menu page
 - [x] Dropping the player in front of the clock part put it behind — it can go either side now
+- [x] Mini player centered over the player, kept off the screen edges
+- [x] Hide the knob on the mini player's seek bar
+- [ ] Playback queue in the mini player — Windows doesn't hand media apps' queues to other programs, not possible
+- [ ] Other date layouts on Windows' clock, like "lun. 30 nov." (TanPy)
+- [ ] Hide the tray's microphone icon (TanPy)
+- [ ] Start button on the left (TanPy) — another mod does it; moving Windows' own layout has crashed Explorer before, not planned
 
 New since the 2026-10-03 cleanup (replies drafted in `issue-replies.md`, not posted):
 

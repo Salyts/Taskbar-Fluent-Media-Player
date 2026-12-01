@@ -85,6 +85,8 @@
 - **Seek bar as visualizer.** The mini player's seek bar can be drawn as bars that move with the music, the played part in full color and the rest dimmed. Click or drag on it to seek.
 - **Visualizer in the mini player.** Bars under the buttons that move with the music. It works even with the player's own visualizer off.
 - **Bouncy opening.** The mini player overshoots a little and settles as it opens.
+- **Centered over the player.** "Near the media player" now centers the mini player on the player, and near a screen edge moves it in, leaving a little room. Before, it lined up with one end of the player.
+- **Seek bar knob switch.** Turn off the round handle and the seek bar is a plain line (Mini player menu).
 - Mica and Mica Alt menu backgrounds (#112).
 - Option to fold the cover area away when a song has no cover (#122).
 - **Visualizer source button** in the icon row: switch the visualizer between the app in the player and everything on the PC. It's remembered.

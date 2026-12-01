@@ -43,6 +43,7 @@ A full media player on your Windows 11 taskbar, styled to fit in with the rest o
 - **A new color picker:** gradients with up to three colors, five colors from the album cover, and RGB and HEX boxes.
 - **Corners by percentage:** from square to a full pill, at any size.
 - **More from the right-click menu:** move to another monitor with a position kept for each, and arrange Open Windhawk and Move to monitor like the other items.
+- **Mini player:** centered over the player, and a switch for the seek bar's round handle.
 - **Fixed:** slow media apps lost album art, song details or button presses. Explorer could crash after turning the mod off or updating it.
 - **Weather:** the weather from Windows' Widgets button as a part of its own, anywhere on the taskbar. It can show only when nothing plays, or take the player's place until music plays again.
 - **Clock:** the time over the date as a part of its own, in your Windows format, with or without the year, in your colors.
@@ -2165,6 +2166,9 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
   - miniPlayerSeekBarThickness: 0
     $name: Seek bar thickness (px)
     $description: 0 is Windows' own (2 px). Up to 10.
+  - miniPlayerSeekBarKnob: true
+    $name: Seek bar knob
+    $description: The round handle on the mini player's seek bar. Off, the bar is a plain line; click or drag it as before.
   - miniPlayerSeekBarGradient: true
     $name: Album gradient seek bar
     $description: Color the seek bar with two colors from the album cover, the first on the left end and the second on the right. Overrides the seek bar color while there's album art.
@@ -3268,6 +3272,7 @@ struct ModSettings {
     bool         playerPeek           = false;
     int          progressBarHoverHeight = 0;
     bool         miniPlayerSeekBarGradient = true;
+    bool         miniPlayerSeekBarKnob = true;
     bool         miniPlayerSeekBarHoverEffect = false;
     int          miniPlayerCornerRadius = 6;
     MiniPlayerBackground miniPlayerBackground = MiniPlayerBackground::Acrylic;
@@ -4035,6 +4040,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SInt(L"MainSettings.PlayerSetting.playerHoverScale", 100, 115, &ModSettings::playerHoverScale),
     SBool(L"MainSettings.PlayerSetting.playerPeek", &ModSettings::playerPeek),
     SInt(L"MainSettings.ProgressBarSettings.progressBarHoverHeight", 0, 20, &ModSettings::progressBarHoverHeight),
+    SBool(L"PlayerMenuSettings.miniPlayerSeekBarKnob", &ModSettings::miniPlayerSeekBarKnob),
     SBool(L"PlayerMenuSettings.miniPlayerSeekBarGradient", &ModSettings::miniPlayerSeekBarGradient),
     SBool(L"PlayerMenuSettings.miniPlayerSeekBarHoverEffect", &ModSettings::miniPlayerSeekBarHoverEffect),
     SInt(L"PlayerMenuSettings.miniPlayerCornerRadius", 0, 24, &ModSettings::miniPlayerCornerRadius),
@@ -15616,6 +15622,11 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
                     }
                     for (const wchar_t* thumbName : { L"HorizontalThumb", L"VerticalThumb" }) {
                         if (auto fe = FindChildByName(slider, thumbName)) {
+                            if (!g_settings.miniPlayerSeekBarKnob) {   // no width either: the fill ends at the song's place
+                                fe.Width(0);
+                                fe.MinWidth(0);
+                                fe.Opacity(0);
+                            }
                             if (auto ctl = fe.try_as<Control>())
                                 ctl.Background(thumbBrushes[0]);
                             else if (auto brd = fe.try_as<Border>())
@@ -16832,23 +16843,22 @@ static void ShowMiniPlayerFlyout(FrameworkElement const& target) {
                         auto pt = xform.TransformPoint({0.f, 0.f});
                         double targetW = target.ActualWidth();
 
-                        // Anchor the popup's edge at the widget, on the side with room. Centered,
-                        // a widget near a screen edge pushed half the popup off the monitor (the
-                        // taskbar's XamlRoot is too small to constrain into).
-                        bool edgeAware = false;
-                        bool nearRightEdge = false;
+                        // Centered on the widget, moved in where that would pass the screen's
+                        // edge, with a little room left there. Worked out here: the taskbar's
+                        // XamlRoot is too small for XAML to keep the popup on the monitor.
+                        constexpr double EDGE_ROOM = 12;
+                        const double half = content.MaxWidth() / 2;   // its set width
+                        double centerX = pt.X + targetW * 0.5 + g_settings.miniPlayerHorizontalOffsetAbove;
                         bool nearBottomEdge = true;
                         RECT workPx; POINT originPx; double scale;
                         if (GetTaskbarMonitorWorkAreaInfo(rootContent, workPx, originPx, scale)) {
-                            double workLeft  = (workPx.left  - originPx.x) / scale;
-                            double workRight = (workPx.right - originPx.x) / scale;
-                            double workTop    = (workPx.top    - originPx.y) / scale;
-                            double workBottom = (workPx.bottom - originPx.y) / scale;
-                            double widgetCenterX = pt.X + targetW * 0.5;
-                            double monitorCenterX = (workLeft + workRight) / 2.0;
-                            nearRightEdge = widgetCenterX > monitorCenterX;
+                            const double workLeft   = (workPx.left   - originPx.x) / scale;
+                            const double workRight  = (workPx.right  - originPx.x) / scale;
+                            const double workTop    = (workPx.top    - originPx.y) / scale;
+                            const double workBottom = (workPx.bottom - originPx.y) / scale;
+                            const double lowest = workLeft + half + EDGE_ROOM;
+                            centerX = std::clamp(centerX, lowest, std::max(lowest, workRight - half - EDGE_ROOM));
                             nearBottomEdge = pt.Y + target.ActualHeight() * 0.5 > (workTop + workBottom) / 2.0;
-                            edgeAware = true;
                         }
                         // Which side of the screen the taskbar is on: the popup opens
                         // away from it, so it stays on the screen. Above the player,
@@ -16856,11 +16866,8 @@ static void ShowMiniPlayerFlyout(FrameworkElement const& target) {
                         const TaskbarEdge edge = GetTaskbarEdgeForWnd(
                             (g_miniPlayerHostWnd && IsWindow(g_miniPlayerHostWnd)) ? g_miniPlayerHostWnd : g_taskbarWnd);
 
-                        float offset = (float)g_settings.miniPlayerHorizontalOffsetAbove;
-                        float cx = edgeAware
-                            ? (nearRightEdge ? (float)(pt.X + targetW) : (float)pt.X) + offset
-                            : pt.X + (float)targetW * 0.5f + offset;
-
+                        const float offset = (float)g_settings.miniPlayerHorizontalOffsetAbove;
+                        const float cx = (float)centerX;
                         using FPM = Controls::Primitives::FlyoutPlacementMode;
                         bool placeBelow = (g_settings.miniPlayerVerticalPlacementNear == MenuVerticalPlacement::Bottom) ||
                                           edge == TaskbarEdge::Top;
@@ -16879,17 +16886,13 @@ static void ShowMiniPlayerFlyout(FrameworkElement const& target) {
                         } else if (placeBelow) {
                             float ty = pt.Y + (float)target.ActualHeight();
                             anchorPoint = {cx, ty};
-                            placementMode = edgeAware
-                                ? (nearRightEdge ? FPM::BottomEdgeAlignedRight : FPM::BottomEdgeAlignedLeft)
-                                : FPM::Bottom;
+                            placementMode = FPM::Bottom;
                             g_miniPlayerAnimAxis = 0;
                             g_miniPlayerAnimSign = -1.0;
                         } else {
                             float ty = pt.Y;
                             anchorPoint = {cx, ty};
-                            placementMode = edgeAware
-                                ? (nearRightEdge ? FPM::TopEdgeAlignedRight : FPM::TopEdgeAlignedLeft)
-                                : FPM::Top;
+                            placementMode = FPM::Top;
                             g_miniPlayerAnimAxis = 0;
                             g_miniPlayerAnimSign = 1.0;
                         }
@@ -24714,6 +24717,8 @@ COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
                  L"0 is none."),
         WithDesc(RowSlider(L"Menu width", L"PlayerMenuSettings.miniPlayerWidth", L"0", 0, 800),
                  L"0 keeps each layout's own width."),
+        WithDesc(RowBool(L"Seek bar knob", L"PlayerMenuSettings.miniPlayerSeekBarKnob"),
+                 L"The round handle on the seek bar. Off, the bar is a plain line."),
         WithDesc(RowSlider(L"Seek bar thickness", L"PlayerMenuSettings.miniPlayerSeekBarThickness", L"0", 0, 10),
                  L"0 is Windows' own."),
         WithDesc(RowBool(L"Bouncy opening", L"PlayerMenuSettings.miniPlayerBounce"),
@@ -26944,6 +26949,8 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Submenu (Monitor 1 / Monitor 2 / ...)", L"Підменю (Монітор 1 / Монітор 2 / ...)", L"Подменю (Монитор 1 / Монитор 2 / ...)", L"Untermenü (Monitor 1 / Monitor 2 / ...)", L"उप-मेनू (मॉनिटर 1 / मॉनिटर 2 / ...)", L"子菜单（显示器 1 / 显示器 2 / …）", L"子選單（顯示器 1 / 顯示器 2 / …）", L"Submenú (Monitor 1 / Monitor 2 / ...)", L"Sous-menu (Écran 1 / Écran 2 / ...)", L"Submenu (Monitor 1 / Monitor 2 / ...)", L"Sottomenu (Monitor 1 / Monitor 2 / ...)", L"Podmenu (Monitor 1 / Monitor 2 / ...)", L"Alt menü (Monitör 1 / Monitör 2 / ...)", L"サブメニュー（モニター 1 / モニター 2 / …）", L"하위 메뉴(모니터 1 / 모니터 2 / …)" },
     { L"Toggle (cycle through monitors)", L"Перемикач (по колу моніторів)", L"Переключатель (по кругу мониторов)", L"Umschalten (Monitore durchlaufen)", L"टॉगल (मॉनिटर बारी-बारी)", L"切换（在显示器间循环）", L"切換（在顯示器間循環）", L"Alternar (recorre los monitores)", L"Bascule (parcourt les écrans)", L"Alternar (percorre os monitores)", L"Interruttore (scorre i monitor)", L"Przełącznik (kolejne monitory)", L"Geçiş (monitörler arasında döner)", L"切り替え（モニターを順に）", L"전환(모니터 순환)" },
     { L"e.g.", L"напр.", L"напр.", L"z. B.", L"जैसे", L"例如", L"例如", L"p. ej.", L"ex.", L"ex.", L"es.", L"np.", L"örn.", L"例:", L"예:" },
+    { L"Seek bar knob", L"Ручка смуги перемотування", L"Ручка полосы перемотки", L"Regler der Suchleiste", L"सीक बार का हैंडल", L"进度条滑块", L"進度列滑桿", L"Control de la barra de progreso", L"Poignée de la barre de lecture", L"Botão da barra de progresso", L"Maniglia della barra di avanzamento", L"Uchwyt paska postępu", L"İlerleme çubuğu tutamağı", L"シークバーのつまみ", L"탐색 막대 손잡이" },
+    { L"The round handle on the seek bar. Off, the bar is a plain line.", L"Кругла ручка на смузі перемотування. Якщо вимкнено, смуга — проста лінія.", L"Круглая ручка на полосе перемотки. Если выключено, полоса — просто линия.", L"Der runde Griff der Suchleiste. Aus: nur eine schlichte Linie.", L"सीक बार पर गोल हैंडल। बंद करने पर बार सादी रेखा है।", L"进度条上的圆形滑块。关闭后进度条只是一条线。", L"進度列上的圓形滑桿。關閉後進度列只是一條線。", L"El control redondo de la barra. Desactivado, la barra es una línea simple.", L"La poignée ronde de la barre. Désactivée, la barre est une simple ligne.", L"O botão redondo da barra. Desativado, a barra é uma linha simples.", L"La maniglia tonda della barra. Se disattivata, la barra è una semplice linea.", L"Okrągły uchwyt paska. Po wyłączeniu pasek to zwykła linia.", L"Çubuktaki yuvarlak tutamak. Kapalıyken çubuk düz bir çizgidir.", L"シークバーの丸いつまみ。オフにするとただの線になります。", L"탐색 막대의 둥근 손잡이. 끄면 막대는 단순한 선입니다." },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
