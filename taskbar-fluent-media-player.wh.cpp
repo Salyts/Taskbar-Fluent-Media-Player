@@ -81,7 +81,7 @@ A full media player on your Windows 11 taskbar, styled to fit in with the rest o
 
 - Synced lyrics for the song playing, from [LRCLIB](https://lrclib.net) (a free lyrics site): the line being sung, in the player or as a part of its own anywhere on the taskbar. Each new line rolls up into place, and a long one scrolls.
 - In the mini player: a Lyrics layout, a wide Lyrics beside layout, and a lyrics button for every other layout. Click a line to jump to it.
-- Off until you want it: turn on **Show lyrics** on the Custom widgets page, or pick a Lyrics mini player layout. Only then does the mod go online, and only the song's title, artist and length are sent. Turn off **Get lyrics from LRCLIB** to keep it offline.
+- Off until you want it: turn on **Show lyrics** on the Lyrics page, or pick a Lyrics mini player layout. Only then does the mod go online, and only the song's title, artist and length are sent. Turn off **Get lyrics from LRCLIB** to keep it offline.
 - Not every song has lyrics; the part hides when there are none.
 
 ### Placement and layout
@@ -25606,15 +25606,15 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                 RowColorAlpha(L"Date color", L"MainSettings.ClockWidgetSetting.clockWidgetDateColor", L"0 0 0$255 255 255",
                               L"Color opacity", L"MainSettings.ClockWidgetSetting.clockWidgetDateColorOpacity"),
             });
-        SettingCard lyricsCard;
+        // Lyrics: a container of the player like the visualizer, with a page of its own (and its
+        // Placement first, from the loop below).
+        SettingCard lyricsPlacement = BuildDetachedContainerCard(L"Lyrics", L"MainSettings.LyricsSetting.lyricsDetached",
+            L"MainSettings.LyricsSetting.lyricsPosition", L"MainSettings.LyricsSetting.lyricsMonitor",
+            L"MainSettings.LyricsSetting.lyricsBackground", L"tray_left");
         {
-            SettingCard all = BuildDetachedContainerCard(L"Lyrics", L"MainSettings.LyricsSetting.lyricsDetached",
-                L"MainSettings.LyricsSetting.lyricsPosition", L"MainSettings.LyricsSetting.lyricsMonitor",
-                L"MainSettings.LyricsSetting.lyricsBackground", L"tray_left");
-            lyricsCard = all;
+            SettingCard lyricsCard;
+            lyricsCard.title = L"What it shows";
             lyricsCard.rows = {
-                WithDesc(RowBool(L"Show lyrics", L"MainSettings.LyricsSetting.lyricsEnabled"),
-                         L"The line being sung, with the next one under it, in the player after the title, or anywhere as a part of its own."),
                 WithDesc(RowBool(L"Get lyrics from LRCLIB", L"MainSettings.LyricsSetting.lyricsOnline"),
                          L"Looks the song up on lrclib.net, a free lyrics site. Only its title, artist and length are sent. Also used by the mini player's Lyrics layout."),
                 WithDesc(RowBool(L"Hide when there are no lyrics", L"MainSettings.LyricsSetting.lyricsHideWhenNone"),
@@ -25626,7 +25626,9 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                 WithDesc(RowSlider(L"Lyrics timing (ms)", L"MainSettings.LyricsSetting.lyricsOffset", L"0", -10000, 10000),
                          L"Minus shows the lyrics earlier, plus later, for when they don't match the song."),
             };
-            lyricsCard.rows.insert(lyricsCard.rows.end(), all.rows.begin(), all.rows.end());   // "On its own", then where and how
+            cats.push_back(SettingCategory{ L"Lyrics", L"\uE8BD", { lyricsCard } });
+            cats.back().enabledRow = WithDesc(RowBool(L"Show lyrics", L"MainSettings.LyricsSetting.lyricsEnabled"),
+                L"The line being sung, with the next one under it, in the player after the title, or anywhere as a part of its own.");
         }
 
         SettingCard sidebarPlayerCard;
@@ -25645,7 +25647,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         cats.push_back(SettingCategory{ L"Layout", L"\uE8A9", { preview, card, size, order, sidebarPlayerCard } });
         // Where a part goes, on that part's page, first.
         for (auto [page, placement] : { std::pair{ L"Album art", &albumArtCard }, std::pair{ L"Info", &infoCard },
-                                        std::pair{ L"Buttons", &buttonsCard }, std::pair{ L"Visualizer", &vizCard } }) {
+                                        std::pair{ L"Buttons", &buttonsCard }, std::pair{ L"Visualizer", &vizCard },
+                                        std::pair{ L"Lyrics", &lyricsPlacement } }) {
             placement->title = L"Placement";
             for (auto& c : cats)
                 if (c.label == page) { c.cards.insert(c.cards.begin(), *placement); break; }
@@ -25661,7 +25664,6 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         }
         widgetCards.push_back(weatherCard);
         widgetCards.push_back(clockCard);
-        widgetCards.push_back(lyricsCard);
         cats.push_back(SettingCategory{ L"Custom widgets", L"\uECA5", widgetCards });
     }
 
@@ -25834,6 +25836,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                                    Part{ L"Info", L"The title and artist.", &parts },
                                    Part{ L"Buttons", L"Previous, play and next.", &parts },
                                    Part{ L"Visualizer", L"Bars that move with the music.", &parts },
+                                   Part{ L"Lyrics", L"The song's lyrics, line by line, from LRCLIB.", &parts },
                                    Part{ L"Progress bar", L"How far the song is.", &parts },
                                    Part{ L"Mini player menu", L"Opens when you click the player.", &around } })
                 if (auto* c = find(p.page); c && !c->enabledRow.key.empty())
@@ -25841,16 +25844,15 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             if (auto* w = find(L"Custom widgets"))
                 for (const auto& card : w->cards)
                     if (card.expander && !card.rows.empty())
-                        (card.title == L"Lyrics" ? parts : around).rows.push_back(tile(card.rows[0], L"Custom widgets",
+                        around.rows.push_back(tile(card.rows[0], L"Custom widgets",
                             card.title == L"Clock" ? L"The time and date, anywhere on the taskbar."
-                            : card.title == L"Lyrics" ? L"The song's lyrics, line by line, from LRCLIB."
-                                                      : L"The weather from Windows' Widgets button."));
+                                                   : L"The weather from Windows' Widgets button."));
             cats.push_back(SettingCategory{ L"Overview", L"\uE80F", { parts, around } });
         }
 
         static const wchar_t* const NAV_ORDER[] = {
             L"Overview",
-            L"Layout", L"Appearance", L"Album art", L"Info", L"Buttons", L"Visualizer", L"Progress bar", L"Behaviour & clicks",
+            L"Layout", L"Appearance", L"Album art", L"Info", L"Buttons", L"Visualizer", L"Lyrics", L"Progress bar", L"Behaviour & clicks",
             L"Mini player menu", L"Context menu", L"Custom widgets",
             L"Windows buttons",
             L"Other",
@@ -25866,7 +25868,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         // The sidebar's headings: where the player's own pages end and the rest begins.
         for (auto& c : cats) {
             const int r = rank(c.label);
-            c.group = r == 0 ? L"" : r <= 8 ? L"Player" : r <= 11 ? L"Around the player" : r == 12 ? L"Windows taskbar" : L"App";
+            c.group = r == 0 ? L"" : r <= 9 ? L"Player" : r <= 12 ? L"Around the player" : r == 13 ? L"Windows taskbar" : L"App";
         }
     }
 

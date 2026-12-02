@@ -103,7 +103,7 @@ A media player built into the Windows 11 taskbar, styled to fit in with the rest
 - Synced lyrics for the song playing, from LRCLIB (a free lyrics site): the line being sung, in the player after the title or as a part of its own anywhere on the taskbar. Each new line rolls up into place, and a long one scrolls.
 - It hides when a song has no lyrics and comes back with the next one that does. Only the song's title, artist and length are sent, and turning it off keeps the mod offline.
 - In the mini player: a Lyrics layout, a wide Lyrics beside layout, and a lyrics button for every other layout. Click a line to jump to it.
-- To turn it on: **Show lyrics** on the Custom widgets page of the settings window, or pick a Lyrics mini player layout. Not every song has lyrics.
+- To turn it on: **Show lyrics** on the Lyrics page of the settings window, or pick a Lyrics mini player layout. Not every song has lyrics.
 
 </details>
 
