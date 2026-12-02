@@ -45,6 +45,7 @@ A full media player on your Windows 11 taskbar, styled to fit in with the rest o
 - **More from the right-click menu:** move to another monitor with a position kept for each, and arrange Open Windhawk and Move to monitor like the other items.
 - **Mini player:** centered over the player, and a switch for the seek bar's round handle.
 - **Settings window:** opens at the size you closed it at, and never bigger than the screen.
+- **Fixed:** the visualizer sticking out past the player at some bar widths, and Hiding Search taking tray icons with it.
 - **Fixed:** slow media apps lost album art, song details or button presses. Explorer could crash after turning the mod off or updating it.
 - **Weather:** the weather from Windows' Widgets button as a part of its own, anywhere on the taskbar. It can show only when nothing plays, or take the player's place until music plays again.
 - **Clock:** the time over the date as a part of its own, in your Windows format, with or without the year, in your colors.
@@ -11525,7 +11526,16 @@ static Canvas BuildVisualizerBehindPlayer(Thickness const& margin) {
     winrt::Windows::UI::Xaml::Media::ScaleTransform scale;
     if (!g_vizLine) viz.RenderTransform(scale);
 
-    host.SizeChanged([scale, barsLength, zone](winrt::Windows::Foundation::IInspectable const&, SizeChangedEventArgs const& e) {
+    // Fitted from the bars' measured size: layout rounds each bar to whole screen pixels, so at
+    // some scalings (7 px bars at 125%) they come out wider than bars x width + gaps, and the
+    // formula pushed them past the player's edge.
+    auto fit = [scale, barsLength, zone](FrameworkElement const& bars, double width, double height) {
+        const double naturalW = bars.ActualWidth() > 0 ? bars.ActualWidth() : barsLength;
+        const double naturalH = bars.ActualHeight() > 0 ? bars.ActualHeight() : zone;
+        scale.ScaleX(width / naturalW);
+        scale.ScaleY(height / naturalH);
+    };
+    host.SizeChanged([fit, viz](winrt::Windows::Foundation::IInspectable const&, SizeChangedEventArgs const& e) {
         try {
             const double width = e.NewSize().Width, height = e.NewSize().Height;
             if (width <= 0 || height <= 0) return;
@@ -11536,11 +11546,19 @@ static Canvas BuildVisualizerBehindPlayer(Thickness const& margin) {
                 if (auto stroke = g_vizLine.Stroke().try_as<winrt::Windows::UI::Xaml::Media::LinearGradientBrush>())
                     stroke.EndPoint(winrt::Windows::Foundation::Point{(float)width, 0.0f});
             } else {
-                scale.ScaleX(width / barsLength);
-                scale.ScaleY(height / zone);
+                fit(viz, width, height);
             }
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
     });
+    if (!g_vizLine) {
+        viz.SizeChanged([fit, weakHost = winrt::make_weak(host)](winrt::Windows::Foundation::IInspectable const& sender, SizeChangedEventArgs const&) {
+            try {
+                auto h = weakHost.get();
+                auto v = sender.try_as<FrameworkElement>();
+                if (h && v && h.ActualWidth() > 0 && h.ActualHeight() > 0) fit(v, h.ActualWidth(), h.ActualHeight());
+            } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        });
+    }
     return host;
 }
 
@@ -22781,13 +22799,20 @@ static void ApplyNativeButtonHidingOnThread(void* param) {
         auto xamlRoot = GetTaskbarXamlRoot(wnd);
         auto root = xamlRoot ? xamlRoot.Content().try_as<FrameworkElement>() : nullptr;
         auto rootGrid = root ? FindTaskbarRootGrid(root) : nullptr;
+        auto trayFrame = root ? FindTrayFrameGrid(root) : nullptr;
         if (auto repeater = rootGrid ? FindChildByName(rootGrid, L"TaskbarFrameRepeater") : nullptr) {
+            // Where the tray starts: a "Search" inside it is the tray's own (same extension
+            // class), and hiding it took the tray's icons with it.
+            double trayLeft = 1e9;
+            try { if (trayFrame) trayLeft = trayFrame.TransformToVisual(root).TransformPoint({ 0, 0 }).X; } catch (...) { LOG_IGNORED_EXCEPTION(); }
             const int n = VisualTreeHelper::GetChildrenCount(repeater);
             for (int i = 0; i < n; i++)
                 if (auto el = VisualTreeHelper::GetChild(repeater, i).try_as<FrameworkElement>())
-                    if (const int kind = NativeButtonKind(el)) present.push_back({ el, kind });
+                    if (const int kind = NativeButtonKind(el)) {
+                        if (kind == 2 && el.TransformToVisual(root).TransformPoint({ 0, 0 }).X >= trayLeft - 1) continue;
+                        present.push_back({ el, kind });
+                    }
         }
-        auto trayFrame = root ? FindTrayFrameGrid(root) : nullptr;
         if (auto tray = trayFrame ? trayFrame.try_as<Panel>() : nullptr) {
             for (const auto& t : TRAY_NATIVE_BUTTONS) {
                 auto el = TrayDirectChild(tray, FindChildByName(tray, t.name));
@@ -22818,7 +22843,8 @@ static void ApplyNativeButtonHidingOnThread(void* param) {
         SetNativeHiddenLook(el, true);   // again each pass: Windows can reset a button
         if (std::none_of(hidden.begin(), hidden.end(), [&](const HiddenNativeButton& h) { return h.el == el; })) {
             hidden.push_back({ el, kind });
-            Wh_Log(L"NativeButtons: hid kind %d on taskbar %p", kind, wnd);
+            Wh_Log(L"NativeButtons: hid kind %d (%s \"%s\") on taskbar %p", kind,
+                   winrt::get_class_name(el).c_str(), el.Name().c_str(), wnd);
         }
     }
     try {

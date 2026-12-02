@@ -28,6 +28,8 @@ Synced lyrics, weather and clock parts, hiding Windows' own taskbar buttons, a n
 * Right-click menu: next monitor in one click or a submenu, a position for each monitor, and its own items can be reordered.
 * Fix: slow media apps (anything taking over 50 ms to answer) were treated as errors, losing album art, song details or button presses (also in 1.7.0).
 * Fix: the settings window opened at a fixed size that could hang off smaller screens; it now keeps the size it was closed at and fits the screen.
+* Fix: the visualizer behind the player stuck out past its edge at some bar widths (layout rounding made the bars wider than the size the fit was worked out from).
+* Fix: hiding Search could also hide the tray's icons on some builds; a Search inside the tray is left alone.
 * Fix: timers still running when the mod was turned off or updated could crash Explorer.
 * Mini player: centered over the player, and the seek bar's knob can be turned off.
 * Layout page: a clearer copy of the taskbar, and the player can be dropped on either side of a part.

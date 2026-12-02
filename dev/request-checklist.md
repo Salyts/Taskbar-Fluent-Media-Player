@@ -24,6 +24,9 @@ Discord, 2026-11-29 (on the `1.7.1` branch):
 - [x] Mini player centered over the player, kept off the screen edges
 - [x] Hide the knob on the mini player's seek bar
 - [x] Settings window opened too big, off the screen, and forgot its size (Yumekii)
+- [x] Visualizer past the player's right edge at bar width 7 (Sir Bugz) — layout rounding vs the fit; not tried at 125% on a real taskbar, only in a test window
+- [x] Hiding Search hides the tray icons (Sir Bugz) — guarded, cause not proven; the log now names what gets hidden
+- [ ] Layout page: can't drag the player between the tray's chevron and the pinned apps, the drop-down can (Del, Dock-like taskbar styler, 1.7.1) — needs the log file he attached
 - [ ] Playback queue in the mini player — Windows doesn't hand media apps' queues to other programs, not possible
 - [ ] Other date layouts on Windows' clock, like "lun. 30 nov." (TanPy)
 - [ ] Hide the tray's microphone icon (TanPy)
