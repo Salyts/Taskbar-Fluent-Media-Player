@@ -22,7 +22,7 @@ Synced lyrics, weather and clock parts, hiding Windows' own taskbar buttons, a n
 
 <!-- changelog:start -->
 
-* Lyrics (off by default): synced lyrics from lrclib.net, in the player or as a part of their own, and in new Lyrics mini player layouts.
+* Lyrics (off by default): synced lyrics from lrclib.net, in the player or as a part of their own, and in the mini player (a lyrics button on every layout).
 * Color picker: gradients with up to three colors, five colors from the album cover, RGB and hex boxes.
 * Corner radius as a share of the size, so 50% is fully round.
 * Right-click menu: next monitor in one click or a submenu, a position for each monitor, and its own items can be reordered.

@@ -22,7 +22,7 @@ A media player built into the Windows 11 taskbar, styled to fit in with the rest
 
 ## What's new in 1.7.1
 
-- **Synced lyrics:** the line being sung, on your taskbar, plus two Lyrics layouts for the mini player.
+- **Synced lyrics:** the line being sung, on your taskbar, plus a lyrics button in the mini player.
 - **A new color picker:** gradients with up to three colors, five colors from the album cover, and RGB and HEX boxes.
 - **Weather and clock:** as parts of their own, anywhere on the taskbar.
 - **Hide Windows' own buttons:** Start, Search, Task View, Widgets and the tray items.
@@ -102,8 +102,8 @@ A media player built into the Windows 11 taskbar, styled to fit in with the rest
 
 - Synced lyrics for the song playing, from LRCLIB (a free lyrics site): the line being sung, in the player after the title or as a part of its own anywhere on the taskbar. Each new line rolls up into place, and a long one scrolls. Its font, size and color are yours to set, and it can sit anywhere among the player's parts.
 - It hides when a song has no lyrics and comes back with the next one that does. Only the song's title, artist and length are sent, and turning it off keeps the mod offline.
-- In the mini player: a Lyrics layout, a wide Lyrics beside layout, and a lyrics button for every other layout. Click a line to jump to it.
-- To turn it on: **Show lyrics** on the Lyrics page of the settings window, or pick a Lyrics mini player layout. Not every song has lyrics.
+- In the mini player: a lyrics button on every layout, with the lyrics beside the player or under it. Click a line to jump to it.
+- To turn it on: **Show lyrics** on the Lyrics page of the settings window, or press the lyrics button in the mini player. Not every song has lyrics.
 
 </details>
 
@@ -148,7 +148,7 @@ A media player built into the Windows 11 taskbar, styled to fit in with the rest
 - Album art, title and artist, a seek bar, playback buttons and the list of what's playing.
 - Opens centered over the player or at a fixed spot on screen.
 - The seek bar's round handle can be turned off for a plain line.
-- 11 layouts: Full, Poster, Cover, Compact, Tile, Small tile, Bar, Pill, Wave, Lyrics and Lyrics beside, with its own visualizer if you want one, and a seek bar that can be a visualizer too.
+- 9 layouts: Full, Poster, Cover, Compact, Tile, Small tile, Bar, Pill and Wave, each with a lyrics button, with its own visualizer if you want one, and a seek bar that can be a visualizer too.
 - Long titles scroll. Set its width and how thick the seek bar is.
 - Acrylic, Mica, Mica Alt, solid, album gradient or blurred cover background.
 - A button switches the visualizer between the app in the player and everything on the PC.

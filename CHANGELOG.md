@@ -25,7 +25,7 @@
 - **Lyrics text style.** Lyrics page, Text style: color, opacity, font, size, weight, style and character spacing for the line being sung, like the Info's. The line's height and its roll follow the size.
 - **Lyrics in the player's order.** Lyrics are a part in "In the player, in this order" (Layout page): drag them anywhere among album art, info, buttons and the visualizer. Until you move them they stay right after the info.
 - **Lyrics timing.** Moves the lyrics earlier or later when they don't match the song (Lyrics card).
-- **Lyrics in the mini player.** Two new layouts: Lyrics (the cover and song on top, the lyrics under it, then the seek bar and buttons) and Lyrics beside (the Full player with the lyrics on its right, as tall as the player, like Spotify's and Apple Music's lyrics view). The line being sung is bright and kept in view, the rest fade out toward the top and bottom, and a click on a line jumps there. Songs with only plain lyrics show them to scroll through. A lyrics button in the mini player's icons shows or hides the lyrics in any other layout: beside the player in Full, Poster and Cover, under it in the wide ones.
+- **Lyrics in the mini player.** A lyrics button in the mini player's icons shows or hides the lyrics on any layout: beside the player in Full, Poster and Cover (as tall as the player, like Spotify's and Apple Music's lyrics view), under it in the wide ones. The line being sung is bright and kept in view, the rest fade out toward the top and bottom, and a click on a line jumps there. Songs with only plain lyrics show them to scroll through.
 
 ### Windows buttons
 
@@ -79,7 +79,7 @@
 ### Mini player
 
 - **Scrolling title.** A title too long for the mini player scrolls to its end and back, with the taskbar's "Scroll the title" switch, speed and pause, instead of ending in "...". It runs on the compositor, so nothing ticks while the menu is open.
-- **Lyrics layouts and a lyrics button**, see Lyrics above.
+- **A lyrics button**, see Lyrics above.
 - **Menu width and seek bar thickness.** A width for the mini player (0 keeps each layout's own, at least 280) and how thick its seek bar is (0 is Windows' own).
 - **Compact layout.** A short card: a small cover next to the title and artist, then the seek bar and buttons (Mini Player Menu, "Mini player layout").
 - **More mini player layouts, sorted tall to wide.** Poster: Full with the song on the left, the times under the seek bar and play in a circle. Cover: prev and next beside the cover and play on it. Tile and Small tile: the cover on the left, the song with the icons at its right, the seek bar between its times, prev, play and next (Tile replaces Card; a saved Card opens as Tile). Pill: a rounded pill with a round cover. Wave: no cover, the song over a large waveform seek bar.
