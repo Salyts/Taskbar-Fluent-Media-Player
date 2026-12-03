@@ -79,7 +79,7 @@ A full media player on your Windows 11 taskbar, styled to fit in with the rest o
 
 ### Lyrics
 
-- Synced lyrics for the song playing, from [LRCLIB](https://lrclib.net) (a free lyrics site): the line being sung, in the player or as a part of its own anywhere on the taskbar. Each new line rolls up into place, and a long one scrolls.
+- Synced lyrics for the song playing, from [LRCLIB](https://lrclib.net) (a free lyrics site): the line being sung, in the player or as a part of its own anywhere on the taskbar. Each new line rolls up into place, and a long one scrolls. Its font, size and color are yours to set, and it can sit anywhere among the player's parts.
 - In the mini player: a Lyrics layout, a wide Lyrics beside layout, and a lyrics button for every other layout. Click a line to jump to it.
 - Off until you want it: turn on **Show lyrics** on the Lyrics page, or pick a Lyrics mini player layout. Only then does the mod go online, and only the song's title, artist and length are sent. Turn off **Get lyrics from LRCLIB** to keep it offline.
 - Not every song has lyrics; the part hides when there are none.
@@ -355,8 +355,8 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
       $name: Show album art
     - albumArtOrder: 1
       #! $showIf: {showAlbumArt: true, settingsView: full}
-      $name: Layout order (1-4)
-      $description: Left-to-right position among the player's containers (album art, info, buttons, visualizer). Lower numbers appear further to the left; ties break by container type. Reversed by Mirror layout.
+      $name: Layout order (1-5)
+      $description: Left-to-right position among the player's containers (album art, info, lyrics, buttons, visualizer). Lower numbers appear further to the left; ties break by container type. Reversed by Mirror layout.
     - albumArtDetached: false
       #! $showIf: {showAlbumArt: true, settingsView: full}
       $name: Detach album art from the player
@@ -493,8 +493,8 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
       $description: 'Leave empty to use "Second line shows". Same placeholders as the title format, e.g. %artist% · %album%.'
     - infoOrder: 2
       #! $showIf: {settingsView: full}
-      $name: Layout order (1-4)
-      $description: Left-to-right position among the player's containers (album art, info, buttons, visualizer). Lower numbers appear further to the left.
+      $name: Layout order (1-5)
+      $description: Left-to-right position among the player's containers (album art, info, lyrics, buttons, visualizer). Lower numbers appear further to the left.
     - infoDetached: false
       #! $showIf: {settingsView: full}
       $name: Detach info from the player
@@ -661,8 +661,8 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
       $name: Show media buttons
     - buttonsOrder: 3
       #! $showIf: {showMediaButtons: true, settingsView: full}
-      $name: Layout order (1-4)
-      $description: Left-to-right position among the player's containers (album art, info, buttons, visualizer). Lower numbers appear further to the left.
+      $name: Layout order (1-5)
+      $description: Left-to-right position among the player's containers (album art, info, lyrics, buttons, visualizer). Lower numbers appear further to the left.
     - buttonsDetached: false
       #! $showIf: {showMediaButtons: true, settingsView: full}
       $name: Detach buttons from the player
@@ -831,8 +831,8 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
       $description: Does nothing. It's only here so settings saved by 1.6 still save in Windhawk's settings editor.
     - vizOrder: 4
       #! $showIf: {vizEnabled: true, settingsView: full}
-      $name: Layout order (1-4)
-      $description: Left-to-right position among the player's containers (album art, info, buttons, visualizer). Lower numbers appear further to the left.
+      $name: Layout order (1-5)
+      $description: Left-to-right position among the player's containers (album art, info, lyrics, buttons, visualizer). Lower numbers appear further to the left.
     - vizDetached: false
       #! $showIf: {vizEnabled: true, settingsView: full}
       $name: Detach visualizer from the player
@@ -1291,6 +1291,10 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
       #! $showIf: {lyricsEnabled: true}
       $name: Lyrics on their own
       $description: Their own spot on the taskbar, with their own background. Off keeps them in the player, after the title.
+    - lyricsOrder: 0
+      #! $showIf: {lyricsEnabled: true, settingsView: full}
+      $name: Layout order (0-5)
+      $description: Left-to-right position among the player's containers (album art, info, lyrics, buttons, visualizer). Lower numbers appear further to the left. 0 puts the lyrics right after the info.
     - lyricsOnline: true
       $name: Get lyrics from LRCLIB
       $description: Looks up the song's lyrics on lrclib.net, a free lyrics site, only while lyrics are shown (the lyrics part or a Lyrics mini player). The song's title, artist and length are sent there; nothing else. Off, the mod never goes online for lyrics.
@@ -1695,6 +1699,68 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
       $description: Can be a positive or a negative number.
     $name: Bottom Line Text Style
     $description: The second line of the player (the artist, or the title with "Swap title / artist" on).
+
+  - LyricsTextStyleSettings:
+    - lyricsColor: "0 0 0$255 255 255"
+      $name: Lyrics color (RGB)
+      $description: "Use '-1 -1 -1' for the system contrast color and '-2 -2 -2' for the album art color. You can also specify two colors separated by a $ symbol (e.g., '0 0 0$255 255 255') where the first color is for light theme and the second for dark theme."
+    - lyricsColorOpacity: 100
+      #! $showIf: {settingsView: full}
+      $name: Lyrics opacity (0-100)
+    - lyricsFont: segoe_ui_variable
+      $name: Lyrics font
+      $options:
+      - segoe_ui_variable: Segoe UI Variable Display
+      - segoe_ui:          Segoe UI
+      - aptos:             Aptos
+      - calibri:           Calibri
+      - cambria:           Cambria
+      - candara:           Candara
+      - consolas:          Consolas
+      - corbel:            Corbel
+      - arial:             Arial
+      - trebuchet:         Trebuchet MS
+      - verdana:           Verdana
+      - tahoma:            Tahoma
+      - georgia:           Georgia
+      - times_new_roman:   Times New Roman
+      - custom:            Custom...
+    - lyricsFontSize: 16
+      $name: Lyrics font size
+    - lyricsFontFamily: ""
+      #! $showIf: {lyricsFont: custom}
+      $name: Lyrics font family (for Custom option)
+    - lyricsFontWeight: ""
+      #! $showIf: {settingsView: full}
+      $name: Lyrics font weight
+      $description: Default is semi bold for the line being sung.
+      $options:
+      - "":          Default
+      - Thin:        Thin
+      - ExtraLight:  Extra light
+      - Light:       Light
+      - SemiLight:   Semi light
+      - Normal:      Normal
+      - Medium:      Medium
+      - SemiBold:    Semi bold
+      - Bold:        Bold
+      - ExtraBold:   Extra bold
+      - Black:       Black
+      - ExtraBlack:  Extra black
+    - lyricsFontStyle: ""
+      #! $showIf: {settingsView: full}
+      $name: Lyrics font style
+      $options:
+      - "":       Default
+      - Normal:   Normal
+      - Oblique:  Oblique
+      - Italic:   Italic
+    - lyricsCharacterSpacing: 0
+      #! $showIf: {settingsView: full}
+      $name: Lyrics character spacing
+      $description: Can be a positive or a negative number.
+    $name: Lyrics Text Style
+    $description: The line being sung, in the player and as a part of its own. Its size sets how tall the lyrics box is.
 
   - AlbumArtDisplaySettings:
     - albumArtSource: "cover"
@@ -3456,6 +3522,14 @@ struct ModSettings {
     int          titleColorOpacity    = 100;
     std::wstring artistColor          = L"0 0 0$255 255 255";
     int          artistColorOpacity   = 80;
+    std::wstring lyricsColor          = L"0 0 0$255 255 255";
+    int          lyricsColorOpacity   = 100;
+    std::wstring lyricsFont           = L"segoe_ui_variable";
+    int          lyricsFontSize       = 16;
+    std::wstring lyricsFontFamily     = L"";
+    std::wstring lyricsFontWeight     = L"";   // empty: semi bold while sung
+    std::wstring lyricsFontStyle      = L"";
+    int          lyricsCharacterSpacing = 0;
     std::wstring ignoredProcesses     = L"";
     std::wstring allowedProcesses     = L"";
     std::wstring defaultMediaApp      = L"";
@@ -3526,6 +3600,7 @@ struct ModSettings {
     DetachedBackgroundSettings clockWidgetBg;
     bool         lyricsEnabled        = false;
     bool         lyricsDetached       = false;   // off: in the player, after the title
+    int          lyricsOrder          = 0;       // 0: right after the info
     bool         lyricsRoll           = true;    // the line rolls up to the next
     bool         lyricsHideWhenNone   = true;    // gone without synced lyrics
     bool         lyricsOnline         = true;    // LRCLIB, only while lyrics are shown
@@ -3739,7 +3814,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SStr(L"MainSettings.ProgressBarSettings.progressBarColor", L"-1 -1 -1", &ModSettings::progressBarColor),
     SInt(L"MainSettings.ProgressBarSettings.progressBarOpacity", 0, 100, &ModSettings::progressBarOpacity),
     SBool(L"MainSettings.AlbumArtSetting.showAlbumArt", &ModSettings::showAlbumArt),
-    SInt(L"MainSettings.AlbumArtSetting.albumArtOrder", 1, 4, &ModSettings::albumArtOrder),
+    SInt(L"MainSettings.AlbumArtSetting.albumArtOrder", 1, 5, &ModSettings::albumArtOrder),
     SBool(L"MainSettings.AlbumArtSetting.albumArtDetached", &ModSettings::albumArtDetached),
     SStr(L"MainSettings.AlbumArtSetting.albumArtDetachedPosition", L"taskbar_left_edge"),
     SIntRaw(L"MainSettings.AlbumArtSetting.albumArtDetachedMonitor"),
@@ -3776,7 +3851,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SStr(L"MainSettings.TextAreaSetting.infoTextAlign", L"auto"),
     SStrRaw(L"MainSettings.TextAreaSetting.titleFormat", &ModSettings::titleFormat),
     SStrRaw(L"MainSettings.TextAreaSetting.artistFormat", &ModSettings::artistFormat),
-    SInt(L"MainSettings.TextAreaSetting.infoOrder", 1, 4, &ModSettings::infoOrder),
+    SInt(L"MainSettings.TextAreaSetting.infoOrder", 1, 5, &ModSettings::infoOrder),
     SBool(L"MainSettings.TextAreaSetting.infoDetached", &ModSettings::infoDetached),
     SStr(L"MainSettings.TextAreaSetting.infoDetachedPosition", L"taskbar_left_edge"),
     SIntRaw(L"MainSettings.TextAreaSetting.infoDetachedMonitor"),
@@ -3810,7 +3885,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SStrRaw(L"MainSettings.TextAreaSetting.noMediaArtistText", &ModSettings::noMediaArtistText),
     SBool(L"MainSettings.TextAreaSetting.hideTextWhenNoMedia", &ModSettings::hideTextWhenNoMedia),
     SBool(L"MainSettings.MediaButtonsSettings.showMediaButtons", &ModSettings::showMediaButtons),
-    SInt(L"MainSettings.MediaButtonsSettings.buttonsOrder", 1, 4, &ModSettings::buttonsOrder),
+    SInt(L"MainSettings.MediaButtonsSettings.buttonsOrder", 1, 5, &ModSettings::buttonsOrder),
     SBool(L"MainSettings.MediaButtonsSettings.buttonsDetached", &ModSettings::buttonsDetached),
     SStr(L"MainSettings.MediaButtonsSettings.buttonsDetachedPosition", L"taskbar_left_edge"),
     SIntRaw(L"MainSettings.MediaButtonsSettings.buttonsDetachedMonitor"),
@@ -3837,7 +3912,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"MainSettings.VisualizerFunctionsSettings.vizBehindPlayer", &ModSettings::vizBehindPlayer),
     SInt(L"MainSettings.VisualizerFunctionsSettings.vizBehindOpacity", 0, 100, &ModSettings::vizBehindOpacity),
     SStrRaw(L"MainSettings.VisualizerFunctionsSettings.vizAudioDevice", &ModSettings::vizAudioDevice),
-    SInt(L"MainSettings.VisualizerFunctionsSettings.vizOrder", 1, 4, &ModSettings::vizOrder),
+    SInt(L"MainSettings.VisualizerFunctionsSettings.vizOrder", 1, 5, &ModSettings::vizOrder),
     SBool(L"MainSettings.VisualizerFunctionsSettings.vizDetached", &ModSettings::vizDetached),
     SBool(L"MainSettings.WeatherSetting.weatherEnabled", &ModSettings::weatherEnabled),
     SBool(L"MainSettings.WeatherSetting.weatherShowCondition", &ModSettings::weatherShowCondition),
@@ -3884,6 +3959,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundHoverEffect", L"auto"),
     SBool(L"MainSettings.LyricsSetting.lyricsEnabled", &ModSettings::lyricsEnabled),
     SBool(L"MainSettings.LyricsSetting.lyricsDetached", &ModSettings::lyricsDetached),
+    SInt(L"MainSettings.LyricsSetting.lyricsOrder", 0, 5, &ModSettings::lyricsOrder),
     SBool(L"MainSettings.LyricsSetting.lyricsRoll", &ModSettings::lyricsRoll),
     SBool(L"MainSettings.LyricsSetting.lyricsHideWhenNone", &ModSettings::lyricsHideWhenNone),
     SBool(L"MainSettings.LyricsSetting.lyricsOnline", &ModSettings::lyricsOnline),
@@ -3977,6 +4053,14 @@ static constexpr SettingSpec SETTINGS[] = {
     SStrRaw(L"AppearanceSettings.ArtistTextStyleSettings.artistFontWeight", &ModSettings::artistFontWeight),
     SStrRaw(L"AppearanceSettings.ArtistTextStyleSettings.artistFontStyle", &ModSettings::artistFontStyle),
     SIntRaw(L"AppearanceSettings.ArtistTextStyleSettings.artistCharacterSpacing", &ModSettings::artistCharacterSpacing),
+    SStr(L"AppearanceSettings.LyricsTextStyleSettings.lyricsColor", L"0 0 0$255 255 255", &ModSettings::lyricsColor),
+    SInt(L"AppearanceSettings.LyricsTextStyleSettings.lyricsColorOpacity", 0, 100, &ModSettings::lyricsColorOpacity),
+    SStr(L"AppearanceSettings.LyricsTextStyleSettings.lyricsFont", L"segoe_ui_variable"),
+    SInt(L"AppearanceSettings.LyricsTextStyleSettings.lyricsFontSize", 8, 40, &ModSettings::lyricsFontSize),
+    SStrRaw(L"AppearanceSettings.LyricsTextStyleSettings.lyricsFontFamily", &ModSettings::lyricsFontFamily),
+    SStrRaw(L"AppearanceSettings.LyricsTextStyleSettings.lyricsFontWeight", &ModSettings::lyricsFontWeight),
+    SStrRaw(L"AppearanceSettings.LyricsTextStyleSettings.lyricsFontStyle", &ModSettings::lyricsFontStyle),
+    SIntRaw(L"AppearanceSettings.LyricsTextStyleSettings.lyricsCharacterSpacing", &ModSettings::lyricsCharacterSpacing),
     SStr(L"AppearanceSettings.AlbumArtDisplaySettings.albumArtEmptyBehavior", L"show"),
     SStr(L"AppearanceSettings.AlbumArtDisplaySettings.albumArtSource", L"cover"),
     SStr(L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconGlyph", L"E189", &ModSettings::emptyIconGlyph),
@@ -4348,6 +4432,7 @@ COLD_UNOPTIMIZED static void LoadSettings() {
                       g_settings.buttonCornerRadiusBR, g_settings.buttonCornerRadiusBL);
     g_settings.titleFont            = MapFontName(Str(L"AppearanceSettings.TitleTextStyleSettings.titleFont", L"segoe_ui_variable"));
     g_settings.artistFont           = MapFontName(Str(L"AppearanceSettings.ArtistTextStyleSettings.artistFont", L"segoe_ui_variable"));
+    g_settings.lyricsFont           = MapFontName(Str(L"AppearanceSettings.LyricsTextStyleSettings.lyricsFont", L"segoe_ui_variable"));
     // The two style groups are "Top line" and "Bottom line" now: with "Swap
     // title / artist" the artist is on top, so it takes the top line's style.
     if (g_settings.swapTitleArtist) {
@@ -7822,6 +7907,7 @@ static winrt::Windows::UI::Color ButtonColor() {
 static BYTE OpacityByte(int percent) { return (BYTE)((std::clamp(percent, 0, 100) / 100.0) * 255); }
 static Brush TextBrush()   { return ColorSettingBrush(g_settings.titleColor, OpacityByte(g_settings.titleColorOpacity)); }
 static Brush ArtistBrush() { return ColorSettingBrush(g_settings.artistColor, OpacityByte(g_settings.artistColorOpacity)); }
+static Brush LyricsBrush() { return ColorSettingBrush(g_settings.lyricsColor, OpacityByte(g_settings.lyricsColorOpacity)); }
 static Brush MiniTitleBrush()  { return g_settings.swapTitleArtist ? ArtistBrush() : TextBrush(); }
 static Brush MiniArtistBrush() { return g_settings.swapTitleArtist ? TextBrush() : ArtistBrush(); }
 static Brush ButtonBrush() { return ColorSettingBrush(g_settings.buttonColor, OpacityByte(g_settings.buttonColorOpacity)); }
@@ -12744,6 +12830,31 @@ static TextAlignment InfoTextAlign() {
     }
 }
 
+// A text block's font, size, weight, style and character spacing from a style group's
+// settings. Empty weight and style leave the block's own.
+static void ApplyTextStyle(TextBlock const& t, const std::wstring& font, const std::wstring& customFamily, int size,
+                           const std::wstring& weight, const std::wstring& style, int spacing) {
+    t.FontSize((double)size);
+    const std::wstring& family = font.empty() ? customFamily : font;
+    if (!family.empty()) {
+        try { t.FontFamily(Media::FontFamily(family)); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    }
+    auto convert = [](const wchar_t* type, const std::wstring& value) {
+        return Markup::XamlBindingHelper::ConvertValue(
+            winrt::Windows::UI::Xaml::Interop::TypeName{ winrt::hstring{ type }, winrt::Windows::UI::Xaml::Interop::TypeKind::Metadata },
+            winrt::box_value(value));
+    };
+    if (!weight.empty()) {
+        try { t.FontWeight(convert(L"Windows.UI.Text.FontWeight", weight).as<winrt::Windows::UI::Text::FontWeight>()); }
+        catch (...) { LOG_IGNORED_EXCEPTION(); }
+    }
+    if (!style.empty()) {
+        try { t.FontStyle(convert(L"Windows.UI.Text.FontStyle", style).as<winrt::Windows::UI::Text::FontStyle>()); }
+        catch (...) { LOG_IGNORED_EXCEPTION(); }
+    }
+    if (spacing != 0) t.CharacterSpacing(spacing);
+}
+
 COLD_UNOPTIMIZED static Border BuildTextContainer() {
     if (!(g_settings.showTrackTitle || g_settings.showTrackArtist)) return nullptr;
 
@@ -12796,45 +12907,8 @@ COLD_UNOPTIMIZED static Border BuildTextContainer() {
         if (g_settings.showTrackTitle) {
             titleBlock = TextBlock();
             titleBlock.Name(TITLE_BLOCK_NAME);
-            titleBlock.FontSize((double)g_settings.titleFontSize);
-
-            std::wstring titleFontName = g_settings.titleFont.empty() ? g_settings.titleFontFamily : g_settings.titleFont;
-            if (!titleFontName.empty()) {
-                try {
-                    titleBlock.FontFamily(Media::FontFamily(titleFontName));
-                } catch (...) { LOG_IGNORED_EXCEPTION(); }
-            }
-
-            if (!g_settings.titleFontWeight.empty()) {
-                try {
-                    auto fontWeight = Markup::XamlBindingHelper::ConvertValue(
-                        winrt::Windows::UI::Xaml::Interop::TypeName{
-                            winrt::hstring{L"Windows.UI.Text.FontWeight"},
-                            winrt::Windows::UI::Xaml::Interop::TypeKind::Metadata
-                        },
-                        winrt::box_value(g_settings.titleFontWeight))
-                        .as<winrt::Windows::UI::Text::FontWeight>();
-                    titleBlock.FontWeight(fontWeight);
-                } catch (...) { LOG_IGNORED_EXCEPTION(); }
-            }
-
-            if (!g_settings.titleFontStyle.empty()) {
-                try {
-                    auto fontStyle = Markup::XamlBindingHelper::ConvertValue(
-                        winrt::Windows::UI::Xaml::Interop::TypeName{
-                            winrt::hstring{L"Windows.UI.Text.FontStyle"},
-                            winrt::Windows::UI::Xaml::Interop::TypeKind::Metadata
-                        },
-                        winrt::box_value(g_settings.titleFontStyle))
-                        .as<winrt::Windows::UI::Text::FontStyle>();
-                    titleBlock.FontStyle(fontStyle);
-                } catch (...) { LOG_IGNORED_EXCEPTION(); }
-            }
-
-            if (g_settings.titleCharacterSpacing != 0) {
-                titleBlock.CharacterSpacing(g_settings.titleCharacterSpacing);
-            }
-
+            ApplyTextStyle(titleBlock, g_settings.titleFont, g_settings.titleFontFamily, g_settings.titleFontSize,
+                           g_settings.titleFontWeight, g_settings.titleFontStyle, g_settings.titleCharacterSpacing);
             titleBlock.Foreground(TextBrush());
             titleBlock.TextWrapping(TextWrapping::NoWrap);
             titleBlock.TextTrimming(TextTrimming::CharacterEllipsis);
@@ -12844,45 +12918,8 @@ COLD_UNOPTIMIZED static Border BuildTextContainer() {
         if (g_settings.showTrackArtist) {
             artistBlock = TextBlock();
             artistBlock.Name(ARTIST_BLOCK_NAME);
-            artistBlock.FontSize((double)g_settings.artistFontSize);
-
-            std::wstring artistFontName = g_settings.artistFont.empty() ? g_settings.artistFontFamily : g_settings.artistFont;
-            if (!artistFontName.empty()) {
-                try {
-                    artistBlock.FontFamily(Media::FontFamily(artistFontName));
-                } catch (...) { LOG_IGNORED_EXCEPTION(); }
-            }
-
-            if (!g_settings.artistFontWeight.empty()) {
-                try {
-                    auto fontWeight = Markup::XamlBindingHelper::ConvertValue(
-                        winrt::Windows::UI::Xaml::Interop::TypeName{
-                            winrt::hstring{L"Windows.UI.Text.FontWeight"},
-                            winrt::Windows::UI::Xaml::Interop::TypeKind::Metadata
-                        },
-                        winrt::box_value(g_settings.artistFontWeight))
-                        .as<winrt::Windows::UI::Text::FontWeight>();
-                    artistBlock.FontWeight(fontWeight);
-                } catch (...) { LOG_IGNORED_EXCEPTION(); }
-            }
-
-            if (!g_settings.artistFontStyle.empty()) {
-                try {
-                    auto fontStyle = Markup::XamlBindingHelper::ConvertValue(
-                        winrt::Windows::UI::Xaml::Interop::TypeName{
-                            winrt::hstring{L"Windows.UI.Text.FontStyle"},
-                            winrt::Windows::UI::Xaml::Interop::TypeKind::Metadata
-                        },
-                        winrt::box_value(g_settings.artistFontStyle))
-                        .as<winrt::Windows::UI::Text::FontStyle>();
-                    artistBlock.FontStyle(fontStyle);
-                } catch (...) { LOG_IGNORED_EXCEPTION(); }
-            }
-
-            if (g_settings.artistCharacterSpacing != 0) {
-                artistBlock.CharacterSpacing(g_settings.artistCharacterSpacing);
-            }
-
+            ApplyTextStyle(artistBlock, g_settings.artistFont, g_settings.artistFontFamily, g_settings.artistFontSize,
+                           g_settings.artistFontWeight, g_settings.artistFontStyle, g_settings.artistCharacterSpacing);
             artistBlock.Foreground(ArtistBrush());
             artistBlock.TextWrapping(TextWrapping::NoWrap);
             artistBlock.TextTrimming(TextTrimming::CharacterEllipsis);
@@ -14026,7 +14063,7 @@ static void RefreshMiniPlayerFlyoutUI() {
                 g_miniPlayerArtRef.Visibility(Visibility::Collapsed);
                 g_miniPlayerCachedThumb.clear();
             }
-            if (g_settings.miniPlayerHideEmptyArt) {   // the cover's square comes and goes with the cover
+            if (g_settings.miniPlayerHideEmptyArt && !g_settings.miniPlayerWave) {   // the cover's square comes and goes with the cover
                 try {
                     if (auto clip = VisualTreeHelper::GetParent(g_miniPlayerArtRef))
                         if (auto area = VisualTreeHelper::GetParent(clip).try_as<FrameworkElement>())
@@ -16068,6 +16105,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         if (auto bars = BuildMiniPlayerVisualizer()) content.Children().Append(bars);
     }
 
+    UIElement sessionsSep{ nullptr }, sessionsEl{ nullptr };   // Bar and the cards rebuild the content: these go back in after
     {
         Border sep;
         sep.Name(L"FluentMediaMiniPlayerSessionListSeparator");
@@ -16078,10 +16116,11 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
             : winrt::Windows::UI::Color{0x20, 0xFF, 0xFF, 0xFF}));
         sep.Visibility(Visibility::Collapsed);
         g_miniPlayerSessionListSepRef = sep;
+        sessionsSep = sep;
         content.Children().Append(sep);
     }
 
-    if (!g_settings.hideMediaSessionsList && !bar && !card) {   // these two stay one shape
+    if (!g_settings.hideMediaSessionsList) {
         StackPanel sessionList;
         sessionList.Name(L"FluentMediaMiniPlayerSessionList");
         sessionList.Orientation(Orientation::Vertical);
@@ -16104,7 +16143,8 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         sv.HorizontalContentAlignment(HorizontalAlignment::Stretch);
         sv.Visibility(Visibility::Collapsed);
         g_miniPlayerSessionScrollRef = sv;
-        content.Children().Append(wrapDebugBorder(sv, {0xFF, 0xFF, 0x00, 0xFF}));
+        sessionsEl = wrapDebugBorder(sv, {0xFF, 0xFF, 0x00, 0xFF});
+        content.Children().Append(sessionsEl);
     } else {
         g_miniPlayerSessionListRef   = nullptr;
         g_miniPlayerSessionScrollRef = nullptr;
@@ -16142,7 +16182,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
             artistBlock.FontSize(tileSmall ? 11 : 12);
             artistBlock.Margin({ 0, 0, 0, tileSmall ? 2.0 : pill ? 4.0 : 6.0 });
 
-            // The song, with the icons at its right (no room for them on the pill).
+            // The song, with the icons at its right.
             {
                 std::vector<UIElement> song;
                 for (auto const& el : lines.Children()) song.push_back(el);
@@ -16150,8 +16190,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
                 StackPanel two;
                 two.VerticalAlignment(VerticalAlignment::Center);
                 for (auto const& el : song) two.Children().Append(el);
-                if (pill) lines.Children().Append(two);
-                else lines.Children().Append(songWithIcons(two));
+                lines.Children().Append(songWithIcons(two));
             }
 
             // Tiles keep the times beside the seek bar; Pill and Wave put them under it.
@@ -16276,6 +16315,19 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         }
         content.Children().Append(row);
         bg.Padding({ 16, 12, 16, 12 });
+    }
+
+    if (bar || card) {
+        const Thickness p = bg.Padding();   // the list and its line reach the card's edges
+        auto putBack = [&](UIElement const& el) {
+            uint32_t i = 0;
+            if (el && !content.Children().IndexOf(el, i)) content.Children().Append(el);
+        };
+        if (sessionsSep) { sessionsSep.as<FrameworkElement>().Margin({ -p.Left, 0, -p.Right, -1 }); putBack(sessionsSep); }
+        if (sessionsEl) {
+            if (g_miniPlayerSessionScrollRef) g_miniPlayerSessionScrollRef.Margin({ -p.Left, 0, -p.Right, 0 });
+            putBack(sessionsEl);
+        }
     }
 
     if (lyricsBeside) {
@@ -17612,7 +17664,7 @@ COLD_UNOPTIMIZED static Grid BuildPlayerGrid() {
         std::vector<LayoutSlot> layoutSlots;
         if (albumArtInline) layoutSlots.push_back({0, g_settings.albumArtOrder});
         if (infoInline)     layoutSlots.push_back({1, g_settings.infoOrder});
-        if (lyricsInline)   layoutSlots.push_back({4, g_settings.infoOrder});   // right after the title
+        if (lyricsInline)   layoutSlots.push_back({4, g_settings.lyricsOrder > 0 ? g_settings.lyricsOrder : g_settings.infoOrder});   // 0: right after the title
         if (buttonsInline)  layoutSlots.push_back({2, g_settings.buttonsOrder});
         if (vizInline)      layoutSlots.push_back({3, g_settings.vizOrder});
         std::stable_sort(layoutSlots.begin(), layoutSlots.end(),
@@ -21964,8 +22016,21 @@ static FrameworkElement BuildClockContainer() {
 // too long for the box scrolls once to its end, timed to be there just before
 // the next line, at 60 px a second or faster ("Scroll the title" turns it off;
 // it then ends in "...").
+// The lyrics' own text style. Unsynced text (no lyrics, instrumental) is three quarters of
+// the size; the sung line is semi bold unless a weight is set.
+static void StyleLyricsText(TextBlock const& t, bool sung) {
+    ApplyTextStyle(t, g_settings.lyricsFont, g_settings.lyricsFontFamily,
+                   sung ? g_settings.lyricsFontSize : std::max(7, g_settings.lyricsFontSize * 3 / 4),
+                   g_settings.lyricsFontWeight, g_settings.lyricsFontStyle, g_settings.lyricsCharacterSpacing);
+    if (g_settings.lyricsFontWeight.empty())
+        t.FontWeight(sung ? winrt::Windows::UI::Text::FontWeights::SemiBold() : winrt::Windows::UI::Text::FontWeights::Normal());
+}
+
 static FrameworkElement BuildLyricsContainer() {
-    static constexpr double HEIGHT = 30, TRAVEL = 22;
+    // As tall as the text needs; the same for every copy, so the lambdas below read it as it is.
+    static double HEIGHT = 30, TRAVEL = 22;
+    HEIGHT = std::max(30.0, std::ceil(g_settings.lyricsFontSize * 1.9));
+    TRAVEL = HEIGHT * 0.73;
     const double maxWidth = (double)std::clamp(g_settings.lyricsWidth, 120, 1600);
     auto boxW = std::make_shared<double>(maxWidth);   // now: the song's widest line, up to maxWidth
     const bool scroll = g_settings.enableTitleScrolling;
@@ -22041,7 +22106,7 @@ static FrameworkElement BuildLyricsContainer() {
             t.MaxWidth(maxWidth);
             t.TextTrimming(TextTrimming::CharacterEllipsis);
         }
-        t.Foreground(TextBrush());
+        t.Foreground(LyricsBrush());
         CompositeTransform move;
         t.RenderTransform(move);
         t.Opacity(0.0);
@@ -22066,8 +22131,7 @@ static FrameworkElement BuildLyricsContainer() {
         roll->version = version;
         TextBlock probe;
         const bool sung = v.status == LyricsStatus::Synced;
-        probe.FontSize(sung ? 16.0 : 12.0);
-        if (sung) probe.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
+        StyleLyricsText(probe, sung);
         double widest = 0;
         for (const std::wstring& t : sung ? texts : std::vector<std::wstring>{ v.now }) {
             probe.Text(winrt::hstring{ t });
@@ -22110,8 +22174,7 @@ static FrameworkElement BuildLyricsContainer() {
             marquee(out, false, 0);
             const bool sung = v.status == LyricsStatus::Synced;
             in.text.Text(winrt::hstring{ v.now });
-            in.text.FontSize(sung ? 16.0 : 12.0);
-            in.text.FontWeight(sung ? winrt::Windows::UI::Text::FontWeights::SemiBold() : winrt::Windows::UI::Text::FontWeights::Normal());
+            StyleLyricsText(in.text, sung);
             marquee(in, true, v.leftMs);   // again once its new size is known
             const double shown = sung ? 1.0 : 0.6;
             if (firstDraw || !g_settings.lyricsRoll) {
@@ -24505,6 +24568,7 @@ static void MirrorContainerOrder(const std::vector<std::wstring>& order) {
     static const std::pair<const wchar_t*, const wchar_t*> KEYS[] = {
         { L"art",     L"MainSettings.AlbumArtSetting.albumArtOrder" },
         { L"info",    L"MainSettings.TextAreaSetting.infoOrder" },
+        { L"lyrics",  L"MainSettings.LyricsSetting.lyricsOrder" },
         { L"buttons", L"MainSettings.MediaButtonsSettings.buttonsOrder" },
         { L"viz",     L"MainSettings.VisualizerFunctionsSettings.vizOrder" },
     };
@@ -25477,7 +25541,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                      L"Insets the background from the taskbar's edges."),
         };
         // The parts in the player, left to right: drag to reorder, each with its
-        // switch. The order lives in the four "...Order" settings (1-4); the
+        // switch. The order lives in the "...Order" settings (1-5); the
         // list is kept in CONTAINER_ORDER_KEY and written back on a drop.
         SettingCard order;
         order.title = L"In the player, in this order";
@@ -25486,11 +25550,16 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             static const Part PARTS[] = {
                 { L"Album art",  L"art",     L"MainSettings.AlbumArtSetting.showAlbumArt",             L"MainSettings.AlbumArtSetting.albumArtOrder" },
                 { L"Info",       L"info",    L"MainSettings.TextAreaSetting.showTrackTitle",           L"MainSettings.TextAreaSetting.infoOrder" },
+                { L"Lyrics",     L"lyrics",  L"MainSettings.LyricsSetting.lyricsEnabled",              L"MainSettings.LyricsSetting.lyricsOrder" },
                 { L"Buttons",    L"buttons", L"MainSettings.MediaButtonsSettings.showMediaButtons",    L"MainSettings.MediaButtonsSettings.buttonsOrder" },
                 { L"Visualizer", L"viz",     L"MainSettings.VisualizerFunctionsSettings.vizEnabled",    L"MainSettings.VisualizerFunctionsSettings.vizOrder" },
             };
             std::vector<std::pair<int, std::wstring>> ranked;
-            for (const Part& p : PARTS) ranked.push_back({ CurrentOrderValue(p.orderKey), p.kw });
+            for (const Part& p : PARTS) {
+                int v = CurrentOrderValue(p.orderKey);
+                if (v <= 0 && !wcscmp(p.kw, L"lyrics")) v = CurrentOrderValue(L"MainSettings.TextAreaSetting.infoOrder");   // 0: after the info
+                ranked.push_back({ v, p.kw });
+            }
             std::stable_sort(ranked.begin(), ranked.end(), [](auto const& a, auto const& b) { return a.first < b.first; });
             std::vector<std::wstring> kws;
             for (auto& r : ranked) kws.push_back(r.second);
@@ -25626,7 +25695,19 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                 WithDesc(RowSlider(L"Lyrics timing (ms)", L"MainSettings.LyricsSetting.lyricsOffset", L"0", -10000, 10000),
                          L"Minus shows the lyrics earlier, plus later, for when they don't match the song."),
             };
-            cats.push_back(SettingCategory{ L"Lyrics", L"\uE8BD", { lyricsCard } });
+            SettingCard lyricsStyle;
+            lyricsStyle.title = L"Text style";
+            lyricsStyle.rows = {
+                RowColorAlpha(L"Color", L"AppearanceSettings.LyricsTextStyleSettings.lyricsColor", L"0 0 0$255 255 255",
+                              L"Color opacity", L"AppearanceSettings.LyricsTextStyleSettings.lyricsColorOpacity"),
+                RowCombo(L"Font", L"AppearanceSettings.LyricsTextStyleSettings.lyricsFont", L"segoe_ui_variable", fontOptions),
+                RowSlider(L"Font size", L"AppearanceSettings.LyricsTextStyleSettings.lyricsFontSize", L"16", 8, 40),
+                WithExample(RowTextAllowEmpty(L"Font family (custom)", L"AppearanceSettings.LyricsTextStyleSettings.lyricsFontFamily"), L"Bahnschrift"),
+                RowCombo(L"Font weight", L"AppearanceSettings.LyricsTextStyleSettings.lyricsFontWeight", L"", fontWeightOptions),
+                RowCombo(L"Font style", L"AppearanceSettings.LyricsTextStyleSettings.lyricsFontStyle", L"", fontStyleOptions),
+                RowText(L"Character spacing", L"AppearanceSettings.LyricsTextStyleSettings.lyricsCharacterSpacing", L"0", true),
+            };
+            cats.push_back(SettingCategory{ L"Lyrics", L"\uE8BD", { lyricsCard, lyricsStyle } });
             cats.back().enabledRow = WithDesc(RowBool(L"Show lyrics", L"MainSettings.LyricsSetting.lyricsEnabled"),
                 L"The line being sung, with the next one under it, in the player after the title, or anywhere as a part of its own.");
         }
@@ -26973,6 +27054,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"e.g.", L"напр.", L"напр.", L"z. B.", L"जैसे", L"例如", L"例如", L"p. ej.", L"ex.", L"ex.", L"es.", L"np.", L"örn.", L"例:", L"예:" },
     { L"Seek bar knob", L"Ручка смуги перемотування", L"Ручка полосы перемотки", L"Regler der Suchleiste", L"सीक बार का हैंडल", L"进度条滑块", L"進度列滑桿", L"Control de la barra de progreso", L"Poignée de la barre de lecture", L"Botão da barra de progresso", L"Maniglia della barra di avanzamento", L"Uchwyt paska postępu", L"İlerleme çubuğu tutamağı", L"シークバーのつまみ", L"탐색 막대 손잡이" },
     { L"The round handle on the seek bar. Off, the bar is a plain line.", L"Кругла ручка на смузі перемотування. Якщо вимкнено, смуга — проста лінія.", L"Круглая ручка на полосе перемотки. Если выключено, полоса — просто линия.", L"Der runde Griff der Suchleiste. Aus: nur eine schlichte Linie.", L"सीक बार पर गोल हैंडल। बंद करने पर बार सादी रेखा है।", L"进度条上的圆形滑块。关闭后进度条只是一条线。", L"進度列上的圓形滑桿。關閉後進度列只是一條線。", L"El control redondo de la barra. Desactivado, la barra es una línea simple.", L"La poignée ronde de la barre. Désactivée, la barre est une simple ligne.", L"O botão redondo da barra. Desativado, a barra é uma linha simples.", L"La maniglia tonda della barra. Se disattivata, la barra è una semplice linea.", L"Okrągły uchwyt paska. Po wyłączeniu pasek to zwykła linia.", L"Çubuktaki yuvarlak tutamak. Kapalıyken çubuk düz bir çizgidir.", L"シークバーの丸いつまみ。オフにするとただの線になります。", L"탐색 막대의 둥근 손잡이. 끄면 막대는 단순한 선입니다." },
+    { L"Text style", L"Стиль тексту", L"Стиль текста", L"Textstil", L"पाठ शैली", L"文字样式", L"文字樣式", L"Estilo del texto", L"Style du texte", L"Estilo do texto", L"Stile del testo", L"Styl tekstu", L"Metin stili", L"テキストスタイル", L"텍스트 스타일" },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
     { L"Album color", L"Колір альбому", L"Цвет альбома", L"Albumfarbe", L"एल्बम का रंग", L"专辑颜色", L"專輯顏色", L"Color del álbum", L"Couleur de l'album", L"Cor do álbum", L"Colore dell'album", L"Kolor albumu", L"Albüm rengi", L"アルバムの色", L"앨범 색" },
@@ -28046,6 +28128,7 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundHoverEffect", 6692, true, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"inherit" },
     { L"MainSettings.LyricsSetting.lyricsPosition", 6720, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsMonitor", 6721, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsOrder", 6746, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsBackgroundType", 6722, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsBackgroundColor", 6723, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsBackgroundColor", 6723, false, L"MainSettings.LyricsSetting.lyricsBackgroundType", L"solid|acrylic|mica|mica_alt" },
@@ -28084,6 +28167,7 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.LyricsSetting.lyricsWidth", 6741, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsRoll", 6743, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsHideWhenNone", 6744, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"AppearanceSettings.LyricsTextStyleSettings.lyricsFontFamily", 6745, false, L"AppearanceSettings.LyricsTextStyleSettings.lyricsFont", L"custom" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetShow", 6700, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetShowYear", 6701, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetShowYear", 6701, false, L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both|date" },
