@@ -28,27 +28,15 @@ A full media player on your Windows 11 taskbar, styled to fit in with the rest o
 
 A look at what it does. There are many more layouts, modes and settings than we can show here, since they would fill a page of their own: the settings window has all of them.
 
-**Lyrics in the mini player**
-
-![Lyrics in the mini player](https://i.imgur.com/LHuQFyT.gif)
-
-**Lyrics on the taskbar**
-
-![Lyrics widget on the taskbar](https://i.imgur.com/KTS4QJD.gif)
-
-**The mini player, Full layout** (one of nine layouts)
-
-![The mini player, Full layout](https://i.imgur.com/r5aMpJg.png)
-
-**The settings menu**
-
-![The custom settings menu](https://i.imgur.com/yVTGIne.gif)
+| Lyrics in the mini player | Lyrics on the taskbar |
+|:---:|:---:|
+| ![Lyrics in the mini player](https://i.imgur.com/LHuQFyT.gif) | ![Lyrics widget on the taskbar](https://i.imgur.com/KTS4QJD.gif) |
+| **The mini player (Full layout)** | **The settings menu** (right-click the player, then Settings) |
+| ![The mini player, Full layout](https://i.imgur.com/r5aMpJg.png) | ![The custom settings menu](https://i.imgur.com/yVTGIne.gif) |
 
 ## Change settings in the mod's own window
 
 **Right-click the player on your taskbar and pick Settings.** The mod has its own settings window, so skip the Settings tab up here in Windhawk.
-
-![Opening the settings window: right-click the player, then Settings](https://i.imgur.com/uocaroF.gif)
 
 - Every option is in there, sorted into pages, in the Windows 11 style.
 - Changes show up on the player while you make them, and **Save** keeps them.

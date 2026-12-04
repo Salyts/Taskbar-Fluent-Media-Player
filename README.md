@@ -16,7 +16,7 @@ A media player built into the Windows 11 taskbar, styled to fit in with the rest
 	<img src="https://i.imgur.com/EBms83g.gif" alt="The player on the taskbar" width="40%">
 </p>
 
-[Showcase](#showcase) · [What's new](#whats-new-in-171) · [Preview](#preview) · [Features](#features) · [Install](#install) · [Help](#help-and-feedback)
+[Showcase](#showcase) · [Install](#install) · [What's new](#whats-new-in-171) · [Features](#features) · [FAQ](#faq) · [Help](#help-and-feedback)
 
 </div>
 
@@ -24,29 +24,40 @@ A media player built into the Windows 11 taskbar, styled to fit in with the rest
 
 A look at what it does. There are many more layouts, modes and settings than we can show here, since they would fill a page of their own: the settings window has all of them.
 
-### Lyrics in the mini player
+<table>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <b>Lyrics in the mini player</b><br><br>
+      <img src="https://i.imgur.com/LHuQFyT.gif" alt="Lyrics in the mini player" width="100%">
+    </td>
+    <td align="center" valign="top" width="50%">
+      <b>Lyrics on the taskbar</b><br><br>
+      <img src="https://i.imgur.com/KTS4QJD.gif" alt="Lyrics widget on the taskbar" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <b>The mini player (Full layout)</b><br><br>
+      <img src="https://i.imgur.com/r5aMpJg.png" alt="The mini player, Full layout (one of nine layouts)" width="100%">
+    </td>
+    <td align="center" valign="top" width="50%">
+      <b>The settings menu</b> (right-click the player, then Settings)<br><br>
+      <img src="https://i.imgur.com/yVTGIne.gif" alt="The custom settings menu" width="100%">
+    </td>
+  </tr>
+</table>
 
-<p align="center">
-  <img src="https://i.imgur.com/LHuQFyT.gif" alt="Lyrics in the mini player" width="70%">
-</p>
+## Install
 
-### Lyrics on the taskbar
+**You need** Windows 11 and [Windhawk](https://windhawk.net/). The player shows whatever Windows' own media controls show, so Spotify, browsers, AIMP and most other media apps work.
 
-<p align="center">
-  <img src="https://i.imgur.com/KTS4QJD.gif" alt="Lyrics widget on the taskbar" width="70%">
-</p>
+1. Install [Windhawk](https://windhawk.net/).
+2. Open **Explore** in Windhawk and search for [Taskbar Fluent Media Player](https://windhawk.net/mods/taskbar-fluent-media-player).
+3. Open the mod's page and click **Install**.
+4. Play something. The player appears on your taskbar.
+5. **Right-click the player and pick Settings.** The mod has its own settings window: every option is in there, and changes show up while you make them.
 
-### The mini player
-
-<p align="center">
-  <img src="https://i.imgur.com/r5aMpJg.png" alt="The mini player, Full layout (one of nine layouts)" width="70%">
-</p>
-
-### The settings menu
-
-<p align="center">
-  <img src="https://i.imgur.com/yVTGIne.gif" alt="The custom settings menu" width="70%">
-</p>
+Updating from an older version? Your settings are copied over the first time it runs.
 
 ## What's new in 1.7.1
 
@@ -57,21 +68,6 @@ A look at what it does. There are many more layouts, modes and settings than we 
 - **Round corners by percentage:** from square to a full pill, at any size.
 - **Move between monitors:** from the right-click menu, with a position remembered for each.
 - **Sturdier:** slow media apps no longer lose album art or button presses, and turning the mod off or updating it can no longer crash Explorer.
-
-## Preview
-
-### The settings window
-
-<p align="center">
-  <img src="https://i.imgur.com/uocaroF.gif" alt="Right-click the player, then Settings" width="80%">
-</p>
-
-### Screenshots
-
-| Dark theme | Light theme |
-|---|---|
-| ![Dark theme](https://i.imgur.com/mhqfRNn.png) | ![Light theme](https://i.imgur.com/iplchN5.png) |
-| ![Dark theme](https://i.imgur.com/d73md9J.png) | ![Light theme](https://i.imgur.com/ZD02C2V.png) |
 
 ## Features
 
@@ -191,11 +187,67 @@ A look at what it does. There are many more layouts, modes and settings than we 
 
 </details>
 
-## Install
+## Screenshots
 
-1. Install [Windhawk](https://windhawk.net/).
-2. Open **Explore** in Windhawk and search for [Taskbar Fluent Media Player](https://windhawk.net/mods/taskbar-fluent-media-player).
-3. Open the mod's page and click **Install**.
+| Dark theme | Light theme |
+|---|---|
+| ![Dark theme](https://i.imgur.com/mhqfRNn.png) | ![Light theme](https://i.imgur.com/iplchN5.png) |
+| ![Dark theme](https://i.imgur.com/d73md9J.png) | ![Light theme](https://i.imgur.com/ZD02C2V.png) |
+
+## FAQ
+
+<details>
+<summary><b>The player doesn't show up</b></summary>
+
+It shows what Windows' media controls show, so play something in an app that appears there. Also check that the mod is turned on in Windhawk and that the app isn't in "Ignored processes", and that "Only show these apps" is empty or has it.
+
+</details>
+
+<details>
+<summary><b>It sits at the far right, or won't move to the left</b></summary>
+
+Update to 1.7.1 or newer. Older versions couldn't find the taskbar on the newest Windows 11 builds (26H2) and on the new tray layout.
+
+</details>
+
+<details>
+<summary><b>Where are the settings?</b></summary>
+
+Right-click the player and pick Settings. Windhawk's own Settings tab on the mod's page only shows a few of them.
+
+</details>
+
+<details>
+<summary><b>The visualizer moves to other sounds, like a Discord call</b></summary>
+
+Turn on "Only listen to the app in the player" on the Visualizer page (it's on by default on Windows 11).
+
+</details>
+
+<details>
+<summary><b>I use Windows 11 Taskbar Styler and the player looks off</b></summary>
+
+On the Layout page, "Player offset" moves the player without making the taskbar wider. The margin settings can stretch it, which looks wrong with floating taskbar themes.
+
+</details>
+
+<details>
+<summary><b>The lyrics don't show</b></summary>
+
+Turn on **Show lyrics** and **Get lyrics from LRCLIB** (Lyrics page). Not every song has synced lyrics, and the part hides when there are none unless you turn that off.
+
+</details>
+
+<details>
+<summary><b>Windows says Smart App Control blocked the mod</b></summary>
+
+Smart App Control blocks the files Windhawk builds for its mods. That comes from Windows and Windhawk, not from this mod, and there's nothing in the mod that can change it.
+
+</details>
+
+## Privacy
+
+The mod works on your PC. The one time it goes online is for lyrics: it asks [lrclib.net](https://lrclib.net), a free lyrics site, for the song's lyrics and sends only the song's title, artist and length, and only while lyrics are shown. Turn off **Get lyrics from LRCLIB** and it never does. The weather part reads Windows' own Widgets button, so nothing goes online for it.
 
 ## Changelog
 
