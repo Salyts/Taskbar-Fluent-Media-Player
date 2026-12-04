@@ -122,6 +122,8 @@ A full media player on your Windows 11 taskbar, styled to fit in with the rest o
 - **Hex colors in Windhawk's code view:** put quotes around them (`'#1ED760'`), since YAML reads a bare `#` as a comment.
 
 Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
+
+Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wouldn't be here without you.
 */
 // ==/WindhawkModReadme==
 

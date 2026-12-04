@@ -192,6 +192,7 @@
 
 - Авторы: [@Salyts](https://github.com/Salyts) и [@GR0UD](https://github.com/GR0UD)
 - Участвовали в разработке: [@Eliasilyz](https://github.com/Eliasilyz) и [@SpacEagle17](https://github.com/SpacEagle17)
+- Особая благодарность [сообществу тестировщиков](https://discord.gg/vdSrFVMY6J). Без вас нас бы здесь не было.
 
 ## Лицензия
 

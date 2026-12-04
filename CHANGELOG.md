@@ -324,4 +324,4 @@
 ### Thanks
 
 - Net-zen for the StackPanel tray patch (#87), and nogaemer for finding the 26H2 taskbar root (#127).
-- Everyone who reported bugs and tested the alphas on the Windhawk Discord.
+- Our [testers community](https://discord.gg/vdSrFVMY6J): everyone who reported bugs and tested the alphas. We wouldn't be here without you.
