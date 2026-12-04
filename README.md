@@ -16,9 +16,37 @@ A media player built into the Windows 11 taskbar, styled to fit in with the rest
 	<img src="https://i.imgur.com/EBms83g.gif" alt="The player on the taskbar" width="40%">
 </p>
 
-[What's new](#whats-new-in-171) · [Preview](#preview) · [Features](#features) · [Install](#install) · [Help](#help-and-feedback)
+[Showcase](#showcase) · [What's new](#whats-new-in-171) · [Preview](#preview) · [Features](#features) · [Install](#install) · [Help](#help-and-feedback)
 
 </div>
+
+## Showcase
+
+A look at what it does. There are many more layouts, modes and settings than we can show here, since they would fill a page of their own: the settings window has all of them.
+
+### Lyrics in the mini player
+
+<p align="center">
+  <img src="https://i.imgur.com/LHuQFyT.gif" alt="Lyrics in the mini player" width="70%">
+</p>
+
+### Lyrics on the taskbar
+
+<p align="center">
+  <img src="https://i.imgur.com/KTS4QJD.gif" alt="Lyrics widget on the taskbar" width="70%">
+</p>
+
+### The mini player
+
+<p align="center">
+  <img src="https://i.imgur.com/r5aMpJg.png" alt="The mini player, Full layout (one of nine layouts)" width="70%">
+</p>
+
+### The settings menu
+
+<p align="center">
+  <img src="https://i.imgur.com/yVTGIne.gif" alt="The custom settings menu" width="70%">
+</p>
 
 ## What's new in 1.7.1
 
@@ -31,12 +59,6 @@ A media player built into the Windows 11 taskbar, styled to fit in with the rest
 - **Sturdier:** slow media apps no longer lose album art or button presses, and turning the mod off or updating it can no longer crash Explorer.
 
 ## Preview
-
-| Lyrics in the mini player | Lyrics widget |
-|---|---|
-| ![Lyrics in the mini player](https://i.imgur.com/LHuQFyT.gif) | ![Lyrics widget](https://i.imgur.com/KTS4QJD.gif) |
-| **Mini player, Full layout** | **Custom settings menu** |
-| ![Mini player, Full layout](https://i.imgur.com/r5aMpJg.png) | ![Custom settings menu](https://i.imgur.com/yVTGIne.gif) |
 
 ### The settings window
 

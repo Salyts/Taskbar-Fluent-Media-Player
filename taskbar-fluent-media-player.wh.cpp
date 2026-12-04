@@ -24,6 +24,26 @@ A full media player on your Windows 11 taskbar, styled to fit in with the rest o
 
 **[Report a bug or suggest a feature](https://github.com/Salyts/Taskbar-Fluent-Media-Player/issues)** · **[Discord](https://discord.com/channels/923944342991818753/1508829079187619840)** · **[Документация на русском](https://github.com/Salyts/Taskbar-Fluent-Media-Player/blob/main/README_RU.md)** · **[Donate](https://buymeacoffee.com/tfmp)**
 
+## Showcase
+
+A look at what it does. There are many more layouts, modes and settings than we can show here, since they would fill a page of their own: the settings window has all of them.
+
+**Lyrics in the mini player**
+
+![Lyrics in the mini player](https://i.imgur.com/LHuQFyT.gif)
+
+**Lyrics on the taskbar**
+
+![Lyrics widget on the taskbar](https://i.imgur.com/KTS4QJD.gif)
+
+**The mini player, Full layout** (one of nine layouts)
+
+![The mini player, Full layout](https://i.imgur.com/r5aMpJg.png)
+
+**The settings menu**
+
+![The custom settings menu](https://i.imgur.com/yVTGIne.gif)
+
 ## Change settings in the mod's own window
 
 **Right-click the player on your taskbar and pick Settings.** The mod has its own settings window, so skip the Settings tab up here in Windhawk.
@@ -114,24 +134,6 @@ A full media player on your Windows 11 taskbar, styled to fit in with the rest o
 
 - Bind volume, seeking, switching apps, the right-click menu, the mini player and more to the scroll wheel or to single, double and middle clicks, separately for the album art and the rest of the player.
 - The right-click menu shows repeat and shuffle as submenus or single toggles. Every item is optional and can be moved around, except Settings, which is always last. With more than one monitor it can move the player to another, keeping a position for each.
-
-## Showcase
-
-Lyrics in the mini player:
-
-![Lyrics in the mini player](https://i.imgur.com/LHuQFyT.gif)
-
-The lyrics widget:
-
-![The lyrics widget](https://i.imgur.com/KTS4QJD.gif)
-
-The mini player, Full layout:
-
-![The mini player, Full layout](https://i.imgur.com/r5aMpJg.png)
-
-The custom settings menu:
-
-![The custom settings menu](https://i.imgur.com/yVTGIne.gif)
 
 ## Good to know
 
