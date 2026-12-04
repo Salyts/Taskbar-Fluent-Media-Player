@@ -28,15 +28,25 @@ A full media player on your Windows 11 taskbar, styled to fit in with the rest o
 
 A look at what it does. There are many more layouts, modes and settings than we can show here, since they would fill a page of their own: the settings window has all of them.
 
+**The settings: right-click the player, then Settings**
+
+![The settings: right-click the player, then Settings](https://i.imgur.com/yVTGIne.gif)
+
 **Lyrics, the visualizer and the mini player together**
 
 ![Lyrics, the visualizer and the mini player together](https://i.imgur.com/UPD4XZJ.gif)
 
-| Lyrics in the mini player | Lyrics on the taskbar |
-|:---:|:---:|
-| ![Lyrics in the mini player](https://i.imgur.com/LHuQFyT.gif) | ![Lyrics widget on the taskbar](https://i.imgur.com/KTS4QJD.gif) |
-| **The mini player (Full layout)** | **The settings menu** (right-click the player, then Settings) |
-| ![The mini player, Full layout](https://i.imgur.com/r5aMpJg.png) | ![The custom settings menu](https://i.imgur.com/yVTGIne.gif) |
+**Lyrics and the visualizer on the taskbar**
+
+![Lyrics and the visualizer on the taskbar](https://i.imgur.com/JSgYebD.gif)
+
+**Lyrics in the mini player**
+
+![Lyrics in the mini player](https://i.imgur.com/LHuQFyT.gif)
+
+**The mini player (Full layout, one of nine)**
+
+![The mini player (Full layout, one of nine)](https://i.imgur.com/r5aMpJg.png)
 
 ## Change settings in the mod's own window
 

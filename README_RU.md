@@ -23,6 +23,11 @@
 Так это выглядит. Режимов, раскладок и настроек намного больше, чем мы можем показать здесь: на них ушла бы целая страница. Все они есть в окне настроек.
 
 <p align="center">
+  <b>Настройки: правый клик по плееру, затем «Настройки»</b><br><br>
+  <img src="https://i.imgur.com/yVTGIne.gif" alt="Настройки: правый клик по плееру, затем «Настройки»" width="90%">
+</p>
+
+<p align="center">
   <b>Текст песни, визуализатор и мини-плеер вместе</b><br><br>
   <img src="https://i.imgur.com/UPD4XZJ.gif" alt="Текст песни, визуализатор и мини-плеер вместе" width="90%">
 </p>
@@ -34,18 +39,14 @@
       <img src="https://i.imgur.com/LHuQFyT.gif" alt="Текст песни в мини-плеере" width="100%">
     </td>
     <td align="center" valign="top" width="50%">
-      <b>Текст песни на панели задач</b><br><br>
-      <img src="https://i.imgur.com/KTS4QJD.gif" alt="Виджет с текстом песни на панели задач" width="100%">
+      <b>Текст песни и визуализатор на панели задач</b><br><br>
+      <img src="https://i.imgur.com/JSgYebD.gif" alt="Текст песни и визуализатор на панели задач" width="100%">
     </td>
   </tr>
   <tr>
-    <td align="center" valign="top" width="50%">
-      <b>Мини-плеер (раскладка Full)</b><br><br>
-      <img src="https://i.imgur.com/r5aMpJg.png" alt="Мини-плеер, раскладка Full (одна из девяти)" width="100%">
-    </td>
-    <td align="center" valign="top" width="50%">
-      <b>Меню настроек</b> (правый клик по плееру, затем «Настройки»)<br><br>
-      <img src="https://i.imgur.com/yVTGIne.gif" alt="Своё меню настроек" width="100%">
+    <td align="center" valign="top" colspan="2">
+      <b>Мини-плеер (раскладка Full, одна из девяти)</b><br><br>
+      <img src="https://i.imgur.com/r5aMpJg.png" alt="Мини-плеер (раскладка Full, одна из девяти)" width="45%">
     </td>
   </tr>
 </table>
