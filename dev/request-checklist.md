@@ -97,8 +97,13 @@ Older:
 - [x] Scroll over the player buttons to seek (#123) — mouse wheel action "Skip 5 seconds back or forward"
 - [x] Always show the app icon instead of album art (#113) — Album Art: "Album art shows" = The app's icon
 - [x] Always show the stand-in icon instead of album art (#120) — Album Art: "Album art shows" = An icon
-- [ ] Center the player buttons and spread them evenly (#118)
-- [ ] Keyboard shortcut to open the mini player (#106)
+- [x] Center the player buttons (#118) — Buttons style: "Button alignment" (Auto, Left, Center, Right); spreading them evenly is not done
+- [x] Keyboard shortcut to open the mini player (#106) — Mini Player Menu: "Keyboard shortcut"; Win+W can't be used, Windows owns it
+- [x] Trim long album text / title formatting (#125) — %album:20% and %album:clean% in the format boxes
+- [x] Player stuck at the right of the tray on 26H2 (#124, #126, #128, #111, PR #127) — the XAML root is the TaskbarFrame there; not tried on a 26H2 PC by the author of the fix beyond PR #127
+- [x] Visualizer dead after Bluetooth headphones disconnect (#101) — reopens the capture when music plays and nothing is heard; not reproduced
+- [x] #71 leftovers (shell32 path, windhawk.exe fallback, ordinal, stride, unload) — already in 1.7.1
+- [ ] Riff not recognised (#100) — the list works; Riff probably doesn't publish to Windows media controls
 - [x] Default app to launch when clicking the player with nothing playing (#23) — Behaviour: "App to open when nothing is playing"
 - [ ] Run a script / send a keybind / open an app on click, per area (player, art, title, buttons, visualizer) (#25)
 - [ ] Custom context menu items (#25)

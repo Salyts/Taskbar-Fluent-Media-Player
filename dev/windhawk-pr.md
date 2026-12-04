@@ -30,6 +30,9 @@ Synced lyrics, weather and clock parts, hiding Windows' own taskbar buttons, a n
 * Fix: the settings window opened at a fixed size that could hang off smaller screens; it now keeps the size it was closed at and fits the screen.
 * Fix: the visualizer behind the player stuck out past its edge at some bar widths (layout rounding made the bars wider than the size the fit was worked out from).
 * Fix: hiding Search could also hide the tray's icons on some builds; a Search inside the tray is left alone.
+* Fix: the player went to the far right of the tray with any taskbar position on Windows 11 26H2 (the taskbar frame is the XAML root there).
+* Fix: the visualizer reopens its capture after an audio device returns.
+* Mini player keyboard shortcut, button alignment, and %album:20% / %album:clean% in the text formats.
 * Lyrics: font, size, weight and color options like the Info's, and a place in the player's drag order (Layout page).
 * Fix: mini player "Show media sessions list" and "Show icon tray" now work in every layout (Bar, Tile, Small tile, Pill, Wave).
 * Settings window: the lyrics have a page of their own after Visualizer (placement first, like the other parts of the player), linked from Overview.

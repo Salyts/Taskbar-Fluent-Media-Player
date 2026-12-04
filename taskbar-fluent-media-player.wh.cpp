@@ -1555,6 +1555,15 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
     - buttonSpacing: 0
       #! $showIf: {settingsView: full}
       $name: Spacing between media buttons
+    - buttonsAlign: auto
+      #! $showIf: {settingsView: full}
+      $name: Button alignment
+      $description: Where the buttons sit when their area is wider than they are. Auto is right, or left with "Mirror layout".
+      $options:
+      - auto: Auto
+      - left: Left
+      - center: Center
+      - right: Right
     - buttonIconSize: 12
       #! $showIf: {settingsView: full}
       $name: Button icon size
@@ -2143,6 +2152,9 @@ Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
   - miniPlayerEnabled: true
     $name: Mini player menu
     $description: 'Off turns the mini player off: clicks set to "Open mini player menu" do nothing. Pick another action for them in Behaviour & Clicks.'
+  - miniPlayerHotkey: ""
+    $name: Keyboard shortcut
+    $description: A shortcut that opens and closes the mini player menu, like Ctrl+Alt+M. Needs a modifier (Ctrl, Alt, Shift or Win). Windows keeps some for itself, Win+W among them. Empty is off.
   - placementMode: near
     $name: Placement mode
     $description: Choose whether the mini player menu opens near the media player, or at a fixed position on the screen.
@@ -3317,6 +3329,7 @@ struct ModSettings {
     int          progressBarOpacity   = 100;
     // Mini player popup (Player Menu) — merged from Salyts 1.6.0.
     bool         miniPlayerEnabled    = true;
+    std::wstring miniPlayerHotkey     = L"";
     bool         keepMiniPlayerOpen   = true;
     bool         hideMediaSessionsList = false;
     bool         hideMiniPlayerIconTray = false;
@@ -3476,6 +3489,7 @@ struct ModSettings {
     double       albumArtCornerRadiusBR = 4;
     double       albumArtCornerRadiusBL = 4;
     int          buttonSpacing        = 0;
+    int          buttonsAlign         = -1;   // -1 auto (right, left when mirrored), 0 left, 1 center, 2 right
     int          buttonSize           = 28;
     int          buttonIconSize       = 12;
     double       buttonCornerRadiusTL = 4;
@@ -4029,6 +4043,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"AppearanceSettings.BackgroundStyleSettings.enableHoverAnimation", &ModSettings::enableHoverAnimation),
     SStr(L"AppearanceSettings.MediaButtonsStyleSettings.iconStyle", L"fluent_outline"),
     SIntRaw(L"AppearanceSettings.MediaButtonsStyleSettings.buttonSpacing", &ModSettings::buttonSpacing),
+    SStr(L"AppearanceSettings.MediaButtonsStyleSettings.buttonsAlign", L"auto"),
     SInt(L"AppearanceSettings.MediaButtonsStyleSettings.buttonIconSize", 8, 32, &ModSettings::buttonIconSize),
     SStr(L"AppearanceSettings.MediaButtonsStyleSettings.buttonCornerRadius", L"10%"),
     SStr(L"AppearanceSettings.MediaButtonsStyleSettings.buttonColor", L"0 0 0$255 255 255", &ModSettings::buttonColor),
@@ -4111,6 +4126,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"PlayerMenuSettings.PlayerMenuSettingsScreen.verticalDistanceFromScreenEdge"),
     SStr(L"PlayerMenuSettings.PlayerMenuSettingsScreen.miniPlayerAnimation", L"auto"),
     SBool(L"PlayerMenuSettings.miniPlayerEnabled", &ModSettings::miniPlayerEnabled),
+    SStrRaw(L"PlayerMenuSettings.miniPlayerHotkey", &ModSettings::miniPlayerHotkey),
     SBool(L"PlayerMenuSettings.keepMiniPlayerOpen", &ModSettings::keepMiniPlayerOpen),
     SBool(L"PlayerMenuSettings.hideMediaSessionsList", &ModSettings::hideMediaSessionsList),
     SBool(L"PlayerMenuSettings.hideMiniPlayerIconTray", &ModSettings::hideMiniPlayerIconTray),
@@ -4477,6 +4493,10 @@ COLD_UNOPTIMIZED static void LoadSettings() {
     {
         const std::wstring align = Str(L"MainSettings.TextAreaSetting.infoTextAlign", L"auto");
         g_settings.infoTextAlign = align == L"left" ? 0 : align == L"center" ? 1 : align == L"right" ? 2 : -1;
+    }
+    {
+        const std::wstring align = Str(L"AppearanceSettings.MediaButtonsStyleSettings.buttonsAlign", L"auto");
+        g_settings.buttonsAlign = align == L"left" ? 0 : align == L"center" ? 1 : align == L"right" ? 2 : -1;
     }
     if (g_settings.weatherReplacesPlayer) {   // in the player's spot, so the two swap in place
         g_settings.weatherPosition = g_settings.position;
@@ -9215,7 +9235,7 @@ static void VizCaptureThreadProc(VizCaptureRun* run) {
             }
         }
 
-        if (run->device.empty() && (!run->onlyApp || listenToAll)) {
+        if (run->device.empty() ? (!run->onlyApp || listenToAll) : true) {   // a chosen device too: a headset that went away and came back
             static thread_local ULONGLONG s_lastRepick = 0;
             static thread_local ULONGLONG s_repickEvery = 6000;   // up to a minute while it stays quiet
             const ULONGLONG nowMs = GetTickCount64();
@@ -13182,6 +13202,9 @@ COLD_UNOPTIMIZED static StackPanel BuildButtonsContainer() {
     ctrlPanel.VerticalAlignment(VerticalAlignment::Center);
     ctrlPanel.HorizontalAlignment(stackButtons
                                       ? HorizontalAlignment::Center
+                                      : g_settings.buttonsAlign == 0 ? HorizontalAlignment::Left
+                                      : g_settings.buttonsAlign == 1 ? HorizontalAlignment::Center
+                                      : g_settings.buttonsAlign == 2 ? HorizontalAlignment::Right
                                       : (g_settings.mirrorLayout ? HorizontalAlignment::Left
                                                                  : HorizontalAlignment::Right));
 
@@ -18328,6 +18351,8 @@ static void UpdateMarqueeLine(TextBlock const& tb, TextScrollState& scroll, bool
 
 // "Title format" / "Second line format" (GitHub #38): %title%, %artist%,
 // %album% and %artist_or_album% are filled in, anything else stays as typed.
+// A field can be cut short: %album:20% keeps 20 characters and ends with "...";
+// %album:clean% drops a trailing "(Deluxe Edition)" or "[Remastered]" (GitHub #125).
 // Separators left dangling at either end by an empty field ("Artist · ") go.
 static std::wstring ApplyTextFormat(const std::wstring& fmt, const PlayerSnapshot& m) {
     std::wstring out;
@@ -18336,14 +18361,32 @@ static std::wstring ApplyTextFormat(const std::wstring& fmt, const PlayerSnapsho
         if (fmt[i] == L'%') {
             const size_t end = fmt.find(L'%', i + 1);
             if (end != std::wstring::npos) {
-                const std::wstring_view key(fmt.data() + i + 1, end - i - 1);
+                std::wstring_view key(fmt.data() + i + 1, end - i - 1);
+                std::wstring_view mod;
+                if (const size_t colon = key.find(L':'); colon != std::wstring_view::npos) {
+                    mod = key.substr(colon + 1);
+                    key = key.substr(0, colon);
+                }
                 const std::wstring* value = nullptr;
                 if      (key == L"title")  value = &m.title;
                 else if (key == L"artist") value = &m.artist;
                 else if (key == L"album")  value = &m.album;
                 else if (key == L"artist_or_album") value = m.artist.empty() ? &m.album : &m.artist;
                 if (value) {
-                    out += *value;
+                    std::wstring text = *value;
+                    if (mod == L"clean") {
+                        while (!text.empty() && (text.back() == L')' || text.back() == L']')) {
+                            const wchar_t open = text.back() == L')' ? L'(' : L'[';
+                            const size_t at = text.rfind(open);
+                            if (at == std::wstring::npos) break;
+                            text.erase(at);
+                            while (!text.empty() && text.back() == L' ') text.pop_back();
+                        }
+                    } else if (!mod.empty()) {
+                        const int limit = _wtoi(std::wstring(mod).c_str());
+                        if (limit > 1 && text.size() > (size_t)limit) text = text.substr(0, limit - 1) + L"…";
+                    }
+                    out += text;
                     i = end + 1;
                     continue;
                 }
@@ -19887,6 +19930,8 @@ static bool IsTrayFrameGrid(FrameworkElement const& el) {
 static Grid FindTaskbarRootGrid(FrameworkElement const& root) {
     if (!root) return nullptr;
     FrameworkElement taskbarFrame = nullptr;
+    // Windows 11 26H2 (26300): the XAML root is the TaskbarFrame itself, not a parent of it.
+    if (winrt::get_class_name(root) == L"Taskbar.TaskbarFrame" || root.Name() == L"TaskbarFrame") taskbarFrame = root;
     std::vector<DependencyObject> level{ root };
     for (int depth = 0; depth < 16 && !taskbarFrame && !level.empty(); depth++) {
         std::vector<DependencyObject> next;
@@ -23379,6 +23424,41 @@ static void ShakeTurnedDownButtons(HWND hWnd) {
     }, nullptr);
 }
 
+// "Ctrl+Alt+M" as RegisterHotKey wants it (GitHub #106). A modifier is required.
+static bool ParseHotkey(const std::wstring& text, UINT& mods, UINT& vk) {
+    mods = 0; vk = 0;
+    for (size_t pos = 0; pos <= text.size();) {
+        const size_t plus = text.find(L'+', pos);
+        std::wstring t = TrimCopy(text.substr(pos, plus == std::wstring::npos ? std::wstring::npos : plus - pos));
+        pos = plus == std::wstring::npos ? text.size() + 1 : plus + 1;
+        if (t.empty()) continue;
+        for (auto& c : t) c = (wchar_t)towlower(c);
+        const int fn = t.size() >= 2 && t[0] == L'f' ? _wtoi(t.c_str() + 1) : 0;
+        if (t == L"ctrl" || t == L"control") mods |= MOD_CONTROL;
+        else if (t == L"alt") mods |= MOD_ALT;
+        else if (t == L"shift") mods |= MOD_SHIFT;
+        else if (t == L"win" || t == L"windows") mods |= MOD_WIN;
+        else if (fn >= 1 && fn <= 24) vk = VK_F1 + fn - 1;
+        else if (t.size() == 1 && iswalnum(t[0])) vk = (UINT)towupper(t[0]);
+        else return false;
+    }
+    return vk && mods;
+}
+
+// The hotkey fired on the timer thread: the menu is the taskbar thread's.
+static void ToggleMiniPlayerFromHotkey() {
+    HWND h = g_taskbarWnd;
+    if (!h || !IsWindow(h)) return;
+    RunFromWindowThread(h, [](void*) {
+        if (g_unloading || !g_settings.miniPlayerEnabled) return;
+        if (g_miniPlayerFlyoutOpen) {
+            if (g_miniPlayerFlyout) { g_miniPlayerExplicitCloseRequested.store(true); g_miniPlayerFlyout.Hide(); }
+            return;
+        }
+        if (g_playerGrid) ShowMiniPlayerFlyout(g_playerGrid);
+    }, nullptr);
+}
+
 static DWORD WINAPI TimerThreadProc(void*) {
     static bool lastThemeWasLight = IsSystemLightTheme();
     // The media timeline is read from here (RefreshMiniPlayerTimeline).
@@ -23397,9 +23477,26 @@ static DWORD WINAPI TimerThreadProc(void*) {
     if (PowerSettingRegisterNotification(&DISPLAY_STATE_SETTING, 2, &displaySub, &displayNotify) != ERROR_SUCCESS)
         displayNotify = nullptr;
 
+    bool hotkeyOn = false;
+    {
+        UINT mods = 0, vk = 0;
+        if (!TrimCopy(g_settings.miniPlayerHotkey).empty()) {
+            if (!ParseHotkey(g_settings.miniPlayerHotkey, mods, vk))
+                Wh_Log(L"Hotkey: can't read \"%s\" (needs Ctrl, Alt, Shift or Win with a key)", g_settings.miniPlayerHotkey.c_str());
+            else if (!(hotkeyOn = RegisterHotKey(nullptr, 1, mods | MOD_NOREPEAT, vk)))
+                Wh_Log(L"Hotkey: \"%s\" is taken by Windows or another app (%lu)", g_settings.miniPlayerHotkey.c_str(), GetLastError());
+        }
+    }
+
     while (!g_unloading) {
         HANDLE handles[] = {g_timerStopEvent, hEvent, g_timerUpdateEvent};
-        DWORD wait = WaitForMultipleObjects(3, handles, FALSE, 500);
+        DWORD wait = MsgWaitForMultipleObjects(3, handles, FALSE, 500, QS_HOTKEY);
+        if (wait == WAIT_OBJECT_0 + 3) {
+            MSG msg;
+            while (PeekMessageW(&msg, nullptr, WM_HOTKEY, WM_HOTKEY, PM_REMOVE))
+                if (msg.wParam == 1 && !g_applyingSettings) ToggleMiniPlayerFromHotkey();
+            continue;
+        }
 
         if (wait == WAIT_OBJECT_0) break;
         // Renewed first: the watch fires once, and skipping it here (settings
@@ -23587,6 +23684,7 @@ static DWORD WINAPI TimerThreadProc(void*) {
         }
     }
 
+    if (hotkeyOn) UnregisterHotKey(nullptr, 1);
     if (displayNotify) PowerSettingUnregisterNotification(displayNotify);
     g_displayOff = false;
     if (hKey) RegCloseKey(hKey);
@@ -24703,6 +24801,8 @@ COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
     SettingCard general;
     general.title = L"General";
     general.rows = {
+        WithDesc(WithExample(RowTextAllowEmpty(L"Keyboard shortcut", L"PlayerMenuSettings.miniPlayerHotkey"), L"Ctrl+Alt+M"),
+                 L"Opens and closes the mini player menu. Needs Ctrl, Alt, Shift or Win with a key. Windows keeps some for itself, Win+W among them. Empty is off."),
         RowCombo(L"Placement mode", L"PlayerMenuSettings.placementMode", L"near",
                  { {L"near", L"Near the media player"}, {L"screen", L"Fixed on the screen"} }),
         RowBool(L"Keep menu open on click-outside", L"PlayerMenuSettings.keepMiniPlayerOpen"),
@@ -25171,6 +25271,9 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         style.rows = {
             RowCombo(L"Icon style", L"AppearanceSettings.MediaButtonsStyleSettings.iconStyle", L"fluent_outline", mediaIconStyleOptions),
             RowText(L"Button spacing", L"AppearanceSettings.MediaButtonsStyleSettings.buttonSpacing", L"0", true),
+            WithDesc(RowCombo(L"Button alignment", L"AppearanceSettings.MediaButtonsStyleSettings.buttonsAlign", L"auto",
+                              { {L"auto", L"Auto"}, {L"left", L"Left"}, {L"center", L"Center"}, {L"right", L"Right"} }),
+                     L"Where the buttons sit when their area is wider than they are. Auto is right, or left with Mirror layout."),
             RowSlider(L"Button icon size", L"AppearanceSettings.MediaButtonsStyleSettings.buttonIconSize", L"12", 8, 32),
             RowCornerRadius(L"Button corner radius", L"AppearanceSettings.MediaButtonsStyleSettings.buttonCornerRadius"),
             RowCombo(L"Media buttons hover effect", L"AppearanceSettings.BackgroundStyleSettings.enableMediaButtonsHoverEffect", L"auto", hoverOptions),
@@ -25237,7 +25340,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                               { {L"auto", L"Auto"}, {L"left", L"Left"}, {L"center", L"Center"}, {L"right", L"Right"} }),
                      L"Auto is left, or right with Mirror layout."),
             WithDesc(WithExample(RowTextAllowEmpty(L"Title format", L"MainSettings.TextAreaSetting.titleFormat"), L"%title% - %album%"),
-                     L"Empty = track title. %title%, %artist%, %album%, %artist_or_album%"),
+                     L"Empty = track title. %title%, %artist%, %album%, %artist_or_album%. Add :20 to cut one short (%album:20%), or :clean to drop a trailing (Deluxe Edition)."),
             WithDesc(WithExample(RowTextAllowEmpty(L"Second line format", L"MainSettings.TextAreaSetting.artistFormat"), L"%artist% - %album%"),
                      L"Empty = \"Second line shows\". Same placeholders."),
             RowBool(L"Swap title / artist", L"MainSettings.TextAreaSetting.swapTitleArtist"),
@@ -26706,6 +26809,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Scroll pause duration (ms)", L"Пауза прокрутки (мс)", L"Пауза прокрутки (мс)", L"Bildlaufpause (ms)", L"स्क्रॉल विराम (ms)", L"滚动暂停 (ms)", L"捲動暫停 (ms)", L"Pausa del desplazamiento (ms)", L"Pause du défilement (ms)", L"Pausa da rolagem (ms)", L"Pausa di scorrimento (ms)", L"Pauza przewijania (ms)", L"Kaydırma duraklama süresi (ms)", L"スクロールの一時停止時間 (ms)", L"스크롤 일시 정지 시간 (ms)" },
     { L"Loop gap (px)", L"Проміжок циклу (px)", L"Промежуток цикла (px)", L"Schleifenabstand (px)", L"लूप अंतर (px)", L"循环间隔 (px)", L"循環間隔 (px)", L"Separación del bucle (px)", L"Écart de boucle (px)", L"Espaço do loop (px)", L"Spazio del ciclo (px)", L"Odstęp pętli (px)", L"Döngü aralığı (px)", L"ループの間隔 (px)", L"반복 간격 (px)" },
     { L"Button spacing", L"Інтервал кнопок", L"Интервал кнопок", L"Schaltflächenabstand", L"बटन अंतराल", L"按钮间距", L"按鈕間距", L"Espaciado de botones", L"Espacement des boutons", L"Espaçamento dos botões", L"Spaziatura pulsanti", L"Odstęp przycisków", L"Düğme aralığı", L"ボタンの間隔", L"버튼 간격" },
+    { L"Button alignment", L"Вирівнювання кнопок", L"Выравнивание кнопок", L"Ausrichtung der Tasten", L"बटन संरेखण", L"按钮对齐", L"按鈕對齊", L"Alineación de los botones", L"Alignement des boutons", L"Alinhamento dos botões", L"Allineamento dei pulsanti", L"Wyrównanie przycisków", L"Düğme hizalaması", L"ボタンの配置", L"버튼 정렬" },
     { L"Button icon size", L"Розмір піктограм кнопок", L"Размер иконок кнопок", L"Symbolgröße der Schaltflächen", L"बटन आइकन आकार", L"按钮图标大小", L"按鈕圖示大小", L"Tamaño del icono de los botones", L"Taille des icônes des boutons", L"Tamanho do ícone dos botões", L"Dimensione icone pulsanti", L"Rozmiar ikon przycisków", L"Düğme simge boyutu", L"ボタンのアイコン サイズ", L"버튼 아이콘 크기" },
     { L"Button corner radius", L"Заокруглення кнопок", L"Скругление кнопок", L"Eckenradius der Schaltflächen", L"बटन कोना त्रिज्या", L"按钮圆角半径", L"按鈕圓角半徑", L"Radio de esquina de los botones", L"Rayon d'angle des boutons", L"Raio do canto dos botões", L"Raggio angoli pulsanti", L"Promień narożników przycisków", L"Düğme köşe yarıçapı", L"ボタンの角の半径", L"버튼 모서리 반경" },
     { L"Button color", L"Колір кнопок", L"Цвет кнопок", L"Schaltflächenfarbe", L"बटन रंग", L"按钮颜色", L"按鈕顏色", L"Color de los botones", L"Couleur des boutons", L"Cor dos botões", L"Colore pulsanti", L"Kolor przycisków", L"Düğme rengi", L"ボタンの色", L"버튼 색상" },
@@ -26754,7 +26858,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Album name when there's no album art", L"Назва альбому, коли немає обкладинки", L"Название альбома, когда нет обложки", L"Albumname, wenn kein Cover da ist", L"एल्बम आर्ट न होने पर एल्बम का नाम", L"没有专辑封面时显示专辑名称", L"沒有專輯封面時顯示專輯名稱", L"Nombre del álbum cuando no hay portada", L"Nom de l'album quand il n'y a pas de pochette", L"Nome do álbum quando não há capa", L"Nome dell'album quando manca la copertina", L"Nazwa albumu, gdy nie ma okładki", L"Albüm kapağı yoksa albüm adı", L"アルバム アートがないときはアルバム名", L"앨범 아트가 없을 때 앨범 이름" },
     { L"Title format", L"Формат назви", L"Формат названия", L"Titelformat", L"शीर्षक का प्रारूप", L"标题格式", L"標題格式", L"Formato del título", L"Format du titre", L"Formato do título", L"Formato del titolo", L"Format tytułu", L"Başlık biçimi", L"タイトルの書式", L"제목 형식" },
     { L"Second line format", L"Формат другого рядка", L"Формат второй строки", L"Format der zweiten Zeile", L"दूसरी पंक्ति का प्रारूप", L"第二行格式", L"第二行格式", L"Formato de la segunda línea", L"Format de la deuxième ligne", L"Formato da segunda linha", L"Formato della seconda riga", L"Format drugiej linii", L"İkinci satır biçimi", L"2 行目の書式", L"두 번째 줄 형식" },
-    { L"Empty = track title. %title%, %artist%, %album%, %artist_or_album%", L"Порожньо = назва треку. %title%, %artist%, %album%, %artist_or_album%", L"Пусто = название трека. %title%, %artist%, %album%, %artist_or_album%", L"Leer = Titel. %title%, %artist%, %album%, %artist_or_album%", L"खाली = ट्रैक शीर्षक। %title%, %artist%, %album%, %artist_or_album%", L"留空 = 曲目标题。%title%、%artist%、%album%、%artist_or_album%", L"留空 = 曲目標題。%title%、%artist%、%album%、%artist_or_album%", L"Vacío = título. %title%, %artist%, %album%, %artist_or_album%", L"Vide = titre. %title%, %artist%, %album%, %artist_or_album%", L"Vazio = título. %title%, %artist%, %album%, %artist_or_album%", L"Vuoto = titolo. %title%, %artist%, %album%, %artist_or_album%", L"Puste = tytuł. %title%, %artist%, %album%, %artist_or_album%", L"Boş = parça adı. %title%, %artist%, %album%, %artist_or_album%", L"空欄 = 曲名。%title%、%artist%、%album%、%artist_or_album%", L"비우면 = 트랙 제목. %title%, %artist%, %album%, %artist_or_album%" },
+    { L"Empty = track title. %title%, %artist%, %album%, %artist_or_album%. Add :20 to cut one short (%album:20%), or :clean to drop a trailing (Deluxe Edition).", L"Порожньо = назва треку. %title%, %artist%, %album%, %artist_or_album%", L"Пусто = название трека. %title%, %artist%, %album%, %artist_or_album%", L"Leer = Titel. %title%, %artist%, %album%, %artist_or_album%", L"खाली = ट्रैक शीर्षक। %title%, %artist%, %album%, %artist_or_album%", L"留空 = 曲目标题。%title%、%artist%、%album%、%artist_or_album%", L"留空 = 曲目標題。%title%、%artist%、%album%、%artist_or_album%", L"Vacío = título. %title%, %artist%, %album%, %artist_or_album%", L"Vide = titre. %title%, %artist%, %album%, %artist_or_album%", L"Vazio = título. %title%, %artist%, %album%, %artist_or_album%", L"Vuoto = titolo. %title%, %artist%, %album%, %artist_or_album%", L"Puste = tytuł. %title%, %artist%, %album%, %artist_or_album%", L"Boş = parça adı. %title%, %artist%, %album%, %artist_or_album%", L"空欄 = 曲名。%title%、%artist%、%album%、%artist_or_album%", L"비우면 = 트랙 제목. %title%, %artist%, %album%, %artist_or_album%" },
     { L"Empty = \"Second line shows\". Same placeholders.", L"Порожньо = «Другий рядок показує». Ті самі заповнювачі.", L"Пусто = «Вторая строка показывает». Те же подстановки.", L"Leer = \"Zweite Zeile zeigt\". Gleiche Platzhalter.", L"खाली = \"दूसरी पंक्ति में दिखाएँ\"। वही प्लेसहोल्डर।", L"留空 = “第二行显示”。占位符相同。", L"留空 = 「第二行顯示」。預留位置相同。", L"Vacío = \"La segunda línea muestra\". Mismos marcadores.", L"Vide = « La deuxième ligne affiche ». Mêmes balises.", L"Vazio = \"A segunda linha mostra\". Mesmos marcadores.", L"Vuoto = \"La seconda riga mostra\". Stessi segnaposto.", L"Puste = „Druga linia pokazuje”. Te same znaczniki.", L"Boş = \"İkinci satırda gösterilen\". Aynı yer tutucular.", L"空欄 = 「2 行目の表示」。同じプレースホルダー。", L"비우면 = '두 번째 줄 표시'. 같은 자리 표시자." },
     { L"Hide when nothing is playing", L"Ховати, коли нічого не грає", L"Скрывать, когда ничего не играет", L"Ausblenden, wenn nichts läuft", L"कुछ न चलने पर छिपाएँ", L"无播放时隐藏", L"沒有播放時隱藏", L"Ocultar cuando no se reproduce nada", L"Masquer quand rien n'est en lecture", L"Ocultar quando nada estiver tocando", L"Nascondi quando non è in riproduzione nulla", L"Ukryj, gdy nic nie gra", L"Hiçbir şey çalmıyorken gizle", L"何も再生していないときは非表示", L"재생 중이 아닐 때 숨기기" },
     { L"Only listen to the app in the player", L"Слухати лише програму в програвачі", L"Слушать только приложение в плеере", L"Nur die App im Player anhören", L"केवल प्लेयर वाले ऐप को सुनें", L"只监听播放器中的应用", L"只監聽播放器中的應用程式", L"Escuchar solo la aplicación del reproductor", L"N'écouter que l'application du lecteur", L"Ouvir só o aplicativo do player", L"Ascolta solo l'app nel player", L"Słuchaj tylko aplikacji w odtwarzaczu", L"Yalnızca oynatıcıdaki uygulamayı dinle", L"プレーヤーのアプリだけを聞く", L"플레이어의 앱만 듣기" },
@@ -26834,6 +26938,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Switch tracks (inverted)", L"Перемикати треки (навпаки)", L"Переключать треки (инверсия)", L"Titel wechseln (umgekehrt)", L"ट्रैक बदलें (उल्टा)", L"切换曲目（反向）", L"切換曲目（反向）", L"Cambiar de pista (invertido)", L"Changer de piste (inversé)", L"Trocar de faixa (invertido)", L"Cambia brano (invertito)", L"Przełączaj utwory (odwrotnie)", L"Parça değiştir (ters)", L"トラックを切り替え (逆方向)", L"트랙 전환(반대 방향)" },
     { L"Open media app", L"Відкрити застосунок", L"Открыть приложение", L"Medien-App öffnen", L"मीडिया ऐप खोलें", L"打开媒体应用", L"開啟媒體應用程式", L"Abrir la aplicación multimedia", L"Ouvrir l'application multimédia", L"Abrir o aplicativo de mídia", L"Apri l'app multimediale", L"Otwórz aplikację multimedialną", L"Medya uygulamasını aç", L"メディア アプリを開く", L"미디어 앱 열기" },
     { L"Open context menu", L"Відкрити контекстне меню", L"Открыть контекстное меню", L"Kontextmenü öffnen", L"कॉन्टेक्स्ट मेनू खोलें", L"打开右键菜单", L"開啟右鍵選單", L"Abrir el menú contextual", L"Ouvrir le menu contextuel", L"Abrir o menu de contexto", L"Apri il menu contestuale", L"Otwórz menu kontekstowe", L"Bağlam menüsünü aç", L"コンテキスト メニューを開く", L"상황에 맞는 메뉴 열기" },
+    { L"Keyboard shortcut", L"Комбінація клавіш", L"Сочетание клавиш", L"Tastenkombination", L"कीबोर्ड शॉर्टकट", L"键盘快捷键", L"鍵盤快速鍵", L"Atajo de teclado", L"Raccourci clavier", L"Atalho de teclado", L"Scorciatoia da tastiera", L"Skrót klawiszowy", L"Klavye kısayolu", L"キーボード ショートカット", L"키보드 단축키" },
     { L"Open mini player menu", L"Відкрити меню міні-програвача", L"Открыть меню мини-плеера", L"Mini-Player-Menü öffnen", L"मिनी प्लेयर मेनू खोलें", L"打开迷你播放器菜单", L"開啟迷你播放器選單", L"Abrir el menú del minirreproductor", L"Ouvrir le menu du mini-lecteur", L"Abrir o menu do miniplayer", L"Apri il menu del mini lettore", L"Otwórz menu miniodtwarzacza", L"Mini oynatıcı menüsünü aç", L"ミニ プレーヤー メニューを開く", L"미니 플레이어 메뉴 열기" },
     { L"Change system sound volume", L"Гучність системи", L"Громкость системы", L"Systemlautstärke ändern", L"सिस्टम वॉल्यूम बदलें", L"调整系统音量", L"調整系統音量", L"Cambiar el volumen del sistema", L"Changer le volume du système", L"Alterar o volume do sistema", L"Modifica il volume di sistema", L"Zmień głośność systemu", L"Sistem ses düzeyini değiştir", L"システムの音量を変更", L"시스템 음량 변경" },
     { L"Change app sound volume", L"Гучність застосунку", L"Громкость приложения", L"App-Lautstärke ändern", L"ऐप वॉल्यूम बदलें", L"调整应用音量", L"調整應用程式音量", L"Cambiar el volumen de la aplicación", L"Changer le volume de l'application", L"Alterar o volume do aplicativo", L"Modifica il volume dell'app", L"Zmień głośność aplikacji", L"Uygulama ses düzeyini değiştir", L"アプリの音量を変更", L"앱 음량 변경" },

@@ -55,6 +55,9 @@
 
 ### Playback, clicks and album art
 
+- **Keyboard shortcut for the mini player.** Mini Player Menu, General: a shortcut like Ctrl+Alt+M opens and closes the menu from anywhere (#106). It needs a modifier, and Windows keeps some shortcuts for itself (Win+W is Widgets').
+- **Button alignment.** Auto, Left, Center or Right for the media buttons when their area is wider than they are (Buttons style, #118).
+- **Shorter album and title text.** In "Title format" and "Second line format", %album:20% keeps 20 characters and ends with an ellipsis, and %album:clean% drops a trailing "(Deluxe Edition)" or "[Remastered]". Works on %title%, %artist% and %artist_or_album% too (#125).
 - **Move to monitor.** With a taskbar on more than one monitor, the right-click menu has "Move to monitor": the player goes there and stays there.
 - **Made covers for browsers.** Browsers send a video frame or the site's logo as the cover: this swaps it for a cover made from the song.
 - **A cover made from the song.** A new choice for songs without album art: a cover of two colors and soft lights picked from the title and artist, so each song has its own and keeps it, and the album-color features have colors to use. (An idea from Island Media Controls by usho, MIT.)
@@ -143,6 +146,8 @@
 
 ### Fixes
 
+- **Taskbar positions on Windows 11 26H2.** Build 26300 made the taskbar frame the XAML root itself instead of a child of it, and the mod only looked below the root for it: the player could end up at the far right of the tray whatever position was picked. The root counts now (#124, #126, #128, #111, PR #127).
+- The visualizer comes back on its own after an audio device goes away and returns (Bluetooth headphones), also with a specific audio device chosen: it opens the capture again when music plays and nothing is heard (#101).
 - Mini player settings that only worked in some layouts: "Show media sessions list" now shows the list under Bar, Tile, Small tile, Pill and Wave too, "Show icon tray" shows the icons on the Pill (it had none), and "Hide the cover area without a cover" no longer brings the cover back on Wave, which never shows one.
 - The visualizer behind the player could stick out past the player's right edge at some bar widths (7 at 125% scaling, for one). Windows rounds each bar to whole screen pixels, so the bars came out wider than the width times the count plus gaps the fit was worked out from; it now fits what Windows measured.
 - Hiding Search could take the tray's icons with it on some Windows builds, where an element of the tray shares Search's class. A Search that sits inside the tray is left alone.
@@ -318,5 +323,5 @@
 
 ### Thanks
 
-- Net-zen for the StackPanel tray patch (#87).
+- Net-zen for the StackPanel tray patch (#87), and nogaemer for finding the 26H2 taskbar root (#127).
 - Everyone who reported bugs and tested the alphas on the Windhawk Discord.
