@@ -29,11 +29,6 @@ A look at what it does. There are many more layouts, modes and settings than we 
   <img src="https://i.imgur.com/yVTGIne.gif" alt="The settings: right-click the player, then Settings" width="90%">
 </p>
 
-<p align="center">
-  <b>Lyrics, the visualizer and the mini player together</b><br><br>
-  <img src="https://i.imgur.com/UPD4XZJ.gif" alt="Lyrics, the visualizer and the mini player together" width="90%">
-</p>
-
 <table>
   <tr>
     <td align="center" valign="top" width="50%">

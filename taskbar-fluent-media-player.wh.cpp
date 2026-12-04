@@ -32,10 +32,6 @@ A look at what it does. There are many more layouts, modes and settings than we 
 
 ![The settings: right-click the player, then Settings](https://i.imgur.com/yVTGIne.gif)
 
-**Lyrics, the visualizer and the mini player together**
-
-![Lyrics, the visualizer and the mini player together](https://i.imgur.com/UPD4XZJ.gif)
-
 **Lyrics and the visualizer on the taskbar**
 
 ![Lyrics and the visualizer on the taskbar](https://i.imgur.com/JSgYebD.gif)

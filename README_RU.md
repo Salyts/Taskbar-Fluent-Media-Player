@@ -27,11 +27,6 @@
   <img src="https://i.imgur.com/yVTGIne.gif" alt="Настройки: правый клик по плееру, затем «Настройки»" width="90%">
 </p>
 
-<p align="center">
-  <b>Текст песни, визуализатор и мини-плеер вместе</b><br><br>
-  <img src="https://i.imgur.com/UPD4XZJ.gif" alt="Текст песни, визуализатор и мини-плеер вместе" width="90%">
-</p>
-
 <table>
   <tr>
     <td align="center" valign="top" width="50%">
