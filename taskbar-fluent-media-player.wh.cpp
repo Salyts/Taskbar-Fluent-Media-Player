@@ -28,6 +28,10 @@ A full media player on your Windows 11 taskbar, styled to fit in with the rest o
 
 A look at what it does. There are many more layouts, modes and settings than we can show here, since they would fill a page of their own: the settings window has all of them.
 
+**Lyrics, the visualizer and the mini player together**
+
+![Lyrics, the visualizer and the mini player together](https://i.imgur.com/UPD4XZJ.gif)
+
 | Lyrics in the mini player | Lyrics on the taskbar |
 |:---:|:---:|
 | ![Lyrics in the mini player](https://i.imgur.com/LHuQFyT.gif) | ![Lyrics widget on the taskbar](https://i.imgur.com/KTS4QJD.gif) |

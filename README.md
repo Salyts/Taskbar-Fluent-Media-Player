@@ -24,6 +24,11 @@ A media player built into the Windows 11 taskbar, styled to fit in with the rest
 
 A look at what it does. There are many more layouts, modes and settings than we can show here, since they would fill a page of their own: the settings window has all of them.
 
+<p align="center">
+  <b>Lyrics, the visualizer and the mini player together</b><br><br>
+  <img src="https://i.imgur.com/UPD4XZJ.gif" alt="Lyrics, the visualizer and the mini player together" width="90%">
+</p>
+
 <table>
   <tr>
     <td align="center" valign="top" width="50%">
