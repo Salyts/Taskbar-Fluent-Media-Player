@@ -55,5 +55,5 @@ Synced lyrics, weather and clock parts, hiding Windows' own taskbar buttons, a n
 
 ## Worth telling the reviewers
 
-- The only server contacted is lrclib.net (a free lyrics site), over HTTPS, and only while lyrics are shown: lyrics are off by default, and "Get lyrics from LRCLIB" turns the requests off. Only the song's title, artist and length are sent. "Report a bug" copies a report to the clipboard and opens the mod's Discord invite in the browser.
+- The only server contacted is lrclib.net (a free lyrics site), over HTTPS, and only while lyrics are shown: lyrics are off by default, and "Get lyrics from LRCLIB" turns the requests off. Only the song's title and artist are sent, in up to three lookups per song. "Report a bug" copies a report to the clipboard and opens the mod's Discord invite in the browser.
 - Settings saved in the settings window live in mod storage (`Wh_SetStringValue`), in a printable format that portable Windhawk keeps intact. Edits on Windhawk's Settings tab still come in, including ones made while the mod was off.

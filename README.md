@@ -108,7 +108,7 @@ Updating from an older version? Your settings are copied over the first time it 
 <summary><b>Lyrics</b></summary>
 
 - Synced lyrics for the song playing, from LRCLIB (a free lyrics site): the line being sung, in the player after the title or as a part of its own anywhere on the taskbar. Each new line rolls up into place, and a long one scrolls. Its font, size and color are yours to set, and it can sit anywhere among the player's parts.
-- It hides when a song has no lyrics and comes back with the next one that does. Only the song's title, artist and length are sent, and turning it off keeps the mod offline.
+- It hides when a song has no lyrics and comes back with the next one that does. Only the song's title and artist are sent (up to three lookups per song), and turning it off keeps the mod offline.
 - In the mini player: a lyrics button on every layout, with the lyrics beside the player or under it. Click a line to jump to it.
 - To turn it on: **Show lyrics** on the Lyrics page of the settings window, or press the lyrics button in the mini player. Not every song has lyrics.
 
@@ -242,7 +242,7 @@ Smart App Control blocks the files Windhawk builds for its mods. That comes from
 
 ## Privacy
 
-The mod works on your PC. The one time it goes online is for lyrics: it asks [lrclib.net](https://lrclib.net), a free lyrics site, for the song's lyrics and sends only the song's title, artist and length, and only while lyrics are shown. Turn off **Get lyrics from LRCLIB** and it never does. The weather part reads Windows' own Widgets button, so nothing goes online for it.
+The mod works on your PC. The one time it goes online is for lyrics: it asks [lrclib.net](https://lrclib.net), a free lyrics site, for the song's lyrics and sends only the song's title and artist (in a browser, the tab's media title), in up to three lookups per song, and only while lyrics are shown. Turn off **Get lyrics from LRCLIB** and it never does. The weather part reads Windows' own Widgets button, so nothing goes online for it.
 
 ## Changelog
 

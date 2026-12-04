@@ -5,7 +5,7 @@
 ### Weather
 
 - **Icon only.** "What it shows" for the weather part: icon, temperature and condition; icon and temperature; or just the icon, with the rest when you hover it.
-- **Weather part.** Settings, Custom widgets: the icon, temperature and condition from the Windows Widgets button as a part of its own, placed anywhere like the other parts, on any monitor, with its own background. Click it to open Widgets. It reads what the Widgets button shows, so nothing goes online; Widgets has to be on in Windows, and the Custom widgets page has a Turn on button when it isn't. On a vertical taskbar the icon sits on top and the text turns like the player's.
+- **Weather part.** Settings, Custom widgets: the icon, temperature and condition from the Windows Widgets button as a part of its own, placed anywhere like the other parts, on any monitor, with its own background. Click it to open Widgets. It reads what the Widgets button shows, so nothing goes online; Widgets has to be on in Windows, and the Custom widgets page has an Open Windows Settings button when it isn't (the mod never changes that Windows setting itself). On a vertical taskbar the icon sits on top and the text turns like the player's.
 - **Weather only when nothing plays.** The weather part hides while music plays and comes back when it stops.
 - **Weather takes the player's place.** While nothing plays (for 2.5 seconds, so a skip doesn't count), the player hides and the weather shows in its spot; music brings the player back. It uses the player's position and monitor.
 - **Widgets when nothing plays.** "Show Widgets when nothing plays" (Windows Buttons page) does the same with Windows' own Widgets button: the player hides when nothing is playing and Widgets comes back in its place. Detached parts stay where they are.
@@ -18,7 +18,7 @@
 
 ### Lyrics
 
-- **Lyrics from LRCLIB.** "Get lyrics from LRCLIB" looks each song up on lrclib.net, a free lyrics site (with permission from Windhawk's owner), only while lyrics are shown somewhere, and once per song. Only the song's title, artist and length are sent; turn it off and the mod never goes online for lyrics. Video titles like "Artist - Song (Official Video)" are cleaned up first. A match has to have the same title and, when the player gives one, the same artist, and of those the version closest to the song's length wins, picked again once the song's real length is known (some versions have a longer intro).
+- **Lyrics from LRCLIB.** "Get lyrics from LRCLIB" looks each song up on lrclib.net, a free lyrics site (with permission from Windhawk's owner), only while lyrics are shown somewhere, up to three lookups per song. Only the song's title and artist are sent (in a browser, the tab's media title); turn it off and the mod never goes online for lyrics. Video titles like "Artist - Song (Official Video)" are cleaned up first. A match has to have the same title and, when the player gives one, the same artist, and of those the version closest to the song's length wins, picked again once the song's real length is known (some versions have a longer intro).
 - **Lyrics page.** The lyrics have a page of their own after Visualizer, since they are a part of the player like the visualizer: Placement first (in the player or on their own), then what they show. Overview links to it with the player's other parts; it used to be a card on Custom widgets.
 - **Lyrics part.** Settings, Lyrics: the line being sung, in big text, in the player right after the title, or with "Lyrics on their own" as a part of its own, placed anywhere like the other parts, with its own monitor and background. The old line slides up and out as the new one comes up from below ("Roll to the next line"). It's as wide as the song's widest line, up to "Lyrics width" (120 to 1600 px), sized once a song so the taskbar doesn't shift with every line. A line too long for it scrolls once to its end, timed to get there before the next line, with the title's soft ends; "Scroll the title" off ends it in "..." instead.
 - **Hide when there are no lyrics** (on by default): the lyrics part goes away while nothing plays or the song has no synced lyrics, and comes back with the next song that has them, without blinking at every song change. Off, it says why there are none in one dim line.
@@ -100,7 +100,7 @@
 
 ### New defaults
 
-- A first install puts the player left of the Widgets button, with Windows' Widgets button hidden and no year on its clock. The player stays when nothing plays, the mini player opens next to the player, stays open on a click elsewhere and has an album-colored seek bar, and the settings window is Mica with a light blue accent and title bar.
+- A first install puts the player left of the Widgets button, and Windows' own Widgets button and clock left as they are (hiding either is a switch on the Windows Buttons page). The player stays when nothing plays, the mini player opens next to the player, stays open on a click elsewhere and has an album-colored seek bar, and the settings window is Mica with a light blue accent and title bar.
 - The "loaded" notice is on by default.
 
 ### Settings window
@@ -146,6 +146,10 @@
 
 ### Fixes
 
+- **Safer unload and update.** The song-change glide, the album art morph, the peek animation, the mini player's close slide, the settle and hover timers, and the tray icon photos on the Layout page are stopped before the mod's code is removed, so turning the mod off or updating it while a song changes can't crash Explorer. Part of the taskbar can be rebuilt under the player without leaving a stale layout handler behind, and nothing is attached to Windows' own weather picture any more.
+- Windows' own buttons you hide (Start, Search, hidden icons arrow, language, Show desktop and the rest) come back exactly as they were, and a button Windows keeps collapsed on its own (the hidden icons arrow with nothing hidden, Show desktop with its corner option off) stays collapsed when the switch is turned off.
+- Turning lyrics off while a song's lookup is still waiting cancels the request. A reply from lrclib.net made of nothing but nested brackets is refused instead of overflowing a stack.
+- Paste settings reads `true` and `false` right (a pasted `false` turned a switch on), and the clipboard text can no longer be read past its end.
 - **Taskbar positions on Windows 11 26H2.** Build 26300 made the taskbar frame the XAML root itself instead of a child of it, and the mod only looked below the root for it: the player could end up at the far right of the tray whatever position was picked. The root counts now (#124, #126, #128, #111, PR #127).
 - The visualizer comes back on its own after an audio device goes away and returns (Bluetooth headphones), also with a specific audio device chosen: it opens the capture again when music plays and nothing is heard (#101).
 - Mini player settings that only worked in some layouts: "Show media sessions list" now shows the list under Bar, Tile, Small tile, Pill and Wave too, "Show icon tray" shows the icons on the Pill (it had none), and "Hide the cover area without a cover" no longer brings the cover back on Wave, which never shows one.
