@@ -40,12 +40,6 @@ A look at what it does. There are many more layouts, modes and settings than we 
       <img src="https://i.imgur.com/JSgYebD.gif" alt="Lyrics and the visualizer on the taskbar" width="100%">
     </td>
   </tr>
-  <tr>
-    <td align="center" valign="top" colspan="2">
-      <b>The mini player (Full layout, one of nine)</b><br><br>
-      <img src="https://i.imgur.com/r5aMpJg.png" alt="The mini player (Full layout, one of nine)" width="45%">
-    </td>
-  </tr>
 </table>
 
 ## Install

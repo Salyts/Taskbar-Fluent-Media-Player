@@ -40,10 +40,6 @@ A look at what it does. There are many more layouts, modes and settings than we 
 
 ![Lyrics in the mini player](https://i.imgur.com/LHuQFyT.gif)
 
-**The mini player (Full layout, one of nine)**
-
-![The mini player (Full layout, one of nine)](https://i.imgur.com/r5aMpJg.png)
-
 ## Change settings in the mod's own window
 
 **Right-click the player on your taskbar and pick Settings.** The mod has its own settings window, so skip the Settings tab up here in Windhawk.

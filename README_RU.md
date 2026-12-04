@@ -38,12 +38,6 @@
       <img src="https://i.imgur.com/JSgYebD.gif" alt="Текст песни и визуализатор на панели задач" width="100%">
     </td>
   </tr>
-  <tr>
-    <td align="center" valign="top" colspan="2">
-      <b>Мини-плеер (раскладка Full, одна из девяти)</b><br><br>
-      <img src="https://i.imgur.com/r5aMpJg.png" alt="Мини-плеер (раскладка Full, одна из девяти)" width="45%">
-    </td>
-  </tr>
 </table>
 
 ## Установка
