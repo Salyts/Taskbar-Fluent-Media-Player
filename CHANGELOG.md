@@ -150,6 +150,14 @@
 - Windows' own buttons you hide (Start, Search, hidden icons arrow, language, Show desktop and the rest) come back exactly as they were, and a button Windows keeps collapsed on its own (the hidden icons arrow with nothing hidden, Show desktop with its corner option off) stays collapsed when the switch is turned off.
 - Turning lyrics off while a song's lookup is still waiting cancels the request. A reply from lrclib.net made of nothing but nested brackets is refused instead of overflowing a stack.
 - The app's icon as album art ("Album art shows: the app's icon") no longer comes out with red and blue swapped when Windows' large icon isn't available.
+- The mini player's visualizer starts moving again after a settings save while it's open (it stayed flat until reopened).
+- The keyboard shortcut for the mini player follows a change made in the settings window right away, not only after a restart.
+- The weather takes the temperature only from a short reading like "18°" or "-3 °C", not from a headline on the Widgets button that mentions one.
+- Pasting a shorter list of click actions over a longer one no longer leaves the old extra actions active.
+- The bar visualizers (mini player and seek bar) rest once they've settled while nothing plays, and the seek bar works its colors out twice a second instead of every frame.
+- Buttons on the mini player, the player and the settings tiles no longer keep themselves alive after they're gone, the settings window reads its own look and language without racing a save from Windhawk's page, and a settings window that fails to open shows its error instead of closing it at once.
+- The mod no longer loads into the extra explorer.exe Windows runs for folder windows with "Launch folder windows in a separate process" on. That process has no taskbar.
+- Removed settings left over from the alpha that did nothing (blur amount, smooth art shape, show the weather condition).
 - Paste settings reads `true` and `false` right (a pasted `false` turned a switch on), and the clipboard text can no longer be read past its end.
 - **Taskbar positions on Windows 11 26H2.** Build 26300 made the taskbar frame the XAML root itself instead of a child of it, and the mod only looked below the root for it: the player could end up at the far right of the tray whatever position was picked. The root counts now (#124, #126, #128, #111, PR #127).
 - The visualizer comes back on its own after an audio device goes away and returns (Bluetooth headphones), also with a specific audio device chosen: it opens the capture again when music plays and nothing is heard (#101).
