@@ -30,17 +30,11 @@
 
 ## Как это выглядит
 
-<!-- New GIFs: put the files in previews/ and delete this line and the closing one below.
-
-| Текст песни | Мини-плеер с текстом |
+| Текст песни в мини-плеере | Виджет с текстом песни |
 |---|---|
-| ![Текст песни](https://raw.githubusercontent.com/Salyts/Taskbar-Fluent-Media-Player/main/previews/lyrics.gif) | ![Мини-плеер с текстом](https://raw.githubusercontent.com/Salyts/Taskbar-Fluent-Media-Player/main/previews/lyrics-mini.gif) |
-| **Выбор цвета** | **Скругление углов** |
-| ![Выбор цвета](https://raw.githubusercontent.com/Salyts/Taskbar-Fluent-Media-Player/main/previews/color-picker.gif) | ![Скругление углов](https://raw.githubusercontent.com/Salyts/Taskbar-Fluent-Media-Player/main/previews/corners.gif) |
-| **Контекстное меню** | **Погода и часы** |
-| ![Контекстное меню](https://raw.githubusercontent.com/Salyts/Taskbar-Fluent-Media-Player/main/previews/menu.gif) | ![Погода и часы](https://raw.githubusercontent.com/Salyts/Taskbar-Fluent-Media-Player/main/previews/weather-clock.gif) |
-
--->
+| ![Текст песни в мини-плеере](https://i.imgur.com/LHuQFyT.gif) | ![Виджет с текстом песни](https://i.imgur.com/KTS4QJD.gif) |
+| **Мини-плеер, раскладка Full** | **Свои настройки меню** |
+| ![Мини-плеер, раскладка Full](https://i.imgur.com/r5aMpJg.png) | ![Свои настройки меню](https://i.imgur.com/yVTGIne.gif) |
 
 ### Окно настроек
 

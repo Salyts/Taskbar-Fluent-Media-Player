@@ -32,17 +32,11 @@ A media player built into the Windows 11 taskbar, styled to fit in with the rest
 
 ## Preview
 
-<!-- New GIFs: put the files in previews/ and delete this line and the closing one below.
-
-| Lyrics | Lyrics mini player |
+| Lyrics in the mini player | Lyrics widget |
 |---|---|
-| ![Lyrics](https://raw.githubusercontent.com/Salyts/Taskbar-Fluent-Media-Player/main/previews/lyrics.gif) | ![Lyrics mini player](https://raw.githubusercontent.com/Salyts/Taskbar-Fluent-Media-Player/main/previews/lyrics-mini.gif) |
-| **Color picker** | **Corner radius** |
-| ![Color picker](https://raw.githubusercontent.com/Salyts/Taskbar-Fluent-Media-Player/main/previews/color-picker.gif) | ![Corner radius](https://raw.githubusercontent.com/Salyts/Taskbar-Fluent-Media-Player/main/previews/corners.gif) |
-| **Right-click menu** | **Weather and clock** |
-| ![Right-click menu](https://raw.githubusercontent.com/Salyts/Taskbar-Fluent-Media-Player/main/previews/menu.gif) | ![Weather and clock](https://raw.githubusercontent.com/Salyts/Taskbar-Fluent-Media-Player/main/previews/weather-clock.gif) |
-
--->
+| ![Lyrics in the mini player](https://i.imgur.com/LHuQFyT.gif) | ![Lyrics widget](https://i.imgur.com/KTS4QJD.gif) |
+| **Mini player, Full layout** | **Custom settings menu** |
+| ![Mini player, Full layout](https://i.imgur.com/r5aMpJg.png) | ![Custom settings menu](https://i.imgur.com/yVTGIne.gif) |
 
 ### The settings window
 

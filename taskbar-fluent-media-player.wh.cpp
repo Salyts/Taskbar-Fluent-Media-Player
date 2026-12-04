@@ -115,6 +115,24 @@ A full media player on your Windows 11 taskbar, styled to fit in with the rest o
 - Bind volume, seeking, switching apps, the right-click menu, the mini player and more to the scroll wheel or to single, double and middle clicks, separately for the album art and the rest of the player.
 - The right-click menu shows repeat and shuffle as submenus or single toggles. Every item is optional and can be moved around, except Settings, which is always last. With more than one monitor it can move the player to another, keeping a position for each.
 
+## Showcase
+
+Lyrics in the mini player:
+
+![Lyrics in the mini player](https://i.imgur.com/LHuQFyT.gif)
+
+The lyrics widget:
+
+![The lyrics widget](https://i.imgur.com/KTS4QJD.gif)
+
+The mini player, Full layout:
+
+![The mini player, Full layout](https://i.imgur.com/r5aMpJg.png)
+
+The custom settings menu:
+
+![The custom settings menu](https://i.imgur.com/yVTGIne.gif)
+
 ## Good to know
 
 - **Where settings are kept:** in the mod's own storage, which also works with portable Windhawk. Windhawk's Settings tab doesn't show what you save in the settings window, so it can show older values. A setting you change and save on that tab still comes in, even while the mod is off.
