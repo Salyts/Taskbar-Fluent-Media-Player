@@ -20175,7 +20175,7 @@ struct TrackingGroup {
     bool             hasOriginalMargin = false;
     Grid             targetGrid = nullptr;
     winrt::event_token layoutUpdateToken{};
-    struct Member { Grid grid; std::wstring side; };  // side: "left" or "right"
+    struct Member { Grid grid; std::wstring side; bool placed = false; };  // side: "left" or "right"
     std::vector<Member> members;   // stacking order per side: earliest-attached sits nearest the anchor
     bool             startButtonModActive = false;
     double           startButtonOffset = 0.0;
@@ -20195,8 +20195,13 @@ struct TrackingGroup {
     ULONGLONG unsettledSince = 0;
     bool      frozen = false;
     ULONGLONG frozenSince = 0;
+    // A member's spot that leaps further than the room change explains, held
+    // since then (see RecomputeTrackingGroup).
+    ULONGLONG jumpSince = 0;
 };
 static constexpr ULONGLONG TRACKING_FROZEN_RETRY_MS = 3000;
+static constexpr double    TRACKING_JUMP_SLACK      = 96.0;
+static constexpr ULONGLONG TRACKING_JUMP_CONFIRM_MS = 1200;
 static constexpr int       TRACKING_MAX_UNSETTLED_PASSES = 40;
 static constexpr ULONGLONG TRACKING_UNSETTLED_WINDOW_MS  = 1000;
 [[clang::no_destroy]] static std::optional<std::unordered_map<std::wstring, TrackingGroup>> g_trackingGroups{std::in_place};
@@ -20439,6 +20444,15 @@ static void RecomputeTrackingGroup(const std::wstring& groupKey) {
         }
         double anchorExtent = vertical ? posRef.ActualHeight() : posRef.ActualWidth();
         double cumulativeNear = 0.0, cumulativeFar = 0.0;
+        const ULONGLONG now = GetTickCount64();
+        // With a taskbar theme that moves or narrows the taskbar (Windows 11
+        // Taskbar Styler and the like), the anchor's place reads wrong for a few
+        // hundred ms after the player changes width (the visualizer hiding on
+        // pause): the player flashed to the screen's edge and back on every
+        // play and pause. A leap further than the room change explains waits
+        // until it's still wanted a second later; a real one only comes late.
+        const double expectedMove = std::abs(totalNear - curNear) + std::abs(totalFar - curFar) + TRACKING_JUMP_SLACK;
+        bool heldJump = false;
         for (size_t i = 0; i < grp.members.size(); i++) {
             Grid& mgrid = grp.members[i].grid;
             if (!mgrid) continue;
@@ -20457,14 +20471,29 @@ static void RecomputeTrackingGroup(const std::wstring& groupKey) {
             auto pm = mgrid.Margin();
             double curPos = vertical ? pm.Top : pm.Left;
             if (std::abs(curPos - pos) > 1.0) {
+                if (grp.members[i].placed && std::abs(pos - curPos) > expectedMove) {
+                    if (!grp.jumpSince) {
+                        grp.jumpSince = now;
+                        double shownAt = 0;
+                        try {
+                            auto p = posRef.TransformToVisual(grp.targetGrid).TransformPoint({0, 0});
+                            shownAt = vertical ? p.Y : p.X;
+                        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+                        Wh_Log(L"RecomputeTrackingGroup: %s holds a leap from %.0f to %.0f (anchor at %.0f, %s; shown at %.0f; room %.0f)",
+                               groupKey.c_str(), curPos, pos, anchorStart, fromSlot ? L"slot" : L"placed", shownAt, totalNear);
+                    }
+                    if (now - grp.jumpSince < TRACKING_JUMP_CONFIRM_MS) { heldJump = true; continue; }
+                }
                 if (vertical) mgrid.Margin({0, pos, 0, 0});
                 else          mgrid.Margin({pos, 0, 0, 0});
                 changedAny = true;
             }
+            grp.members[i].placed = true;
         }
+        if (heldJump) SettleTrackingGroupSoon(groupKey);   // looked at again, then taken if it stays
+        else grp.jumpSince = 0;
 
         if (changedAny) SettleTrackingGroupSoon(groupKey);
-        const ULONGLONG now = GetTickCount64();
         if (changedAny && grp.unsettledPasses > 0 && now - grp.unsettledSince > TRACKING_UNSETTLED_WINDOW_MS)
             grp.unsettledPasses = 0;  // the last burst was long ago, this is a new change
         if (!changedAny) {
@@ -30682,14 +30711,15 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
         spectrumColumn.Children().Append(editor);
     }
 
-    // Presets: the album's colors, then the others with the Windows accent among
-    // them (its lighter and darker shades still work when typed or set before).
+    // Presets: the album's colors, the Windows accent with its darker and lighter
+    // shades, then the others.
     {
-        static const wchar_t* const ROW_CAPTIONS[] = { L"Album colors", L"Other colors" };
+        static const wchar_t* const ROW_CAPTIONS[] = { L"Album colors", L"Windows accent", L"Other colors" };
         int rowIndex = 0;
         static const wchar_t* const ROWS[][8] = {
             { L"-6 -6 -1", L"-6 -6 -2", L"-6 -6 -5", L"-6 -6 -3", L"-6 -6 -4", nullptr },
-            { L"-2 -2 -2", L"-1 -1 -1", L"-3 -3 -3", L"255 255 255", L"0 0 0", L"", nullptr },   // gradients: Fill above
+            { L"-1 -1 -7", L"-1 -1 -6", L"-1 -1 -5", L"-1 -1 -1", L"-1 -1 -2", L"-1 -1 -3", L"-1 -1 -4", nullptr },   // darkest to lightest
+            { L"-2 -2 -2", L"-3 -3 -3", L"255 255 255", L"0 0 0", L"", nullptr },   // gradients: Fill above
         };
         for (auto& rowValues : ROWS) {
             side.Children().Append(caption(ROW_CAPTIONS[rowIndex++]));

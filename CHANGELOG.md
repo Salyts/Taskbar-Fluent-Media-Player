@@ -150,6 +150,8 @@
 - Windows' own buttons you hide (Start, Search, hidden icons arrow, language, Show desktop and the rest) come back exactly as they were, and a button Windows keeps collapsed on its own (the hidden icons arrow with nothing hidden, Show desktop with its corner option off) stays collapsed when the switch is turned off.
 - Turning lyrics off while a song's lookup is still waiting cancels the request. A reply from lrclib.net made of nothing but nested brackets is refused instead of overflowing a stack.
 - The app's icon as album art ("Album art shows: the app's icon") no longer comes out with red and blue swapped when Windows' large icon isn't available.
+- With a taskbar theme that moves or narrows the taskbar (Windows 11 Taskbar Styler), the player no longer flashes to the screen's left edge and back when it changes width, like the visualizer hiding on pause. A sudden leap the width change doesn't explain is held and checked again, and only taken if it's still wanted a second later.
+- The color picker has the Windows accent row back: the accent with its three darker and three lighter shades.
 - The mini player's visualizer starts moving again after a settings save while it's open (it stayed flat until reopened).
 - The keyboard shortcut for the mini player follows a change made in the settings window right away, not only after a restart.
 - The weather takes the temperature only from a short reading like "18°" or "-3 °C", not from a headline on the Widgets button that mentions one.
