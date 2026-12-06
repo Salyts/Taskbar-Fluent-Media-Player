@@ -152,6 +152,7 @@
 - The app's icon as album art ("Album art shows: the app's icon") no longer comes out with red and blue swapped when Windows' large icon isn't available.
 - With a taskbar theme that moves or narrows the taskbar (Windows 11 Taskbar Styler), the player no longer flashes to the screen's left edge and back when it changes width, like the visualizer hiding on pause. A sudden leap the width change doesn't explain is held and checked again, and only taken if it's still wanted a second later.
 - The color picker has the Windows accent row back: the accent with its three darker and three lighter shades.
+- The color picker's "Settings" preset is now **Custom**: a color of your own that stays put. Change the color while Custom is picked and Custom changes with it; picking another color leaves it alone. ("Settings" followed the settings window's accent, so it changed whenever that did.)
 - The mini player's visualizer starts moving again after a settings save while it's open (it stayed flat until reopened).
 - The keyboard shortcut for the mini player follows a change made in the settings window right away, not only after a restart.
 - The weather takes the temperature only from a short reading like "18°" or "-3 °C", not from a headline on the Widgets button that mentions one.
