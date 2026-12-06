@@ -23635,7 +23635,7 @@ static DWORD WINAPI TimerThreadProc(void*) {
     std::wstring hotkeyFor;
     auto applyHotkey = [&]() {
         if (hotkeyOn) { UnregisterHotKey(nullptr, 1); hotkeyOn = false; }
-        hotkeyFor = g_settings.miniPlayerHotkey;
+        hotkeyFor = SettingNow(L"PlayerMenuSettings.miniPlayerHotkey", L"", true);   // not g_settings: a live apply rewrites it
         UINT mods = 0, vk = 0;
         if (!TrimCopy(hotkeyFor).empty()) {
             if (!ParseHotkey(hotkeyFor, mods, vk))
@@ -23663,7 +23663,7 @@ static DWORD WINAPI TimerThreadProc(void*) {
         if (themeKeyChanged && hKey) RegNotifyChangeKeyValue(hKey, FALSE, REG_NOTIFY_CHANGE_LAST_SET, hEvent, TRUE);
         if (themeKeyChanged && g_applyingSettings) g_themeChangePending = true;
         if (g_applyingSettings) continue;
-        if (g_settings.miniPlayerHotkey != hotkeyFor) applyHotkey();
+        if (SettingNow(L"PlayerMenuSettings.miniPlayerHotkey", L"", true) != hotkeyFor) applyHotkey();
 
         // Must run before the hWnd fallback below, which would otherwise replace
         // g_taskbarWnd and hide the very mismatch this check looks for.
@@ -27656,8 +27656,7 @@ static UiLanguage WindowsUiLanguage() {
 }
 
 static UiLanguage ResolveSettingsUiLanguage() {
-    const std::wstring lang = GetSettingOverride(L"SettingsWindowSettings.settingsLanguage",
-                                                 g_settings.settingsLanguage);
+    const std::wstring lang = SettingNow(L"SettingsWindowSettings.settingsLanguage", L"auto");
     if (lang.empty() || lang == L"auto") return WindowsUiLanguage();
     if (lang == L"uk") return UiLanguage::Ukrainian;
     if (lang == L"ru") return UiLanguage::Russian;
