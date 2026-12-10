@@ -1,6 +1,6 @@
 // ==WindhawkMod==
-// @id                  taskbar-fluent-media-player
-// @name                Taskbar Fluent Media Player
+// @id                  taskbar-fluent-media-player-fork
+// @name                Taskbar Fluent Media Player - Fork
 // @description         A media player built into the Windows 11 taskbar in native Fluent Design: album art, track info, media controls, synced lyrics, an audio visualizer and a mini player popup.
 // @description:ru-RU   Медиаплеер, встроенный в панель задач Windows 11 в стиле Fluent Design: обложка альбома, информация о треке, управление воспроизведением, синхронный текст песни, аудиовизуализатор и мини-плеер.
 // @version             1.7.1
@@ -21169,20 +21169,44 @@ static bool InjectPlayerGrid() {
         Grid playerGrid = BuildPlayerGrid();
         if (!playerGrid) return false;
 
-        // "Media player offset" (GitHub #88): moves the drawn player without
-        // changing the room it takes. The margins push the taskbar apart
-        // instead, which looks wrong on floating taskbar themes.
-        if (g_settings.playerOffsetX != 0 || g_settings.playerOffsetY != 0) {
-            if (auto shared = playerGrid.RenderTransform().try_as<winrt::Windows::UI::Xaml::Media::CompositeTransform>()) {
-                shared.TranslateX((double)g_settings.playerOffsetX);   // "Grow on hover" uses the same one
-                shared.TranslateY((double)g_settings.playerOffsetY);
-            } else {
-                winrt::Windows::UI::Xaml::Media::TranslateTransform shift;
-                shift.X((double)g_settings.playerOffsetX);
-                shift.Y((double)g_settings.playerOffsetY);
-                playerGrid.RenderTransform(shift);
-            }
+// "Media player offset" (GitHub #88 / #141): moves the drawn player without
+// changing the room it takes. Use Composition Translation so Border strokes
+// (glow, glass edge, hover outline) follow the offset instead of staying on
+// the original layout path.
+if (g_settings.playerOffsetX != 0 || g_settings.playerOffsetY != 0) {
+    try {
+        using winrt::Windows::UI::Xaml::Hosting::ElementCompositionPreview;
+        ElementCompositionPreview::SetIsTranslationEnabled(playerGrid, true);
+        auto visual = ElementCompositionPreview::GetElementVisual(playerGrid);
+        visual.Properties().InsertVector3(
+            L"Translation",
+            winrt::Windows::Foundation::Numerics::float3{
+                (float)g_settings.playerOffsetX,
+                (float)g_settings.playerOffsetY,
+                0.f});
+    } catch (...) {
+        // Fall back to the old XAML transform if Composition is unavailable.
+        if (auto shared = playerGrid.RenderTransform()
+                .try_as<winrt::Windows::UI::Xaml::Media::CompositeTransform>()) {
+            shared.TranslateX((double)g_settings.playerOffsetX);
+            shared.TranslateY((double)g_settings.playerOffsetY);
+        } else {
+            winrt::Windows::UI::Xaml::Media::TranslateTransform shift;
+            shift.X((double)g_settings.playerOffsetX);
+            shift.Y((double)g_settings.playerOffsetY);
+            playerGrid.RenderTransform(shift);
         }
+    }
+} else {
+    // Clear any previous Composition translation when offset is zeroed.
+    try {
+        using winrt::Windows::UI::Xaml::Hosting::ElementCompositionPreview;
+        auto visual = ElementCompositionPreview::GetElementVisual(playerGrid);
+        visual.Properties().InsertVector3(
+            L"Translation",
+            winrt::Windows::Foundation::Numerics::float3{0.f, 0.f, 0.f});
+    } catch (...) {}
+}
 
         if (targetStack) {
             RemovePlayerGridChildrenPanel(targetStack);
