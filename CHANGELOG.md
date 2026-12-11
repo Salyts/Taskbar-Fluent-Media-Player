@@ -27,6 +27,7 @@
 - **Lyrics text style.** Lyrics page, Text style: color, opacity, font, size, weight, style and character spacing for the line being sung, like the Info's. The line's height and its roll follow the size.
 - **Lyrics in the player's order.** Lyrics are a part in "In the player, in this order" (Layout page): drag them anywhere among album art, info, buttons and the visualizer. Until you move them they stay right after the info.
 - **Lyrics timing.** Moves the lyrics earlier or later when they don't match the song (Lyrics card).
+- **Lyrics margin and offset.** Space left and right of the lyrics part, and a nudge in X and Y without moving anything else (Lyrics card), for spots like "Tray - Left of Hidden icons" where it sat too close.
 - **Lyrics in the mini player.** A lyrics button in the mini player's icons shows or hides the lyrics on any layout: beside the player in Full, Poster and Cover (as tall as the player, like Spotify's and Apple Music's lyrics view), under it in the wide ones. The line being sung is bright and kept in view, the rest fade out toward the top and bottom, and a click on a line jumps there. Songs with only plain lyrics show them to scroll through.
 
 ### Windows buttons
@@ -148,6 +149,7 @@
 
 ### Fixes
 
+- **"Left/Right of Search" on build 26300.** There the tray sits in the taskbar's app list like Search does, and the player went next to the tray instead of Search. Search is now told apart from the tray, and hiding Search can no longer hide the tray.
 - **Safer unload and update.** The song-change glide, the album art morph, the peek animation, the mini player's close slide, the settle and hover timers, and the tray icon photos on the Layout page are stopped before the mod's code is removed, so turning the mod off or updating it while a song changes can't crash Explorer. Part of the taskbar can be rebuilt under the player without leaving a stale layout handler behind, and nothing is attached to Windows' own weather picture any more.
 - Windows' own buttons you hide (Start, Search, hidden icons arrow, language, Show desktop and the rest) come back exactly as they were, and a button Windows keeps collapsed on its own (the hidden icons arrow with nothing hidden, Show desktop with its corner option off) stays collapsed when the switch is turned off.
 - Turning lyrics off while a song's lookup is still waiting cancels the request. A reply from lrclib.net made of nothing but nested brackets is refused instead of overflowing a stack.
