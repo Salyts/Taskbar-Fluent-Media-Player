@@ -1322,6 +1322,14 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       #! $showIf: {lyricsEnabled: true}
       $name: Lyrics width (120-1600 px)
       $description: Up to 1600 for a wide or big monitor; a long line scrolls in whatever room it has.
+    - lyricsMargin: "0 0"
+      #! $showIf: {lyricsEnabled: true}
+      $name: Lyrics margin (left right)
+      $description: Room left and right of the lyrics, in pixels. Minus takes room away, to sit closer to what's next to them.
+    - lyricsShift: "0 0"
+      #! $showIf: {lyricsEnabled: true}
+      $name: Lyrics offset (X Y)
+      $description: Moves the lyrics without changing the room they take.
     - lyricsOffset: 0
       $name: Lyrics timing (ms)
       $description: Moves the lyrics earlier (minus) or later (plus) when they don't match the song.
@@ -3634,6 +3642,10 @@ struct ModSettings {
     bool         lyricsHideWhenNone   = true;    // gone without synced lyrics
     bool         lyricsOnline         = true;    // LRCLIB, only while lyrics are shown
     int          lyricsWidth          = 260;
+    int          lyricsMarginLeft     = 0;       // room around the lyrics part
+    int          lyricsMarginRight    = 0;
+    int          lyricsShiftX         = 0;       // drawn offset, takes no room
+    int          lyricsShiftY         = 0;
     int          lyricsOffset         = 0;       // ms, plus is later
     PlayerPosition lyricsPosition     = PlayerPosition::TrayLeft;
     int          lyricsMonitor        = 1;
@@ -3992,6 +4004,8 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"MainSettings.LyricsSetting.lyricsHideWhenNone", &ModSettings::lyricsHideWhenNone),
     SBool(L"MainSettings.LyricsSetting.lyricsOnline", &ModSettings::lyricsOnline),
     SInt(L"MainSettings.LyricsSetting.lyricsWidth", 120, 1600, &ModSettings::lyricsWidth),
+    SStr(L"MainSettings.LyricsSetting.lyricsMargin", L"0 0"),
+    SStr(L"MainSettings.LyricsSetting.lyricsShift", L"0 0"),
     SInt(L"MainSettings.LyricsSetting.lyricsOffset", -10000, 10000, &ModSettings::lyricsOffset),
     SStr(L"MainSettings.LyricsSetting.lyricsPosition", L"tray_left"),
     SIntRaw(L"MainSettings.LyricsSetting.lyricsMonitor"),
@@ -4398,6 +4412,8 @@ COLD_UNOPTIMIZED static void LoadSettings() {
     ParseMargin(L"MainSettings.PlayerSetting.playerMargin", L"0 0", g_settings.playerMarginLeft, g_settings.playerMarginRight);
     ParseMargin(L"MainSettings.PlayerSetting.playerMarginVertical", L"0 0", g_settings.playerMarginTop, g_settings.playerMarginBottom);
     ParseMargin(L"MainSettings.PlayerSetting.playerOffset", L"0 0", g_settings.playerOffsetX, g_settings.playerOffsetY);
+    ParseMargin(L"MainSettings.LyricsSetting.lyricsMargin", L"0 0", g_settings.lyricsMarginLeft, g_settings.lyricsMarginRight);
+    ParseMargin(L"MainSettings.LyricsSetting.lyricsShift", L"0 0", g_settings.lyricsShiftX, g_settings.lyricsShiftY);
     ParseMargin(L"MainSettings.PlayerSetting.playerWidth", L"0 0", g_settings.playerMinWidth, g_settings.playerMaxWidth);
     ParseMargin(L"MainSettings.PlayerSetting.playerHeight", L"40 40", g_settings.playerMinHeight, g_settings.playerMaxHeight);
 
@@ -20137,6 +20153,30 @@ static FrameworkElement FindChildByClassName(FrameworkElement const& parent, con
     return nullptr;
 }
 
+// Windows 11 build 26300 hosts the tray in the taskbar's repeater, in the same
+// TaskbarExtensionElement class as Search, so the class alone isn't Search:
+// "left of Search" went next to the tray. The one that holds the tray isn't it.
+static bool IsTrayExtensionElement(FrameworkElement const& el) {
+    try {
+        if (!el || winrt::get_class_name(el) != L"Taskbar.TaskbarExtensionElement") return false;
+        if (auto cc = el.try_as<ContentControl>())
+            if (auto content = cc.Content(); content && std::wstring(winrt::get_class_name(content).c_str()).rfind(L"SystemTray.", 0) == 0)
+                return true;
+        return (bool)FindChildByClassName(el, L"SystemTray.SystemTrayFrame", 4);
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    return false;
+}
+static FrameworkElement FindSearchExtensionElement(FrameworkElement const& repeater) {
+    if (!repeater) return nullptr;
+    const int n = VisualTreeHelper::GetChildrenCount(repeater);
+    for (int i = 0; i < n; i++) {
+        auto child = VisualTreeHelper::GetChild(repeater, i).try_as<FrameworkElement>();
+        if (child && winrt::get_class_name(child) == L"Taskbar.TaskbarExtensionElement" && !IsTrayExtensionElement(child))
+            return child;
+    }
+    return nullptr;
+}
+
 static bool IsStartButtonModActive(FrameworkElement const& root) {
     try {
         auto rootGrid = FindTaskbarRootGrid(root);
@@ -20275,10 +20315,10 @@ static FrameworkElement ResolveTrackingAnchor(FrameworkElement const& repeater, 
         return FindStartButton(repeater);
     } else if (position == PlayerPosition::TaskbarAfterSearchLeft) {
         outSide = L"left";
-        return FindElementByClassName(repeater, L"Taskbar.TaskbarExtensionElement");
+        return FindSearchExtensionElement(repeater);
     } else if (position == PlayerPosition::TaskbarAfterSearchRight) {
         outSide = L"right";
-        return FindElementByClassName(repeater, L"Taskbar.TaskbarExtensionElement");
+        return FindSearchExtensionElement(repeater);
     } else if (position == PlayerPosition::TaskbarAfterTaskViewLeft) {
         outSide = L"left";
         return FindTaskViewButton(repeater);
@@ -22166,6 +22206,15 @@ static FrameworkElement BuildLyricsContainer() {
     host.VerticalAlignment(VerticalAlignment::Center);
     host.Width(maxWidth);
     host.Height(HEIGHT);
+    // "Lyrics margin": room on each side (minus takes some away); "Lyrics offset"
+    // moves it without changing that room.
+    host.Margin({ (double)g_settings.lyricsMarginLeft, 0, (double)g_settings.lyricsMarginRight, 0 });
+    if (g_settings.lyricsShiftX || g_settings.lyricsShiftY) {
+        TranslateTransform shift;
+        shift.X(g_settings.lyricsShiftX);
+        shift.Y(g_settings.lyricsShiftY);
+        host.RenderTransform(shift);
+    }
     RectangleGeometry clip;
     host.Clip(clip);
     host.SizeChanged([clip](auto const&, SizeChangedEventArgs const& e) {
@@ -22947,6 +22996,7 @@ static int NativeButtonKind(FrameworkElement const& el) {
         if (id == L"StartButton") return 1;
         if (id == L"TaskViewButton") return 3;
         const std::wstring cls = winrt::get_class_name(el).c_str();
+        if (IsTrayExtensionElement(el)) return 0;   // the tray, on 26300
         if (cls == L"Taskbar.TaskbarExtensionElement" || cls.find(L"Search") != std::wstring::npos) return 2;
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
     return 0;
@@ -25901,6 +25951,10 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                          L"The old line slides up and out as the new one comes up from below. Off, lines change in place."),
                 WithDesc(RowSlider(L"Lyrics width", L"MainSettings.LyricsSetting.lyricsWidth", L"260", 120, 1600),
                          L"Up to 1600 for a wide or big monitor; a long line scrolls in whatever room it has."),
+                WithDesc(RowPair(L"Lyrics margin", L"MainSettings.LyricsSetting.lyricsMargin", L"0 0"),
+                         L"Room left and right of the lyrics. Minus takes room away, to sit closer to what's next to them."),
+                WithDesc(RowPair(L"Lyrics offset", L"MainSettings.LyricsSetting.lyricsShift", L"0 0", L"X", L"Y"),
+                         L"Moves the lyrics without changing the room they take."),
                 WithDesc(RowSlider(L"Lyrics timing (ms)", L"MainSettings.LyricsSetting.lyricsOffset", L"0", -10000, 10000),
                          L"Minus shows the lyrics earlier, plus later, for when they don't match the song."),
             };
@@ -26908,6 +26962,10 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Player height (min / max)", L"Висота програвача (мін / макс)", L"Высота плеера (мин / макс)", L"Player-Höhe (min / max)", L"प्लेयर ऊँचाई (न्यून / अधि)", L"播放器高度（最小 / 最大）", L"播放器高度（最小 / 最大）", L"Altura del reproductor (mín. / máx.)", L"Hauteur du lecteur (min / max)", L"Altura do player (mín. / máx.)", L"Altezza del player (min / max)", L"Wysokość odtwarzacza (min / maks)", L"Oynatıcı yüksekliği (min / maks)", L"プレーヤーの高さ (最小 / 最大)", L"플레이어 높이 (최소 / 최대)" },
     { L"Player margin", L"Відступ програвача", L"Отступ плеера", L"Player-Abstand", L"प्लेयर मार्जिन", L"播放器边距", L"播放器邊距", L"Margen del reproductor", L"Marge du lecteur", L"Margem do player", L"Margine del player", L"Margines odtwarzacza", L"Oynatıcı kenar boşluğu", L"プレーヤーの余白", L"플레이어 여백" },
     { L"Player margin (top / bottom)", L"Відступ програвача (зверху / знизу)", L"Отступ плеера (сверху / снизу)", L"Player-Abstand (oben / unten)", L"प्लेयर मार्जिन (ऊपर / नीचे)", L"播放器边距（上 / 下）", L"播放器邊距（上 / 下）", L"Margen del reproductor (arriba / abajo)", L"Marge du lecteur (haut / bas)", L"Margem do player (superior / inferior)", L"Margine del player (sopra / sotto)", L"Margines odtwarzacza (góra / dół)", L"Oynatıcı kenar boşluğu (üst / alt)", L"プレーヤーの余白 (上 / 下)", L"플레이어 여백 (위 / 아래)" },
+    { L"Lyrics margin", L"Відступ тексту пісні", L"Отступ текста песни", L"Songtext-Abstand", L"बोल का मार्जिन", L"歌词边距", L"歌詞邊距", L"Margen de la letra", L"Marge des paroles", L"Margem da letra", L"Margine del testo", L"Margines tekstu", L"Şarkı sözü kenar boşluğu", L"歌詞の余白", L"가사 여백" },
+    { L"Lyrics offset", L"Зсув тексту пісні", L"Смещение текста песни", L"Songtext-Versatz", L"बोल का ऑफ़सेट", L"歌词偏移", L"歌詞位移", L"Desplazamiento de la letra", L"Décalage des paroles", L"Deslocamento da letra", L"Spostamento del testo", L"Przesunięcie tekstu", L"Şarkı sözü kaydırma", L"歌詞のオフセット", L"가사 오프셋" },
+    { L"Room left and right of the lyrics. Minus takes room away, to sit closer to what's next to them.", L"Місце ліворуч і праворуч від тексту. Мінус забирає місце, щоб текст був ближче до сусідів.", L"Место слева и справа от текста. Минус убирает место, чтобы текст был ближе к соседям.", L"Platz links und rechts vom Songtext. Minus nimmt Platz weg, damit er näher an seinen Nachbarn sitzt.", L"बोल के बाएँ और दाएँ जगह। माइनस जगह घटाता है, ताकि वे पास वाली चीज़ के और करीब रहें।", L"歌词左右两侧的空间。负数会减少空间，让它更靠近旁边的内容。", L"歌詞左右兩側的空間。負數會減少空間，讓它更靠近旁邊的內容。", L"Espacio a la izquierda y a la derecha de la letra. Un valor negativo quita espacio para acercarla a lo que tiene al lado.", L"Espace à gauche et à droite des paroles. Une valeur négative en retire, pour les rapprocher de ce qui les entoure.", L"Espaço à esquerda e à direita da letra. Um valor negativo tira espaço, para ela ficar mais perto do que está ao lado.", L"Spazio a sinistra e a destra del testo. Un valore negativo ne toglie, per avvicinarlo a ciò che ha accanto.", L"Miejsce po lewej i prawej stronie tekstu. Minus zabiera miejsce, by tekst był bliżej sąsiadów.", L"Şarkı sözünün solundaki ve sağındaki boşluk. Eksi değer boşluğu azaltır, yanındakine daha yakın durur.", L"歌詞の左右の余白。マイナスで余白を詰めて、隣のものに近づけます。", L"가사 왼쪽과 오른쪽의 공간입니다. 음수는 공간을 줄여 옆의 항목에 더 가깝게 둡니다." },
+    { L"Moves the lyrics without changing the room they take.", L"Зсуває текст пісні, не змінюючи місця, яке він займає.", L"Сдвигает текст песни, не меняя места, которое он занимает.", L"Verschiebt den Songtext, ohne den Platz zu ändern, den er einnimmt.", L"बोल को हिलाता है, उनकी ली हुई जगह बदले बिना।", L"移动歌词，不改变它占用的空间。", L"移動歌詞，不改變它佔用的空間。", L"Mueve la letra sin cambiar el espacio que ocupa.", L"Déplace les paroles sans changer la place qu'elles prennent.", L"Move a letra sem mudar o espaço que ela ocupa.", L"Sposta il testo senza cambiare lo spazio che occupa.", L"Przesuwa tekst bez zmiany zajmowanego miejsca.", L"Şarkı sözünü kapladığı yeri değiştirmeden taşır.", L"歌詞が占める幅を変えずに動かします。", L"가사가 차지하는 공간은 그대로 두고 위치만 옮깁니다." },
     { L"Player offset", L"Зсув програвача", L"Смещение плеера", L"Player-Versatz", L"प्लेयर ऑफ़सेट", L"播放器偏移", L"播放器位移", L"Desplazamiento del reproductor", L"Décalage du lecteur", L"Deslocamento do player", L"Spostamento del player", L"Przesunięcie odtwarzacza", L"Oynatıcı kaydırma", L"プレーヤーのオフセット", L"플레이어 오프셋" },
     { L"Moves the player without resizing the taskbar.", L"Зсуває програвач, не змінюючи розміру панелі задач.", L"Сдвигает плеер, не меняя размер панели задач.", L"Verschiebt den Player, ohne die Taskleiste zu ändern.", L"टास्कबार का आकार बदले बिना प्लेयर खिसकाता है।", L"移动播放器而不改变任务栏大小。", L"移動播放器而不改變工作列大小。", L"Mueve el reproductor sin cambiar la barra.", L"Déplace le lecteur sans redimensionner la barre.", L"Move o player sem mudar o tamanho da barra.", L"Sposta il player senza ridimensionare la barra.", L"Przesuwa odtwarzacz bez zmiany rozmiaru paska.", L"Görev çubuğunu boyutlandırmadan oynatıcıyı kaydırır.", L"タスクバーの大きさを変えずにプレーヤーを動かします。", L"작업 표시줄 크기는 그대로 두고 플레이어를 옮깁니다." },
     { L"Player thickness (px, 0 = fit taskbar)", L"Товщина програвача (px, 0 = за панеллю)", L"Толщина плеера (px, 0 = по панели)", L"Player-Dicke (px, 0 = Taskleiste)", L"प्लेयर मोटाई (px, 0 = टास्कबार)", L"播放器厚度 (px, 0 = 跟随任务栏)", L"播放器厚度 (px, 0 = 跟隨工作列)", L"Grosor del reproductor (px, 0 = ajustar a la barra)", L"Épaisseur du lecteur (px, 0 = adapter à la barre)", L"Espessura do player (px, 0 = ajustar à barra)", L"Spessore del player (px, 0 = adatta alla barra)", L"Grubość odtwarzacza (px, 0 = dopasuj do paska)", L"Oynatıcı kalınlığı (px, 0 = görev çubuğuna sığdır)", L"プレーヤーの厚さ (px、0 = タスクバーに合わせる)", L"플레이어 두께 (px, 0 = 작업 표시줄에 맞춤)" },
@@ -28374,6 +28432,8 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.LyricsSetting.lyricsBackgroundHoverEffect", 6733, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
     { L"MainSettings.LyricsSetting.lyricsDetached", 6742, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsWidth", 6741, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsMargin", 6747, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsShift", 6748, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsRoll", 6743, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsHideWhenNone", 6744, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"AppearanceSettings.LyricsTextStyleSettings.lyricsFontFamily", 6745, false, L"AppearanceSettings.LyricsTextStyleSettings.lyricsFont", L"custom" },
@@ -31303,6 +31363,7 @@ static void TakeLpSnapOnThread(void* param) {
                 if (id.empty()) for (auto* s : START_BUTTON_NAMES) start = start || name == s;
                 if (id == L"TaskViewButton") kind = LpTaskView;
                 else if (start) kind = LpStart;
+                else if (IsTrayExtensionElement(c)) continue;   // the tray (26300), drawn as the tray
                 else if (cls == L"Taskbar.TaskbarExtensionElement" || cls.find(L"Search") != std::wstring::npos) kind = w > H * 2.2 ? LpSearchBox : LpSearchIcon;
                 else if (cls == L"Taskbar.AugmentedEntryPointButton" || name == L"AugmentedEntryPointButton") kind = LpWidgets;
                 else if (cls == L"Taskbar.TaskListButton") kind = LpApp;
