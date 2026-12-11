@@ -1027,7 +1027,29 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
   - WeatherSetting:
     - weatherEnabled: false
       $name: Show weather
-      $description: The weather from Windows' Widgets button (icon, temperature, condition) as a part of its own, placed wherever you like. Clicking it opens Widgets. Needs Widgets turned on in Windows' taskbar settings; "Hide the weather widget" can keep the original hidden.
+      $description: The weather (icon, temperature and condition) as a part of its own, placed wherever you like. It comes from Windows' Widgets button, or from Open-Meteo (see Weather source).
+    - weatherSource: widgets
+      #! $showIf: {weatherEnabled: true}
+      $name: Weather source
+      $description: >-
+        Widgets button: reads what Windows' Widgets button shows, nothing goes online; needs
+        Widgets turned on in Windows' taskbar settings, and a click opens Widgets.
+        Open-Meteo: the mod gets the weather for the location below from open-meteo.com (free,
+        no account) every 20 minutes, sending only that location; a click shows a forecast.
+      $options:
+      - widgets: Windows' Widgets button
+      - openmeteo: Open-Meteo (online)
+    - weatherLocation: ""
+      #! $showIf: {weatherEnabled: true, weatherSource: openmeteo}
+      $name: Weather location
+      $description: A city ("Riga", "Paris, FR") or latitude and longitude ("56.95, 24.11").
+    - weatherUnits: auto
+      #! $showIf: {weatherEnabled: true, weatherSource: openmeteo}
+      $name: Weather units
+      $options:
+      - auto: Automatic (from Windows' region)
+      - celsius: Celsius, km/h
+      - fahrenheit: Fahrenheit, mph
     - weatherOnlyWhenIdle: false
       #! $showIf: {weatherEnabled: true}
       $name: Only when nothing plays
@@ -3615,6 +3637,9 @@ struct ModSettings {
     DetachedBackgroundSettings vizDetachedBg;
     bool         weatherEnabled      = false;
     int          weatherLook          = 0;   // 0 icon, temperature and condition; 1 icon and temperature; 2 icon only
+    bool         weatherOnline        = false; // from Open-Meteo, not the Widgets button
+    std::wstring weatherLocation;
+    int          weatherUnits         = 0;   // 0 from Windows' region; 1 Celsius; 2 Fahrenheit
     bool         weatherOnlyWhenIdle  = false;
     bool         weatherReplacesPlayer = false;
     PlayerPosition weatherPosition   = PlayerPosition::TrayLeft;
@@ -3957,6 +3982,9 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"MainSettings.VisualizerFunctionsSettings.vizDetached", &ModSettings::vizDetached),
     SBool(L"MainSettings.WeatherSetting.weatherEnabled", &ModSettings::weatherEnabled),
     SStr(L"MainSettings.WeatherSetting.weatherLook", L"full"),
+    SStr(L"MainSettings.WeatherSetting.weatherSource", L"widgets"),
+    SStrRaw(L"MainSettings.WeatherSetting.weatherLocation", &ModSettings::weatherLocation),
+    SStr(L"MainSettings.WeatherSetting.weatherUnits", L"auto"),
     SBool(L"MainSettings.WeatherSetting.weatherOnlyWhenIdle", &ModSettings::weatherOnlyWhenIdle),
     SBool(L"MainSettings.WeatherSetting.weatherReplacesPlayer", &ModSettings::weatherReplacesPlayer),
     SStr(L"MainSettings.WeatherSetting.weatherPosition", L"tray_left"),
@@ -4522,6 +4550,9 @@ COLD_UNOPTIMIZED static void LoadSettings() {
     {
         const std::wstring look = Str(L"MainSettings.WeatherSetting.weatherLook", L"full");
         g_settings.weatherLook = look == L"icon" ? 2 : look == L"temp" ? 1 : 0;
+        g_settings.weatherOnline = Str(L"MainSettings.WeatherSetting.weatherSource", L"widgets") == L"openmeteo";
+        const std::wstring units = Str(L"MainSettings.WeatherSetting.weatherUnits", L"auto");
+        g_settings.weatherUnits = units == L"celsius" ? 1 : units == L"fahrenheit" ? 2 : 0;
     }
     {
         const std::wstring align = Str(L"MainSettings.TextAreaSetting.infoTextAlign", L"auto");
@@ -10627,15 +10658,15 @@ static std::wstring LyricsUrlEncode(const std::wstring& w) {
     return out;
 }
 
-// GET https://lrclib.net<path>; false on any failure or a status other than 200.
-static bool LrclibGet(const std::wstring& path, std::string& body) {
+// GET https://<host><path>; false on any failure or a status other than 200.
+static bool HttpsGet(const wchar_t* host, const std::wstring& path, std::string& body) {
     body.clear();
     HINTERNET session = WinHttpOpen(L"Taskbar Fluent Media Player/1.7.1 (Windhawk mod)",
                                     WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!session) return false;
     WinHttpSetTimeouts(session, 4000, 4000, 5000, 5000);   // an unload waits on this worker
     bool ok = false;
-    if (HINTERNET conn = WinHttpConnect(session, L"lrclib.net", INTERNET_DEFAULT_HTTPS_PORT, 0)) {
+    if (HINTERNET conn = WinHttpConnect(session, host, INTERNET_DEFAULT_HTTPS_PORT, 0)) {
         if (HINTERNET req = WinHttpOpenRequest(conn, L"GET", path.c_str(), nullptr, WINHTTP_NO_REFERER,
                                                WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE)) {
             DWORD code = 0, len = sizeof(code);
@@ -10662,6 +10693,7 @@ static bool LrclibGet(const std::wstring& path, std::string& body) {
     WinHttpCloseHandle(session);
     return ok;
 }
+static bool LrclibGet(const std::wstring& path, std::string& body) { return HttpsGet(L"lrclib.net", path, body); }
 
 // Just enough JSON for LRCLIB's answers: an array of tracks (search) or one.
 struct LrclibJson {
@@ -21790,7 +21822,7 @@ static FrameworkElement WrapDetachedContent(FrameworkElement content, const Deta
 // ---- Weather: what Windows' Widgets button shows, read from it (nothing goes
 // online), as a part of its own. Read on the primary taskbar's thread, shown on
 // the weather part's; the two only share these strings.
-struct WeatherInfo { std::wstring temp, condition, icon; int64_t readAt = 0; };   // readAt: Unix time
+struct WeatherInfo { std::wstring temp, condition, icon; int64_t readAt = 0; std::wstring emoji; };   // readAt: Unix time; emoji: Open-Meteo's
 static std::mutex g_weatherMtx;
 [[clang::no_destroy]] static WeatherInfo g_weather;
 // The Widgets button's own icon picture. It's online, and mods don't fetch
@@ -21941,6 +21973,328 @@ static void ReadWeatherOnThread(void*) {
     Wh_SetStringValue(LAST_WEATHER_KEY, (w.temp + L"|" + w.condition + L"|" + w.icon + L"|" + std::to_wstring(w.readAt)).c_str());
 }
 
+// ---- Weather from Open-Meteo (open-meteo.com: free, no key), for when Widgets
+// is off or shows news. Only the place typed in the settings goes online: its
+// name to the geocoding API once, then its coordinates every 20 minutes.
+// Data CC BY 4.0, credited in the forecast.
+struct WeatherForecast {
+    std::wstring place;
+    SYSTEMTIME fetchedLocal{};
+    double temp = NAN, feels = NAN, humidity = NAN, wind = NAN, uv = NAN;
+    int code = -1;
+    bool day = true, fahrenheit = false;
+    std::wstring sunrise, sunset;   // "2026-12-11T08:12", the place's own time
+    struct Hour { std::string time; double temp; int code, rain; bool day; };
+    struct Day { std::string date; double hi, lo; int code, rain; };
+    std::vector<Hour> hours;        // from this hour on
+    std::vector<Day> days;          // from today on
+    int aqi = -1;                   // US AQI
+    double pm25 = NAN, pm10 = NAN, ozone = NAN, no2 = NAN;
+};
+[[clang::no_destroy]] static WeatherForecast g_forecast;     // under g_weatherMtx
+[[clang::no_destroy]] static std::wstring g_forecastProblem; // why there's none, for the forecast
+static std::atomic<bool> g_forecastBusy{false};
+static std::atomic<ULONGLONG> g_forecastNextFetch{0};        // GetTickCount64
+
+// A whole JSON answer as a tree; Open-Meteo's are small.
+struct JsonNode {
+    enum Kind { Null, Num, Text, Arr, Obj } kind = Null;
+    double num = NAN;
+    std::string str;
+    std::vector<std::string> keys;   // Obj
+    std::vector<JsonNode> items;     // Arr, or Obj's values
+    const JsonNode* Get(const char* k) const {
+        for (size_t i = 0; i < keys.size(); i++) if (keys[i] == k) return &items[i];
+        return nullptr;
+    }
+};
+static bool ParseJsonNode(LrclibJson& j, JsonNode& out, int depth = 0) {
+    j.Ws();
+    if (j.i >= j.s.size() || depth > 32) return false;
+    const char c = j.s[j.i];
+    if (c == '"') { out.kind = JsonNode::Text; return j.Str(&out.str); }
+    if (c == '{' || c == '[') {
+        const bool obj = c == '{';
+        const char close = obj ? '}' : ']';
+        out.kind = obj ? JsonNode::Obj : JsonNode::Arr;
+        j.i++;
+        j.Ws();
+        if (j.i < j.s.size() && j.s[j.i] == close) { j.i++; return true; }
+        for (;;) {
+            if (obj) {
+                j.Ws();
+                std::string k;
+                if (!j.Str(&k)) return false;
+                j.Ws();
+                if (j.i >= j.s.size() || j.s[j.i] != ':') return false;
+                j.i++;
+                out.keys.push_back(std::move(k));
+            }
+            out.items.emplace_back();
+            if (!ParseJsonNode(j, out.items.back(), depth + 1)) return false;
+            j.Ws();
+            if (j.i >= j.s.size()) return false;
+            if (j.s[j.i] == ',') { j.i++; continue; }
+            if (j.s[j.i] == close) { j.i++; return true; }
+            return false;
+        }
+    }
+    if (j.s.compare(j.i, 4, "null") == 0) { j.i += 4; return true; }
+    if (j.s.compare(j.i, 4, "true") == 0) { out.kind = JsonNode::Num; out.num = 1; j.i += 4; return true; }
+    if (j.s.compare(j.i, 5, "false") == 0) { out.kind = JsonNode::Num; out.num = 0; j.i += 5; return true; }
+    char* end = nullptr;
+    out.num = strtod(j.s.c_str() + j.i, &end);
+    if (end == j.s.c_str() + j.i) return false;
+    out.kind = JsonNode::Num;
+    j.i = (size_t)(end - j.s.c_str());
+    return true;
+}
+static bool ParseJsonText(const std::string& body, JsonNode& root) {
+    LrclibJson j{ body };
+    return ParseJsonNode(j, root) && root.kind == JsonNode::Obj;
+}
+static double JsonNum(const JsonNode* n, double def = NAN) { return n && n->kind == JsonNode::Num ? n->num : def; }
+static double JsonAt(const JsonNode* arr, size_t i, double def = NAN) {
+    return arr && arr->kind == JsonNode::Arr && i < arr->items.size() ? JsonNum(&arr->items[i], def) : def;
+}
+static std::string JsonStrAt(const JsonNode* arr, size_t i) {
+    return arr && arr->kind == JsonNode::Arr && i < arr->items.size() ? arr->items[i].str : std::string();
+}
+
+// WMO weather codes, as Open-Meteo gives them: words and an emoji, by day and night.
+struct WeatherCodeLook { const wchar_t* text; const wchar_t* dayIcon; const wchar_t* nightIcon; };
+static WeatherCodeLook LookOfWeatherCode(int code) {
+    static constexpr const wchar_t* SUN = L"☀️";
+    static constexpr const wchar_t* MOON = L"\U0001F319";
+    static constexpr const wchar_t* SUN_CLOUD = L"\U0001F324️";
+    static constexpr const wchar_t* HALF_CLOUD = L"⛅";
+    static constexpr const wchar_t* CLOUD = L"☁️";
+    static constexpr const wchar_t* FOG = L"\U0001F32B️";
+    static constexpr const wchar_t* SUN_RAIN = L"\U0001F326️";
+    static constexpr const wchar_t* RAIN = L"\U0001F327️";
+    static constexpr const wchar_t* SNOW = L"\U0001F328️";
+    static constexpr const wchar_t* STORM = L"⛈️";
+    if (code == 0) return { L"Clear", SUN, MOON };
+    if (code == 1) return { L"Mostly clear", SUN_CLOUD, MOON };
+    if (code == 2) return { L"Partly cloudy", HALF_CLOUD, CLOUD };
+    if (code == 45 || code == 48) return { L"Fog", FOG, FOG };
+    if (code >= 51 && code <= 55) return { L"Drizzle", SUN_RAIN, RAIN };
+    if (code == 56 || code == 57 || code == 66 || code == 67) return { L"Freezing rain", RAIN, RAIN };
+    if (code == 61 || code == 63) return { L"Rain", RAIN, RAIN };
+    if (code == 65) return { L"Heavy rain", RAIN, RAIN };
+    if (code >= 71 && code <= 77) return { L"Snow", SNOW, SNOW };
+    if (code >= 80 && code <= 82) return { L"Showers", SUN_RAIN, RAIN };
+    if (code == 85 || code == 86) return { L"Snow showers", SNOW, SNOW };
+    if (code >= 95) return { L"Thunderstorm", STORM, STORM };
+    return { L"Cloudy", CLOUD, CLOUD };
+}
+
+static bool WeatherInFahrenheit() {
+    if (g_settings.weatherUnits) return g_settings.weatherUnits == 2;
+    wchar_t v[4]{};   // Windows' region: 1 is the US system
+    return GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_IMEASURE, v, ARRAYSIZE(v)) && v[0] == L'1';
+}
+
+static std::wstring WeatherDegrees(double t) {
+    return std::isfinite(t) ? std::to_wstring((int)std::lround(t)) + L"°" : L"-";
+}
+
+// "56.95, 24.11" or "56.95 24.11".
+static bool ParseLatLon(const std::wstring& s, double& lat, double& lon) {
+    const wchar_t* p = s.c_str();
+    wchar_t* end = nullptr;
+    lat = wcstod(p, &end);
+    if (end == p) return false;
+    while (*end == L' ' || *end == L',' || *end == L';') end++;
+    const wchar_t* q = end;
+    lon = wcstod(q, &end);
+    if (end == q) return false;
+    while (*end == L' ') end++;
+    return !*end && std::fabs(lat) <= 90 && std::fabs(lon) <= 180;
+}
+
+static std::wstring WeatherLowerCase(std::wstring s) {
+    for (auto& c : s) c = (wchar_t)towlower(c);
+    return s;
+}
+
+// The place typed in the settings, as coordinates and a name; the last one is
+// kept, so the name goes online only when it changes. "Paris, FR" or "Paris,
+// Texas": what's after the comma picks between places of that name.
+static bool ResolveWeatherPlace(const std::wstring& query, double& lat, double& lon, std::wstring& name, bool& notFound) {
+    notFound = false;
+    if (ParseLatLon(query, lat, lon)) {
+        wchar_t b[64];
+        swprintf_s(b, L"%.2f, %.2f", lat, lon);
+        name = b;
+        return true;
+    }
+    static constexpr const wchar_t* PLACE_KEY = L"WeatherPlace";
+    {
+        wchar_t buf[512]{};
+        Wh_GetStringValue(PLACE_KEY, buf, ARRAYSIZE(buf));
+        std::wstring all = buf;
+        std::vector<std::wstring> f;
+        for (size_t at = 0;;) {
+            const size_t sep = all.find(L'\x1f', at);
+            f.push_back(all.substr(at, sep == std::wstring::npos ? std::wstring::npos : sep - at));
+            if (sep == std::wstring::npos) break;
+            at = sep + 1;
+        }
+        if (f.size() == 4 && f[0] == query) {
+            lat = _wtof(f[1].c_str());
+            lon = _wtof(f[2].c_str());
+            name = f[3];
+            return true;
+        }
+    }
+    std::wstring town = query, hint;
+    if (const size_t comma = query.find(L','); comma != std::wstring::npos) {
+        town = TrimCopy(query.substr(0, comma));
+        hint = WeatherLowerCase(TrimCopy(query.substr(comma + 1)));
+    }
+    wchar_t locale[LOCALE_NAME_MAX_LENGTH]{};
+    GetUserDefaultLocaleName(locale, ARRAYSIZE(locale));
+    std::wstring lang = locale;
+    lang = lang.substr(0, lang.find(L'-'));
+    std::wstring path = L"/v1/search?count=10&format=json&name=" + LyricsUrlEncode(town);
+    if (!lang.empty()) path += L"&language=" + LyricsUrlEncode(lang);
+    std::string body;
+    if (!HttpsGet(L"geocoding-api.open-meteo.com", path, body)) return false;
+    JsonNode root;
+    if (!ParseJsonText(body, root)) return false;
+    const JsonNode* results = root.Get("results");
+    if (!results || results->kind != JsonNode::Arr || results->items.empty()) { notFound = true; return false; }
+    const JsonNode* pick = &results->items[0];
+    if (!hint.empty())
+        for (const auto& r : results->items) {
+            bool match = false;
+            for (const char* k : { "country_code", "country", "admin1", "admin2" })
+                if (const JsonNode* v = r.Get(k); v && v->kind == JsonNode::Text)
+                    match = match || WeatherLowerCase(LyricsWide(v->str)).rfind(hint, 0) == 0;
+            if (match) { pick = &r; break; }
+        }
+    lat = JsonNum(pick->Get("latitude"));
+    lon = JsonNum(pick->Get("longitude"));
+    if (!std::isfinite(lat) || !std::isfinite(lon)) { notFound = true; return false; }
+    const JsonNode* nm = pick->Get("name");
+    const JsonNode* country = pick->Get("country");
+    name = nm ? LyricsWide(nm->str) : town;
+    if (country && !country->str.empty()) name += L", " + LyricsWide(country->str);
+    wchar_t b[64];
+    swprintf_s(b, L"%.5f\x1f%.5f", lat, lon);
+    Wh_SetStringValue(PLACE_KEY, (query + L"\x1f" + b + L"\x1f" + name).c_str());
+    return true;
+}
+
+static bool ParseForecast(const std::string& body, WeatherForecast& f) {
+    JsonNode root;
+    if (!ParseJsonText(body, root)) return false;
+    const JsonNode* cur = root.Get("current");
+    if (!cur) return false;
+    f.temp = JsonNum(cur->Get("temperature_2m"));
+    f.feels = JsonNum(cur->Get("apparent_temperature"));
+    f.humidity = JsonNum(cur->Get("relative_humidity_2m"));
+    f.wind = JsonNum(cur->Get("wind_speed_10m"));
+    f.uv = JsonNum(cur->Get("uv_index"));
+    f.code = (int)JsonNum(cur->Get("weather_code"), -1);
+    f.day = JsonNum(cur->Get("is_day"), 1) != 0;
+    const JsonNode* nowNode = cur->Get("time");
+    const std::string now = nowNode ? nowNode->str.substr(0, 13) : std::string();   // "2026-12-11T21"
+    if (const JsonNode* h = root.Get("hourly")) {
+        const JsonNode* t = h->Get("time");
+        for (size_t i = 0; t && t->kind == JsonNode::Arr && i < t->items.size() && f.hours.size() < 8; i++) {
+            const std::string ts = JsonStrAt(t, i);
+            if (ts.compare(0, 13, now) < 0) continue;
+            f.hours.push_back({ ts, JsonAt(h->Get("temperature_2m"), i), (int)JsonAt(h->Get("weather_code"), i, -1),
+                                (int)JsonAt(h->Get("precipitation_probability"), i, -1), JsonAt(h->Get("is_day"), i, 1) != 0 });
+        }
+    }
+    if (const JsonNode* d = root.Get("daily")) {
+        const JsonNode* t = d->Get("time");
+        for (size_t i = 0; t && t->kind == JsonNode::Arr && i < t->items.size(); i++)
+            f.days.push_back({ JsonStrAt(t, i), JsonAt(d->Get("temperature_2m_max"), i), JsonAt(d->Get("temperature_2m_min"), i),
+                               (int)JsonAt(d->Get("weather_code"), i, -1), (int)JsonAt(d->Get("precipitation_probability_max"), i, -1) });
+        f.sunrise = LyricsWide(JsonStrAt(d->Get("sunrise"), 0));
+        f.sunset = LyricsWide(JsonStrAt(d->Get("sunset"), 0));
+    }
+    return std::isfinite(f.temp);
+}
+
+// On a worker: the forecast for the place in the settings, into g_forecast and the weather part.
+static void FetchOnlineWeather(std::wstring query, bool fahrenheit) {
+    WeatherForecast f;
+    f.fahrenheit = fahrenheit;
+    std::wstring problem;
+    double lat = 0, lon = 0;
+    bool notFound = false, ok = false;
+    if (query.empty()) problem = L"Type a city in the weather settings.";
+    else if (!ResolveWeatherPlace(query, lat, lon, f.place, notFound)) problem = notFound ? L"Location not found" : L"Can't reach Open-Meteo";
+    else {
+        wchar_t coords[96];
+        swprintf_s(coords, L"latitude=%.4f&longitude=%.4f", lat, lon);
+        std::wstring path = std::wstring(L"/v1/forecast?") + coords +
+            L"&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m,uv_index"
+            L"&hourly=temperature_2m,weather_code,precipitation_probability,is_day"
+            L"&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max"
+            L"&timezone=auto&forecast_days=6";
+        if (fahrenheit) path += L"&temperature_unit=fahrenheit&wind_speed_unit=mph";
+        std::string body;
+        ok = HttpsGet(L"api.open-meteo.com", path, body) && ParseForecast(body, f);
+        if (!ok) problem = L"Can't reach Open-Meteo";
+        // Air quality is extra: the forecast stands without it.
+        if (ok && !g_unloading && HttpsGet(L"air-quality-api.open-meteo.com",
+                std::wstring(L"/v1/air-quality?") + coords + L"&current=us_aqi,pm2_5,pm10,ozone,nitrogen_dioxide&timezone=auto", body)) {
+            JsonNode root;
+            if (ParseJsonText(body, root))
+                if (const JsonNode* cur = root.Get("current")) {
+                    f.aqi = (int)JsonNum(cur->Get("us_aqi"), -1);
+                    f.pm25 = JsonNum(cur->Get("pm2_5"));
+                    f.pm10 = JsonNum(cur->Get("pm10"));
+                    f.ozone = JsonNum(cur->Get("ozone"));
+                    f.no2 = JsonNum(cur->Get("nitrogen_dioxide"));
+                }
+        }
+    }
+    GetLocalTime(&f.fetchedLocal);
+    {
+        std::lock_guard<std::mutex> lk(g_weatherMtx);
+        g_forecastProblem = problem;
+        if (ok) {
+            const WeatherCodeLook look = LookOfWeatherCode(f.code);
+            g_weather = WeatherInfo{ WeatherDegrees(f.temp) + (fahrenheit ? L"F" : L"C"), Loc(look.text), L"", (int64_t)time(nullptr) };
+            g_weather.emoji = f.day ? look.dayIcon : look.nightIcon;
+            g_forecast = std::move(f);
+        } else if (g_forecast.code < 0) {
+            // Nothing to show yet: a dash, so the part stays there to click for why.
+            g_weather = WeatherInfo{ L"\u2013\u00B0", Loc(problem), L"", (int64_t)time(nullptr) };
+        }
+    }
+    g_forecastNextFetch = GetTickCount64() + (ok ? 20 * 60000ull : problem == L"Location not found" || query.empty() ? 60 * 60000ull : 2 * 60000ull);
+    g_forecastBusy = false;
+    g_weatherReadSoon = true;   // paint it now
+    if (g_timerUpdateEvent) SetEvent(g_timerUpdateEvent);
+}
+
+// From the timer: fetches when it's time, or when the place or units changed.
+static void UpdateOnlineWeather() {
+    static std::wstring s_key;
+    const std::wstring query = TrimCopy(g_settings.weatherLocation);
+    const bool fahrenheit = WeatherInFahrenheit();
+    const std::wstring key = query + (fahrenheit ? L"|F" : L"|C");
+    if (key != s_key) {
+        if (!s_key.empty()) {
+            std::lock_guard<std::mutex> lk(g_weatherMtx);
+            g_weather = {};
+            g_forecast = {};
+        }
+        s_key = key;
+        g_forecastNextFetch = 0;
+    }
+    if (GetTickCount64() < g_forecastNextFetch || g_forecastBusy.exchange(true)) return;
+    if (!SpawnTrackedWorker([query, fahrenheit]() { FetchOnlineWeather(query, fahrenheit); })) g_forecastBusy = false;
+}
+
 // Fills the weather part from g_weather; on the part's thread.
 static void PaintWeather(FrameworkElement const& host) {
     if (!host) return;
@@ -21967,7 +22321,17 @@ static void PaintWeather(FrameworkElement const& host) {
             w.temp.empty() ? Loc(L"Weather") : w.condition.empty() ? w.temp : w.temp + L"  " + w.condition }));
         auto glyph = FindChildByName(host, L"FluentMedia_WeatherGlyph");
         auto img = FindChildByName(host, L"FluentMedia_WeatherIcon").try_as<Controls::Image>();
-        if (img) {
+        if (auto emoji = FindChildByName(host, L"FluentMedia_WeatherEmoji").try_as<TextBlock>()) {
+            emoji.Text(winrt::hstring{ w.emoji });
+            emoji.Visibility(w.emoji.empty() ? Visibility::Collapsed : Visibility::Visible);
+        }
+        if (!w.emoji.empty()) {   // Open-Meteo's: no picture
+            if (glyph) glyph.Visibility(Visibility::Collapsed);
+            if (img && img.Source()) {
+                img.Source(nullptr);
+                img.Tag(winrt::box_value(winrt::hstring{}));
+            }
+        } else if (img) {
             Media::ImageSource shared{ nullptr };
             {
                 std::lock_guard<std::mutex> lk(g_weatherMtx);
@@ -22006,6 +22370,277 @@ static void PaintWeather(FrameworkElement const& host) {
 
 static void PaintWeatherOnThread(void*) { if (g_detachedWeather.grid) PaintWeather(g_detachedWeather.grid); }
 
+// ---- The forecast, on a click on the weather part when it comes from Open-Meteo.
+static std::wstring WeatherClockText(const std::string& iso, bool hourOnly) {   // "2026-12-11T21:00"
+    if (iso.size() < 16) return {};
+    SYSTEMTIME st{};
+    st.wYear = 2000; st.wMonth = 1; st.wDay = 1;
+    st.wHour = (WORD)atoi(iso.substr(11, 2).c_str());
+    st.wMinute = (WORD)atoi(iso.substr(14, 2).c_str());
+    wchar_t buf[32]{};
+    GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, hourOnly ? TIME_NOMINUTESORSECONDS : TIME_NOSECONDS, &st, nullptr, buf, ARRAYSIZE(buf));
+    return buf;
+}
+static std::wstring WeatherDayText(const std::string& date) {   // "2026-12-11"
+    if (date.size() < 10) return {};
+    SYSTEMTIME st{};
+    st.wYear = (WORD)atoi(date.substr(0, 4).c_str());
+    st.wMonth = (WORD)atoi(date.substr(5, 2).c_str());
+    st.wDay = (WORD)atoi(date.substr(8, 2).c_str());
+    FILETIME ft{};
+    if (!SystemTimeToFileTime(&st, &ft) || !FileTimeToSystemTime(&ft, &st)) return {};   // fills in the weekday
+    wchar_t buf[32]{};
+    GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &st, L"ddd", buf, ARRAYSIZE(buf), nullptr);
+    return buf;
+}
+static const wchar_t* AirQualityWords(int aqi) {
+    return aqi <= 50 ? L"Good" : aqi <= 100 ? L"Moderate" : aqi <= 200 ? L"Poor" : L"Very poor";
+}
+
+static StackPanel BuildWeatherForecastPanel(const WeatherForecast& f, const std::wstring& problem, bool light) {
+    StackPanel root;
+    try {
+        const uint8_t ink = light ? 0 : 255;
+        auto text = [&](const std::wstring& s, double size, double opacity = 1.0, bool bold = false) {
+            TextBlock t;
+            t.Text(winrt::hstring{ s });
+            t.FontSize(size);
+            t.Opacity(opacity);
+            t.TextTrimming(TextTrimming::CharacterEllipsis);
+            if (bold) t.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiBold());
+            return t;
+        };
+        auto emoji = [&](const std::wstring& s, double size) {
+            TextBlock t;
+            t.Text(winrt::hstring{ s });
+            t.FontSize(size);
+            t.FontFamily(Media::FontFamily(L"Segoe UI Emoji"));
+            t.HorizontalAlignment(HorizontalAlignment::Center);
+            return t;
+        };
+        const winrt::Windows::UI::Color rainColor = light ? winrt::Windows::UI::Color{ 255, 0, 0x67, 0xC0 }
+                                                          : winrt::Windows::UI::Color{ 255, 0x60, 0xCD, 0xFF };
+        auto rainText = [&](int pct, double size) {
+            auto t = text(pct >= 20 ? std::to_wstring(pct) + L"%" : L"", size);
+            t.Foreground(MakeBrush(rainColor));
+            if (pct < 20) t.Visibility(Visibility::Collapsed);   // no empty line under the hours
+            return t;
+        };
+        auto heading = [&](const std::wstring& s) {
+            auto t = text(Loc(s), 12, 0.8, true);
+            t.Margin({ 0, 4, 0, 0 });
+            return t;
+        };
+        const std::wstring unit = f.fahrenheit ? L"F" : L"C";
+
+        root.Width(328);
+        root.Spacing(10);
+        if (f.code < 0) {   // nothing yet
+            root.Children().Append(text(Loc(L"Weather"), 14, 1.0, true));
+            auto msg = text(Loc(problem.empty() ? L"Getting the weather…" : problem), 13, 0.75);
+            msg.TextWrapping(TextWrapping::Wrap);
+            root.Children().Append(msg);
+        } else {
+            // The place, and when this was fetched.
+            Grid head;
+            head.ColumnDefinitions().Append(ColumnDefinition());
+            ColumnDefinition autoCol;
+            autoCol.Width(GridLengthHelper::Auto());
+            head.ColumnDefinitions().Append(autoCol);
+            auto place = text(f.place, 14, 1.0, true);
+            head.Children().Append(place);
+            wchar_t clock[32]{};
+            GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &f.fetchedLocal, nullptr, clock, ARRAYSIZE(clock));
+            auto updated = text(Loc(L"Updated") + L" " + clock, 12, 0.6);
+            updated.VerticalAlignment(VerticalAlignment::Center);
+            updated.Margin({ 8, 0, 0, 0 });
+            Grid::SetColumn(updated, 1);
+            head.Children().Append(updated);
+            root.Children().Append(head);
+
+            // Now.
+            const WeatherCodeLook look = LookOfWeatherCode(f.code);
+            StackPanel now;
+            now.Orientation(Orientation::Horizontal);
+            now.Spacing(12);
+            auto nowIcon = emoji(f.day ? look.dayIcon : look.nightIcon, 40);
+            nowIcon.VerticalAlignment(VerticalAlignment::Center);
+            now.Children().Append(nowIcon);
+            auto big = text(WeatherDegrees(f.temp) + unit, 40);
+            big.FontWeight(winrt::Windows::UI::Text::FontWeights::SemiLight());
+            big.VerticalAlignment(VerticalAlignment::Center);
+            now.Children().Append(big);
+            StackPanel words;
+            words.VerticalAlignment(VerticalAlignment::Center);
+            words.Children().Append(text(Loc(look.text), 15, 1.0, true));
+            words.Children().Append(text(Loc(L"Feels like") + L" " + WeatherDegrees(f.feels), 12, 0.7));
+            if (!f.days.empty())
+                words.Children().Append(text(L"↑" + WeatherDegrees(f.days[0].hi) + L"  ↓" + WeatherDegrees(f.days[0].lo), 12, 0.7));
+            now.Children().Append(words);
+            root.Children().Append(now);
+
+            // The details, in small tiles.
+            std::vector<std::pair<std::wstring, std::wstring>> tiles;
+            if (std::isfinite(f.humidity)) tiles.push_back({ L"Humidity", std::to_wstring((int)std::lround(f.humidity)) + L"%" });
+            if (std::isfinite(f.wind)) tiles.push_back({ L"Wind", std::to_wstring((int)std::lround(f.wind)) + (f.fahrenheit ? L" mph" : L" km/h") });
+            if (std::isfinite(f.uv)) tiles.push_back({ L"UV index", std::to_wstring((int)std::lround(f.uv)) });
+            if (!f.sunrise.empty()) tiles.push_back({ L"Sunrise", WeatherClockText(LyricsUtf8(f.sunrise), false) });
+            if (!f.sunset.empty()) tiles.push_back({ L"Sunset", WeatherClockText(LyricsUtf8(f.sunset), false) });
+            if (f.aqi >= 0) tiles.push_back({ L"Air quality", std::to_wstring(f.aqi) + L" · " + Loc(AirQualityWords(f.aqi)) });
+            Grid grid;
+            grid.ColumnSpacing(6);
+            grid.RowSpacing(6);
+            for (int c = 0; c < 3; c++) grid.ColumnDefinitions().Append(ColumnDefinition());
+            for (size_t i = 0; i < tiles.size(); i++) {
+                if (i % 3 == 0) {
+                    RowDefinition rd;
+                    rd.Height(GridLengthHelper::Auto());
+                    grid.RowDefinitions().Append(rd);
+                }
+                Border tile;
+                tile.CornerRadius({ 6, 6, 6, 6 });
+                tile.Padding({ 8, 6, 8, 6 });
+                tile.Background(MakeBrush({ (uint8_t)(light ? 0x0A : 0x12), ink, ink, ink }));
+                StackPanel inner;
+                inner.Children().Append(text(Loc(tiles[i].first), 11, 0.65));
+                inner.Children().Append(text(tiles[i].second, 13, 1.0, true));
+                tile.Child(inner);
+                Grid::SetColumn(tile, (int)(i % 3));
+                Grid::SetRow(tile, (int)(i / 3));
+                grid.Children().Append(tile);
+            }
+            if (!tiles.empty()) root.Children().Append(grid);
+            if (f.aqi >= 0) {
+                std::wstring air;
+                auto add = [&](const wchar_t* label, double v) {
+                    if (!std::isfinite(v)) return;
+                    if (!air.empty()) air += L"  ·  ";
+                    air += std::wstring(label) + L" " + std::to_wstring((int)std::lround(v));
+                };
+                add(L"PM2.5", f.pm25);
+                add(L"PM10", f.pm10);
+                add(L"O₃", f.ozone);
+                add(L"NO₂", f.no2);
+                if (!air.empty()) root.Children().Append(text(air + L"  µg/m³", 11, 0.6));
+            }
+
+            // The next hours, across.
+            if (!f.hours.empty()) {
+                root.Children().Append(heading(L"Next hours"));
+                Grid hours;
+                for (size_t i = 0; i < f.hours.size(); i++) {
+                    hours.ColumnDefinitions().Append(ColumnDefinition());
+                    const auto& h = f.hours[i];
+                    const WeatherCodeLook hl = LookOfWeatherCode(h.code);
+                    StackPanel col;
+                    col.Spacing(2);
+                    auto when = text(WeatherClockText(h.time, true), 11, 0.7);
+                    when.HorizontalAlignment(HorizontalAlignment::Center);
+                    col.Children().Append(when);
+                    col.Children().Append(emoji(h.day ? hl.dayIcon : hl.nightIcon, 18));
+                    auto t = text(WeatherDegrees(h.temp), 13, 1.0, true);
+                    t.HorizontalAlignment(HorizontalAlignment::Center);
+                    col.Children().Append(t);
+                    auto rain = rainText(h.rain, 10);
+                    rain.HorizontalAlignment(HorizontalAlignment::Center);
+                    col.Children().Append(rain);
+                    Grid::SetColumn(col, (int)i);
+                    hours.Children().Append(col);
+                }
+                root.Children().Append(hours);
+            }
+
+            // The next days, down, with each day's range on the week's scale.
+            if (!f.days.empty()) {
+                root.Children().Append(heading(L"Next days"));
+                double lo = INFINITY, hi = -INFINITY;
+                for (const auto& d : f.days)
+                    if (std::isfinite(d.lo) && std::isfinite(d.hi)) { lo = std::min(lo, d.lo); hi = std::max(hi, d.hi); }
+                const double span = hi > lo ? hi - lo : 1.0;
+                static constexpr double TRACK = 108;
+                StackPanel days;
+                days.Spacing(4);
+                for (size_t i = 0; i < f.days.size(); i++) {
+                    const auto& d = f.days[i];
+                    Grid row;
+                    for (double w : { 70.0, 30.0, 36.0, 34.0, TRACK + 12, 34.0 }) {
+                        ColumnDefinition cd;
+                        cd.Width(GridLengthHelper::FromPixels(w));
+                        row.ColumnDefinitions().Append(cd);
+                    }
+                    auto name = text(i == 0 ? Loc(L"Today") : WeatherDayText(d.date), 13);
+                    name.VerticalAlignment(VerticalAlignment::Center);
+                    row.Children().Append(name);
+                    auto icon = emoji(LookOfWeatherCode(d.code).dayIcon, 16);
+                    icon.VerticalAlignment(VerticalAlignment::Center);
+                    Grid::SetColumn(icon, 1);
+                    row.Children().Append(icon);
+                    auto rain = rainText(d.rain, 11);
+                    rain.VerticalAlignment(VerticalAlignment::Center);
+                    Grid::SetColumn(rain, 2);
+                    row.Children().Append(rain);
+                    auto low = text(WeatherDegrees(d.lo), 13, 0.7);
+                    low.HorizontalAlignment(HorizontalAlignment::Right);
+                    low.VerticalAlignment(VerticalAlignment::Center);
+                    Grid::SetColumn(low, 3);
+                    row.Children().Append(low);
+                    Grid bar;
+                    bar.Width(TRACK);
+                    bar.Height(4);
+                    bar.VerticalAlignment(VerticalAlignment::Center);
+                    Border track;
+                    track.CornerRadius({ 2, 2, 2, 2 });
+                    track.Background(MakeBrush({ (uint8_t)(light ? 0x18 : 0x26), ink, ink, ink }));
+                    bar.Children().Append(track);
+                    if (std::isfinite(d.lo) && std::isfinite(d.hi)) {
+                        Border fill;
+                        fill.CornerRadius({ 2, 2, 2, 2 });
+                        LinearGradientBrush warm;
+                        warm.StartPoint({ 0, 0.5f });
+                        warm.EndPoint({ 1, 0.5f });
+                        GradientStop a, b;
+                        a.Color({ 255, 0x4F, 0xA3, 0xF7 }); a.Offset(0);
+                        b.Color({ 255, 0xF7, 0xA1, 0x4F }); b.Offset(1);
+                        warm.GradientStops().Append(a);
+                        warm.GradientStops().Append(b);
+                        fill.Background(warm);
+                        fill.Margin({ TRACK * (d.lo - lo) / span, 0, TRACK * (hi - d.hi) / span, 0 });
+                        bar.Children().Append(fill);
+                    }
+                    Grid::SetColumn(bar, 4);
+                    row.Children().Append(bar);
+                    auto high = text(WeatherDegrees(d.hi), 13, 1.0, true);
+                    high.VerticalAlignment(VerticalAlignment::Center);
+                    Grid::SetColumn(high, 5);
+                    row.Children().Append(high);
+                    days.Children().Append(row);
+                }
+                root.Children().Append(days);
+            }
+            if (!problem.empty()) root.Children().Append(text(Loc(problem), 11, 0.6));
+        }
+        root.Children().Append(text(Loc(L"Weather data: Open-Meteo.com"), 10, 0.5));
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    return root;
+}
+
+static void ShowWeatherFlyout(FrameworkElement const& anchor) {
+    WeatherForecast f;
+    std::wstring problem;
+    {
+        std::lock_guard<std::mutex> lk(g_weatherMtx);
+        f = g_forecast;
+        problem = g_forecastProblem;
+    }
+    try {
+        Flyout fly;
+        fly.Content(BuildWeatherForecastPanel(f, problem, IsSystemLightTheme()));
+        fly.Placement(IsSidebarMode() ? Controls::Primitives::FlyoutPlacementMode::Auto : Controls::Primitives::FlyoutPlacementMode::Top);
+        fly.ShowAt(anchor);
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+}
+
+
 static FrameworkElement BuildWeatherContainer() {
     Grid host;
     host.Name(L"FluentMedia_WeatherHost");
@@ -22030,6 +22665,14 @@ static FrameworkElement BuildWeatherContainer() {
     img.Stretch(Stretch::Uniform);
     img.ImageOpened([weakSun = winrt::make_weak(sun)](auto const&, auto const&) { if (auto g = weakSun.get()) g.Visibility(Visibility::Collapsed); });
     icon.Children().Append(img);
+    TextBlock emoji;   // Open-Meteo's weather
+    emoji.Name(L"FluentMedia_WeatherEmoji");
+    emoji.FontFamily(Media::FontFamily(L"Segoe UI Emoji"));
+    emoji.FontSize(g_settings.weatherLook == 2 ? 19 : 17);
+    emoji.HorizontalAlignment(HorizontalAlignment::Center);
+    emoji.VerticalAlignment(VerticalAlignment::Center);
+    emoji.Visibility(Visibility::Collapsed);
+    icon.Children().Append(emoji);
     row.Children().Append(icon);
     StackPanel text;
     text.VerticalAlignment(VerticalAlignment::Center);
@@ -22068,13 +22711,15 @@ static FrameworkElement BuildWeatherContainer() {
         row.Children().Append(textBox);
     }
     host.Children().Append(row);
-    host.Tapped([](auto const&, Input::TappedRoutedEventArgs const& e) {
+    host.Tapped([](auto const& sender, Input::TappedRoutedEventArgs const& e) {
         e.Handled(true);
-        OpenWidgetsBoard();
+        if (!g_settings.weatherOnline) { OpenWidgetsBoard(); return; }
+        if (auto fe = sender.template try_as<FrameworkElement>()) ShowWeatherFlyout(fe);
     });
     // Read now if this is the primary taskbar's thread; otherwise the timer does it shortly.
     HWND primary = FindPrimaryTaskbarWnd();
-    if (primary && GetWindowThreadProcessId(primary, nullptr) == GetCurrentThreadId()) ReadWeatherOnThread(nullptr);
+    if (!g_settings.weatherOnline && primary && GetWindowThreadProcessId(primary, nullptr) == GetCurrentThreadId())
+        ReadWeatherOnThread(nullptr);
     PaintWeather(host);
     return host;
 }
@@ -23804,7 +24449,13 @@ static DWORD WINAPI TimerThreadProc(void*) {
             if (nowMs >= s_nextWeather) {
                 s_nextWeather = nowMs + 30000;
                 static bool s_available = false;
-                if (HWND primary = FindPrimaryTaskbarWnd()) RunFromWindowThread(primary, ReadWeatherOnThread, nullptr);
+                static int s_online = -1;
+                if (s_online != (int)g_settings.weatherOnline) {   // the other source's weather isn't this one's
+                    if (s_online != -1) { std::lock_guard<std::mutex> lk(g_weatherMtx); g_weather = {}; }
+                    s_online = (int)g_settings.weatherOnline;
+                }
+                if (g_settings.weatherOnline) UpdateOnlineWeather();
+                else if (HWND primary = FindPrimaryTaskbarWnd()) RunFromWindowThread(primary, ReadWeatherOnThread, nullptr);
                 if (HWND w = g_detachedWeather.injectedOnWnd; w && IsWindow(w)) RunFromWindowThread(w, PaintWeatherOnThread, nullptr);
                 if (const bool now = WeatherAvailable(); now != s_available) { s_available = now; g_needsUiUpdate = true; }   // shown or hidden now
             }
@@ -25911,9 +26562,16 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         };
         SettingCard weatherCard = widgetCard(L"Weather", L"MainSettings.WeatherSetting.weather",
             WithDesc(RowBool(L"Show weather", L"MainSettings.WeatherSetting.weatherEnabled"),
-                     L"The weather from the Widgets button, placed anywhere. Click it to open Widgets."),
+                     L"The weather, placed anywhere. Click it for Widgets, or for a forecast with Open-Meteo."),
             L"The player hides and the weather shows in its spot until music plays again.",
-            { WithDesc(RowCombo(L"What it shows", L"MainSettings.WeatherSetting.weatherLook", L"full",
+            { WithDesc(RowCombo(L"Weather source", L"MainSettings.WeatherSetting.weatherSource", L"widgets",
+                                { {L"widgets", L"Windows Widgets button"}, {L"openmeteo", L"Open-Meteo (online)"} }),
+                       L"Open-Meteo works without Widgets: the mod gets the weather for your location from open-meteo.com every 20 minutes."),
+              WithDesc(WithExample(RowTextAllowEmpty(L"Location", L"MainSettings.WeatherSetting.weatherLocation"), L"Riga"),
+                       L"A city, or latitude and longitude. Only this goes online."),
+              RowCombo(L"Units", L"MainSettings.WeatherSetting.weatherUnits", L"auto",
+                       { {L"auto", L"Automatic"}, {L"celsius", L"Celsius, km/h"}, {L"fahrenheit", L"Fahrenheit, mph"} }),
+              WithDesc(RowCombo(L"What it shows", L"MainSettings.WeatherSetting.weatherLook", L"full",
                                 { {L"full", L"Icon, temperature and condition"}, {L"temp", L"Icon and temperature"},
                                   {L"icon", L"Icon only"} }),
                        L"Hover it for the temperature and condition.") });
@@ -25998,7 +26656,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                 if (c.label == page) { c.cards.insert(c.cards.begin(), *placement); break; }
         }
         std::vector<SettingCard> widgetCards;
-        if (!WindowsWidgetsTurnedOn()) {
+        if (SettingNow(L"MainSettings.WeatherSetting.weatherSource", L"widgets") != L"openmeteo" && !WindowsWidgetsTurnedOn()) {
             SettingCard notice;
             notice.rows = {
                 WithDesc(RowAction(L"Widgets is turned off in Windows", L"Open Windows Settings", L"windows_taskbar_settings"),
@@ -26966,6 +27624,49 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Lyrics offset", L"Зсув тексту пісні", L"Смещение текста песни", L"Songtext-Versatz", L"बोल का ऑफ़सेट", L"歌词偏移", L"歌詞位移", L"Desplazamiento de la letra", L"Décalage des paroles", L"Deslocamento da letra", L"Spostamento del testo", L"Przesunięcie tekstu", L"Şarkı sözü kaydırma", L"歌詞のオフセット", L"가사 오프셋" },
     { L"Room left and right of the lyrics. Minus takes room away, to sit closer to what's next to them.", L"Місце ліворуч і праворуч від тексту. Мінус забирає місце, щоб текст був ближче до сусідів.", L"Место слева и справа от текста. Минус убирает место, чтобы текст был ближе к соседям.", L"Platz links und rechts vom Songtext. Minus nimmt Platz weg, damit er näher an seinen Nachbarn sitzt.", L"बोल के बाएँ और दाएँ जगह। माइनस जगह घटाता है, ताकि वे पास वाली चीज़ के और करीब रहें।", L"歌词左右两侧的空间。负数会减少空间，让它更靠近旁边的内容。", L"歌詞左右兩側的空間。負數會減少空間，讓它更靠近旁邊的內容。", L"Espacio a la izquierda y a la derecha de la letra. Un valor negativo quita espacio para acercarla a lo que tiene al lado.", L"Espace à gauche et à droite des paroles. Une valeur négative en retire, pour les rapprocher de ce qui les entoure.", L"Espaço à esquerda e à direita da letra. Um valor negativo tira espaço, para ela ficar mais perto do que está ao lado.", L"Spazio a sinistra e a destra del testo. Un valore negativo ne toglie, per avvicinarlo a ciò che ha accanto.", L"Miejsce po lewej i prawej stronie tekstu. Minus zabiera miejsce, by tekst był bliżej sąsiadów.", L"Şarkı sözünün solundaki ve sağındaki boşluk. Eksi değer boşluğu azaltır, yanındakine daha yakın durur.", L"歌詞の左右の余白。マイナスで余白を詰めて、隣のものに近づけます。", L"가사 왼쪽과 오른쪽의 공간입니다. 음수는 공간을 줄여 옆의 항목에 더 가깝게 둡니다." },
     { L"Moves the lyrics without changing the room they take.", L"Зсуває текст пісні, не змінюючи місця, яке він займає.", L"Сдвигает текст песни, не меняя места, которое он занимает.", L"Verschiebt den Songtext, ohne den Platz zu ändern, den er einnimmt.", L"बोल को हिलाता है, उनकी ली हुई जगह बदले बिना।", L"移动歌词，不改变它占用的空间。", L"移動歌詞，不改變它佔用的空間。", L"Mueve la letra sin cambiar el espacio que ocupa.", L"Déplace les paroles sans changer la place qu'elles prennent.", L"Move a letra sem mudar o espaço que ela ocupa.", L"Sposta il testo senza cambiare lo spazio che occupa.", L"Przesuwa tekst bez zmiany zajmowanego miejsca.", L"Şarkı sözünü kapladığı yeri değiştirmeden taşır.", L"歌詞が占める幅を変えずに動かします。", L"가사가 차지하는 공간은 그대로 두고 위치만 옮깁니다." },
+    { L"Weather source", L"Джерело погоди", L"Источник погоды", L"Wetterquelle", L"मौसम का स्रोत", L"天气来源", L"天氣來源", L"Fuente del tiempo", L"Source météo", L"Fonte do clima", L"Fonte meteo", L"Źródło pogody", L"Hava durumu kaynağı", L"天気の取得元", L"날씨 출처" },
+    { L"Windows Widgets button", L"Кнопка віджетів Windows", L"Кнопка виджетов Windows", L"Widgets-Schaltfläche von Windows", L"Windows विजेट्स बटन", L"Windows 小组件按钮", L"Windows 小工具按鈕", L"Botón de Widgets de Windows", L"Bouton Widgets de Windows", L"Botão de Widgets do Windows", L"Pulsante Widget di Windows", L"Przycisk widżetów Windows", L"Windows Pencere Öğeleri düğmesi", L"Windows のウィジェット ボタン", L"Windows 위젯 버튼" },
+    { L"Open-Meteo (online)", L"Open-Meteo (онлайн)", L"Open-Meteo (онлайн)", L"Open-Meteo (online)", L"Open-Meteo (ऑनलाइन)", L"Open-Meteo（联网）", L"Open-Meteo（連網）", L"Open-Meteo (en línea)", L"Open-Meteo (en ligne)", L"Open-Meteo (online)", L"Open-Meteo (online)", L"Open-Meteo (online)", L"Open-Meteo (çevrimiçi)", L"Open-Meteo（オンライン）", L"Open-Meteo(온라인)" },
+    { L"Open-Meteo works without Widgets: the mod gets the weather for your location from open-meteo.com every 20 minutes.", L"Open-Meteo працює без віджетів: мод отримує погоду для вашого місця з open-meteo.com кожні 20 хвилин.", L"Open-Meteo работает без виджетов: мод получает погоду для вашего места с open-meteo.com каждые 20 минут.", L"Open-Meteo funktioniert ohne Widgets: Die Mod holt das Wetter für deinen Ort alle 20 Minuten von open-meteo.com.", L"Open-Meteo विजेट्स के बिना काम करता है: मॉड हर 20 मिनट में open-meteo.com से आपके स्थान का मौसम लाता है।", L"Open-Meteo 无需小组件：模组每 20 分钟从 open-meteo.com 获取你所在位置的天气。", L"Open-Meteo 不需要小工具：模組每 20 分鐘從 open-meteo.com 取得你所在位置的天氣。", L"Open-Meteo funciona sin Widgets: el mod obtiene el tiempo de tu ubicación de open-meteo.com cada 20 minutos.", L"Open-Meteo fonctionne sans les Widgets : le mod récupère la météo de votre lieu sur open-meteo.com toutes les 20 minutes.", L"O Open-Meteo funciona sem Widgets: o mod obtém o clima do seu local em open-meteo.com a cada 20 minutos.", L"Open-Meteo funziona senza Widget: la mod prende il meteo della tua località da open-meteo.com ogni 20 minuti.", L"Open-Meteo działa bez widżetów: mod pobiera pogodę dla Twojej lokalizacji z open-meteo.com co 20 minut.", L"Open-Meteo, Pencere Öğeleri olmadan çalışır: mod, konumunun hava durumunu her 20 dakikada bir open-meteo.com'dan alır.", L"Open-Meteo はウィジェットなしで使えます。20 分ごとに open-meteo.com から現在地の天気を取得します。", L"Open-Meteo는 위젯 없이 작동합니다. 모드가 20분마다 open-meteo.com에서 위치의 날씨를 가져옵니다." },
+    { L"Location", L"Місце", L"Местоположение", L"Ort", L"स्थान", L"位置", L"位置", L"Ubicación", L"Lieu", L"Local", L"Località", L"Lokalizacja", L"Konum", L"場所", L"위치" },
+    { L"A city, or latitude and longitude. Only this goes online.", L"Місто або широта й довгота. Лише це надсилається в мережу.", L"Город или широта и долгота. В сеть уходит только это.", L"Eine Stadt oder Breiten- und Längengrad. Nur das geht online.", L"कोई शहर, या अक्षांश और देशांतर। केवल यही ऑनलाइन भेजा जाता है।", L"城市，或纬度和经度。只有这一项会联网发送。", L"城市，或緯度和經度。只有這一項會連網傳送。", L"Una ciudad, o latitud y longitud. Solo esto se envía en línea.", L"Une ville, ou une latitude et une longitude. Seule cette donnée est envoyée en ligne.", L"Uma cidade, ou latitude e longitude. Só isto é enviado online.", L"Una città, o latitudine e longitudine. Solo questo viene inviato online.", L"Miasto albo szerokość i długość geograficzna. Tylko to trafia do sieci.", L"Bir şehir ya da enlem ve boylam. Yalnızca bu çevrimiçi gönderilir.", L"都市名、または緯度と経度。送信されるのはこれだけです。", L"도시 또는 위도와 경도. 이것만 온라인으로 전송됩니다." },
+    { L"Units", L"Одиниці", L"Единицы", L"Einheiten", L"इकाइयाँ", L"单位", L"單位", L"Unidades", L"Unités", L"Unidades", L"Unità", L"Jednostki", L"Birimler", L"単位", L"단위" },
+    { L"Celsius, km/h", L"Цельсій, км/год", L"Цельсий, км/ч", L"Celsius, km/h", L"सेल्सियस, किमी/घं", L"摄氏度，公里/小时", L"攝氏，公里/小時", L"Celsius, km/h", L"Celsius, km/h", L"Celsius, km/h", L"Celsius, km/h", L"Celsjusz, km/h", L"Celsius, km/sa", L"摂氏、km/h", L"섭씨, km/h" },
+    { L"Fahrenheit, mph", L"Фаренгейт, миль/год", L"Фаренгейт, миль/ч", L"Fahrenheit, mph", L"फ़ारेनहाइट, मील/घं", L"华氏度，英里/小时", L"華氏，英里/小時", L"Fahrenheit, mph", L"Fahrenheit, mi/h", L"Fahrenheit, mph", L"Fahrenheit, mph", L"Fahrenheit, mph", L"Fahrenheit, mil/sa", L"華氏、mph", L"화씨, mph" },
+    { L"The weather, placed anywhere. Click it for Widgets, or for a forecast with Open-Meteo.", L"Погода будь-де на панелі. Клацніть, щоб відкрити віджети або, з Open-Meteo, прогноз.", L"Погода в любом месте. Щёлкните, чтобы открыть виджеты или, с Open-Meteo, прогноз.", L"Das Wetter, frei platzierbar. Klick öffnet die Widgets oder, mit Open-Meteo, eine Vorhersage.", L"मौसम, कहीं भी। क्लिक करने पर विजेट्स खुलते हैं, या Open-Meteo के साथ पूर्वानुमान।", L"天气，可放在任意位置。点击打开小组件，使用 Open-Meteo 时则显示预报。", L"天氣，可放在任何位置。按一下開啟小工具，使用 Open-Meteo 時則顯示預報。", L"El tiempo, donde quieras. Haz clic para abrir Widgets o, con Open-Meteo, un pronóstico.", L"La météo, où vous voulez. Cliquez pour ouvrir les Widgets ou, avec Open-Meteo, des prévisions.", L"O clima, onde quiser. Clique para abrir os Widgets ou, com o Open-Meteo, uma previsão.", L"Il meteo, dove vuoi. Fai clic per aprire i Widget o, con Open-Meteo, le previsioni.", L"Pogoda w dowolnym miejscu. Kliknij, aby otworzyć widżety lub, z Open-Meteo, prognozę.", L"Hava durumu, istediğin yerde. Tıklayınca Pencere Öğeleri ya da Open-Meteo ile tahmin açılır.", L"天気を好きな場所に。クリックでウィジェット、Open-Meteo では予報を開きます。", L"날씨를 원하는 곳에. 클릭하면 위젯이, Open-Meteo에서는 예보가 열립니다." },
+    { L"Updated", L"Оновлено", L"Обновлено", L"Aktualisiert", L"अपडेट", L"更新于", L"更新於", L"Actualizado", L"Mis à jour", L"Atualizado", L"Aggiornato", L"Zaktualizowano", L"Güncelleme", L"更新", L"업데이트" },
+    { L"Feels like", L"Відчувається як", L"Ощущается как", L"Gefühlt", L"महसूस", L"体感", L"體感", L"Sensación", L"Ressenti", L"Sensação", L"Percepita", L"Odczuwalna", L"Hissedilen", L"体感", L"체감" },
+    { L"Humidity", L"Вологість", L"Влажность", L"Feuchtigkeit", L"नमी", L"湿度", L"濕度", L"Humedad", L"Humidité", L"Umidade", L"Umidità", L"Wilgotność", L"Nem", L"湿度", L"습도" },
+    { L"Wind", L"Вітер", L"Ветер", L"Wind", L"हवा", L"风", L"風", L"Viento", L"Vent", L"Vento", L"Vento", L"Wiatr", L"Rüzgar", L"風", L"바람" },
+    { L"UV index", L"УФ-індекс", L"УФ-индекс", L"UV-Index", L"UV सूचकांक", L"紫外线指数", L"紫外線指數", L"Índice UV", L"Indice UV", L"Índice UV", L"Indice UV", L"Indeks UV", L"UV indeksi", L"UV 指数", L"자외선 지수" },
+    { L"Sunrise", L"Схід сонця", L"Восход", L"Sonnenaufgang", L"सूर्योदय", L"日出", L"日出", L"Amanecer", L"Lever du soleil", L"Nascer do sol", L"Alba", L"Wschód słońca", L"Gün doğumu", L"日の出", L"일출" },
+    { L"Sunset", L"Захід сонця", L"Закат", L"Sonnenuntergang", L"सूर्यास्त", L"日落", L"日落", L"Atardecer", L"Coucher du soleil", L"Pôr do sol", L"Tramonto", L"Zachód słońca", L"Gün batımı", L"日の入り", L"일몰" },
+    { L"Air quality", L"Якість повітря", L"Качество воздуха", L"Luftqualität", L"वायु गुणवत्ता", L"空气质量", L"空氣品質", L"Calidad del aire", L"Qualité de l'air", L"Qualidade do ar", L"Qualità dell'aria", L"Jakość powietrza", L"Hava kalitesi", L"大気質", L"대기질" },
+    { L"Next hours", L"Найближчі години", L"Ближайшие часы", L"Nächste Stunden", L"अगले घंटे", L"逐小时", L"逐小時", L"Próximas horas", L"Prochaines heures", L"Próximas horas", L"Prossime ore", L"Najbliższe godziny", L"Sonraki saatler", L"1 時間ごと", L"시간별" },
+    { L"Next days", L"Найближчі дні", L"Ближайшие дни", L"Nächste Tage", L"अगले दिन", L"未来几天", L"未來幾天", L"Próximos días", L"Prochains jours", L"Próximos dias", L"Prossimi giorni", L"Najbliższe dni", L"Sonraki günler", L"日ごと", L"일별" },
+    { L"Today", L"Сьогодні", L"Сегодня", L"Heute", L"आज", L"今天", L"今天", L"Hoy", L"Aujourd'hui", L"Hoje", L"Oggi", L"Dziś", L"Bugün", L"今日", L"오늘" },
+    { L"Weather data: Open-Meteo.com", L"Дані про погоду: Open-Meteo.com", L"Данные о погоде: Open-Meteo.com", L"Wetterdaten: Open-Meteo.com", L"मौसम डेटा: Open-Meteo.com", L"天气数据：Open-Meteo.com", L"天氣資料：Open-Meteo.com", L"Datos del tiempo: Open-Meteo.com", L"Données météo : Open-Meteo.com", L"Dados do clima: Open-Meteo.com", L"Dati meteo: Open-Meteo.com", L"Dane pogodowe: Open-Meteo.com", L"Hava durumu verisi: Open-Meteo.com", L"気象データ: Open-Meteo.com", L"날씨 데이터: Open-Meteo.com" },
+    { L"Getting the weather…", L"Отримую погоду…", L"Получаю погоду…", L"Wetter wird geladen…", L"मौसम लाया जा रहा है…", L"正在获取天气…", L"正在取得天氣…", L"Obteniendo el tiempo…", L"Récupération de la météo…", L"Obtendo o clima…", L"Recupero del meteo…", L"Pobieranie pogody…", L"Hava durumu alınıyor…", L"天気を取得しています…", L"날씨를 가져오는 중…" },
+    { L"Location not found", L"Місце не знайдено", L"Место не найдено", L"Ort nicht gefunden", L"स्थान नहीं मिला", L"找不到该位置", L"找不到該位置", L"No se encontró la ubicación", L"Lieu introuvable", L"Local não encontrado", L"Località non trovata", L"Nie znaleziono lokalizacji", L"Konum bulunamadı", L"場所が見つかりません", L"위치를 찾을 수 없음" },
+    { L"Can't reach Open-Meteo", L"Немає зв'язку з Open-Meteo", L"Нет связи с Open-Meteo", L"Open-Meteo nicht erreichbar", L"Open-Meteo से संपर्क नहीं हो पा रहा", L"无法连接 Open-Meteo", L"無法連線到 Open-Meteo", L"No se puede conectar con Open-Meteo", L"Impossible de joindre Open-Meteo", L"Não foi possível acessar o Open-Meteo", L"Impossibile raggiungere Open-Meteo", L"Brak połączenia z Open-Meteo", L"Open-Meteo'ya ulaşılamıyor", L"Open-Meteo に接続できません", L"Open-Meteo에 연결할 수 없음" },
+    { L"Type a city in the weather settings.", L"Укажіть місто в налаштуваннях погоди.", L"Укажите город в настройках погоды.", L"Gib in den Wettereinstellungen eine Stadt ein.", L"मौसम सेटिंग्स में कोई शहर लिखें।", L"请在天气设置中输入城市。", L"請在天氣設定中輸入城市。", L"Escribe una ciudad en los ajustes del tiempo.", L"Saisissez une ville dans les réglages météo.", L"Digite uma cidade nas configurações do clima.", L"Scrivi una città nelle impostazioni del meteo.", L"Wpisz miasto w ustawieniach pogody.", L"Hava durumu ayarlarına bir şehir yaz.", L"天気の設定で都市名を入力してください。", L"날씨 설정에서 도시를 입력하세요." },
+    { L"Good", L"Добра", L"Хорошее", L"Gut", L"अच्छी", L"优", L"良好", L"Buena", L"Bonne", L"Boa", L"Buona", L"Dobra", L"İyi", L"良好", L"좋음" },
+    { L"Moderate", L"Помірна", L"Умеренное", L"Mäßig", L"मध्यम", L"良", L"普通", L"Moderada", L"Moyenne", L"Moderada", L"Moderata", L"Umiarkowana", L"Orta", L"普通", L"보통" },
+    { L"Poor", L"Погана", L"Плохое", L"Schlecht", L"खराब", L"差", L"不佳", L"Mala", L"Mauvaise", L"Ruim", L"Scarsa", L"Zła", L"Kötü", L"悪い", L"나쁨" },
+    { L"Very poor", L"Дуже погана", L"Очень плохое", L"Sehr schlecht", L"बहुत खराब", L"很差", L"很差", L"Muy mala", L"Très mauvaise", L"Muito ruim", L"Molto scarsa", L"Bardzo zła", L"Çok kötü", L"非常に悪い", L"매우 나쁨" },
+    { L"Clear", L"Ясно", L"Ясно", L"Klar", L"साफ़", L"晴", L"晴", L"Despejado", L"Dégagé", L"Céu limpo", L"Sereno", L"Bezchmurnie", L"Açık", L"快晴", L"맑음" },
+    { L"Mostly clear", L"Переважно ясно", L"Преимущественно ясно", L"Überwiegend klar", L"ज़्यादातर साफ़", L"大部晴朗", L"大致晴朗", L"Mayormente despejado", L"Plutôt dégagé", L"Predominantemente limpo", L"Poco nuvoloso", L"Przeważnie bezchmurnie", L"Çoğunlukla açık", L"晴れ", L"대체로 맑음" },
+    { L"Partly cloudy", L"Мінлива хмарність", L"Переменная облачность", L"Teilweise bewölkt", L"आंशिक बादल", L"多云", L"局部多雲", L"Parcialmente nublado", L"Partiellement nuageux", L"Parcialmente nublado", L"Parzialmente nuvoloso", L"Częściowe zachmurzenie", L"Parçalı bulutlu", L"晴れ時々曇り", L"구름 조금" },
+    { L"Cloudy", L"Хмарно", L"Облачно", L"Bewölkt", L"बादल", L"阴", L"陰天", L"Nublado", L"Nuageux", L"Nublado", L"Nuvoloso", L"Pochmurno", L"Bulutlu", L"曇り", L"흐림" },
+    { L"Fog", L"Туман", L"Туман", L"Nebel", L"कोहरा", L"雾", L"霧", L"Niebla", L"Brouillard", L"Nevoeiro", L"Nebbia", L"Mgła", L"Sis", L"霧", L"안개" },
+    { L"Drizzle", L"Мряка", L"Морось", L"Nieselregen", L"बूंदाबांदी", L"毛毛雨", L"毛毛雨", L"Llovizna", L"Bruine", L"Garoa", L"Pioviggine", L"Mżawka", L"Çisenti", L"霧雨", L"이슬비" },
+    { L"Freezing rain", L"Крижаний дощ", L"Ледяной дождь", L"Gefrierender Regen", L"जमने वाली बारिश", L"冻雨", L"凍雨", L"Lluvia helada", L"Pluie verglaçante", L"Chuva congelante", L"Pioggia gelata", L"Marznący deszcz", L"Dondurucu yağmur", L"着氷性の雨", L"어는비" },
+    { L"Rain", L"Дощ", L"Дождь", L"Regen", L"बारिश", L"雨", L"雨", L"Lluvia", L"Pluie", L"Chuva", L"Pioggia", L"Deszcz", L"Yağmur", L"雨", L"비" },
+    { L"Heavy rain", L"Сильний дощ", L"Сильный дождь", L"Starker Regen", L"भारी बारिश", L"大雨", L"大雨", L"Lluvia intensa", L"Forte pluie", L"Chuva forte", L"Pioggia forte", L"Ulewa", L"Şiddetli yağmur", L"大雨", L"폭우" },
+    { L"Snow", L"Сніг", L"Снег", L"Schnee", L"बर्फ़", L"雪", L"雪", L"Nieve", L"Neige", L"Neve", L"Neve", L"Śnieg", L"Kar", L"雪", L"눈" },
+    { L"Showers", L"Зливи", L"Ливни", L"Schauer", L"बौछारें", L"阵雨", L"陣雨", L"Chubascos", L"Averses", L"Pancadas de chuva", L"Rovesci", L"Przelotne opady", L"Sağanak", L"にわか雨", L"소나기" },
+    { L"Snow showers", L"Короткочасний сніг", L"Кратковременный снег", L"Schneeschauer", L"बर्फ़ की बौछारें", L"阵雪", L"陣雪", L"Chubascos de nieve", L"Averses de neige", L"Pancadas de neve", L"Rovesci di neve", L"Przelotny śnieg", L"Kar sağanağı", L"にわか雪", L"소낙눈" },
+    { L"Thunderstorm", L"Гроза", L"Гроза", L"Gewitter", L"आंधी-तूफ़ान", L"雷暴", L"雷雨", L"Tormenta", L"Orage", L"Trovoada", L"Temporale", L"Burza", L"Gök gürültülü fırtına", L"雷雨", L"뇌우" },
     { L"Player offset", L"Зсув програвача", L"Смещение плеера", L"Player-Versatz", L"प्लेयर ऑफ़सेट", L"播放器偏移", L"播放器位移", L"Desplazamiento del reproductor", L"Décalage du lecteur", L"Deslocamento do player", L"Spostamento del player", L"Przesunięcie odtwarzacza", L"Oynatıcı kaydırma", L"プレーヤーのオフセット", L"플레이어 오프셋" },
     { L"Moves the player without resizing the taskbar.", L"Зсуває програвач, не змінюючи розміру панелі задач.", L"Сдвигает плеер, не меняя размер панели задач.", L"Verschiebt den Player, ohne die Taskleiste zu ändern.", L"टास्कबार का आकार बदले बिना प्लेयर खिसकाता है।", L"移动播放器而不改变任务栏大小。", L"移動播放器而不改變工作列大小。", L"Mueve el reproductor sin cambiar la barra.", L"Déplace le lecteur sans redimensionner la barre.", L"Move o player sem mudar o tamanho da barra.", L"Sposta il player senza ridimensionare la barra.", L"Przesuwa odtwarzacz bez zmiany rozmiaru paska.", L"Görev çubuğunu boyutlandırmadan oynatıcıyı kaydırır.", L"タスクバーの大きさを変えずにプレーヤーを動かします。", L"작업 표시줄 크기는 그대로 두고 플레이어를 옮깁니다." },
     { L"Player thickness (px, 0 = fit taskbar)", L"Товщина програвача (px, 0 = за панеллю)", L"Толщина плеера (px, 0 = по панели)", L"Player-Dicke (px, 0 = Taskleiste)", L"प्लेयर मोटाई (px, 0 = टास्कबार)", L"播放器厚度 (px, 0 = 跟随任务栏)", L"播放器厚度 (px, 0 = 跟隨工作列)", L"Grosor del reproductor (px, 0 = ajustar a la barra)", L"Épaisseur du lecteur (px, 0 = adapter à la barre)", L"Espessura do player (px, 0 = ajustar à barra)", L"Spessore del player (px, 0 = adatta alla barra)", L"Grubość odtwarzacza (px, 0 = dopasuj do paska)", L"Oynatıcı kalınlığı (px, 0 = görev çubuğuna sığdır)", L"プレーヤーの厚さ (px、0 = タスクバーに合わせる)", L"플레이어 두께 (px, 0 = 작업 표시줄에 맞춤)" },
@@ -27450,7 +28151,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Letters fade in and out at the edges instead of being cut off.", L"Літери плавно з'являються і зникають біля країв, а не обрізаються.", L"Буквы плавно появляются и исчезают у краёв, а не обрезаются.", L"Buchstaben werden an den Rändern ein- und ausgeblendet statt abgeschnitten.", L"अक्षर किनारों पर कटने के बजाय धीरे से आते-जाते हैं।", L"文字在边缘渐入渐出，而不是被截断。", L"文字在邊緣漸入漸出，而不是被截斷。", L"Las letras aparecen y desaparecen suavemente en los bordes en vez de cortarse.", L"Les lettres apparaissent et disparaissent en fondu aux bords au lieu d'être coupées.", L"As letras surgem e somem suavemente nas bordas em vez de serem cortadas.", L"Le lettere sfumano ai bordi invece di essere tagliate.", L"Litery płynnie pojawiają się i znikają przy krawędziach zamiast być ucinane.", L"Harfler kenarlarda kesilmek yerine yavaşça belirip kaybolur.", L"文字は端で切れずに、ふわっと出入りします。", L"글자가 가장자리에서 잘리지 않고 부드럽게 나타나고 사라집니다." },
     { L"Fade width (px)", L"Ширина згасання (пкс)", L"Ширина затухания (пкс)", L"Ausblendbreite (px)", L"फ़ेड की चौड़ाई (px)", L"渐隐宽度 (px)", L"漸隱寬度 (px)", L"Ancho del difuminado (px)", L"Largeur du fondu (px)", L"Largura do esmaecimento (px)", L"Larghezza sfumatura (px)", L"Szerokość wygaszania (px)", L"Solma genişliği (px)", L"フェードの幅 (px)", L"흐림 너비 (px)" },
     { L"Show weather", L"Показувати погоду", L"Показывать погоду", L"Wetter anzeigen", L"मौसम दिखाएँ", L"显示天气", L"顯示天氣", L"Mostrar el tiempo", L"Afficher la météo", L"Mostrar o clima", L"Mostra il meteo", L"Pokaż pogodę", L"Hava durumunu göster", L"天気を表示", L"날씨 표시" },
-    { L"The weather from the Widgets button, placed anywhere. Click it to open Widgets.", L"Погода з кнопки віджетів, будь-де на панелі. Клацніть, щоб відкрити віджети.", L"Погода с кнопки виджетов, в любом месте. Щёлкните, чтобы открыть виджеты.", L"Das Wetter aus der Widgets-Schaltfläche, frei platzierbar. Klick öffnet die Widgets.", L"विजेट्स बटन का मौसम, कहीं भी। क्लिक करने पर विजेट्स खुलते हैं।", L"来自小组件按钮的天气，可放在任意位置。点击打开小组件。", L"來自小工具按鈕的天氣，可放在任何位置。按一下開啟小工具。", L"El tiempo del botón de Widgets, donde quieras. Haz clic para abrir Widgets.", L"La météo du bouton Widgets, où vous voulez. Cliquez pour ouvrir les Widgets.", L"O clima do botão de Widgets, onde quiser. Clique para abrir os Widgets.", L"Il meteo del pulsante Widget, dove vuoi. Fai clic per aprire i Widget.", L"Pogoda z przycisku widżetów, w dowolnym miejscu. Kliknij, aby otworzyć widżety.", L"Pencere Öğeleri düğmesindeki hava durumu, istediğin yerde. Tıklayınca Pencere Öğeleri açılır.", L"ウィジェット ボタンの天気を好きな場所に。クリックでウィジェットを開きます。", L"위젯 버튼의 날씨를 원하는 곳에. 클릭하면 위젯이 열립니다." },
     { L"Show the condition", L"Показувати опис", L"Показывать описание", L"Wetterlage anzeigen", L"हालत दिखाएँ", L"显示天气状况", L"顯示天氣狀況", L"Mostrar el estado", L"Afficher la condition", L"Mostrar a condição", L"Mostra le condizioni", L"Pokaż opis", L"Durumu göster", L"天気の状態を表示", L"날씨 상태 표시" },
     { L"Frame rate", L"Частота кадрів", L"Частота кадров", L"Bildrate", L"फ़्रेम दर", L"帧率", L"畫面更新率", L"Fotogramas por segundo", L"Fréquence d'images", L"Taxa de quadros", L"Frequenza fotogrammi", L"Liczba klatek", L"Kare hızı", L"フレームレート", L"프레임 속도" },
     { L"Lower rates use less CPU and GPU.", L"Нижча частота менше навантажує процесор і відеокарту.", L"Меньшая частота меньше нагружает процессор и видеокарту.", L"Niedrigere Raten brauchen weniger CPU und GPU.", L"कम दर पर CPU और GPU कम खर्च होते हैं।", L"帧率越低，占用的 CPU 和 GPU 越少。", L"更新率越低，使用的 CPU 和 GPU 越少。", L"Con menos fotogramas se usa menos CPU y GPU.", L"Une fréquence plus basse utilise moins de CPU et de GPU.", L"Taxas menores usam menos CPU e GPU.", L"Frequenze più basse usano meno CPU e GPU.", L"Mniej klatek to mniejsze użycie CPU i GPU.", L"Düşük hız daha az CPU ve GPU kullanır.", L"低くするほど CPU と GPU の使用が減ります。", L"낮을수록 CPU와 GPU를 덜 씁니다." },
@@ -28434,6 +29134,11 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.LyricsSetting.lyricsWidth", 6741, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsMargin", 6747, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsShift", 6748, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.WeatherSetting.weatherSource", 6749, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
+    { L"MainSettings.WeatherSetting.weatherLocation", 6750, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
+    { L"MainSettings.WeatherSetting.weatherLocation", 6750, false, L"MainSettings.WeatherSetting.weatherSource", L"openmeteo" },
+    { L"MainSettings.WeatherSetting.weatherUnits", 6751, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
+    { L"MainSettings.WeatherSetting.weatherUnits", 6751, false, L"MainSettings.WeatherSetting.weatherSource", L"openmeteo" },
     { L"MainSettings.LyricsSetting.lyricsRoll", 6743, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsHideWhenNone", 6744, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"AppearanceSettings.LyricsTextStyleSettings.lyricsFontFamily", 6745, false, L"AppearanceSettings.LyricsTextStyleSettings.lyricsFont", L"custom" },

@@ -4,6 +4,8 @@
 
 ### Weather
 
+- **Weather from Open-Meteo.** "Weather source" (Custom widgets, Weather): Windows' Widgets button as before, or Open-Meteo (open-meteo.com, free, no account) for the city or coordinates in "Location". It works with Widgets turned off, or when the Widgets button shows news, and fetches every 20 minutes; only the location is sent. Units follow Windows' region, or pick Celsius or Fahrenheit.
+- **Forecast on click.** With Open-Meteo, clicking the weather opens a forecast: the place and when it was updated, the temperature with feels like, high and low, then humidity, wind, UV index, sunrise, sunset and air quality (US AQI, PM2.5, PM10, ozone, NO2), the next 8 hours, and the next 6 days with each day's range on the week's scale. When there's no weather yet, the part shows a dash and the forecast says why (no city typed, location not found, can't reach Open-Meteo).
 - **Icon only.** "What it shows" for the weather part: icon, temperature and condition; icon and temperature; or just the icon, with the rest when you hover it.
 - **Weather part.** Settings, Custom widgets: the icon, temperature and condition from the Windows Widgets button as a part of its own, placed anywhere like the other parts, on any monitor, with its own background. Click it to open Widgets. It reads what the Widgets button shows, so nothing goes online; Widgets has to be on in Windows, and the Custom widgets page has an Open Windows Settings button when it isn't (the mod never changes that Windows setting itself). On a vertical taskbar the icon sits on top and the text turns like the player's.
 - **Weather only when nothing plays.** The weather part hides while music plays and comes back when it stops.

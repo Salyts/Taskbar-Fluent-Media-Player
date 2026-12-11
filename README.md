@@ -91,7 +91,8 @@ Updating from an older version? Your settings are copied over the first time it 
 <details>
 <summary><b>Weather</b></summary>
 
-- The weather from Windows' Widgets button (icon, temperature, condition, or just the icon) as a part of its own, anywhere on the taskbar. Click it to open Widgets. Nothing goes online.
+- The weather (icon, temperature, condition, or just the icon) as a part of its own, anywhere on the taskbar.
+- From Windows' Widgets button (nothing goes online; a click opens Widgets), or from [Open-Meteo](https://open-meteo.com) for a city you type, which works with Widgets off. With Open-Meteo a click shows a forecast: feels like, high and low, humidity, wind, UV, sunrise and sunset, air quality, the next hours and the next days.
 - Show it only when nothing plays, or let it take the player's place until music plays again.
 
 </details>
@@ -242,7 +243,10 @@ Smart App Control blocks the files Windhawk builds for its mods. That comes from
 
 ## Privacy
 
-The mod works on your PC. The one time it goes online is for lyrics: it asks [lrclib.net](https://lrclib.net), a free lyrics site, for the song's lyrics and sends only the song's title and artist (in a browser, the tab's media title), in up to three lookups per song, and only while lyrics are shown. Turn off **Get lyrics from LRCLIB** and it never does. The weather part reads Windows' own Widgets button, so nothing goes online for it.
+The mod works on your PC. It goes online only for these two, and only when you turn them on:
+
+- **Lyrics:** it asks [lrclib.net](https://lrclib.net), a free lyrics site, for the song's lyrics and sends only the song's title and artist (in a browser, the tab's media title), in up to three lookups per song, and only while lyrics are shown. Turn off **Get lyrics from LRCLIB** and it never does.
+- **Weather from Open-Meteo:** with **Weather source** set to Open-Meteo, it sends the location you typed to [open-meteo.com](https://open-meteo.com) (the city name once, to find it, then its coordinates every 20 minutes) and gets the weather and air quality back. Weather data by Open-Meteo.com, under CC BY 4.0. With the Widgets button as the source (the default), the weather part reads Windows' own button and nothing goes online for it.
 
 ## Changelog
 
