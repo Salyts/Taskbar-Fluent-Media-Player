@@ -22635,6 +22635,7 @@ static void ShowWeatherFlyout(FrameworkElement const& anchor) {
     try {
         Flyout fly;
         fly.Content(BuildWeatherForecastPanel(f, problem, IsSystemLightTheme()));
+        fly.ShouldConstrainToRootBounds(false);   // above the taskbar's own strip, not cut off inside it
         fly.Placement(IsSidebarMode() ? Controls::Primitives::FlyoutPlacementMode::Auto : Controls::Primitives::FlyoutPlacementMode::Top);
         fly.ShowAt(anchor);
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
