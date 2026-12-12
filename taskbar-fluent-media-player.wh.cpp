@@ -784,6 +784,20 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       - shuffle: Toggle Shuffle
       - repeat: Toggle Repeat
       - switch_sessions: Switch Sessions
+    - mediaButtonsWhenHidden: [none]
+      #! $showIf: {showMediaButtons: true, hideUnsupportedButtons: true}
+      $name: Buttons shown when unsupported are hidden
+      $description: With "Hide unsupported buttons" on, while the app can't do something a button above does (a video in a browser can't skip tracks), these buttons show instead, in this order. Nothing picked keeps the buttons above.
+      $options:
+      - none: Nothing
+      - prev: Previous Track
+      - play: Play/Pause
+      - next: Next Track
+      - rewind: Rewind 5s
+      - forward: Forward 5s
+      - shuffle: Toggle Shuffle
+      - repeat: Toggle Repeat
+      - switch_sessions: Switch Sessions
     - mediaButtonsMargin: "2 2"
       #! $showIf: {showMediaButtons: true, settingsView: full}
       $name: Media buttons margin (left right)
@@ -3769,6 +3783,7 @@ struct MediaButtonConfig {
 };
 
 static std::vector<MediaButtonConfig> g_mediaButtons;
+static std::vector<MediaButtonConfig> g_mediaButtonsWhenHidden;   // shown instead while unsupported ones hide
 static std::mutex g_mediaButtonsMutex;
 
 static std::wstring MapFontName(const std::wstring& key) {
@@ -3967,6 +3982,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SStr(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundCornerRadius", L"10%"),
     SStr(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundHoverEffect", L"auto"),
     SList(L"MainSettings.MediaButtonsSettings.mediaButtons"),
+    SList(L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden"),
     SStr(L"MainSettings.MediaButtonsSettings.mediaButtonsMargin", L"2 2"),
     SInt(L"MainSettings.MediaButtonsSettings.buttonSize", 16, 48, &ModSettings::buttonSize),
     SBool(L"MainSettings.MediaButtonsSettings.hideUnsupportedButtons", &ModSettings::hideUnsupportedButtons),
@@ -4711,26 +4727,28 @@ COLD_UNOPTIMIZED static void LoadSettings() {
 
     try {
         std::lock_guard<std::mutex> lock(g_mediaButtonsMutex);
-        g_mediaButtons.clear();
-        std::set<MediaButtonType> seen;
-
-        std::vector<std::wstring> keywords;
-        if (HasOverridePrefix(L"MainSettings.MediaButtonsSettings.mediaButtons.__item.")) {
-            // The order arranged in the settings window.
-            std::vector<std::wstring> all;
-            for (const auto& def : g_mediaButtonDefinitions) all.push_back(def.keyword);
-            keywords = CheckedInOrder(L"MainSettings.MediaButtonsSettings.mediaButtons", all, OverrideStr);
-        } else {
-            keywords = WindhawkList(L"MainSettings.MediaButtonsSettings.mediaButtons[%d]", 10);
-        }
-        for (const auto& kw : keywords) {
-            for (const auto& def : g_mediaButtonDefinitions) {
-                if (def.keyword == kw && seen.insert(def.type).second) {
-                    g_mediaButtons.push_back({def.type, def.cmd});
-                    break;
-                }
+        auto readList = [&](const std::wstring& base) {
+            std::vector<std::wstring> keywords;
+            if (HasOverridePrefix(base + L".__item.")) {
+                // The order arranged in the settings window.
+                std::vector<std::wstring> all;
+                for (const auto& def : g_mediaButtonDefinitions) all.push_back(def.keyword);
+                keywords = CheckedInOrder(base, all, OverrideStr);
+            } else {
+                keywords = WindhawkList((base + L"[%d]").c_str(), 10);
             }
-        }
+            std::vector<MediaButtonConfig> out;
+            std::set<MediaButtonType> seen;
+            for (const auto& kw : keywords)
+                for (const auto& def : g_mediaButtonDefinitions)
+                    if (def.keyword == kw && seen.insert(def.type).second) {
+                        out.push_back({def.type, def.cmd});
+                        break;
+                    }
+            return out;
+        };
+        g_mediaButtons = readList(L"MainSettings.MediaButtonsSettings.mediaButtons");
+        g_mediaButtonsWhenHidden = readList(L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden");
 
         if (g_mediaButtons.empty()) {
             Wh_Log(L"LoadSettings: No media buttons configured, showing none");
@@ -13296,6 +13314,14 @@ COLD_UNOPTIMIZED static StackPanel BuildButtonsContainer() {
         };
     }
 
+    const size_t firstListCount = currentButtons.size();
+    try {
+        std::lock_guard<std::mutex> lock(g_mediaButtonsMutex);
+        for (const auto& b : g_mediaButtonsWhenHidden)
+            if (std::none_of(currentButtons.begin(), currentButtons.end(), [&](const MediaButtonConfig& c) { return c.type == b.type; }))
+                currentButtons.push_back(b);
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+
     bool hasButtons = !currentButtons.empty();
     if (hasButtons) {
         try {
@@ -13348,6 +13374,7 @@ COLD_UNOPTIMIZED static StackPanel BuildButtonsContainer() {
                     continue;
             }
 
+            if (i >= firstListCount) btn.Visibility(Visibility::Collapsed);   // until the second list is in use
             ctrlPanel.Children().Append(btn);
         } catch (const winrt::hresult_error& e) {
             Wh_Log(L"CreatePlayerGrid: WinRT exception creating button %zu: 0x%08X", i, static_cast<uint32_t>(e.code()));
@@ -18797,14 +18824,73 @@ static void RefreshTrackText(const PlayerSnapshot& m) {
 }
 
 // A button the current app can't act on (no previous track, no seeking, ...)
-// is disabled, and hidden too when "Hide unsupported buttons" is on.
-static void ApplyButtonSupport(Button const& btn, bool supported) {
+// is disabled, and hidden too when "Hide unsupported buttons" is on. One the
+// list in use doesn't have is hidden.
+static void ApplyButtonSupport(Button const& btn, bool supported, bool listed = true) {
     btn.IsEnabled(supported);
-    if (g_settings.hideUnsupportedButtons) {
-        btn.Visibility(supported ? Visibility::Visible : Visibility::Collapsed);
-    } else {
-        btn.Visibility(Visibility::Visible);
+    btn.Visibility(listed && (supported || !g_settings.hideUnsupportedButtons) ? Visibility::Visible : Visibility::Collapsed);
+}
+
+static bool ButtonCanAct(MediaButtonType t, const PlayerSnapshot& m) {
+    switch (t) {
+        case MediaButtonType::Previous:       return m.canSkipPrevious;
+        case MediaButtonType::Next:           return m.canSkipNext;
+        case MediaButtonType::Rewind5s:
+        case MediaButtonType::Forward5s:      return m.canSeek;
+        case MediaButtonType::Shuffle:        return m.canShuffle;
+        case MediaButtonType::Repeat:         return m.canRepeat;
+        case MediaButtonType::SwitchSessions: return g_sessionCount.load() > 1;
+        default:                              return true;
     }
+}
+
+static const wchar_t* MediaButtonName(MediaButtonType t) {
+    switch (t) {
+        case MediaButtonType::Previous:       return PREV_BTN_NAME;
+        case MediaButtonType::PlayPause:      return PLAY_BTN_NAME;
+        case MediaButtonType::Next:           return NEXT_BTN_NAME;
+        case MediaButtonType::Rewind5s:       return REWIND_BTN_NAME;
+        case MediaButtonType::Forward5s:      return FORWARD_BTN_NAME;
+        case MediaButtonType::Shuffle:        return SHUFFLE_BTN_NAME;
+        case MediaButtonType::Repeat:         return REPEAT_BTN_NAME;
+        case MediaButtonType::SwitchSessions: return SWITCH_SESSIONS_BTN_NAME;
+    }
+    return L"";
+}
+
+// The buttons that show: "Buttons shown", or, with "Hide unsupported buttons"
+// on and one of those the app can't use right now, "Buttons shown when
+// unsupported are hidden" when it has any. That list's buttons go first, in
+// its order (the player has each button once).
+static std::vector<MediaButtonType> ShownMediaButtons(const PlayerSnapshot& m) {
+    std::vector<MediaButtonConfig> first, second;
+    {
+        std::lock_guard<std::mutex> lock(g_mediaButtonsMutex);
+        first = g_mediaButtons;
+        second = g_mediaButtonsWhenHidden;
+    }
+    const bool useSecond = g_settings.hideUnsupportedButtons && !second.empty() &&
+        std::any_of(first.begin(), first.end(), [&](const MediaButtonConfig& c) { return !ButtonCanAct(c.type, m); });
+    std::vector<MediaButtonType> shown;
+    for (const auto& c : useSecond ? second : first) shown.push_back(c.type);
+    if (second.empty()) return shown;   // one order only: nothing to move
+    std::vector<MediaButtonType> order = shown;
+    for (const auto& c : first) if (std::find(order.begin(), order.end(), c.type) == order.end()) order.push_back(c.type);
+    for (const auto& c : second) if (std::find(order.begin(), order.end(), c.type) == order.end()) order.push_back(c.type);
+    try {
+        uint32_t want = 0;
+        for (auto t : order) {
+            auto fe = FindMediaChild(MediaButtonName(t));
+            if (!fe) continue;
+            auto panel = fe.Parent().try_as<Panel>();
+            uint32_t at = 0;
+            if (panel && panel.Children().IndexOf(fe, at)) {
+                if (at != want) panel.Children().Move(at, want);
+                want++;
+            }
+        }
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    return shown;
 }
 
 // Glyphs, colors and enabled state of the media buttons.
@@ -18812,10 +18898,13 @@ static void RefreshMediaButtons(const PlayerSnapshot& m) {
     const bool isPlaying       = m.isPlaying;
     const bool canSkipPrevious = m.canSkipPrevious, canSkipNext = m.canSkipNext;
     const bool canShuffle      = m.canShuffle, canRepeat = m.canRepeat, canSeek = m.canSeek;
+    const std::vector<MediaButtonType> shown = ShownMediaButtons(m);
+    auto listed = [&shown](MediaButtonType t) { return std::find(shown.begin(), shown.end(), t) != shown.end(); };
 
     if (auto fe = FindMediaChild(PLAY_BTN_NAME))
         if (auto btn = fe.try_as<Button>())
             try {
+                btn.Visibility(listed(MediaButtonType::PlayPause) ? Visibility::Visible : Visibility::Collapsed);
                 if (auto ct = btn.Content().try_as<TextBlock>()) {
                     const wchar_t* glyph = GetGlyph(MediaCommand::PlayPause, isPlaying);
                     ct.Text(winrt::hstring(glyph));
@@ -18827,7 +18916,7 @@ static void RefreshMediaButtons(const PlayerSnapshot& m) {
         if (auto btn = fe.try_as<Button>())
             try {
                 bool supported = canSkipPrevious;
-                ApplyButtonSupport(btn, supported);
+                ApplyButtonSupport(btn, supported, listed(MediaButtonType::Previous));
                 if (auto ct = btn.Content().try_as<TextBlock>()) {
                     const wchar_t* glyph = GetGlyph(MediaCommand::Previous);
                     ct.Text(winrt::hstring(glyph));
@@ -18845,7 +18934,7 @@ static void RefreshMediaButtons(const PlayerSnapshot& m) {
         if (auto btn = fe.try_as<Button>())
             try {
                 bool supported = canSkipNext;
-                ApplyButtonSupport(btn, supported);
+                ApplyButtonSupport(btn, supported, listed(MediaButtonType::Next));
                 if (auto ct = btn.Content().try_as<TextBlock>()) {
                     const wchar_t* glyph = GetGlyph(MediaCommand::Next);
                     ct.Text(winrt::hstring(glyph));
@@ -18858,7 +18947,7 @@ static void RefreshMediaButtons(const PlayerSnapshot& m) {
         if (auto btn = fe.try_as<Button>())
             try {
                 bool supported = canSeek;
-                ApplyButtonSupport(btn, supported);
+                ApplyButtonSupport(btn, supported, listed(MediaButtonType::Rewind5s));
                 if (auto ct = btn.Content().try_as<TextBlock>()) {
                     const wchar_t* glyph = GetGlyph(MediaCommand::Rewind5s);
                     ct.Text(winrt::hstring(glyph));
@@ -18871,7 +18960,7 @@ static void RefreshMediaButtons(const PlayerSnapshot& m) {
         if (auto btn = fe.try_as<Button>())
             try {
                 bool supported = canSeek;
-                ApplyButtonSupport(btn, supported);
+                ApplyButtonSupport(btn, supported, listed(MediaButtonType::Forward5s));
                 if (auto ct = btn.Content().try_as<TextBlock>()) {
                     const wchar_t* glyph = GetGlyph(MediaCommand::Forward5s);
                     ct.Text(winrt::hstring(glyph));
@@ -18884,7 +18973,7 @@ static void RefreshMediaButtons(const PlayerSnapshot& m) {
         if (auto btn = fe.try_as<Button>())
             try {
                 bool supported = canShuffle;
-                ApplyButtonSupport(btn, supported);
+                ApplyButtonSupport(btn, supported, listed(MediaButtonType::Shuffle));
                 if (auto ct = btn.Content().try_as<TextBlock>()) {
                     bool isEnabled = g_shuffleEnabled.load();
                     const wchar_t* glyph = L"";
@@ -18902,7 +18991,7 @@ static void RefreshMediaButtons(const PlayerSnapshot& m) {
         if (auto btn = fe.try_as<Button>())
             try {
                 bool supported = canRepeat;
-                ApplyButtonSupport(btn, supported);
+                ApplyButtonSupport(btn, supported, listed(MediaButtonType::Repeat));
                 if (auto ct = btn.Content().try_as<TextBlock>()) {
                     RepeatMode mode = g_repeatMode.load();
                     const wchar_t* glyph;
@@ -18931,7 +19020,7 @@ static void RefreshMediaButtons(const PlayerSnapshot& m) {
         if (auto btn = fe.try_as<Button>())
             try {
                 bool supported = g_sessionCount.load() > 1;
-                ApplyButtonSupport(btn, supported);
+                ApplyButtonSupport(btn, supported, listed(MediaButtonType::SwitchSessions));
                 if (auto ct = btn.Content().try_as<TextBlock>()) {
                     ct.Opacity(supported ? 1.0 : 0.35);
                     ct.Foreground(ButtonBrush());
@@ -26280,10 +26369,9 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         SettingCard buttons;
         buttons.rows.push_back(RowPair(L"Margin", L"MainSettings.MediaButtonsSettings.mediaButtonsMargin", L"2 2"));
         buttons.rows.push_back(RowSlider(L"Button size", L"MainSettings.MediaButtonsSettings.buttonSize", L"28", 16, 48));
-        buttons.rows.push_back(RowBool(L"Hide unsupported buttons", L"MainSettings.MediaButtonsSettings.hideUnsupportedButtons"));
+        buttons.rows.push_back(WithDesc(RowBool(L"Hide unsupported buttons", L"MainSettings.MediaButtonsSettings.hideUnsupportedButtons"),
+                                        L"Buttons the app can't use right now go away instead of graying out. Buttons picked under \"Buttons shown when unsupported are hidden\" show instead while that lasts."));
 
-        SettingCard picker;
-        picker.title = L"Buttons shown";
         struct { const wchar_t* kw; const wchar_t* label; } mediaBtnLabels[] = {
             {L"prev", L"Previous Track"}, {L"play", L"Play/Pause"}, {L"next", L"Next Track"},
             {L"rewind", L"Rewind 5s"}, {L"forward", L"Forward 5s"}, {L"shuffle", L"Toggle Shuffle"},
@@ -26295,24 +26383,27 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         };
         std::vector<std::wstring> allMediaBtnKeywords;
         for (auto& mb : mediaBtnLabels) allMediaBtnKeywords.push_back(mb.kw);
-        static const std::wstring MEDIA_BUTTON_ORDER_KEY = L"MainSettings.MediaButtonsSettings.mediaButtons.__order";
-        if (GetSettingOverride(MEDIA_BUTTON_ORDER_KEY, L"").empty()) {
-            std::vector<std::wstring> realMediaBtns;
-            for (int i = 0; i < 10; i++) {
-                PCWSTR p = Wh_GetStringSetting(L"MainSettings.MediaButtonsSettings.mediaButtons[%d]", i);
-                bool empty = !p || !*p;
-                std::wstring s = p ? p : L"";
-                Wh_FreeStringSetting(p);
-                if (empty) break;
-                realMediaBtns.push_back(s);
+        // A list of buttons to switch on and drag into order.
+        auto buttonPicker = [&](const std::wstring& base, const wchar_t* title) {
+            SettingCard card;
+            card.title = title;
+            const std::wstring orderKey = base + L".__order";
+            const std::wstring fmt = base + L"[%d]";
+            if (GetSettingOverride(orderKey, L"").empty()) {
+                std::vector<std::wstring> real = WindhawkList(fmt.c_str(), 10);
+                std::erase_if(real, [&](const std::wstring& kw) {
+                    return std::find(allMediaBtnKeywords.begin(), allMediaBtnKeywords.end(), kw) == allMediaBtnKeywords.end();
+                });
+                if (!real.empty()) SeedSettingOverride(orderKey, JoinCommaList(real));
             }
-            if (!realMediaBtns.empty()) SeedSettingOverride(MEDIA_BUTTON_ORDER_KEY, JoinCommaList(realMediaBtns));
-        }
-        for (auto& kw : GetChecklistOrder(MEDIA_BUTTON_ORDER_KEY, allMediaBtnKeywords)) {
-            std::wstring key = L"MainSettings.MediaButtonsSettings.mediaButtons.__item." + kw;
-            bool on = RawFetchIndexedListContains(L"MainSettings.MediaButtonsSettings.mediaButtons[%d]", 10, kw);
-            picker.rows.push_back(RowChecklistItemOrdered(mediaBtnLabelFor(kw), key, on, kw, MEDIA_BUTTON_ORDER_KEY));
-        }
+            for (auto& kw : GetChecklistOrder(orderKey, allMediaBtnKeywords)) {
+                const bool on = RawFetchIndexedListContains(fmt.c_str(), 10, kw);
+                card.rows.push_back(RowChecklistItemOrdered(mediaBtnLabelFor(kw), base + L".__item." + kw, on, kw, orderKey));
+            }
+            return card;
+        };
+        SettingCard picker = buttonPicker(L"MainSettings.MediaButtonsSettings.mediaButtons", L"Buttons shown");
+        SettingCard pickerWhenHidden = buttonPicker(L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden", L"Buttons shown when unsupported are hidden");
 
         SettingCard style;
         style.title = L"Buttons style";
@@ -26334,7 +26425,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             WithDesc(RowBool(L"Stack buttons vertically", L"MainSettings.PlayerSetting.sidebarStackButtons"),
                      L"Stacks the buttons so they fit the strip."),
         };
-        cats.push_back(SettingCategory{ L"Buttons", L"\uE8FC", { buttons, picker, style, sidebarButtonsCard } });
+        cats.push_back(SettingCategory{ L"Buttons", L"\uE8FC", { buttons, picker, pickerWhenHidden, style, sidebarButtonsCard } });
         cats.back().enabledRow = RowBool(L"Show buttons", L"MainSettings.MediaButtonsSettings.showMediaButtons");
     }
 
@@ -27083,10 +27174,10 @@ COLD_UNOPTIMIZED static std::wstring BuildSettingsExportYaml() {
                 ? CheckedInOrder(key, all, GetSettingOverride) : WindhawkList(fmt, max);
             for (const auto& kw : items) Ln(indent + 2, L"- " + kw);
         };
-        if (key == L"MainSettings.MediaButtonsSettings.mediaButtons") {
+        if (key == L"MainSettings.MediaButtonsSettings.mediaButtons" || key == L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden") {
             std::vector<std::wstring> all;
             for (const auto& def : g_mediaButtonDefinitions) all.push_back(def.keyword);
-            checklist(all, L"MainSettings.MediaButtonsSettings.mediaButtons[%d]", 10);
+            checklist(all, (key + L"[%d]").c_str(), 10);
         } else if (key == L"ContextMenuSettings.contextMenuItems") {
             checklist({ std::begin(CONTEXT_MENU_KEYWORDS), std::end(CONTEXT_MENU_KEYWORDS) },
                       L"ContextMenuSettings.contextMenuItems[%d]", 20);
@@ -27385,6 +27476,7 @@ static SettingsMap WindhawkSettingsSnapshot(int* clickLines = nullptr, int* whee
     std::vector<std::wstring> buttons;
     for (const auto& def : g_mediaButtonDefinitions) buttons.push_back(def.keyword);
     checklist(L"MainSettings.MediaButtonsSettings.mediaButtons[%d]", 10, L"MainSettings.MediaButtonsSettings.mediaButtons", buttons, false);
+    checklist(L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden[%d]", 10, L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden", buttons, false);
     checklist(L"ContextMenuSettings.contextMenuItems[%d]", 20, L"ContextMenuSettings.contextMenuItems",
               std::vector<std::wstring>(std::begin(CONTEXT_MENU_KEYWORDS), std::end(CONTEXT_MENU_KEYWORDS)), true);
     // Action lists: "<list>[i].object/click/action", then an empty line where they end.
@@ -27849,6 +27941,8 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Showers", L"Зливи", L"Ливни", L"Schauer", L"बौछारें", L"阵雨", L"陣雨", L"Chubascos", L"Averses", L"Pancadas de chuva", L"Rovesci", L"Przelotne opady", L"Sağanak", L"にわか雨", L"소나기" },
     { L"Snow showers", L"Короткочасний сніг", L"Кратковременный снег", L"Schneeschauer", L"बर्फ़ की बौछारें", L"阵雪", L"陣雪", L"Chubascos de nieve", L"Averses de neige", L"Pancadas de neve", L"Rovesci di neve", L"Przelotny śnieg", L"Kar sağanağı", L"にわか雪", L"소낙눈" },
     { L"Thunderstorm", L"Гроза", L"Гроза", L"Gewitter", L"आंधी-तूफ़ान", L"雷暴", L"雷雨", L"Tormenta", L"Orage", L"Trovoada", L"Temporale", L"Burza", L"Gök gürültülü fırtına", L"雷雨", L"뇌우" },
+    { L"Buttons shown when unsupported are hidden", L"Кнопки, коли непідтримувані приховано", L"Кнопки, когда неподдерживаемые скрыты", L"Tasten, wenn nicht unterstützte ausgeblendet sind", L"असमर्थित छिपे होने पर दिखने वाले बटन", L"隐藏不支持的按钮时显示的按钮", L"隱藏不支援的按鈕時顯示的按鈕", L"Botones cuando se ocultan los no compatibles", L"Boutons quand ceux non pris en charge sont masqués", L"Botões quando os não compatíveis ficam ocultos", L"Pulsanti quando quelli non supportati sono nascosti", L"Przyciski, gdy nieobsługiwane są ukryte", L"Desteklenmeyenler gizlenince gösterilen düğmeler", L"非対応のボタンを隠したときのボタン", L"지원되지 않는 버튼을 숨겼을 때의 버튼" },
+    { L"Buttons the app can't use right now go away instead of graying out. Buttons picked under \"Buttons shown when unsupported are hidden\" show instead while that lasts.", L"Кнопки, якими застосунок зараз не може скористатися, зникають, а не сіріють. Поки так, замість них показуються кнопки, вибрані в «Кнопки, коли непідтримувані приховано».", L"Кнопки, которыми приложение сейчас не может воспользоваться, исчезают, а не сереют. Пока так, вместо них показываются кнопки, выбранные в «Кнопки, когда неподдерживаемые скрыты».", L"Tasten, die die App gerade nicht nutzen kann, verschwinden statt grau zu werden. Solange das so ist, erscheinen stattdessen die unter „Tasten, wenn nicht unterstützte ausgeblendet sind“ gewählten.", L"जिन बटनों का ऐप अभी उपयोग नहीं कर सकता, वे धूसर होने के बजाय छिप जाते हैं। तब तक \"असमर्थित छिपे होने पर दिखने वाले बटन\" में चुने गए बटन दिखते हैं।", L"应用当前无法使用的按钮会隐藏而不是变灰。在此期间，改为显示“隐藏不支持的按钮时显示的按钮”中选择的按钮。", L"應用程式目前無法使用的按鈕會隱藏而不是變灰。在此期間，改為顯示「隱藏不支援的按鈕時顯示的按鈕」中選擇的按鈕。", L"Los botones que la app no puede usar ahora desaparecen en vez de atenuarse. Mientras tanto, se muestran los elegidos en «Botones cuando se ocultan los no compatibles».", L"Les boutons que l'app ne peut pas utiliser pour l'instant disparaissent au lieu de griser. Pendant ce temps, ceux choisis dans « Boutons quand ceux non pris en charge sont masqués » s'affichent à la place.", L"Os botões que o app não pode usar agora somem em vez de ficarem cinza. Enquanto isso, aparecem os escolhidos em \"Botões quando os não compatíveis ficam ocultos\".", L"I pulsanti che l'app non può usare ora spariscono invece di diventare grigi. Nel frattempo compaiono quelli scelti in «Pulsanti quando quelli non supportati sono nascosti».", L"Przyciski, których aplikacja nie może teraz użyć, znikają zamiast szarzeć. W tym czasie pokazywane są te wybrane w „Przyciski, gdy nieobsługiwane są ukryte”.", L"Uygulamanın şu an kullanamadığı düğmeler grileşmek yerine kaybolur. Bu sürerken \"Desteklenmeyenler gizlenince gösterilen düğmeler\" altında seçilenler gösterilir.", L"アプリが今使えないボタンは、灰色にならずに消えます。その間は「非対応のボタンを隠したときのボタン」で選んだボタンを表示します。", L"앱이 지금 사용할 수 없는 버튼은 회색이 되지 않고 사라집니다. 그동안 \"지원되지 않는 버튼을 숨겼을 때의 버튼\"에서 고른 버튼이 대신 표시됩니다." },
     { L"Player offset", L"Зсув програвача", L"Смещение плеера", L"Player-Versatz", L"प्लेयर ऑफ़सेट", L"播放器偏移", L"播放器位移", L"Desplazamiento del reproductor", L"Décalage du lecteur", L"Deslocamento do player", L"Spostamento del player", L"Przesunięcie odtwarzacza", L"Oynatıcı kaydırma", L"プレーヤーのオフセット", L"플레이어 오프셋" },
     { L"Moves the player without resizing the taskbar.", L"Зсуває програвач, не змінюючи розміру панелі задач.", L"Сдвигает плеер, не меняя размер панели задач.", L"Verschiebt den Player, ohne die Taskleiste zu ändern.", L"टास्कबार का आकार बदले बिना प्लेयर खिसकाता है।", L"移动播放器而不改变任务栏大小。", L"移動播放器而不改變工作列大小。", L"Mueve el reproductor sin cambiar la barra.", L"Déplace le lecteur sans redimensionner la barre.", L"Move o player sem mudar o tamanho da barra.", L"Sposta il player senza ridimensionare la barra.", L"Przesuwa odtwarzacz bez zmiany rozmiaru paska.", L"Görev çubuğunu boyutlandırmadan oynatıcıyı kaydırır.", L"タスクバーの大きさを変えずにプレーヤーを動かします。", L"작업 표시줄 크기는 그대로 두고 플레이어를 옮깁니다." },
     { L"Player thickness (px, 0 = fit taskbar)", L"Товщина програвача (px, 0 = за панеллю)", L"Толщина плеера (px, 0 = по панели)", L"Player-Dicke (px, 0 = Taskleiste)", L"प्लेयर मोटाई (px, 0 = टास्कबार)", L"播放器厚度 (px, 0 = 跟随任务栏)", L"播放器厚度 (px, 0 = 跟隨工作列)", L"Grosor del reproductor (px, 0 = ajustar a la barra)", L"Épaisseur du lecteur (px, 0 = adapter à la barre)", L"Espessura do player (px, 0 = ajustar à barra)", L"Spessore del player (px, 0 = adatta alla barra)", L"Grubość odtwarzacza (px, 0 = dopasuj do paska)", L"Oynatıcı kalınlığı (px, 0 = görev çubuğuna sığdır)", L"プレーヤーの厚さ (px、0 = タスクバーに合わせる)", L"플레이어 두께 (px, 0 = 작업 표시줄에 맞춤)" },
@@ -29167,6 +29261,8 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundHoverEffect", 66, false, L"MainSettings.MediaButtonsSettings.buttonsDetached", L"true" },
     { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundHoverEffect", 67, true, L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundType", L"inherit" },
     { L"MainSettings.MediaButtonsSettings.mediaButtons", 68, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
+    { L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden", 6754, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
+    { L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden", 6754, false, L"MainSettings.MediaButtonsSettings.hideUnsupportedButtons", L"true" },
     { L"MainSettings.MediaButtonsSettings.mediaButtonsMargin", 69, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
     { L"MainSettings.MediaButtonsSettings.buttonSize", 70, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
     { L"MainSettings.MediaButtonsSettings.hideUnsupportedButtons", 71, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
@@ -29942,6 +30038,7 @@ static int ImportSettingsText(const std::wstring& text) {
         std::vector<std::wstring> buttons;
         for (const auto& def : g_mediaButtonDefinitions) buttons.push_back(def.keyword);
         takeList(L"MainSettings.MediaButtonsSettings.mediaButtons", buttons);
+        takeList(L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden", buttons);
         takeList(L"ContextMenuSettings.contextMenuItems",
                  std::vector<std::wstring>(std::begin(CONTEXT_MENU_KEYWORDS), std::end(CONTEXT_MENU_KEYWORDS)));
     }
