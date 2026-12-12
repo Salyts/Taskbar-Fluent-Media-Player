@@ -16675,6 +16675,62 @@ static bool ComputeScreenPlacementAnchor(FrameworkElement const& rootContent,
     return true;
 }
 
+// Where a popup over a widget goes: centered on it, moved in where that would
+// pass the screen's edge, with a little room left there. Worked out here: the
+// taskbar's XamlRoot is too small for XAML to keep the popup on the monitor.
+// It opens away from the taskbar's edge, so it stays on the screen; axis and
+// sign are the way it slides in (0 up/down, 1 sideways; from + or -).
+struct PopupAnchor {
+    winrt::Windows::Foundation::Point point{ 0.f, 0.f };
+    Controls::Primitives::FlyoutPlacementMode placement = Controls::Primitives::FlyoutPlacementMode::Top;
+    int axis = 0;
+    double sign = 1.0;
+};
+static PopupAnchor AnchorPopupOnWidget(FrameworkElement const& target, FrameworkElement const& rootContent, HWND taskbarWnd,
+                                       double popupWidth, double xOffset, bool preferBelow) {
+    PopupAnchor a;
+    auto pt = target.TransformToVisual(rootContent).TransformPoint({0.f, 0.f});
+    const double targetW = target.ActualWidth();
+    constexpr double EDGE_ROOM = 12;
+    const double half = popupWidth / 2;
+    double centerX = pt.X + targetW * 0.5 + xOffset;
+    bool nearBottomEdge = true;
+    RECT workPx; POINT originPx; double scale;
+    if (GetTaskbarMonitorWorkAreaInfo(rootContent, workPx, originPx, scale)) {
+        const double workLeft   = (workPx.left   - originPx.x) / scale;
+        const double workRight  = (workPx.right  - originPx.x) / scale;
+        const double workTop    = (workPx.top    - originPx.y) / scale;
+        const double workBottom = (workPx.bottom - originPx.y) / scale;
+        const double lowest = workLeft + half + EDGE_ROOM;
+        centerX = std::clamp(centerX, lowest, std::max(lowest, workRight - half - EDGE_ROOM));
+        nearBottomEdge = pt.Y + target.ActualHeight() * 0.5 > (workTop + workBottom) / 2.0;
+    }
+    // Above the widget, one at the top of a vertical taskbar opened it off the top.
+    const TaskbarEdge edge = GetTaskbarEdgeForWnd(taskbarWnd);
+    const float offset = (float)xOffset;
+    const float cx = (float)centerX;
+    using FPM = Controls::Primitives::FlyoutPlacementMode;
+    if (IsVerticalTaskbarEdge(edge)) {
+        // Beside the widget, reaching down from its top in the top half
+        // of the screen and up from its bottom in the lower half.
+        const bool onLeft = edge == TaskbarEdge::Left;
+        const float x = onLeft ? (float)(pt.X + targetW) + offset : pt.X - offset;
+        const float y = nearBottomEdge ? pt.Y + (float)target.ActualHeight() : pt.Y;
+        a.point = {x, y};
+        a.placement = onLeft ? (nearBottomEdge ? FPM::RightEdgeAlignedBottom : FPM::RightEdgeAlignedTop)
+                             : (nearBottomEdge ? FPM::LeftEdgeAlignedBottom : FPM::LeftEdgeAlignedTop);
+        a.axis = 1;
+        a.sign = onLeft ? -1.0 : 1.0;
+    } else if (preferBelow || edge == TaskbarEdge::Top) {
+        a.point = {cx, pt.Y + (float)target.ActualHeight()};
+        a.placement = FPM::Bottom;
+        a.sign = -1.0;
+    } else {
+        a.point = {cx, pt.Y};
+    }
+    return a;
+}
+
 static void ShowMiniPlayerFlyout(FrameworkElement const& target) {
     if (!target || g_unloading) return;
     try {
@@ -16984,63 +17040,14 @@ static void ShowMiniPlayerFlyout(FrameworkElement const& target) {
                     }
 
                     if (!anchorComputed) {
-                        auto xform = target.TransformToVisual(rootContent);
-                        auto pt = xform.TransformPoint({0.f, 0.f});
-                        double targetW = target.ActualWidth();
-
-                        // Centered on the widget, moved in where that would pass the screen's
-                        // edge, with a little room left there. Worked out here: the taskbar's
-                        // XamlRoot is too small for XAML to keep the popup on the monitor.
-                        constexpr double EDGE_ROOM = 12;
-                        const double half = content.MaxWidth() / 2;   // its set width
-                        double centerX = pt.X + targetW * 0.5 + g_settings.miniPlayerHorizontalOffsetAbove;
-                        bool nearBottomEdge = true;
-                        RECT workPx; POINT originPx; double scale;
-                        if (GetTaskbarMonitorWorkAreaInfo(rootContent, workPx, originPx, scale)) {
-                            const double workLeft   = (workPx.left   - originPx.x) / scale;
-                            const double workRight  = (workPx.right  - originPx.x) / scale;
-                            const double workTop    = (workPx.top    - originPx.y) / scale;
-                            const double workBottom = (workPx.bottom - originPx.y) / scale;
-                            const double lowest = workLeft + half + EDGE_ROOM;
-                            centerX = std::clamp(centerX, lowest, std::max(lowest, workRight - half - EDGE_ROOM));
-                            nearBottomEdge = pt.Y + target.ActualHeight() * 0.5 > (workTop + workBottom) / 2.0;
-                        }
-                        // Which side of the screen the taskbar is on: the popup opens
-                        // away from it, so it stays on the screen. Above the player,
-                        // a player at the top of a vertical taskbar opened it off the top.
-                        const TaskbarEdge edge = GetTaskbarEdgeForWnd(
-                            (g_miniPlayerHostWnd && IsWindow(g_miniPlayerHostWnd)) ? g_miniPlayerHostWnd : g_taskbarWnd);
-
-                        const float offset = (float)g_settings.miniPlayerHorizontalOffsetAbove;
-                        const float cx = (float)centerX;
-                        using FPM = Controls::Primitives::FlyoutPlacementMode;
-                        bool placeBelow = (g_settings.miniPlayerVerticalPlacementNear == MenuVerticalPlacement::Bottom) ||
-                                          edge == TaskbarEdge::Top;
-                        if (IsVerticalTaskbarEdge(edge)) {
-                            // Beside the player, reaching down from its top in the top half
-                            // of the screen and up from its bottom in the lower half.
-                            const bool onLeft = edge == TaskbarEdge::Left;
-                            const float x = onLeft ? (float)(pt.X + targetW) + offset : pt.X - offset;
-                            const float y = nearBottomEdge ? pt.Y + (float)target.ActualHeight() : pt.Y;
-                            anchorPoint = {x, y};
-                            placementMode = onLeft
-                                ? (nearBottomEdge ? FPM::RightEdgeAlignedBottom : FPM::RightEdgeAlignedTop)
-                                : (nearBottomEdge ? FPM::LeftEdgeAlignedBottom : FPM::LeftEdgeAlignedTop);
-                            g_miniPlayerAnimAxis = 1;
-                            g_miniPlayerAnimSign = onLeft ? -1.0 : 1.0;
-                        } else if (placeBelow) {
-                            float ty = pt.Y + (float)target.ActualHeight();
-                            anchorPoint = {cx, ty};
-                            placementMode = FPM::Bottom;
-                            g_miniPlayerAnimAxis = 0;
-                            g_miniPlayerAnimSign = -1.0;
-                        } else {
-                            float ty = pt.Y;
-                            anchorPoint = {cx, ty};
-                            placementMode = FPM::Top;
-                            g_miniPlayerAnimAxis = 0;
-                            g_miniPlayerAnimSign = 1.0;
-                        }
+                        const PopupAnchor a = AnchorPopupOnWidget(target, rootContent,
+                            (g_miniPlayerHostWnd && IsWindow(g_miniPlayerHostWnd)) ? g_miniPlayerHostWnd : g_taskbarWnd,
+                            content.MaxWidth(), g_settings.miniPlayerHorizontalOffsetAbove,
+                            g_settings.miniPlayerVerticalPlacementNear == MenuVerticalPlacement::Bottom);
+                        anchorPoint = a.point;
+                        placementMode = a.placement;
+                        g_miniPlayerAnimAxis = a.axis;
+                        g_miniPlayerAnimSign = a.sign;
                     }
                 }
             }
@@ -22624,7 +22631,30 @@ static StackPanel BuildWeatherForecastPanel(const WeatherForecast& f, const std:
     return root;
 }
 
+// The forecast's popup on this thread, so unload can close it first.
+[[clang::no_destroy]] static thread_local Flyout t_weatherFlyout{ nullptr };
+[[clang::no_destroy]] static thread_local winrt::event_token t_weatherOpenedToken{}, t_weatherClosingToken{};
+[[clang::no_destroy]] static thread_local Storyboard t_weatherCloseSb{ nullptr };   // stopped at unload: no Completed then
+static thread_local bool t_weatherLetClose = false;   // the slide out is done
+static void CloseWeatherFlyoutOnThread() {
+    try { if (t_weatherCloseSb) t_weatherCloseSb.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    t_weatherCloseSb = nullptr;
+    if (t_weatherFlyout) {
+        try {
+            if (t_weatherOpenedToken.value) t_weatherFlyout.Opened(t_weatherOpenedToken);
+            if (t_weatherClosingToken.value) t_weatherFlyout.Closing(t_weatherClosingToken);
+            t_weatherFlyout.Hide();
+        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    }
+    t_weatherFlyout = nullptr;
+    t_weatherOpenedToken = t_weatherClosingToken = {};
+}
+
+// Like the mini player: its card (material, border, shadow, corners), 13 px
+// from the widget, sliding out of the taskbar and back into it.
 static void ShowWeatherFlyout(FrameworkElement const& anchor) {
+    if (!anchor || g_unloading) return;
+    if (t_weatherFlyout && t_weatherFlyout.IsOpen()) { t_weatherFlyout.Hide(); return; }   // a second click closes it
     WeatherForecast f;
     std::wstring problem;
     {
@@ -22632,12 +22662,140 @@ static void ShowWeatherFlyout(FrameworkElement const& anchor) {
         f = g_forecast;
         problem = g_forecastProblem;
     }
+    t_weatherLetClose = false;
     try {
+        const bool light = IsSystemLightTheme();
+        const double radius = MiniPlayerCornerRadius();
+        Border card;
+        card.RequestedTheme(light ? ElementTheme::Light : ElementTheme::Dark);
+        card.CornerRadius({ radius, radius, radius, radius });
+        card.Padding({ 16, 14, 16, 14 });
+        card.Margin({ 13, 13, 13, 13 });
+        card.BorderThickness({ 1, 1, 1, 1 });
+        card.BorderBrush(MakeBrush(light ? winrt::Windows::UI::Color{ 0x30, 0, 0, 0 } : winrt::Windows::UI::Color{ 0x30, 0xFF, 0xFF, 0xFF }));
+        const BYTE alpha = (BYTE)std::lround(std::clamp(g_settings.miniPlayerBackgroundOpacity, 0, 100) * 2.55);
+        switch (g_settings.miniPlayerBackground) {   // the album ones have no album here
+            case MiniPlayerBackground::Solid: card.Background(ColorSettingBrush(g_settings.miniPlayerBackgroundColor, alpha)); break;
+            case MiniPlayerBackground::Mica:
+            case MiniPlayerBackground::MicaAlt:
+                card.Background(MiniPlayerMicaBrush(light, g_settings.miniPlayerBackground == MiniPlayerBackground::MicaAlt));
+                break;
+            default: card.Background(MiniPlayerAcrylicBrush(light)); break;
+        }
+        try {
+            if (g_settings.miniPlayerShadow > 0) {
+                card.Shadow(ThemeShadow());
+                card.Translation({ 0.f, 0.f, (float)g_settings.miniPlayerShadow * 0.64f });
+            }
+        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        StackPanel panel = BuildWeatherForecastPanel(f, problem, light);
+        card.Child(panel);
+        Grid outer;   // what slides
+        outer.Children().Append(card);
+        const double width = panel.Width() + 32 + 2 + 26;   // padding, border, margin
+        outer.Width(width);
+        CompositeTransform slide;
+        outer.RenderTransform(slide);
+        outer.Opacity(0.0);
+
         Flyout fly;
-        fly.Content(BuildWeatherForecastPanel(f, problem, IsSystemLightTheme()));
+        fly.Content(outer);
+        Style presenter(winrt::xaml_typename<Controls::FlyoutPresenter>());   // no chrome of its own: the card is it
+        auto set = [&](DependencyProperty const& p, winrt::Windows::Foundation::IInspectable const& v) { presenter.Setters().Append(Setter(p, v)); };
+        set(Controls::Control::BackgroundProperty(), SolidColorBrush(winrt::Windows::UI::Colors::Transparent()));
+        set(Controls::Control::BorderBrushProperty(), SolidColorBrush(winrt::Windows::UI::Colors::Transparent()));
+        set(Controls::Control::BorderThicknessProperty(), winrt::box_value(Thickness{ 0, 0, 0, 0 }));
+        set(Controls::Control::PaddingProperty(), winrt::box_value(Thickness{ 0, 0, 0, 0 }));
+        set(FrameworkElement::MarginProperty(), winrt::box_value(Thickness{ 0, 0, 0, 0 }));
+        set(FrameworkElement::MaxWidthProperty(), winrt::box_value(10000.0));
+        set(FrameworkElement::MaxHeightProperty(), winrt::box_value(10000.0));
+        fly.FlyoutPresenterStyle(presenter);
         fly.ShouldConstrainToRootBounds(false);   // above the taskbar's own strip, not cut off inside it
-        fly.Placement(IsSidebarMode() ? Controls::Primitives::FlyoutPlacementMode::Auto : Controls::Primitives::FlyoutPlacementMode::Top);
-        fly.ShowAt(anchor);
+
+        FrameworkElement showAt = anchor;
+        PopupAnchor where;
+        bool placed = false;
+        if (auto xr = anchor.XamlRoot())
+            if (auto root = xr.Content().try_as<FrameworkElement>()) {
+                showAt = root;
+                try { fly.OverlayInputPassThroughElement(root); } catch (...) { LOG_IGNORED_EXCEPTION(); }   // a click on the widget closes it
+                where = AnchorPopupOnWidget(anchor, root, TaskbarWndForElement(anchor), width, 0, false);
+                placed = true;
+            }
+        const bool sideways = where.axis == 1;
+        const double sign = where.sign;
+        const PCWSTR path = sideways ? L"(UIElement.RenderTransform).(CompositeTransform.TranslateX)"
+                                     : L"(UIElement.RenderTransform).(CompositeTransform.TranslateY)";
+        auto slideTo = [path](FrameworkElement const& el, double from, double to, bool in) {
+            Storyboard sb;
+            DoubleAnimation anim;
+            anim.From(from);
+            anim.To(to);
+            anim.Duration(DurationHelper::FromTimeSpan(AnimMs(250)));
+            CircleEase ease;
+            ease.EasingMode(in ? EasingMode::EaseOut : EasingMode::EaseIn);
+            anim.EasingFunction(ease);
+            Storyboard::SetTarget(anim, el);
+            Storyboard::SetTargetProperty(anim, path);
+            sb.Children().Append(anim);
+            return sb;
+        };
+
+        // In once it has a size: from its own length out, like the mini player.
+        t_weatherOpenedToken = fly.Opened([weakOuter = winrt::make_weak(outer), slideTo, sideways, sign](auto const& sender, auto const&) {
+            auto outer = weakOuter.get();
+            if (!outer) return;
+            try {   // the presenter's own shadow: the card has one
+                for (DependencyObject node = outer; node; node = VisualTreeHelper::GetParent(node))
+                    if (auto p = node.try_as<Controls::FlyoutPresenter>()) {
+                        for (int i = 0; i < VisualTreeHelper::GetChildrenCount(p); i++)
+                            if (auto b = VisualTreeHelper::GetChild(p, i).try_as<Border>()) { b.Shadow(nullptr); break; }
+                        break;
+                    }
+            } catch (...) { LOG_IGNORED_EXCEPTION(); }
+            auto token = std::make_shared<winrt::event_token>();
+            *token = outer.SizeChanged([token, slideTo, sideways, sign](winrt::Windows::Foundation::IInspectable const& s, SizeChangedEventArgs const&) {
+                try {
+                    auto el = s.as<FrameworkElement>();
+                    el.SizeChanged(*token);
+                    const double from = (sideways ? el.ActualWidth() : el.ActualHeight()) * sign;
+                    if (auto t = el.RenderTransform().try_as<CompositeTransform>()) { if (sideways) t.TranslateX(from); else t.TranslateY(from); }
+                    el.Opacity(1.0);
+                    slideTo(el, from, 0.0, true).Begin();
+                } catch (...) { LOG_IGNORED_EXCEPTION(); }
+            });
+        });
+        // Out the same way, then closed; a second close while it slides closes at once.
+        t_weatherClosingToken = fly.Closing([weakOuter = winrt::make_weak(outer), slideTo, sideways, sign](
+                Controls::Primitives::FlyoutBase const& sender, Controls::Primitives::FlyoutBaseClosingEventArgs const& e) {
+            auto outer = weakOuter.get();
+            if (!outer || g_unloading || t_weatherLetClose || t_weatherCloseSb) return;
+            try {
+                const double size = sideways ? outer.ActualWidth() : outer.ActualHeight();
+                if (size <= 0) return;
+                auto t = outer.RenderTransform().try_as<CompositeTransform>();
+                const double from = t ? (sideways ? t.TranslateX() : t.TranslateY()) : 0.0;
+                e.Cancel(true);
+                auto sb = slideTo(outer, from, (size + 16.0) * sign, false);
+                sb.Completed([weakFly = winrt::make_weak(sender)](auto const&, auto const&) {
+                    t_weatherLetClose = true;
+                    t_weatherCloseSb = nullptr;
+                    if (auto f = weakFly.get()) { try { f.Hide(); } catch (...) { LOG_IGNORED_EXCEPTION(); } }
+                });
+                t_weatherCloseSb = sb;
+                sb.Begin();
+            } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        });
+        t_weatherFlyout = fly;
+        if (placed) {
+            Controls::Primitives::FlyoutShowOptions opts;
+            opts.Placement(where.placement);
+            opts.Position(where.point);
+            fly.ShowAt(showAt, opts);
+        } else {
+            fly.Placement(Controls::Primitives::FlyoutPlacementMode::Top);
+            fly.ShowAt(anchor);
+        }
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
 }
 
@@ -35824,6 +35982,7 @@ static void StopTaskbarCallbacksOnThread() {
         *t = nullptr;
     }
     ReleaseSettleTimerOnThread();
+    CloseWeatherFlyoutOnThread();
     g_miniPlayerOpenedFrom = nullptr;
 }
 
