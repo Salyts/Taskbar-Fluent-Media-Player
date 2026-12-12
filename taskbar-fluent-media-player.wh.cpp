@@ -22636,7 +22636,10 @@ static StackPanel BuildWeatherForecastPanel(const WeatherForecast& f, const std:
 [[clang::no_destroy]] static thread_local winrt::event_token t_weatherOpenedToken{}, t_weatherClosingToken{};
 [[clang::no_destroy]] static thread_local Storyboard t_weatherCloseSb{ nullptr };   // stopped at unload: no Completed then
 static thread_local bool t_weatherLetClose = false;   // the slide out is done
+[[clang::no_destroy]] static thread_local DispatcherTimer t_weatherRevealTimer{ nullptr };
 static void CloseWeatherFlyoutOnThread() {
+    try { if (t_weatherRevealTimer) t_weatherRevealTimer.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    t_weatherRevealTimer = nullptr;
     try { if (t_weatherCloseSb) t_weatherCloseSb.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
     t_weatherCloseSb = nullptr;
     if (t_weatherFlyout) {
@@ -22753,17 +22756,37 @@ static void ShowWeatherFlyout(FrameworkElement const& anchor) {
                         break;
                     }
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
-            auto token = std::make_shared<winrt::event_token>();
-            *token = outer.SizeChanged([token, slideTo, sideways, sign](winrt::Windows::Foundation::IInspectable const& s, SizeChangedEventArgs const&) {
+            // Its size may be known already, and then SizeChanged never comes:
+            // the timer shows it anyway, as the mini player's does.
+            auto fired = std::make_shared<bool>(false);
+            auto reveal = [weakOuter, fired, slideTo, sideways, sign]() {
+                if (*fired) return;
+                *fired = true;
+                try { if (t_weatherRevealTimer) t_weatherRevealTimer.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+                t_weatherRevealTimer = nullptr;
+                auto el = weakOuter.get();
+                if (!el) return;
                 try {
-                    auto el = s.as<FrameworkElement>();
-                    el.SizeChanged(*token);
-                    const double from = (sideways ? el.ActualWidth() : el.ActualHeight()) * sign;
+                    double size = sideways ? el.ActualWidth() : el.ActualHeight();
+                    if (size <= 0) size = 450.0;
+                    const double from = size * sign;
                     if (auto t = el.RenderTransform().try_as<CompositeTransform>()) { if (sideways) t.TranslateX(from); else t.TranslateY(from); }
                     el.Opacity(1.0);
                     slideTo(el, from, 0.0, true).Begin();
                 } catch (...) { LOG_IGNORED_EXCEPTION(); }
+            };
+            auto token = std::make_shared<winrt::event_token>();
+            *token = outer.SizeChanged([token, reveal](winrt::Windows::Foundation::IInspectable const& s, SizeChangedEventArgs const&) {
+                try { s.as<FrameworkElement>().SizeChanged(*token); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+                reveal();
             });
+            try {
+                DispatcherTimer timer;
+                timer.Interval(std::chrono::milliseconds(80));
+                timer.Tick([reveal](auto const&, auto const&) { reveal(); });
+                t_weatherRevealTimer = timer;
+                timer.Start();
+            } catch (...) { LOG_IGNORED_EXCEPTION(); reveal(); }
         });
         // Out the same way, then closed; a second close while it slides closes at once.
         t_weatherClosingToken = fly.Closing([weakOuter = winrt::make_weak(outer), slideTo, sideways, sign](
