@@ -23162,14 +23162,24 @@ static void OpenWidgetsBoard() { PressWinKey('W'); }
 
 [[maybe_unused]]
 // Clicking the taskbar makes the taskbar the foreground window, so "is the
-// app in front" means: is it the first normal, visible, non-minimized top-level
-// window under the taskbar in z-order.
+// app in front" means: is there no other normal app window above it in z-order.
+// Overlays, always-on-top helpers and cloaked windows report themselves as
+// visible and sit above everything, so they don't count.
 static bool IsFrontmostAppWindow(HWND target) {
     if (!target || IsIconic(target) || !IsWindowVisible(target)) return false;
+    const bool targetTopmost = (GetWindowLongPtrW(target, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+    const HWND targetOwner = GetAncestor(target, GA_ROOTOWNER);
     for (HWND h = GetTopWindow(nullptr); h; h = GetWindow(h, GW_HWNDNEXT)) {
+        if (h == target) return true;
         if (!IsWindowVisible(h) || IsIconic(h)) continue;
+        // The app's own dialogs and popups.
+        if (GetAncestor(h, GA_ROOTOWNER) == targetOwner) return true;
         const LONG_PTR ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
-        if (ex & WS_EX_TOOLWINDOW) continue;
+        if (ex & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT)) continue;
+        if ((ex & WS_EX_TOPMOST) && !targetTopmost) continue;
+        DWORD cloaked = 0;
+        if (SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked)
+            continue;
         wchar_t cls[64] = {};
         GetClassNameW(h, cls, ARRAYSIZE(cls));
         if (!_wcsicmp(cls, L"Shell_TrayWnd") || !_wcsicmp(cls, L"Shell_SecondaryTrayWnd") ||
@@ -23178,7 +23188,8 @@ static bool IsFrontmostAppWindow(HWND target) {
             continue;
         RECT r{};
         if (!GetWindowRect(h, &r) || r.right - r.left <= 1 || r.bottom - r.top <= 1) continue;
-        return h == target;
+        Wh_Log(L"Toggle app: window %p (%s) is above the media app", h, cls);
+        return false;
     }
     return false;
 }
