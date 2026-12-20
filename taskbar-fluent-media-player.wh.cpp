@@ -464,6 +464,14 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       - "black": "Black"
       - "white": "White"
       - "off":   "Disable hover effect"
+    - albumArtDetachedBackgroundPadding: "8 8"
+      #! $showIf: {showAlbumArt: true, albumArtDetached: true}
+      $name: Detached album art padding (sides, top and bottom)
+      $description: Room between its background and what it shows, in px.
+    - albumArtDetachedBackgroundSize: "0 0"
+      #! $showIf: {showAlbumArt: true, albumArtDetached: true}
+      $name: Detached album art size (width height)
+      $description: Its background's size in px. 0 sizes it to what it shows, and the height to the player's.
     - albumArtWidth: "32 64"
       #! $showIf: {showAlbumArt: true}
       $name: Album art width (min max)
@@ -602,6 +610,14 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       - "black": "Black"
       - "white": "White"
       - "off":   "Disable hover effect"
+    - infoDetachedBackgroundPadding: "8 8"
+      #! $showIf: {infoDetached: true}
+      $name: Detached info padding (sides, top and bottom)
+      $description: Room between its background and what it shows, in px.
+    - infoDetachedBackgroundSize: "0 0"
+      #! $showIf: {infoDetached: true}
+      $name: Detached info size (width height)
+      $description: Its background's size in px. 0 sizes it to what it shows, and the height to the player's.
     - textAreaWidth: "0 120"
       #! $showIf: {settingsView: full}
       $name: Text area width (min max)
@@ -770,6 +786,14 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       - "black": "Black"
       - "white": "White"
       - "off":   "Disable hover effect"
+    - buttonsDetachedBackgroundPadding: "8 8"
+      #! $showIf: {showMediaButtons: true, buttonsDetached: true}
+      $name: Detached buttons padding (sides, top and bottom)
+      $description: Room between its background and what it shows, in px.
+    - buttonsDetachedBackgroundSize: "0 0"
+      #! $showIf: {showMediaButtons: true, buttonsDetached: true}
+      $name: Detached buttons size (width height)
+      $description: Its background's size in px. 0 sizes it to what it shows, and the height to the player's.
     - mediaButtons: [prev, play, next]
       #! $showIf: {showMediaButtons: true}
       $name: Media buttons order
@@ -954,6 +978,14 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       - "black": "Black"
       - "white": "White"
       - "off":   "Disable hover effect"
+    - vizDetachedBackgroundPadding: "8 8"
+      #! $showIf: {vizEnabled: true, vizDetached: true}
+      $name: Detached visualizer padding (sides, top and bottom)
+      $description: Room between its background and what it shows, in px.
+    - vizDetachedBackgroundSize: "0 0"
+      #! $showIf: {vizEnabled: true, vizDetached: true}
+      $name: Detached visualizer size (width height)
+      $description: Its background's size in px. 0 sizes it to what it shows, and the height to the player's.
     - vizStyle: "bars"
       #! $showIf: {vizEnabled: true}
       $name: Style
@@ -1166,6 +1198,14 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       - "black": "Black"
       - "white": "White"
       - "off":   "Disable hover effect"
+    - weatherBackgroundPadding: "8 8"
+      #! $showIf: {weatherEnabled: true}
+      $name: Weather padding (sides, top and bottom)
+      $description: Room between its background and what it shows, in px.
+    - weatherBackgroundSize: "0 0"
+      #! $showIf: {weatherEnabled: true}
+      $name: Weather size (width height)
+      $description: Its background's size in px. 0 sizes it to what it shows, and the height to the player's.
     $name: Weather
   - ClockWidgetSetting:
     - clockWidgetEnabled: false
@@ -1330,6 +1370,14 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       - "black": "Black"
       - "white": "White"
       - "off":   "Disable hover effect"
+    - clockWidgetBackgroundPadding: "8 8"
+      #! $showIf: {clockWidgetEnabled: true}
+      $name: Clock padding (sides, top and bottom)
+      $description: Room between its background and what it shows, in px.
+    - clockWidgetBackgroundSize: "0 0"
+      #! $showIf: {clockWidgetEnabled: true}
+      $name: Clock size (width height)
+      $description: Its background's size in px. 0 sizes it to what it shows, and the height to the player's.
     $name: Clock widget
   - LyricsSetting:
     - lyricsEnabled: false
@@ -1346,10 +1394,25 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
     - lyricsOnline: true
       $name: Get lyrics from LRCLIB
       $description: Looks up the song's lyrics on lrclib.net, a free lyrics site, only while lyrics are shown (the lyrics part or the mini player's lyrics button). Only the song's title and artist are sent there (in a browser, the tab's media title), in up to three lookups per song; nothing else. Off, the mod never goes online for lyrics.
+    - lyricsScript: any
+      $name: Lyrics in
+      $description: For songs in Japanese, Korean, Chinese and other scripts, when LRCLIB has both, the original script or the version in Latin letters (romaji). Otherwise it takes what there is.
+      $options:
+      - any: Either
+      - original: Original script
+      - latin: Latin letters (romaji)
     - lyricsHideWhenNone: true
       #! $showIf: {lyricsEnabled: true}
       $name: Hide when there are no lyrics
       $description: Gone while nothing plays or the song has no synced lyrics (instrumentals too), and back with the next song that has them. Off, it says why there are none.
+    - lyricsHideWhenPaused: false
+      #! $showIf: {lyricsEnabled: true}
+      $name: Hide while paused
+      $description: The lyrics go away while the song is paused and come back when it plays.
+    - lyricsFadeEnds: false
+      #! $showIf: {lyricsEnabled: true}
+      $name: Fade the ends
+      $description: A line too long for the lyrics fades out at its ends instead of ending in "...", while it scrolls too.
     - lyricsRoll: true
       #! $showIf: {lyricsEnabled: true}
       $name: Roll to the next line
@@ -1456,6 +1519,14 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       - "black": "Black"
       - "white": "White"
       - "off":   "Disable hover effect"
+    - lyricsBackgroundPadding: "8 8"
+      #! $showIf: {lyricsEnabled: true, lyricsDetached: true}
+      $name: Lyrics padding (sides, top and bottom)
+      $description: Room between its background and what it shows, in px.
+    - lyricsBackgroundSize: "0 0"
+      #! $showIf: {lyricsEnabled: true, lyricsDetached: true}
+      $name: Lyrics size (width height)
+      $description: Its background's size in px. 0 sizes it to what it shows, and the height to the player's.
     $name: Lyrics
   - NativeWidgetsSetting:
     - hideNativeWidgetsButton: false
@@ -2291,6 +2362,9 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
   - miniPlayerWidth: 0
     $name: Menu width (px)
     $description: 0 keeps each layout's own width. At least 280.
+  - miniPlayerLyricsWidth: 380
+    $name: Lyrics width beside the player (px)
+    $description: How much wider the menu gets for the lyrics beside the player (Full, Poster, Cover), so the player keeps its own width. 200 to 800.
   - miniPlayerSeekBarThickness: 0
     $name: Seek bar thickness (px)
     $description: 0 is Windows' own (2 px). Up to 10.
@@ -3333,6 +3407,8 @@ struct DetachedBackgroundSettings {
     double       cornerRadiusBR    = 4;
     double       cornerRadiusBL    = 4;
     HoverEffect  hoverEffectMode   = HoverEffect::Auto;
+    int          padX = 8, padY = 8;           // room around what it shows
+    int          width = 0, height = 0;        // its own size; 0: sized by its content (height: the player's)
 };
 
 struct ModSettings {
@@ -3519,6 +3595,7 @@ struct ModSettings {
     bool         pressLight         = true;
     int          miniPlayerShadow   = 50;    // 0-100, 50 = the depth it always had
     int          miniPlayerWidth    = 0;     // 0 = the layout's own
+    int          miniPlayerLyricsWidth = 380;   // added for the lyrics beside the player
     int          miniPlayerSeekBarThickness = 0;   // 0 = Windows' own
     bool         browserMadeCovers  = false;
     bool         smoothArtShape     = false;
@@ -3679,7 +3756,10 @@ struct ModSettings {
     int          lyricsOrder          = 0;       // 0: right after the info
     bool         lyricsRoll           = true;    // the line rolls up to the next
     bool         lyricsHideWhenNone   = true;    // gone without synced lyrics
+    bool         lyricsHideWhenPaused = false;   // gone while paused
+    bool         lyricsFadeEnds       = false;   // a cut line fades out instead of "..."
     bool         lyricsOnline         = true;    // LRCLIB, only while lyrics are shown
+    int          lyricsScript         = 0;       // with both on LRCLIB: 0 either, 1 original script, 2 Latin letters
     int          lyricsWidth          = 260;
     int          lyricsMarginLeft     = 0;       // room around the lyrics part
     int          lyricsMarginRight    = 0;
@@ -3910,6 +3990,8 @@ static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundMicaOpacity"),
     SStr(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundCornerRadius", L"10%"),
     SStr(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundHoverEffect", L"auto"),
+    SStr(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundPadding", L"8 8"),
+    SStr(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundSize", L"0 0"),
     SStr(L"MainSettings.AlbumArtSetting.albumArtWidth", L"32 64"),
     SStr(L"MainSettings.AlbumArtSetting.albumArtHeight", L"32 32"),
     SStr(L"MainSettings.AlbumArtSetting.albumArtMargin", L"0 0"),
@@ -3947,6 +4029,8 @@ static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"MainSettings.TextAreaSetting.infoDetachedBackgroundMicaOpacity"),
     SStr(L"MainSettings.TextAreaSetting.infoDetachedBackgroundCornerRadius", L"10%"),
     SStr(L"MainSettings.TextAreaSetting.infoDetachedBackgroundHoverEffect", L"auto"),
+    SStr(L"MainSettings.TextAreaSetting.infoDetachedBackgroundPadding", L"8 8"),
+    SStr(L"MainSettings.TextAreaSetting.infoDetachedBackgroundSize", L"0 0"),
     SStr(L"MainSettings.TextAreaSetting.textAreaWidth", L"0 120"),
     SStr(L"MainSettings.TextAreaSetting.textAreaHeight", L"0 0"),
     SStr(L"MainSettings.TextAreaSetting.textAreaMargin", L"5 5"),
@@ -3981,6 +4065,8 @@ static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundMicaOpacity"),
     SStr(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundCornerRadius", L"10%"),
     SStr(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundHoverEffect", L"auto"),
+    SStr(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundPadding", L"8 8"),
+    SStr(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundSize", L"0 0"),
     SList(L"MainSettings.MediaButtonsSettings.mediaButtons"),
     SList(L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden"),
     SStr(L"MainSettings.MediaButtonsSettings.mediaButtonsMargin", L"2 2"),
@@ -4016,6 +4102,8 @@ static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"MainSettings.WeatherSetting.weatherBackgroundMicaOpacity"),
     SStr(L"MainSettings.WeatherSetting.weatherBackgroundCornerRadius", L"10%"),
     SStr(L"MainSettings.WeatherSetting.weatherBackgroundHoverEffect", L"auto"),
+    SStr(L"MainSettings.WeatherSetting.weatherBackgroundPadding", L"8 8"),
+    SStr(L"MainSettings.WeatherSetting.weatherBackgroundSize", L"0 0"),
     SBool(L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", &ModSettings::clockWidgetEnabled),
     SBool(L"MainSettings.ClockWidgetSetting.clockWidgetOnlyWhenIdle", &ModSettings::clockWidgetOnlyWhenIdle),
     SBool(L"MainSettings.ClockWidgetSetting.clockWidgetReplacesPlayer", &ModSettings::clockWidgetReplacesPlayer),
@@ -4041,12 +4129,17 @@ static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundMicaOpacity"),
     SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundCornerRadius", L"10%"),
     SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundHoverEffect", L"auto"),
+    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundPadding", L"8 8"),
+    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundSize", L"0 0"),
     SBool(L"MainSettings.LyricsSetting.lyricsEnabled", &ModSettings::lyricsEnabled),
     SBool(L"MainSettings.LyricsSetting.lyricsDetached", &ModSettings::lyricsDetached),
     SInt(L"MainSettings.LyricsSetting.lyricsOrder", 0, 5, &ModSettings::lyricsOrder),
     SBool(L"MainSettings.LyricsSetting.lyricsRoll", &ModSettings::lyricsRoll),
     SBool(L"MainSettings.LyricsSetting.lyricsHideWhenNone", &ModSettings::lyricsHideWhenNone),
+    SBool(L"MainSettings.LyricsSetting.lyricsHideWhenPaused", &ModSettings::lyricsHideWhenPaused),
+    SBool(L"MainSettings.LyricsSetting.lyricsFadeEnds", &ModSettings::lyricsFadeEnds),
     SBool(L"MainSettings.LyricsSetting.lyricsOnline", &ModSettings::lyricsOnline),
+    SStr(L"MainSettings.LyricsSetting.lyricsScript", L"any"),
     SInt(L"MainSettings.LyricsSetting.lyricsWidth", 120, 1600, &ModSettings::lyricsWidth),
     SStr(L"MainSettings.LyricsSetting.lyricsMargin", L"0 0"),
     SStr(L"MainSettings.LyricsSetting.lyricsShift", L"0 0"),
@@ -4064,6 +4157,8 @@ static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"MainSettings.LyricsSetting.lyricsBackgroundMicaOpacity"),
     SStr(L"MainSettings.LyricsSetting.lyricsBackgroundCornerRadius", L"10%"),
     SStr(L"MainSettings.LyricsSetting.lyricsBackgroundHoverEffect", L"auto"),
+    SStr(L"MainSettings.LyricsSetting.lyricsBackgroundPadding", L"8 8"),
+    SStr(L"MainSettings.LyricsSetting.lyricsBackgroundSize", L"0 0"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizPlacement", L"player"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedPosition", L"taskbar_left_edge"),
     SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizDetachedMonitor"),
@@ -4078,6 +4173,8 @@ static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundMicaOpacity"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundCornerRadius", L"10%"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundHoverEffect", L"auto"),
+    SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundPadding", L"8 8"),
+    SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundSize", L"0 0"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizStyle", L"bars"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizShape", L"stereo"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizEQ", L"default"),
@@ -4187,6 +4284,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"AnimationSettings.pressLight", &ModSettings::pressLight),
     SInt(L"PlayerMenuSettings.miniPlayerShadow", 0, 100, &ModSettings::miniPlayerShadow),
     SInt(L"PlayerMenuSettings.miniPlayerWidth", 0, 800, &ModSettings::miniPlayerWidth),
+    SInt(L"PlayerMenuSettings.miniPlayerLyricsWidth", 200, 800, &ModSettings::miniPlayerLyricsWidth),
     SInt(L"PlayerMenuSettings.miniPlayerSeekBarThickness", 0, 10, &ModSettings::miniPlayerSeekBarThickness),
     SBool(L"AppearanceSettings.AlbumArtDisplaySettings.browserMadeCovers", &ModSettings::browserMadeCovers),
     SBool(L"AppearanceSettings.AlbumArtDisplaySettings.morphArtShape", &ModSettings::smoothArtShape),
@@ -4387,6 +4485,12 @@ COLD_UNOPTIMIZED static void LoadSettings() {
         d.micaOpacity        = Int(key(L"MicaOpacity"), 0, 100, 50);
         ParseCornerRadius(key(L"CornerRadius"), L"10%", d.cornerRadiusTL, d.cornerRadiusTR, d.cornerRadiusBR, d.cornerRadiusBL);
         d.hoverEffectMode    = HoverMode(key(L"HoverEffect"));
+        ParseMargin(key(L"Padding"), L"8 8", d.padX, d.padY);
+        d.padX = std::clamp(d.padX, 0, 60);
+        d.padY = std::clamp(d.padY, 0, 60);
+        ParseMargin(key(L"Size"), L"0 0", d.width, d.height);
+        d.width = std::clamp(d.width, 0, 2000);
+        d.height = std::clamp(d.height, 0, 400);
         return d;
     };
 
@@ -4567,6 +4671,10 @@ COLD_UNOPTIMIZED static void LoadSettings() {
         const std::wstring look = Str(L"MainSettings.WeatherSetting.weatherLook", L"full");
         g_settings.weatherLook = look == L"icon" ? 2 : look == L"temp" ? 1 : 0;
         g_settings.weatherOnline = Str(L"MainSettings.WeatherSetting.weatherSource", L"widgets") == L"openmeteo";
+        {
+            const std::wstring script = Str(L"MainSettings.LyricsSetting.lyricsScript", L"any");
+            g_settings.lyricsScript = script == L"original" ? 1 : script == L"latin" ? 2 : 0;
+        }
         const std::wstring units = Str(L"MainSettings.WeatherSetting.weatherUnits", L"auto");
         g_settings.weatherUnits = units == L"celsius" ? 1 : units == L"fahrenheit" ? 2 : 0;
     }
@@ -10157,6 +10265,8 @@ static void StartScrollTimer() {
     }
 
     RunFromWindowThread(hWnd, [](void*) {
+        // A start queued for a taskbar the timer has since left: the timer is another thread's.
+        if (GetCurrentThreadId() != g_scrollTimerThread) return;
         try {
             if (!g_scrollDispatcherTimer) {
                 g_scrollDispatcherTimer = winrt::Windows::UI::Xaml::DispatcherTimer();
@@ -10386,6 +10496,20 @@ static void SetEdgeFades(UIElement const& box, FrameworkElement const& content, 
 }
 
 // The title's and artist's soft ends: `left` is where the text sits in its view.
+// Text that starts in the Arabic script (Arabic, Persian, Urdu) reads right
+// to left, so its start is on the right: it scrolls from there. Only the
+// first letter decides; digits and punctuation don't count.
+static bool ReadsRightToLeft(std::wstring_view t) {
+    for (wchar_t c : t) {
+        if ((c >= 0x0600 && c <= 0x06FF) || (c >= 0x0750 && c <= 0x077F) || (c >= 0x08A0 && c <= 0x08FF) ||
+            (c >= 0xFB50 && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFF))
+            return true;
+        if (c >= 0x0590 && c <= 0x05FF) continue;   // Hebrew: as it was
+        if (iswalpha(c)) return false;
+    }
+    return false;
+}
+
 static void ApplyEdgeFade(TextBlock const& tb, double viewW, double left, double fadeL, double fadeR) {
     if (auto view = VisualTreeHelper::GetParent(tb).try_as<UIElement>())
         SetEdgeFades(view, tb, { fadeL, fadeR }, viewW, tb.ActualHeight(), left);
@@ -10419,13 +10543,17 @@ static void UpdateScrollTransforms() {
                         auto child = VisualTreeHelper::GetChild(cv, i);
                         if (auto tb = child.try_as<TextBlock>()) {
                             auto name = tb.Name();
+                            // Right to left: the same scroll seen in a mirror.
+                            const bool mirror = g_titleScroll.textWidth > g_titleScroll.viewWidth && ReadsRightToLeft(tb.Text());
+                            auto place = [&](double x) {
+                                const double at = mirror ? g_titleScroll.viewWidth - g_titleScroll.textWidth - x : x;
+                                Canvas::SetLeft(tb, at);
+                                ApplyEdgeFade(tb, g_titleScroll.viewWidth, at, mirror ? tfR : tfL, mirror ? tfL : tfR);
+                            };
                             if (name == TITLE_BLOCK_NAME) {
-                                Canvas::SetLeft(tb, -g_titleScroll.offset);
-                                ApplyEdgeFade(tb, g_titleScroll.viewWidth, -g_titleScroll.offset, tfL, tfR);
+                                place(-g_titleScroll.offset);
                             } else if (isLoop && name == TITLE_CLONE_NAME) {
-                                double gap = g_titleScroll.textWidth + g_settings.loopGap;
-                                Canvas::SetLeft(tb, gap - g_titleScroll.offset);
-                                ApplyEdgeFade(tb, g_titleScroll.viewWidth, gap - g_titleScroll.offset, tfL, tfR);
+                                place(g_titleScroll.textWidth + g_settings.loopGap - g_titleScroll.offset);
                             }
                         }
                     }
@@ -10443,13 +10571,17 @@ static void UpdateScrollTransforms() {
                         auto child = VisualTreeHelper::GetChild(cv, i);
                         if (auto ab = child.try_as<TextBlock>()) {
                             auto name = ab.Name();
+                            // Right to left: the same scroll seen in a mirror.
+                            const bool mirror = g_artistScroll.textWidth > g_artistScroll.viewWidth && ReadsRightToLeft(ab.Text());
+                            auto place = [&](double x) {
+                                const double at = mirror ? g_artistScroll.viewWidth - g_artistScroll.textWidth - x : x;
+                                Canvas::SetLeft(ab, at);
+                                ApplyEdgeFade(ab, g_artistScroll.viewWidth, at, mirror ? afR : afL, mirror ? afL : afR);
+                            };
                             if (name == ARTIST_BLOCK_NAME) {
-                                Canvas::SetLeft(ab, -g_artistScroll.offset);
-                                ApplyEdgeFade(ab, g_artistScroll.viewWidth, -g_artistScroll.offset, afL, afR);
+                                place(-g_artistScroll.offset);
                             } else if (isLoop && name == ARTIST_CLONE_NAME) {
-                                double gap = g_artistScroll.textWidth + g_settings.loopGap;
-                                Canvas::SetLeft(ab, gap - g_artistScroll.offset);
-                                ApplyEdgeFade(ab, g_artistScroll.viewWidth, gap - g_artistScroll.offset, afL, afR);
+                                place(g_artistScroll.textWidth + g_settings.loopGap - g_artistScroll.offset);
                             }
                         }
                     }
@@ -10863,8 +10995,22 @@ static std::vector<LyricLine> ParseLrc(const std::wstring& lrc) {
     return out;
 }
 
+// Whether lyrics are written in Latin letters: romaji, or a song in English.
+// Most of their letters, so a few English words in a Japanese song don't count.
+static bool LyricsInLatin(const LrclibHit& h) {
+    const std::string& t = h.synced.empty() ? h.plain : h.synced;
+    size_t latin = 0, other = 0;
+    for (size_t i = 0; i < t.size(); i++) {
+        const unsigned char c = (unsigned char)t[i];
+        if (c < 0x80) { if (isalpha(c)) latin++; }
+        else if ((c & 0xC0) != 0x80 && c >= 0xCE) other++;   // Greek, Cyrillic, Arabic... kana, kanji, hangul
+    }
+    return latin > 0 && other * 4 < latin;
+}
+
 // The best of LRCLIB's tracks for a song `songSec` long (0: unknown): synced
 // before plain, close in length; one more than 20 s off is another recording.
+// With "Lyrics in" set and both kinds there, the other kind loses.
 static LyricsState PickLyrics(const std::vector<LrclibHit>& hits, double songSec) {
     LyricsState st;
     st.status = LyricsStatus::NotFound;
@@ -10875,7 +11021,8 @@ static LyricsState PickLyrics(const std::vector<LrclibHit>& hits, double songSec
         const bool timed = songSec > 0 && h.duration > 0;
         const double off = timed ? std::fabs(h.duration - songSec) : 0.0;
         if (timed && off > 20) continue;
-        const double score = off + (h.synced.empty() ? 30 : 0) + (h.instrumental ? 60 : 0);
+        double score = off + (h.synced.empty() ? 30 : 0) + (h.instrumental ? 60 : 0);
+        if (g_settings.lyricsScript != 0 && !h.instrumental && LyricsInLatin(h) != (g_settings.lyricsScript == 2)) score += 25;
         if (score < bestScore) { bestScore = score; best = &h; }
     }
     if (!best) return st;
@@ -10942,13 +11089,21 @@ static bool LyricsSameSong(const LrclibHit& h, const std::wstring& title, const 
 static bool FetchLyrics(const std::wstring& title, const std::wstring& artistIn, double songSec, int gen, LyricsState& out) {
     std::wstring artist = artistIn;
     if (artist.size() > 8 && artist.compare(artist.size() - 8, 8, L" - Topic") == 0) artist.resize(artist.size() - 8);
+    for (const wchar_t* tail : { L"VEVO", L" Official", L"Official", L" official" })   // LRCLIB finds nothing by those
+        if (const size_t n = wcslen(tail); artist.size() > n + 1 && artist.compare(artist.size() - n, n, tail) == 0) {
+            artist.resize(artist.size() - n);
+            while (!artist.empty() && iswspace(artist.back())) artist.pop_back();
+        }
     const std::wstring clean = LyricsCleanTitle(title);
     struct Try { std::wstring track, by, mustBy; };   // mustBy: whose song it has to be
     std::vector<Try> tries;
     if (!artist.empty()) tries.push_back({ clean, artist, artist });
     if (const size_t dash = clean.find(L" - "); dash != std::wstring::npos)   // "Artist - Song"
         tries.push_back({ clean.substr(dash + 3), clean.substr(0, dash), clean.substr(0, dash) });
-    tries.push_back({ clean, L"", artist });   // the title alone, still by our artist
+    if (const size_t dash = clean.find(L" - "); dash != std::wstring::npos)
+        tries.push_back({ clean.substr(dash + 3), L"", clean.substr(0, dash) });   // the song alone, still by that artist
+    else
+        tries.push_back({ clean, L"", artist });   // the title alone, still by our artist
     bool answered = false;
     for (const auto& [track, by, mustBy] : tries) {
         if (g_unloading || gen != g_lyricsGen || !LyricsWanted()) break;   // off, or another song, since the wait began
@@ -10962,7 +11117,7 @@ static bool FetchLyrics(const std::wstring& title, const std::wstring& artistIn,
         for (auto& h : all) {   // this song only, one per length: the rest are copies
             if (!LyricsSameSong(h, track, mustBy)) continue;
             bool seen = false;
-            for (auto& k : kept) seen = seen || std::fabs(k.duration - h.duration) < 0.5;
+            for (auto& k : kept) seen = seen || (std::fabs(k.duration - h.duration) < 0.5 && LyricsInLatin(k) == LyricsInLatin(h));
             if (!seen && (!h.synced.empty() || !h.plain.empty() || h.instrumental)) kept.push_back(std::move(h));
         }
         out = PickLyrics(kept, songSec);
@@ -11046,17 +11201,20 @@ static void UpdateLyricsSong() {
 
 // Where the song is now in ms, with the "Lyrics timing" applied (plus: later).
 static int LyricsNowMs() {
-    int64_t pos = 0;
+    int64_t pos = 0, dur = 0;
     bool playing = false;
     std::chrono::steady_clock::time_point stamp{};
     {
         std::lock_guard<std::mutex> lk(g_mediaMtx);
         pos = g_media.positionTicks;
+        dur = g_media.durationTicks;
         playing = g_media.isPlaying;
         stamp = g_mediaPositionTimestamp;
     }
     if (playing && stamp.time_since_epoch().count() != 0)
         pos += (int64_t)(std::chrono::duration<double>(std::chrono::steady_clock::now() - stamp).count() * 10000000.0);
+    // Still playing past its end with no word from the app: it's on repeat.
+    if (playing && dur > 10000000LL && pos > dur + 10000000LL) pos %= dur;
     return (int)(pos / 10000) - g_settings.lyricsOffset;
 }
 
@@ -11128,7 +11286,13 @@ static bool LyricsWorthShowing() {
     s_lastHad = g_lyrics.status == LyricsStatus::Synced;
     return s_lastHad;
 }
-static bool LyricsPartHidden() { return g_settings.lyricsHideWhenNone && !LyricsWorthShowing(); }
+static bool LyricsPartHidden() {
+    if (g_settings.lyricsHideWhenPaused) {
+        std::lock_guard<std::mutex> lk(g_mediaMtx);
+        if (!g_media.isPlaying) return true;
+    }
+    return g_settings.lyricsHideWhenNone && !LyricsWorthShowing();
+}
 
 // The texts of the song's synced lines and the lyrics' version, to size by.
 static std::vector<std::wstring> LyricsSongTexts(int& version) {
@@ -13628,7 +13792,12 @@ static void RefreshMiniPlayerTimeline() {
                 const bool freshPush = lastUpdated != 0 &&
                     lastUpdated != g_media.timelineLastUpdatedTicks &&
                     std::abs(rawPosition - g_media.timelineRawPositionTicks) >= TICKS_PER_SECOND / 2;
-                const bool positionChanged = positionAhead >= TICKS_PER_SECOND ||
+                // On repeat, YouTube starts over by sending the 0:00 it always sends,
+                // just with a new time: at the end that is the start again.
+                const bool loopedBack = actuallyPlaying && g_media.durationTicks > 0 && lastUpdated != 0 &&
+                    lastUpdated != g_media.timelineLastUpdatedTicks &&
+                    predicted >= g_media.durationTicks - 2 * TICKS_PER_SECOND && position < 5 * TICKS_PER_SECOND;
+                const bool positionChanged = positionAhead >= TICKS_PER_SECOND || loopedBack ||
                     (freshPush && positionBehind >= 2 * TICKS_PER_SECOND);
                 const bool staleEndOfOldTrack = actuallyPlaying && duration > 0 &&
                     position >= duration && predicted < duration / 2;
@@ -15407,8 +15576,9 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
     const bool lyricsBeside = !compact && MiniLyricsShown();
     const bool lyricsUnder = compact && MiniLyricsShown();
     const double baseWidth = bar ? 660 : pill ? 440 : wave ? 460 : tile ? 440 : tileSmall ? 360 : poster ? 320 : coverMode ? 340 : 360;
-    const double layoutWidth = lyricsBeside ? baseWidth + 380 : baseWidth;
-    const double width = g_settings.miniPlayerWidth > 0 ? std::max(280.0, (double)g_settings.miniPlayerWidth) : layoutWidth;
+    // "Menu width" is the player's; the lyrics beside it add their own width.
+    const double playerWidth = g_settings.miniPlayerWidth > 0 ? std::max(280.0, (double)g_settings.miniPlayerWidth) : baseWidth;
+    const double width = lyricsBeside ? playerWidth + std::clamp(g_settings.miniPlayerLyricsWidth, 200, 800) : playerWidth;
     const Thickness cardPad = pill ? Thickness{ 16, 14, 28, 14 } : tileSmall ? Thickness{ 12, 12, 14, 12 } : Thickness{ 16, 16, 18, 16 };
     outer.MinWidth(width);
     outer.MaxWidth(width);
@@ -16433,7 +16603,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
     if (lyricsBeside) {
         StackPanel player;
         player.Name(L"FluentMediaMiniPlayerSideColumn");
-        player.Width(baseWidth - 32);
+        player.Width(playerWidth - 32);
         player.VerticalAlignment(VerticalAlignment::Top);
         std::vector<UIElement> parts;
         for (auto const& el : content.Children()) parts.push_back(el);
@@ -21816,6 +21986,7 @@ static FrameworkElement WrapDetachedContent(FrameworkElement content, const Deta
     // sidebarThickness takes over (0 = size to content).
     double chromeMin = (double)g_settings.playerMinHeight;
     double chromeMax = (double)g_settings.playerMaxHeight;
+    if (bg.height > 0) chromeMin = chromeMax = (double)bg.height;   // its own height
     if (IsSidebarMode()) {
         chromeMin = chromeMax = (g_settings.sidebarThickness > 0)
                                     ? (double)g_settings.sidebarThickness
@@ -21841,8 +22012,18 @@ static FrameworkElement WrapDetachedContent(FrameworkElement content, const Deta
     });
 
     Border contentPad;
-    contentPad.Padding({8, 8, 8, 8});
+    contentPad.Padding({(double)bg.padX, (double)bg.padY, (double)bg.padX, (double)bg.padY});
     contentPad.Child(content);
+    if (bg.width > 0) {   // its own width: what it shows fits inside, or is cut
+        wrapper.Width((double)bg.width);
+        content.MaxWidth(std::max(0.0, (double)bg.width - 2.0 * bg.padX));
+        RectangleGeometry clip;
+        wrapper.Clip(clip);
+        wrapper.SizeChanged([clip](auto const&, SizeChangedEventArgs const& e) {
+            clip.Rect({ 0.f, 0.f, (float)e.NewSize().Width, (float)e.NewSize().Height });
+        });
+    }
+    if (bg.height > 0) wrapper.Height((double)bg.height);
 
     Canvas::SetZIndex(chrome, 1);
     Canvas::SetZIndex(contentPad, 2);
@@ -23142,7 +23323,7 @@ static FrameworkElement BuildLyricsContainer() {
     host.Children().Append(stage);
 
     struct Line { TextBlock text{ nullptr }; CompositeTransform move{ nullptr }; Storyboard marquee{ nullptr }; };
-    struct Roll { std::wstring said; bool drawn = false; int front = 0; int leftMs = 0; int version = -1; Line lines[2]; };
+    struct Roll { std::wstring said; bool drawn = false; int front = 0; int leftMs = 0; int version = -1; size_t palette = 0; Line lines[2]; };
     auto roll = std::make_shared<Roll>();
     // The line in front scrolls when it's wider than the box; the other one
     // stays put. While it scrolls the box's ends fade like the title's ("Fade the
@@ -23156,11 +23337,21 @@ static FrameworkElement BuildLyricsContainer() {
             const double over = l.text.ActualWidth() - width;
             auto box = weakHost.get();
             auto stage = weakStage.get();
-            const bool fades = front && box && stage && g_settings.scrollEdgeFade;
+            const bool fades = front && box && stage && (g_settings.scrollEdgeFade || g_settings.lyricsFadeEnds);
             auto fadeTo = [&](double left, double right, int ms = 0, int delayMs = 0) {
                 if (box && stage) SetEdgeFades(box, stage, { left, right }, width, HEIGHT, 0, ms, delayMs);
             };
             if (front) fadeTo(0, 0);   // the box's fades belong to the line in front
+            // Right to left, its start is the right end: shown first, then it moves right.
+            const bool rtl = over > 1 && ReadsRightToLeft(l.text.Text());
+            if (rtl) l.move.TranslateX(-over);
+            auto fadeSides = [&](double start, double end, int ms = 0, int delayMs = 0) {   // the start's side first
+                if (rtl) fadeTo(end, start, ms, delayMs); else fadeTo(start, end, ms, delayMs);
+            };
+            if (!scroll && front && over > 1 && g_settings.lyricsFadeEnds) {   // cut, not scrolled: its end fades
+                fadeSides(0, std::min((double)g_settings.scrollFadeWidth, width / 3));
+                return;
+            }
             if (!scroll || !front || over <= 1) return;
             constexpr int PAUSE = 400, MIN_SPEED = 60;   // ms read first; px a second
             int moveMs = (int)(over * 1000.0 / MIN_SPEED);
@@ -23172,9 +23363,10 @@ static FrameworkElement BuildLyricsContainer() {
                 k.Value(x);
                 an.KeyFrames().Append(k);
             };
-            key(0, 0);
-            key(PAUSE, 0);
-            key(PAUSE + moveMs, -over);   // and it stays there
+            const double from = rtl ? -over : 0, to = rtl ? 0 : -over;
+            key(0, from);
+            key(PAUSE, from);
+            key(PAUSE + moveMs, to);   // and it stays there
             Storyboard sb;
             Storyboard::SetTarget(an, l.move);
             Storyboard::SetTargetProperty(an, L"TranslateX");
@@ -23184,16 +23376,16 @@ static FrameworkElement BuildLyricsContainer() {
             if (fades) {
                 const double edge = std::min((double)g_settings.scrollFadeWidth, width / 3);
                 const int soon = std::min(250, moveMs / 3);
-                fadeTo(0, edge);                                      // more to come on the right
-                fadeTo(edge, edge, soon, PAUSE);                      // the start goes past the left
-                fadeTo(edge, 0, soon, PAUSE + moveMs - soon);         // the end arrives on the right
+                fadeSides(0, edge);                                   // more to come on the far side
+                fadeSides(edge, edge, soon, PAUSE);                   // the start goes past its edge
+                fadeSides(edge, 0, soon, PAUSE + moveMs - soon);      // the end arrives
             }
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
     };
     for (int i = 0; i < 2; i++) {
         TextBlock t;
         t.TextWrapping(TextWrapping::NoWrap);
-        if (!scroll) {
+        if (!scroll && !g_settings.lyricsFadeEnds) {
             t.MaxWidth(maxWidth);
             t.TextTrimming(TextTrimming::CharacterEllipsis);
         }
@@ -23234,7 +23426,7 @@ static FrameworkElement BuildLyricsContainer() {
         *boxW = w;
         if (auto h = weakHost.get()) h.Width(w);
         if (auto st = weakStage.get()) st.Width(w);
-        if (!scroll) for (auto& l : roll->lines) l.text.MaxWidth(w);
+        if (!scroll && !g_settings.lyricsFadeEnds) for (auto& l : roll->lines) l.text.MaxWidth(w);
     };
 
     auto paint = [roll, marquee, fit, boxW, weakHost = winrt::make_weak(host)]() {
@@ -23245,6 +23437,12 @@ static FrameworkElement BuildLyricsContainer() {
                 if (h.Visibility() != want) h.Visibility(want);
             }
             fit(v);
+            // "Album color" is the accent until the cover's colors are worked out,
+            // and changes with the song: painted again when they come in.
+            if (roll->palette != g_cachedPaletteHash) {
+                roll->palette = g_cachedPaletteHash;
+                for (auto& l : roll->lines) l.text.Foreground(LyricsBrush());
+            }
             const double width = *boxW;
             const std::wstring said = std::to_wstring(v.index) + L'\x1f' + v.now;   // a repeated line rolls too
             if (roll->drawn && said == roll->said) {
@@ -25991,6 +26189,8 @@ COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
                  L"0 is none."),
         WithDesc(RowSlider(L"Menu width", L"PlayerMenuSettings.miniPlayerWidth", L"0", 0, 800),
                  L"0 keeps each layout's own width."),
+        WithDesc(RowSlider(L"Lyrics width beside the player", L"PlayerMenuSettings.miniPlayerLyricsWidth", L"380", 200, 800),
+                 L"Added to the menu for the lyrics beside the player, so the player keeps its own width."),
         WithDesc(RowBool(L"Seek bar knob", L"PlayerMenuSettings.miniPlayerSeekBarKnob"),
                  L"The round handle on the seek bar. Off, the bar is a plain line."),
         WithDesc(RowSlider(L"Seek bar thickness", L"PlayerMenuSettings.miniPlayerSeekBarThickness", L"0", 0, 10),
@@ -26793,6 +26993,10 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                     RowSlider(L"Mica opacity", bgBase + L"MicaOpacity", L"50", 0, 100),
                     RowCornerRadius(L"Corner radius", bgBase + L"CornerRadius"),
                     RowCombo(L"Hover effect", bgBase + L"HoverEffect", L"auto", hoverOptions),
+                    WithDesc(RowPair(L"Padding", bgBase + L"Padding", L"8 8", L"Sides", L"Top/bottom"),
+                             L"Room between its background and what it shows: the sides, then the top and bottom."),
+                    WithDesc(RowPair(L"Size", bgBase + L"Size", L"0 0", L"Width", L"Height"),
+                             L"Its background's width and height. 0 sizes it to what it shows, and the height to the player's."),
                 };
                 c.rows.insert(c.rows.end(), rest.begin(), rest.end());
             }
@@ -26876,8 +27080,15 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             lyricsCard.rows = {
                 WithDesc(RowBool(L"Get lyrics from LRCLIB", L"MainSettings.LyricsSetting.lyricsOnline"),
                          L"Looks the song up on lrclib.net, a free lyrics site. Only its title and artist are sent."),
+                WithDesc(RowCombo(L"Lyrics in", L"MainSettings.LyricsSetting.lyricsScript", L"any",
+                                  { {L"any", L"Either"}, {L"original", L"Original script"}, {L"latin", L"Latin letters (romaji)"} }),
+                         L"When LRCLIB has a song both ways, as for many Japanese songs: the original script or romaji."),
                 WithDesc(RowBool(L"Hide when there are no lyrics", L"MainSettings.LyricsSetting.lyricsHideWhenNone"),
                          L"Gone while nothing plays or the song has no synced lyrics (instrumentals too), and back with the next song that has them. Off, it says why there are none."),
+                WithDesc(RowBool(L"Hide while paused", L"MainSettings.LyricsSetting.lyricsHideWhenPaused"),
+                         L"The lyrics go away while the song is paused and come back when it plays."),
+                WithDesc(RowBool(L"Fade the ends", L"MainSettings.LyricsSetting.lyricsFadeEnds"),
+                         L"A line too long for the lyrics fades out at its ends instead of ending in \"...\", while it scrolls too."),
                 WithDesc(RowBool(L"Roll to the next line", L"MainSettings.LyricsSetting.lyricsRoll"),
                          L"The old line slides up and out as the new one comes up from below. Off, lines change in place."),
                 WithDesc(RowSlider(L"Lyrics width", L"MainSettings.LyricsSetting.lyricsWidth", L"260", 120, 1600),
@@ -27943,6 +28154,22 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Thunderstorm", L"Гроза", L"Гроза", L"Gewitter", L"आंधी-तूफ़ान", L"雷暴", L"雷雨", L"Tormenta", L"Orage", L"Trovoada", L"Temporale", L"Burza", L"Gök gürültülü fırtına", L"雷雨", L"뇌우" },
     { L"Buttons shown when unsupported are hidden", L"Кнопки, коли непідтримувані приховано", L"Кнопки, когда неподдерживаемые скрыты", L"Tasten, wenn nicht unterstützte ausgeblendet sind", L"असमर्थित छिपे होने पर दिखने वाले बटन", L"隐藏不支持的按钮时显示的按钮", L"隱藏不支援的按鈕時顯示的按鈕", L"Botones cuando se ocultan los no compatibles", L"Boutons quand ceux non pris en charge sont masqués", L"Botões quando os não compatíveis ficam ocultos", L"Pulsanti quando quelli non supportati sono nascosti", L"Przyciski, gdy nieobsługiwane są ukryte", L"Desteklenmeyenler gizlenince gösterilen düğmeler", L"非対応のボタンを隠したときのボタン", L"지원되지 않는 버튼을 숨겼을 때의 버튼" },
     { L"Buttons the app can't use right now go away instead of graying out. Buttons picked under \"Buttons shown when unsupported are hidden\" show instead while that lasts.", L"Кнопки, якими застосунок зараз не може скористатися, зникають, а не сіріють. Поки так, замість них показуються кнопки, вибрані в «Кнопки, коли непідтримувані приховано».", L"Кнопки, которыми приложение сейчас не может воспользоваться, исчезают, а не сереют. Пока так, вместо них показываются кнопки, выбранные в «Кнопки, когда неподдерживаемые скрыты».", L"Tasten, die die App gerade nicht nutzen kann, verschwinden statt grau zu werden. Solange das so ist, erscheinen stattdessen die unter „Tasten, wenn nicht unterstützte ausgeblendet sind“ gewählten.", L"जिन बटनों का ऐप अभी उपयोग नहीं कर सकता, वे धूसर होने के बजाय छिप जाते हैं। तब तक \"असमर्थित छिपे होने पर दिखने वाले बटन\" में चुने गए बटन दिखते हैं।", L"应用当前无法使用的按钮会隐藏而不是变灰。在此期间，改为显示“隐藏不支持的按钮时显示的按钮”中选择的按钮。", L"應用程式目前無法使用的按鈕會隱藏而不是變灰。在此期間，改為顯示「隱藏不支援的按鈕時顯示的按鈕」中選擇的按鈕。", L"Los botones que la app no puede usar ahora desaparecen en vez de atenuarse. Mientras tanto, se muestran los elegidos en «Botones cuando se ocultan los no compatibles».", L"Les boutons que l'app ne peut pas utiliser pour l'instant disparaissent au lieu de griser. Pendant ce temps, ceux choisis dans « Boutons quand ceux non pris en charge sont masqués » s'affichent à la place.", L"Os botões que o app não pode usar agora somem em vez de ficarem cinza. Enquanto isso, aparecem os escolhidos em \"Botões quando os não compatíveis ficam ocultos\".", L"I pulsanti che l'app non può usare ora spariscono invece di diventare grigi. Nel frattempo compaiono quelli scelti in «Pulsanti quando quelli non supportati sono nascosti».", L"Przyciski, których aplikacja nie może teraz użyć, znikają zamiast szarzeć. W tym czasie pokazywane są te wybrane w „Przyciski, gdy nieobsługiwane są ukryte”.", L"Uygulamanın şu an kullanamadığı düğmeler grileşmek yerine kaybolur. Bu sürerken \"Desteklenmeyenler gizlenince gösterilen düğmeler\" altında seçilenler gösterilir.", L"アプリが今使えないボタンは、灰色にならずに消えます。その間は「非対応のボタンを隠したときのボタン」で選んだボタンを表示します。", L"앱이 지금 사용할 수 없는 버튼은 회색이 되지 않고 사라집니다. 그동안 \"지원되지 않는 버튼을 숨겼을 때의 버튼\"에서 고른 버튼이 대신 표시됩니다." },
+    { L"Hide while paused", L"Ховати на паузі", L"Скрывать на паузе", L"Bei Pause ausblenden", L"रुकने पर छिपाएँ", L"暂停时隐藏", L"暫停時隱藏", L"Ocultar en pausa", L"Masquer en pause", L"Ocultar ao pausar", L"Nascondi in pausa", L"Ukryj podczas pauzy", L"Duraklatınca gizle", L"一時停止中は隠す", L"일시 정지 중 숨기기" },
+    { L"The lyrics go away while the song is paused and come back when it plays.", L"Текст зникає, поки пісню призупинено, і повертається, коли вона грає.", L"Текст исчезает, пока песня на паузе, и возвращается, когда она играет.", L"Der Songtext verschwindet, solange das Lied pausiert ist, und kommt zurück, wenn es spielt.", L"गाना रुका होने पर बोल छिप जाते हैं और चलने पर लौट आते हैं।", L"歌曲暂停时歌词消失，播放时重新出现。", L"歌曲暫停時歌詞消失，播放時重新出現。", L"La letra desaparece mientras la canción está en pausa y vuelve cuando suena.", L"Les paroles disparaissent pendant la pause et reviennent à la lecture.", L"A letra some enquanto a música está pausada e volta quando ela toca.", L"Il testo sparisce mentre il brano è in pausa e torna quando riparte.", L"Tekst znika, gdy utwór jest wstrzymany, i wraca, gdy gra.", L"Şarkı duraklatıldığında sözler kaybolur, çalınca geri gelir.", L"曲が一時停止している間は歌詞が消え、再生すると戻ります。", L"노래가 일시 정지된 동안 가사가 사라지고 재생하면 돌아옵니다." },
+    { L"Fade the ends", L"Згасання країв", L"Затухание краёв", L"Enden ausblenden", L"सिरों को धुंधला करें", L"边缘淡出", L"邊緣淡出", L"Difuminar los bordes", L"Fondu aux extrémités", L"Esmaecer as pontas", L"Sfuma le estremità", L"Wygaszanie krawędzi", L"Uçları soldur", L"端をフェード", L"끝부분 흐리게" },
+    { L"A line too long for the lyrics fades out at its ends instead of ending in \"...\", while it scrolls too.", L"Задовгий рядок згасає на краях замість \"...\", і під час прокручування теж.", L"Слишком длинная строка затухает по краям вместо \"...\", и во время прокрутки тоже.", L"Eine zu lange Zeile wird an den Enden ausgeblendet statt mit \"...\" zu enden, auch beim Scrollen.", L"बहुत लंबी पंक्ति \"...\" के बजाय सिरों पर धुंधली होती है, स्क्रॉल करते समय भी।", L"过长的行在两端淡出，而不是以 \"...\" 结尾，滚动时也一样。", L"過長的行在兩端淡出，而不是以 \"...\" 結尾，捲動時也一樣。", L"Una línea demasiado larga se difumina en los bordes en vez de acabar en \"...\", también al desplazarse.", L"Une ligne trop longue s'estompe à ses extrémités au lieu de finir par \"...\", aussi pendant le défilement.", L"Uma linha longa demais esmaece nas pontas em vez de terminar em \"...\", também ao rolar.", L"Una riga troppo lunga sfuma alle estremità invece di finire con \"...\", anche mentre scorre.", L"Zbyt długi wiersz zanika na krawędziach zamiast kończyć się \"...\", także podczas przewijania.", L"Çok uzun bir satır \"...\" ile bitmek yerine uçlarda solar, kayarken de.", L"長すぎる行は \"...\" で終わらず端がフェードします。スクロール中も同じです。", L"너무 긴 줄은 \"...\" 대신 끝부분이 흐려지며, 스크롤 중에도 그렇습니다." },
+    { L"Lyrics width beside the player", L"Ширина тексту біля плеєра", L"Ширина текста рядом с плеером", L"Breite des Songtexts neben dem Player", L"प्लेयर के बगल में बोल की चौड़ाई", L"播放器旁歌词宽度", L"播放器旁歌詞寬度", L"Ancho de la letra junto al reproductor", L"Largeur des paroles à côté du lecteur", L"Largura da letra ao lado do player", L"Larghezza del testo accanto al lettore", L"Szerokość tekstu obok odtwarzacza", L"Oynatıcı yanındaki söz genişliği", L"プレーヤー横の歌詞の幅", L"플레이어 옆 가사 너비" },
+    { L"Added to the menu for the lyrics beside the player, so the player keeps its own width.", L"Додається до меню для тексту біля плеєра, тож плеєр зберігає свою ширину.", L"Добавляется к меню для текста рядом с плеером, так что плеер сохраняет свою ширину.", L"Kommt für den Songtext neben dem Player zum Menü hinzu, damit der Player seine eigene Breite behält.", L"प्लेयर के बगल के बोलों के लिए मेनू में जुड़ता है, ताकि प्लेयर अपनी चौड़ाई रखे।", L"为播放器旁的歌词加到菜单上，播放器保持自己的宽度。", L"為播放器旁的歌詞加到選單上，播放器保持自己的寬度。", L"Se suma al menú para la letra junto al reproductor, así el reproductor conserva su ancho.", L"S'ajoute au menu pour les paroles à côté du lecteur, qui garde ainsi sa largeur.", L"Somada ao menu para a letra ao lado do player, que mantém a própria largura.", L"Si aggiunge al menu per il testo accanto al lettore, che mantiene la sua larghezza.", L"Dodawana do menu na tekst obok odtwarzacza, by odtwarzacz zachował swoją szerokość.", L"Oynatıcının yanındaki sözler için menüye eklenir, oynatıcı kendi genişliğini korur.", L"プレーヤー横の歌詞のためにメニューに加わる幅。プレーヤーは自分の幅のままです。", L"플레이어 옆 가사를 위해 메뉴에 더해지며, 플레이어는 자기 너비를 유지합니다." },
+    { L"Size", L"Розмір", L"Размер", L"Größe", L"आकार", L"大小", L"大小", L"Tamaño", L"Taille", L"Tamanho", L"Dimensione", L"Rozmiar", L"Boyut", L"サイズ", L"크기" },
+    { L"Sides", L"Боки", L"Бока", L"Seiten", L"किनारे", L"两侧", L"兩側", L"Lados", L"Côtés", L"Laterais", L"Lati", L"Boki", L"Yanlar", L"左右", L"좌우" },
+    { L"Top/bottom", L"Верх/низ", L"Верх/низ", L"Oben/unten", L"ऊपर/नीचे", L"上/下", L"上/下", L"Arriba/abajo", L"Haut/bas", L"Cima/baixo", L"Sopra/sotto", L"Góra/dół", L"Üst/alt", L"上下", L"위/아래" },
+    { L"Room between its background and what it shows: the sides, then the top and bottom.", L"Відступ між фоном і вмістом: з боків, потім зверху й знизу.", L"Отступ между фоном и содержимым: по бокам, затем сверху и снизу.", L"Abstand zwischen Hintergrund und Inhalt: seitlich, dann oben und unten.", L"पृष्ठभूमि और सामग्री के बीच जगह: किनारों पर, फिर ऊपर और नीचे।", L"背景与内容之间的间距：先两侧，再上下。", L"背景與內容之間的間距：先兩側，再上下。", L"Espacio entre su fondo y lo que muestra: a los lados, luego arriba y abajo.", L"Espace entre son fond et ce qu'il affiche : sur les côtés, puis en haut et en bas.", L"Espaço entre o fundo e o que mostra: nas laterais, depois em cima e embaixo.", L"Spazio tra lo sfondo e ciò che mostra: ai lati, poi sopra e sotto.", L"Odstęp między tłem a zawartością: po bokach, potem u góry i na dole.", L"Arka planı ile gösterdiği arasındaki boşluk: yanlar, sonra üst ve alt.", L"背景と中身の間の余白：左右、次に上下。", L"배경과 내용 사이 여백: 좌우, 그다음 위아래." },
+    { L"Its background's width and height. 0 sizes it to what it shows, and the height to the player's.", L"Ширина й висота фону. 0 — за вмістом, а висота — як у плеєра.", L"Ширина и высота фона. 0 — по содержимому, а высота — как у плеера.", L"Breite und Höhe des Hintergrunds. 0 richtet sich nach dem Inhalt, die Höhe nach dem Player.", L"पृष्ठभूमि की चौड़ाई और ऊँचाई। 0 पर सामग्री के अनुसार, और ऊँचाई प्लेयर जितनी।", L"背景的宽度和高度。0 按内容决定，高度与播放器相同。", L"背景的寬度和高度。0 依內容決定，高度與播放器相同。", L"Ancho y alto de su fondo. 0 lo ajusta a lo que muestra, y el alto al del reproductor.", L"Largeur et hauteur de son fond. 0 l'ajuste à son contenu, et la hauteur à celle du lecteur.", L"Largura e altura do fundo. 0 ajusta ao que mostra, e a altura à do player.", L"Larghezza e altezza dello sfondo. 0 lo adatta al contenuto, e l'altezza a quella del lettore.", L"Szerokość i wysokość tła. 0 dopasowuje do zawartości, a wysokość do odtwarzacza.", L"Arka planın genişliği ve yüksekliği. 0 içeriğe, yüksekliği oynatıcınınkine göre ayarlar.", L"背景の幅と高さ。0 で中身に合わせ、高さはプレーヤーと同じ。", L"배경의 너비와 높이. 0이면 내용에 맞추고 높이는 플레이어와 같습니다." },
+    { L"Lyrics in", L"Текст у", L"Текст в", L"Songtext in", L"बोल किस लिपि में", L"歌词文字", L"歌詞文字", L"Letra en", L"Paroles en", L"Letra em", L"Testo in", L"Tekst w", L"Söz yazısı", L"歌詞の文字", L"가사 표기" },
+    { L"Either", L"Будь-яке", L"Любой", L"Egal", L"कोई भी", L"任意", L"任意", L"Cualquiera", L"Peu importe", L"Qualquer", L"Qualsiasi", L"Dowolny", L"Fark etmez", L"どちらでも", L"상관없음" },
+    { L"Original script", L"Оригінальне письмо", L"Оригинальное письмо", L"Originalschrift", L"मूल लिपि", L"原文文字", L"原文文字", L"Escritura original", L"Écriture d'origine", L"Escrita original", L"Scrittura originale", L"Oryginalne pismo", L"Özgün yazı", L"原語の文字", L"원래 문자" },
+    { L"Latin letters (romaji)", L"Латиниця (ромадзі)", L"Латиница (ромадзи)", L"Lateinische Buchstaben (Romaji)", L"लैटिन अक्षर (रोमाजी)", L"拉丁字母（罗马字）", L"拉丁字母（羅馬字）", L"Letras latinas (romaji)", L"Lettres latines (romaji)", L"Letras latinas (romaji)", L"Lettere latine (romaji)", L"Litery łacińskie (romaji)", L"Latin harfleri (romaji)", L"ローマ字", L"로마자" },
+    { L"When LRCLIB has a song both ways, as for many Japanese songs: the original script or romaji.", L"Коли на LRCLIB пісня є в обох варіантах, як багато японських: оригінальне письмо чи ромадзі.", L"Когда на LRCLIB песня есть в обоих вариантах, как многие японские: оригинальное письмо или ромадзи.", L"Wenn LRCLIB ein Lied in beiden Formen hat, wie viele japanische: Originalschrift oder Romaji.", L"जब LRCLIB पर गाना दोनों रूपों में हो, जैसे कई जापानी गाने: मूल लिपि या रोमाजी।", L"当 LRCLIB 同时有两种版本（许多日语歌曲如此）：原文文字或罗马字。", L"當 LRCLIB 同時有兩種版本（許多日語歌曲如此）：原文文字或羅馬字。", L"Cuando LRCLIB tiene la canción de las dos formas, como muchas japonesas: escritura original o romaji.", L"Quand LRCLIB a une chanson sous les deux formes, comme beaucoup de chansons japonaises : écriture d'origine ou romaji.", L"Quando o LRCLIB tem a música dos dois jeitos, como muitas japonesas: escrita original ou romaji.", L"Quando LRCLIB ha un brano in entrambe le forme, come molti giapponesi: scrittura originale o romaji.", L"Gdy LRCLIB ma utwór w obu wersjach, jak wiele japońskich: oryginalne pismo albo romaji.", L"LRCLIB'de şarkı iki şekilde de varsa, birçok Japonca şarkıda olduğu gibi: özgün yazı ya da romaji.", L"LRCLIB に両方ある曲（多くの日本の曲）で、原語の文字かローマ字かを選びます。", L"LRCLIB에 두 가지가 다 있을 때(많은 일본 노래처럼) 원래 문자 또는 로마자." },
     { L"Player offset", L"Зсув програвача", L"Смещение плеера", L"Player-Versatz", L"प्लेयर ऑफ़सेट", L"播放器偏移", L"播放器位移", L"Desplazamiento del reproductor", L"Décalage du lecteur", L"Deslocamento do player", L"Spostamento del player", L"Przesunięcie odtwarzacza", L"Oynatıcı kaydırma", L"プレーヤーのオフセット", L"플레이어 오프셋" },
     { L"Moves the player without resizing the taskbar.", L"Зсуває програвач, не змінюючи розміру панелі задач.", L"Сдвигает плеер, не меняя размер панели задач.", L"Verschiebt den Player, ohne die Taskleiste zu ändern.", L"टास्कबार का आकार बदले बिना प्लेयर खिसकाता है।", L"移动播放器而不改变任务栏大小。", L"移動播放器而不改變工作列大小。", L"Mueve el reproductor sin cambiar la barra.", L"Déplace le lecteur sans redimensionner la barre.", L"Move o player sem mudar o tamanho da barra.", L"Sposta il player senza ridimensionare la barra.", L"Przesuwa odtwarzacz bez zmiany rozmiaru paska.", L"Görev çubuğunu boyutlandırmadan oynatıcıyı kaydırır.", L"タスクバーの大きさを変えずにプレーヤーを動かします。", L"작업 표시줄 크기는 그대로 두고 플레이어를 옮깁니다." },
     { L"Player thickness (px, 0 = fit taskbar)", L"Товщина програвача (px, 0 = за панеллю)", L"Толщина плеера (px, 0 = по панели)", L"Player-Dicke (px, 0 = Taskleiste)", L"प्लेयर मोटाई (px, 0 = टास्कबार)", L"播放器厚度 (px, 0 = 跟随任务栏)", L"播放器厚度 (px, 0 = 跟隨工作列)", L"Grosor del reproductor (px, 0 = ajustar a la barra)", L"Épaisseur du lecteur (px, 0 = adapter à la barre)", L"Espessura do player (px, 0 = ajustar à barra)", L"Spessore del player (px, 0 = adatta alla barra)", L"Grubość odtwarzacza (px, 0 = dopasuj do paska)", L"Oynatıcı kalınlığı (px, 0 = görev çubuğuna sığdır)", L"プレーヤーの厚さ (px、0 = タスクバーに合わせる)", L"플레이어 두께 (px, 0 = 작업 표시줄에 맞춤)" },
@@ -29181,6 +29408,10 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundCornerRadius", 25, true, L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundType", L"inherit" },
     { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundHoverEffect", 26, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
     { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundHoverEffect", 26, false, L"MainSettings.AlbumArtSetting.albumArtDetached", L"true" },
+    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundPadding", 6757, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
+    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundPadding", 6757, false, L"MainSettings.AlbumArtSetting.albumArtDetached", L"true" },
+    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundSize", 6758, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
+    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundSize", 6758, false, L"MainSettings.AlbumArtSetting.albumArtDetached", L"true" },
     { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundHoverEffect", 27, true, L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundType", L"inherit" },
     { L"MainSettings.AlbumArtSetting.albumArtWidth", 28, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
     { L"MainSettings.AlbumArtSetting.albumArtHeight", 29, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
@@ -29207,6 +29438,8 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.TextAreaSetting.infoDetachedBackgroundCornerRadius", 42, false, L"MainSettings.TextAreaSetting.infoDetached", L"true" },
     { L"MainSettings.TextAreaSetting.infoDetachedBackgroundCornerRadius", 43, true, L"MainSettings.TextAreaSetting.infoDetachedBackgroundType", L"inherit" },
     { L"MainSettings.TextAreaSetting.infoDetachedBackgroundHoverEffect", 44, false, L"MainSettings.TextAreaSetting.infoDetached", L"true" },
+    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundPadding", 6759, false, L"MainSettings.TextAreaSetting.infoDetached", L"true" },
+    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundSize", 6760, false, L"MainSettings.TextAreaSetting.infoDetached", L"true" },
     { L"MainSettings.TextAreaSetting.infoDetachedBackgroundHoverEffect", 45, true, L"MainSettings.TextAreaSetting.infoDetachedBackgroundType", L"inherit" },
     { L"MainSettings.TextAreaSetting.scrollSpeed", 46, true, L"MainSettings.TextAreaSetting.enableTitleScrolling", L"false" },
     { L"MainSettings.TextAreaSetting.scrollSpeed", 46, true, L"MainSettings.TextAreaSetting.enableArtistScrolling", L"false" },
@@ -29259,6 +29492,10 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundCornerRadius", 65, true, L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundType", L"inherit" },
     { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundHoverEffect", 66, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
     { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundHoverEffect", 66, false, L"MainSettings.MediaButtonsSettings.buttonsDetached", L"true" },
+    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundPadding", 6761, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
+    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundPadding", 6761, false, L"MainSettings.MediaButtonsSettings.buttonsDetached", L"true" },
+    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundSize", 6762, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
+    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundSize", 6762, false, L"MainSettings.MediaButtonsSettings.buttonsDetached", L"true" },
     { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundHoverEffect", 67, true, L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundType", L"inherit" },
     { L"MainSettings.MediaButtonsSettings.mediaButtons", 68, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
     { L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden", 6754, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
@@ -29321,6 +29558,10 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundCornerRadius", 90, true, L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundType", L"inherit" },
     { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundHoverEffect", 91, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
     { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundHoverEffect", 91, false, L"MainSettings.VisualizerFunctionsSettings.vizDetached", L"true" },
+    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundPadding", 6763, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
+    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundPadding", 6763, false, L"MainSettings.VisualizerFunctionsSettings.vizDetached", L"true" },
+    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundSize", 6764, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
+    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundSize", 6764, false, L"MainSettings.VisualizerFunctionsSettings.vizDetached", L"true" },
     { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundHoverEffect", 92, true, L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundType", L"inherit" },
     { L"MainSettings.WeatherSetting.weatherPosition", 6078, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
     { L"MainSettings.WeatherSetting.weatherMonitor", 6079, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
@@ -29344,6 +29585,8 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.WeatherSetting.weatherBackgroundCornerRadius", 6089, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
     { L"MainSettings.WeatherSetting.weatherBackgroundCornerRadius", 6090, true, L"MainSettings.WeatherSetting.weatherBackgroundType", L"inherit" },
     { L"MainSettings.WeatherSetting.weatherBackgroundHoverEffect", 6091, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
+    { L"MainSettings.WeatherSetting.weatherBackgroundPadding", 6765, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
+    { L"MainSettings.WeatherSetting.weatherBackgroundSize", 6766, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
     { L"MainSettings.WeatherSetting.weatherBackgroundHoverEffect", 6092, true, L"MainSettings.WeatherSetting.weatherBackgroundType", L"inherit" },
     { L"MainSettings.WeatherSetting.weatherOnlyWhenIdle", 6201, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
     { L"MainSettings.WeatherSetting.weatherOnlyWhenIdle", 6203, false, L"MainSettings.WeatherSetting.weatherReplacesPlayer", L"false" },
@@ -29370,6 +29613,8 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundCornerRadius", 6689, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundCornerRadius", 6690, true, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"inherit" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundHoverEffect", 6691, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundPadding", 6767, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundSize", 6768, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundHoverEffect", 6692, true, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"inherit" },
     { L"MainSettings.LyricsSetting.lyricsPosition", 6720, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsMonitor", 6721, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
@@ -29408,6 +29653,10 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.LyricsSetting.lyricsBackgroundMicaOpacity", 6730, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
     { L"MainSettings.LyricsSetting.lyricsBackgroundCornerRadius", 6731, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
     { L"MainSettings.LyricsSetting.lyricsBackgroundHoverEffect", 6733, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundPadding", 6769, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundPadding", 6769, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundSize", 6770, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsBackgroundSize", 6770, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
     { L"MainSettings.LyricsSetting.lyricsDetached", 6742, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsWidth", 6741, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsMargin", 6747, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
@@ -29419,6 +29668,9 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.WeatherSetting.weatherUnits", 6751, false, L"MainSettings.WeatherSetting.weatherSource", L"openmeteo" },
     { L"MainSettings.LyricsSetting.lyricsRoll", 6743, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsHideWhenNone", 6744, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsScript", 6771, false, L"MainSettings.LyricsSetting.lyricsOnline", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsHideWhenPaused", 6755, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
+    { L"MainSettings.LyricsSetting.lyricsFadeEnds", 6756, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"AppearanceSettings.LyricsTextStyleSettings.lyricsFontFamily", 6745, false, L"AppearanceSettings.LyricsTextStyleSettings.lyricsFont", L"custom" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetShow", 6700, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetShowYear", 6701, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },

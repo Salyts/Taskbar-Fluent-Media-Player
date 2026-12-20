@@ -20,6 +20,11 @@
 
 ### Lyrics
 
+- **Hide while paused.** The lyrics go away while the song is paused and come back when it plays (Lyrics card).
+- **Fade the ends.** A line too long for the lyrics fades out at its edge instead of ending in "...", and fades while it scrolls even with the title's fades off.
+- **Lyrics in: original script or romaji.** When LRCLIB has a song both ways, as for many Japanese songs, pick which one shows. LRCLIB has to have that version; the mod doesn't convert lyrics itself.
+- **Arabic and Persian read right to left.** A title, artist or lyrics line in the Arabic script that's too long for its room starts at its right end, where it begins, and scrolls the other way; before, it showed its last words first.
+- Lyrics are found for more YouTube videos: a channel name like "JohnNewmanVEVO" or "Rammstein Official" is looked up as the artist without "VEVO" or "Official", and "Artist - Song" titles try the song alone last.
 - **Lyrics from LRCLIB.** "Get lyrics from LRCLIB" looks each song up on lrclib.net, a free lyrics site (with permission from Windhawk's owner), only while lyrics are shown somewhere, up to three lookups per song. Only the song's title and artist are sent (in a browser, the tab's media title); turn it off and the mod never goes online for lyrics. Video titles like "Artist - Song (Official Video)" are cleaned up first. A match has to have the same title and, when the player gives one, the same artist, and of those the version closest to the song's length wins, picked again once the song's real length is known (some versions have a longer intro).
 - **Lyrics page.** The lyrics have a page of their own after Visualizer, since they are a part of the player like the visualizer: Placement first (in the player or on their own), then what they show. Overview links to it with the player's other parts; it used to be a card on Custom widgets.
 - **Lyrics part.** Settings, Lyrics: the line being sung, in big text, in the player right after the title, or with "Lyrics on their own" as a part of its own, placed anywhere like the other parts, with its own monitor and background. The old line slides up and out as the new one comes up from below ("Roll to the next line"). It's as wide as the song's widest line, up to "Lyrics width" (120 to 1600 px), sized once a song so the taskbar doesn't shift with every line. A line too long for it scrolls once to its end, timed to get there before the next line, with the title's soft ends; "Scroll the title" off ends it in "..." instead.
@@ -38,6 +43,7 @@
 
 ### Layout
 
+- **Padding and size for parts on their own.** Each part on its own (album art, info, buttons, visualizer, weather, clock, lyrics) has its own padding around what it shows, and its own width and height, or 0 to fit what it shows as before.
 - **Drag to place.** Settings, Layout page: a copy of the taskbar on each monitor with the player and its parts on it. Drag one to a spot and it moves there right away, on any monitor. Drop a part on "In the player" to put it back inside the player, or on "Hidden" to hide it. Double-click a part to move it in or out.
 - **A clearer copy of your taskbar.** It shows things in their real order with your parts at set sizes: the player says Name and Artist, lyrics are one note, and the clock and Widgets look like Windows' own. Boxes never overlap, and a part that isn't showing right now still keeps its place.
 - **A position for each monitor.** Turn on "A position for each monitor" (Context menu page) and moving the player to another monitor from its context menu puts it where it last was on that monitor, position and offset, so it can sit on the left on one and the right on another.
@@ -85,6 +91,7 @@
 
 ### Mini player
 
+- **Lyrics width beside the player.** The lyrics beside the player (Full, Poster, Cover) add their own width to the menu, 380 px unless you change it, so "Menu width" stays the player's: no more squeezed lyrics, or a huge cover once they're off.
 - **Scrolling title.** A title too long for the mini player scrolls to its end and back, with the taskbar's "Scroll the title" switch, speed and pause, instead of ending in "...". It runs on the compositor, so nothing ticks while the menu is open.
 - **A lyrics button**, see Lyrics above.
 - **Menu width and seek bar thickness.** A width for the mini player (0 keeps each layout's own, at least 280) and how thick its seek bar is (0 is Windows' own).
@@ -150,6 +157,8 @@
 
 ### Fixes
 
+- Lyrics with "Album color" (or a gradient ending in it) stayed the Windows accent color: they now repaint once the cover's colors are worked out, like the title.
+- Lyrics stopped after a YouTube video on repeat started over. The restart is now seen, and the lyrics follow it.
 - **"Left/Right of Search" on build 26300.** There the tray sits in the taskbar's app list like Search does, and the player went next to the tray instead of Search. Search is now told apart from the tray, and hiding Search can no longer hide the tray.
 - **Safer unload and update.** The song-change glide, the album art morph, the peek animation, the mini player's close slide, the settle and hover timers, and the tray icon photos on the Layout page are stopped before the mod's code is removed, so turning the mod off or updating it while a song changes can't crash Explorer. Part of the taskbar can be rebuilt under the player without leaving a stale layout handler behind, and nothing is attached to Windows' own weather picture any more.
 - Windows' own buttons you hide (Start, Search, hidden icons arrow, language, Show desktop and the rest) come back exactly as they were, and a button Windows keeps collapsed on its own (the hidden icons arrow with nothing hidden, Show desktop with its corner option off) stays collapsed when the switch is turned off.
