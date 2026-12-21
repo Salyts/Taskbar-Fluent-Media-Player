@@ -2331,7 +2331,7 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
     $description: Hide the list of other media sessions/apps in the mini player menu
   - hideMiniPlayerIconTray: false
     $name: Hide icon tray
-    $description: Hide the row of icons at the bottom of the mini player menu (open app and settings)
+    $description: Hide the row of icons at the bottom of the mini player menu (lyrics, media sessions, open app, settings and the right-click menu)
   - miniPlayerHideEmptyArt: false
     $name: Hide the cover area without a cover
     $description: The square where the cover goes folds away in the mini player menu when a song has none.
@@ -2868,7 +2868,7 @@ namespace UI {
     static std::wstring FormatMediaTime(int64_t ticks);
     static void SeekMiniPlayer(double ratio);
     static void SeekBySeconds(int seconds);
-    static void ShowMediaContextMenu(FrameworkElement const& target);
+    static void ShowMediaContextMenu(FrameworkElement const& target, bool withVizSource = false);
     static void ShowMiniPlayerFlyout(FrameworkElement const& target);  // mini player popup (Salyts 1.6.0)
     static void CloseMiniPlayerBeforeRebuild();
     static void ReopenMiniPlayer();
@@ -12497,7 +12497,32 @@ static void MovePlayerToMonitor(int n) {
     });
 }
 
-static void ShowMediaContextMenu(FrameworkElement const& target) {
+// What the visualizer listens to can be picked: not with an audio device set,
+// which listens to that device.
+static bool VizSourceMatters() {
+    return g_settings.vizEnabled && TrimCopy(g_settings.vizAudioDevice).empty();
+}
+
+// The app in the player, or everything on the PC. Saved.
+static void SetVizSource(bool onlyMediaApp) {
+    g_settings.vizOnlyMediaApp = onlyMediaApp;
+    SettingsUI::SaveSingleSetting(L"MainSettings.VisualizerFunctionsSettings.vizOnlyMediaApp", onlyMediaApp ? L"1" : L"0");
+    // The capture picks the mode up when it starts: start it again, on the
+    // taskbar's thread, which owns it.
+    SpawnTrackedWorker([]() {
+        HWND h = g_taskbarWnd;
+        if (!h || !IsWindow(h)) return;
+        RunFromWindowThread(h, [](void*) {
+            if (g_unloading || g_applyingSettings || !g_vizCurrentlyVisible) return;
+            StopVizCaptureThreadAsync();   // the join happens on a worker, not on the taskbar's thread
+            StartVizCaptureThread();
+        }, nullptr);
+    });
+}
+
+// `withVizSource` adds the visualizer's source, for a mini player with no room
+// for that button.
+static void ShowMediaContextMenu(FrameworkElement const& target, bool withVizSource) {
     if (!target || g_unloading) return;
     try {
         bool canSkipPrevious = true, canSkipNext = true;
@@ -12633,6 +12658,12 @@ static void ShowMediaContextMenu(FrameworkElement const& target) {
 
         // Settings can't be turned off or moved: always the last item.
         ensureSeparator();
+        if (withVizSource && VizSourceMatters()) {
+            const bool app = g_settings.vizOnlyMediaApp;
+            AppendChoiceItem(menu, ContextMenuToggleStyle::Submenu, Loc(L"Visualizer"), L"\uE8D6", true, {},
+                             { { Loc(L"The app in the player"), L"\uE8D6", app, []() { SetVizSource(true); } },
+                               { Loc(L"Everything on the PC"), L"\uE767", !app, []() { SetVizSource(false); } } });
+        }
         menu.Items().Append(MakeActionContextMenuItem(L"\uE115", Loc(L"Settings").c_str(), []() {
             // The settings window, on its own thread (xs::Show).
             ShowXamlSettingsWindow();
@@ -14976,7 +15007,9 @@ static Button MakeMiniPlayerTrayIcon(bool isLight, const wchar_t* name, const wc
 // Icon tray at the bottom of the mini player menu (the 1.6 bottom bar), right
 // aligned. New icons go in with one more MakeMiniPlayerTrayIcon call. Shown
 // unless "Hide icon tray" is on, in its own row under the content.
-static Grid BuildMiniPlayerIconTray(bool isLight, bool hasMedia) {
+// `besideSong`: a layout with the icons next to the title. There's room for four;
+// Settings and the visualizer's source are in the "..." menu there.
+static Grid BuildMiniPlayerIconTray(bool isLight, bool hasMedia, bool besideSong = false) {
     Grid bar;
     bar.Name(L"FluentMediaMiniPlayerIconTray");
     bar.Padding({12, 6, 12, 6});
@@ -15030,9 +15063,22 @@ static Grid BuildMiniPlayerIconTray(bool isLight, bool hasMedia) {
         row.Children().InsertAt(0, lyricsBtn);
     }
 
-    // What the visualizer listens to: the app in the player, or everything on
-    // the PC. Not with an audio device set, which listens to that device.
-    if (g_settings.vizEnabled && TrimCopy(g_settings.vizAudioDevice).empty()) {
+    // Opens and closes the list of what else is playing: "Show media sessions
+    // list", without going to Settings for it.
+    {
+        const bool on = !g_settings.hideMediaSessionsList;
+        auto listBtn = MakeMiniPlayerTrayIcon(isLight, L"FluentMediaMiniPlayerSessionsButton", L"\uE8FD",
+                                              Loc(on ? L"Hide media sessions list" : L"Show media sessions list"), []() {
+            const bool hide = !g_settings.hideMediaSessionsList;
+            g_settings.hideMediaSessionsList = hide;
+            SaveSingleSetting(L"PlayerMenuSettings.hideMediaSessionsList", hide ? L"1" : L"0");
+            ReopenMiniPlayer();
+        });
+        if (auto t = listBtn.Content().try_as<TextBlock>()) t.Opacity(on ? 1.0 : 0.5);
+        row.Children().InsertAt(1, listBtn);
+    }
+
+    if (VizSourceMatters() && !besideSong) {
         auto weakBtn = std::make_shared<winrt::weak_ref<Button>>();
         auto look = [](Button const& b) {
             const bool app = g_settings.vizOnlyMediaApp;
@@ -15043,21 +15089,8 @@ static Grid BuildMiniPlayerIconTray(bool isLight, bool hasMedia) {
             ToolTipService::SetToolTip(b, tt);
         };
         auto vizBtn = MakeMiniPlayerTrayIcon(isLight, L"FluentMediaMiniPlayerVizSourceButton", L"\uE8D6", L"", [weakBtn, look]() {
-            const bool app = !g_settings.vizOnlyMediaApp;
-            g_settings.vizOnlyMediaApp = app;
-            SaveSingleSetting(L"MainSettings.VisualizerFunctionsSettings.vizOnlyMediaApp", app ? L"1" : L"0");
+            SetVizSource(!g_settings.vizOnlyMediaApp);
             if (auto b = weakBtn->get()) look(b);
-            // The capture picks the mode up when it starts: start it again, on the
-            // taskbar's thread, which owns it.
-            SpawnTrackedWorker([]() {
-                HWND h = g_taskbarWnd;
-                if (!h || !IsWindow(h)) return;
-                RunFromWindowThread(h, [](void*) {
-                    if (g_unloading || g_applyingSettings || !g_vizCurrentlyVisible) return;
-                    StopVizCaptureThreadAsync();   // the join happens on a worker, not on the taskbar's thread
-                    StartVizCaptureThread();
-                }, nullptr);
-            });
         });
         *weakBtn = winrt::make_weak(vizBtn);
         look(vizBtn);
@@ -15065,8 +15098,18 @@ static Grid BuildMiniPlayerIconTray(bool isLight, bool hasMedia) {
     }
 
     // The mod's own settings window, same as the context menu's Settings item.
-    row.Children().Append(MakeMiniPlayerTrayIcon(isLight, L"FluentMediaMiniPlayerSettingsButton", L"\uE713",
-                                                 Loc(L"Settings"), []() { ShowXamlSettingsWindow(); }));
+    if (!besideSong)
+        row.Children().Append(MakeMiniPlayerTrayIcon(isLight, L"FluentMediaMiniPlayerSettingsButton", L"\uE713",
+                                                     Loc(L"Settings"), []() { ShowXamlSettingsWindow(); }));
+
+    // The player's right-click menu, for those who don't know it's there.
+    auto weakMore = std::make_shared<winrt::weak_ref<Button>>();
+    auto moreBtn = MakeMiniPlayerTrayIcon(isLight, L"FluentMediaMiniPlayerMoreButton", L"\uE712",
+                                          Loc(L"Open context menu"), [weakMore, besideSong]() {
+        if (auto b = weakMore->get()) ShowMediaContextMenu(b, /*withVizSource*/ besideSong);
+    });
+    *weakMore = winrt::make_weak(moreBtn);
+    row.Children().Append(moreBtn);
 
     bar.Children().Append(row);
     return bar;
@@ -15674,7 +15717,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         g.ColumnDefinitions().Append(c1);
         g.Children().Append(song);
         if (!g_settings.hideMiniPlayerIconTray) {
-            Grid icons = BuildMiniPlayerIconTray(isLight, hasMedia);
+            Grid icons = BuildMiniPlayerIconTray(isLight, hasMedia, /*besideSong*/ true);
             icons.Background(nullptr);
             icons.Margin({ 8, -6, -8, 0 });
             icons.Padding({ 0, 0, 0, 0 });
@@ -16575,7 +16618,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         if (seek) middle.Children().Append(seek);
         row.Children().Append(middle);
         if (!g_settings.hideMiniPlayerIconTray) {
-            Grid icons = BuildMiniPlayerIconTray(isLight, hasMedia);
+            Grid icons = BuildMiniPlayerIconTray(isLight, hasMedia, /*besideSong*/ true);
             icons.Background(nullptr);   // part of the bar, not a strip under it
             icons.Margin({ 0, 0, 0, 0 });
             icons.Padding({ 0, 0, 0, 0 });
@@ -25456,6 +25499,7 @@ struct SettingCard {
     // Overview tiles: each row is a part's on/off switch, its actionId the page
     // a chevron beside it opens.
     bool overview = false;
+    bool looks = false;          // the presets, each drawn as a small player (BuildPresetTiles)
     // Chips: each Bool row an icon tile that's lit while on, off dims it.
     bool chips = false;
     // Folded: the card is its title and a chevron until opened (advanced groups).
@@ -26117,28 +26161,70 @@ static std::wstring VersionsText() {
     return out;
 }
 
-// Starting points, applied like pasted settings: only what they name changes.
-struct SettingsPreset { const wchar_t* id; const wchar_t* name; const wchar_t* desc; const wchar_t* yaml; };
-static const SettingsPreset SETTINGS_PRESETS[] = {
-    { L"minimal", L"Minimal", L"The cover and the song, nothing else.",
-      L"MainSettings:\n  AlbumArtSetting:\n    showAlbumArt: 1\n  TextAreaSetting:\n    showTrackTitle: 1\n    showTrackArtist: 1\n"
-      L"  MediaButtonsSettings:\n    showMediaButtons: 0\n  VisualizerFunctionsSettings:\n    vizEnabled: 0\n  ProgressBarSettings:\n    showProgressBar: 0\n"
-      L"AppearanceSettings:\n  BackgroundStyleSettings:\n    backgroundType: 'none'\n" },
-    { L"full", L"Full player", L"Cover, song, buttons, visualizer and a progress bar on Acrylic.",
-      L"MainSettings:\n  AlbumArtSetting:\n    showAlbumArt: 1\n  TextAreaSetting:\n    showTrackTitle: 1\n    showTrackArtist: 1\n"
-      L"  MediaButtonsSettings:\n    showMediaButtons: 1\n  VisualizerFunctionsSettings:\n    vizEnabled: 1\n    vizBehindPlayer: 0\n"
-      L"  ProgressBarSettings:\n    showProgressBar: 1\n    progressBarPosition: 'under_both'\n"
-      L"AppearanceSettings:\n  BackgroundStyleSettings:\n    backgroundType: 'acrylic'\n    cornerRadius: '8'\n" },
-    { L"glass", L"Glass", L"A glass player with the visualizer moving behind it.",
-      L"MainSettings:\n  VisualizerFunctionsSettings:\n    vizEnabled: 1\n    vizBehindPlayer: 1\n    vizBehindOpacity: 40\n"
-      L"  ProgressBarSettings:\n    showProgressBar: 1\n    progressBarPosition: 'under_both'\n"
-      L"AppearanceSettings:\n  BackgroundStyleSettings:\n    backgroundType: 'glass'\n    cornerRadius: '12'\n" },
-    { L"album", L"Album colors", L"The blurred cover behind the player and everything in its colors.",
-      L"MainSettings:\n  ProgressBarSettings:\n    showProgressBar: 1\n    progressBarColor: '-2 -2 -2>-5 -5 -5'\n"
-      L"  VisualizerFunctionsSettings:\n    vizEnabled: 1\n"
-      L"AppearanceSettings:\n  BackgroundStyleSettings:\n    backgroundType: 'album_art_blur'\n    blurOverlay: 'auto'\n    blurOverlayStrength: 40\n"
-      L"  VisualizerStyleSettings:\n    vizColor: '-6 -6 -5>-6 -6 -1'\n" },
+// Whole looks to start from. A look is "name=value; ..." with a setting's last
+// name, and every one starts from LOOK_BASE (the mod's own defaults): going from
+// one look to another leaves nothing of the first behind. A setting that isn't
+// in LOOK_BASE is never touched: the player's place, clicks, lyrics and so on.
+static constexpr wchar_t LOOK_BASE[] =
+    L"showAlbumArt=1; showTrackTitle=1; showTrackArtist=1; showMediaButtons=1; "
+    L"backgroundType=none; solidColor=35 35 35; solidColor2=35 35 35>128 128 128; solidOpacity=100; gradientAngle=50; "
+    L"cornerRadius=10%; playerGlow=0; blurOverlay=none; blurOverlayStrength=40; "
+    L"albumArtCornerRadius=10%; albumArtDisc=0; iconStyle=fluent_outline; buttonColor=0 0 0$255 255 255; "
+    L"titleColor=0 0 0$255 255 255; titleFont=segoe_ui_variable; titleFontWeight=; "
+    L"artistColor=0 0 0$255 255 255; artistColorOpacity=80; artistFont=segoe_ui_variable; artistFontStyle=; "
+    L"vizEnabled=0; vizBehindPlayer=0; vizBehindOpacity=35; vizStyle=bars; vizColorMode=solid; "
+    L"vizColor=0 0 0$255 255 255; vizBarCornerRadius=3; "
+    L"showProgressBar=0; progressBarPosition=under_both; progressBarDisplayMode=inline; progressBarHeight=2; "
+    L"progressBarColor=-1 -1 -1; progressBarViz=0; progressBarVizHeight=12; progressBarVizBarWidth=3; progressBarVizGap=2";
+struct SettingsPreset { const wchar_t* name; const wchar_t* values; };
+static constexpr SettingsPreset SETTINGS_PRESETS[] = {
+    { L"Default", L"" },
+    { L"Minimal", L"showMediaButtons=0; titleFontWeight=SemiBold; artistColorOpacity=60" },
+    { L"Full player", L"backgroundType=acrylic; cornerRadius=8; iconStyle=fluent_filled; vizEnabled=1; "
+                      L"showProgressBar=1; progressBarColor=0 0 0$255 255 255" },
+    { L"Glass", L"backgroundType=glass; cornerRadius=50%; albumArtCornerRadius=50%; iconStyle=fluent_filled; "
+                L"titleFontWeight=SemiBold; vizEnabled=1; vizBehindPlayer=1; vizBehindOpacity=20" },
+    { L"Album colors", L"backgroundType=album_art_blur; blurOverlay=auto; cornerRadius=8; iconStyle=fluent_filled; "
+                       L"titleFontWeight=SemiBold; vizEnabled=1; showProgressBar=1; progressBarColor=0 0 0$255 255 255" },
+    { L"Waveform", L"showTrackArtist=0; titleFontWeight=SemiBold; iconStyle=fluent_filled; showProgressBar=1; "
+                   L"progressBarDisplayMode=text_line; progressBarViz=1; progressBarVizHeight=14; progressBarVizBarWidth=2; "
+                   L"progressBarColor=0 0 0$255 255 255" },
+    { L"Sunset", L"backgroundType=gradient; solidColor2=46 20 62>142 44 84>214 92 62; gradientAngle=0; cornerRadius=12; "
+                 L"iconStyle=fluent_filled; buttonColor=255 255 255; titleColor=255 255 255; titleFontWeight=SemiBold; "
+                 L"artistColor=255 224 204; artistColorOpacity=90; "
+                 L"vizEnabled=1; vizBehindPlayer=1; vizBehindOpacity=40; vizStyle=line; vizColor=255 206 160" },
+    { L"Neon", L"backgroundType=solid; solidColor=10 10 16; cornerRadius=10; playerGlow=1; buttonColor=0 229 255; "
+               L"titleColor=255 255 255; titleFontWeight=SemiBold; artistColor=255 88 178; artistColorOpacity=100; "
+               L"vizEnabled=1; vizColor=255 45 149>0 229 255; showProgressBar=1; progressBarColor=255 45 149>0 229 255" },
+    { L"Vinyl", L"backgroundType=solid; solidColor=24 52 44; cornerRadius=6; albumArtDisc=1; iconStyle=fluent_filled; "
+                L"buttonColor=214 170 92; titleColor=242 232 208; titleFont=georgia; titleFontWeight=Bold; "
+                L"artistColor=242 232 208; artistColorOpacity=75; artistFont=georgia; artistFontStyle=Italic; "
+                L"showProgressBar=1; progressBarColor=214 170 92" },
+    { L"Terminal", L"backgroundType=solid; solidColor=12 12 12; cornerRadius=0; albumArtCornerRadius=0; iconStyle=mdl2_outline; "
+                   L"buttonColor=255 176 0; titleColor=255 176 0; titleFont=consolas; artistColor=255 176 0; "
+                   L"artistColorOpacity=65; artistFont=consolas; "
+                   L"vizEnabled=1; vizStyle=blocks; vizColor=255 176 0; vizBarCornerRadius=0" },
 };
+
+// A look's settings by their last names, over the base.
+static std::map<std::wstring, std::wstring> LookValues(const SettingsPreset& look) {
+    std::map<std::wstring, std::wstring> out;
+    for (std::wstring_view text : { std::wstring_view(LOOK_BASE), std::wstring_view(look.values) }) {
+        while (!text.empty()) {
+            const size_t end = std::min(text.find(L"; "), text.size()), eq = text.find(L'=');
+            if (eq < end) out[std::wstring(text.substr(0, eq))] = text.substr(eq + 1, end - eq - 1);
+            text.remove_prefix(std::min(end + 2, text.size()));
+        }
+    }
+    return out;
+}
+
+// "vizColor" -> its whole key. The last names the looks use are each used once.
+static std::wstring WholeSettingKey(const std::wstring& lastName) {
+    for (const auto& spec : SETTINGS)
+        if (std::wstring_view(spec.key).ends_with(L"." + lastName)) return spec.key;
+    return {};
+}
 
 // Before gradients were a color of their own: "Album gradient", or "Two colors"
 // with a second color, and the visualizer's "Custom gradient" mode with its two
@@ -27061,8 +27147,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
     {
         SettingCard presets;
         presets.title = L"Presets";
-        for (const auto& pr : SETTINGS_PRESETS)
-            presets.rows.push_back(WithDesc(RowAction(pr.name, L"Apply", std::wstring(L"preset:") + pr.id), pr.desc));
+        presets.looks = true;
         SettingCard tools;
         tools.title = L"Tools";
         tools.rows = {
@@ -28320,14 +28405,18 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Solid color under the blur", L"Суцільний колір під розмиттям", L"Сплошной цвет под размытием", L"Volltonfarbe unter der Unschärfe", L"ब्लर के नीचे ठोस रंग", L"模糊下方的纯色", L"模糊下方的純色", L"Color sólido bajo el desenfoque", L"Couleur unie sous le flou", L"Cor sólida sob o desfoque", L"Colore pieno sotto la sfocatura", L"Jednolity kolor pod rozmyciem", L"Bulanıklığın altında düz renk", L"ぼかしの下に単色", L"흐림 아래 단색" },
     { L"The solid color fills the player and the cover is mixed over it, so nothing behind shows through.", L"Суцільний колір заповнює плеєр, а обкладинка змішується поверх, тож нічого позаду не просвічує.", L"Сплошной цвет заполняет плеер, а обложка смешивается поверх, поэтому ничего сзади не просвечивает.", L"Die Volltonfarbe füllt den Player und das Cover wird darüber gemischt, nichts dahinter scheint durch.", L"ठोस रंग प्लेयर भरता है और कवर उसके ऊपर मिलता है, इसलिए पीछे का कुछ नहीं दिखता।", L"纯色填满播放器，封面叠加其上，后面的内容不会透出来。", L"純色填滿播放器，封面疊加其上，後方內容不會透出。", L"El color sólido llena el reproductor y la portada se mezcla encima, así no se transparenta nada.", L"La couleur unie remplit le lecteur et la pochette s'y mélange, rien derrière ne transparaît.", L"A cor sólida preenche o player e a capa é misturada por cima, nada atrás aparece.", L"Il colore pieno riempie il lettore e la copertina si mescola sopra, nulla dietro traspare.", L"Jednolity kolor wypełnia odtwarzacz, a okładka jest nakładana na niego, nic z tyłu nie prześwituje.", L"Düz renk oynatıcıyı doldurur ve kapak üstüne karışır, arkadaki hiçbir şey görünmez.", L"単色でプレーヤーを塗り、その上にカバーを重ねるので、背後が透けません。", L"단색이 플레이어를 채우고 커버가 그 위에 섞여 뒤가 비치지 않습니다." },
     { L"Presets", L"Пресети", L"Пресеты", L"Vorlagen", L"प्रीसेट", L"预设", L"預設集", L"Ajustes predefinidos", L"Préréglages", L"Predefinições", L"Preimpostazioni", L"Ustawienia wstępne", L"Hazır ayarlar", L"プリセット", L"프리셋" },
-    { L"Apply", L"Застосувати", L"Применить", L"Anwenden", L"लागू करें", L"应用", L"套用", L"Aplicar", L"Appliquer", L"Aplicar", L"Applica", L"Zastosuj", L"Uygula", L"適用", L"적용" },
     { L"Minimal", L"Мінімальний", L"Минимальный", L"Minimal", L"न्यूनतम", L"极简", L"極簡", L"Mínimo", L"Minimal", L"Mínimo", L"Minimale", L"Minimalny", L"Sade", L"ミニマル", L"미니멀" },
-    { L"The cover and the song, nothing else.", L"Лише обкладинка й пісня.", L"Только обложка и песня.", L"Nur Cover und Song.", L"केवल कवर और गाना।", L"只有封面和歌曲。", L"只有封面和歌曲。", L"Solo la portada y la canción.", L"Seulement la pochette et le titre.", L"Só a capa e a música.", L"Solo copertina e brano.", L"Tylko okładka i utwór.", L"Yalnızca kapak ve şarkı.", L"カバーと曲だけ。", L"커버와 노래만." },
     { L"Full player", L"Повний плеєр", L"Полный плеер", L"Voller Player", L"पूरा प्लेयर", L"完整播放器", L"完整播放器", L"Reproductor completo", L"Lecteur complet", L"Player completo", L"Lettore completo", L"Pełny odtwarzacz", L"Tam oynatıcı", L"フル プレーヤー", L"전체 플레이어" },
-    { L"Cover, song, buttons, visualizer and a progress bar on Acrylic.", L"Обкладинка, пісня, кнопки, візуалізатор і смуга прогресу на Acrylic.", L"Обложка, песня, кнопки, визуализатор и полоса прогресса на Acrylic.", L"Cover, Song, Tasten, Visualizer und Fortschrittsleiste auf Acrylic.", L"Acrylic पर कवर, गाना, बटन, विज़ुअलाइज़र और प्रगति पट्टी।", L"亚克力背景上的封面、歌曲、按钮、可视化和进度条。", L"壓克力背景上的封面、歌曲、按鈕、視覺化和進度列。", L"Portada, canción, botones, visualizador y barra de progreso sobre Acrílico.", L"Pochette, titre, boutons, visualiseur et barre de progression sur Acrylique.", L"Capa, música, botões, visualizador e barra de progresso sobre Acrílico.", L"Copertina, brano, pulsanti, visualizzatore e barra di avanzamento su Acrilico.", L"Okładka, utwór, przyciski, wizualizator i pasek postępu na Acrylic.", L"Akrilik üzerinde kapak, şarkı, düğmeler, görselleştirici ve ilerleme çubuğu.", L"アクリルの上にカバー、曲、ボタン、ビジュアライザー、進行バー。", L"아크릴 위의 커버, 노래, 버튼, 비주얼라이저와 진행 막대." },
-    { L"A glass player with the visualizer moving behind it.", L"Скляний плеєр із візуалізатором позаду.", L"Стеклянный плеер с визуализатором позади.", L"Ein Glas-Player mit dem Visualizer dahinter.", L"पीछे चलते विज़ुअलाइज़र के साथ ग्लास प्लेयर।", L"玻璃播放器，可视化在其后方跳动。", L"玻璃播放器，視覺化在其後方跳動。", L"Un reproductor de cristal con el visualizador detrás.", L"Un lecteur en verre avec le visualiseur derrière.", L"Um player de vidro com o visualizador atrás.", L"Un lettore di vetro con il visualizzatore dietro.", L"Szklany odtwarzacz z wizualizatorem za nim.", L"Arkasında görselleştirici olan cam oynatıcı.", L"後ろでビジュアライザーが動くガラスのプレーヤー。", L"뒤에서 비주얼라이저가 움직이는 유리 플레이어." },
+    { L"Waveform", L"Хвиля", L"Волна", L"Wellenform", L"वेवफ़ॉर्म", L"波形", L"波形", L"Forma de onda", L"Forme d'onde", L"Forma de onda", L"Forma d'onda", L"Fala dźwięku", L"Dalga formu", L"波形", L"파형" },
+    { L"Sunset", L"Захід сонця", L"Закат", L"Sonnenuntergang", L"सूर्यास्त", L"日落", L"日落", L"Atardecer", L"Coucher de soleil", L"Pôr do sol", L"Tramonto", L"Zachód słońca", L"Gün batımı", L"夕焼け", L"노을" },
+    { L"Neon", L"Неон", L"Неон", L"Neon", L"नियॉन", L"霓虹", L"霓虹", L"Neón", L"Néon", L"Neon", L"Neon", L"Neon", L"Neon", L"ネオン", L"네온" },
+    { L"Vinyl", L"Вініл", L"Винил", L"Vinyl", L"विनाइल", L"黑胶", L"黑膠", L"Vinilo", L"Vinyle", L"Vinil", L"Vinile", L"Winyl", L"Plak", L"レコード", L"바이닐" },
+    { L"Terminal", L"Термінал", L"Терминал", L"Terminal", L"टर्मिनल", L"终端", L"終端機", L"Terminal", L"Terminal", L"Terminal", L"Terminale", L"Terminal", L"Terminal", L"ターミナル", L"터미널" },
+    { L"In use", L"Використовується", L"Используется", L"In Verwendung", L"उपयोग में", L"使用中", L"使用中", L"En uso", L"Utilisé", L"Em uso", L"In uso", L"W użyciu", L"Kullanımda", L"使用中", L"사용 중" },
+    { L"Bring back my look", L"Повернути мій вигляд", L"Вернуть мой вид", L"Meinen Look zurückholen", L"मेरा लुक वापस लाएँ", L"恢复我的外观", L"恢復我的外觀", L"Recuperar mi aspecto", L"Retrouver mon apparence", L"Trazer meu visual de volta", L"Ripristina il mio aspetto", L"Przywróć mój wygląd", L"Görünümümü geri getir", L"元の見た目に戻す", L"내 모양으로 되돌리기" },
+    { L"Colors, fonts and what the player shows change. Where it sits, clicks and lyrics stay as they are. Save keeps it.", L"Змінюються кольори, шрифти й те, що показує плеєр. Розташування, кліки й текст пісень лишаються як є. «Зберегти» закріплює зміни.", L"Меняются цвета, шрифты и то, что показывает плеер. Расположение, клики и текст песен остаются как есть. «Сохранить» закрепляет изменения.", L"Farben, Schriften und was der Player zeigt, ändern sich. Position, Klicks und Songtexte bleiben, wie sie sind. Speichern behält es.", L"रंग, फ़ॉन्ट और प्लेयर क्या दिखाता है, यह बदलता है। उसकी जगह, क्लिक और बोल वैसे ही रहते हैं। सहेजें दबाने पर यह बना रहता है।", L"颜色、字体和播放器显示的内容会改变；位置、点击操作和歌词保持不变。点击“保存”即可保留。", L"色彩、字型和播放器顯示的內容會改變；位置、點擊操作和歌詞保持不變。按「儲存」即可保留。", L"Cambian los colores, las fuentes y lo que muestra el reproductor. Su posición, los clics y la letra se quedan como están. Guardar lo conserva.", L"Les couleurs, les polices et ce que montre le lecteur changent. Sa position, les clics et les paroles restent tels quels. Enregistrer le conserve.", L"Mudam as cores, as fontes e o que o player mostra. A posição, os cliques e a letra ficam como estão. Salvar mantém a mudança.", L"Cambiano i colori, i caratteri e ciò che mostra il lettore. Posizione, clic e testo restano come sono. Salva lo mantiene.", L"Zmieniają się kolory, czcionki i to, co pokazuje odtwarzacz. Położenie, kliknięcia i tekst zostają bez zmian. Zapisz to zachowuje.", L"Renkler, yazı tipleri ve oynatıcının gösterdikleri değişir. Yeri, tıklamalar ve şarkı sözleri olduğu gibi kalır. Kaydet ile kalıcı olur.", L"色、フォント、プレーヤーに表示するものが変わります。位置、クリック操作、歌詞はそのままです。保存すると残ります。", L"색상, 글꼴, 플레이어에 표시되는 항목이 바뀝니다. 위치, 클릭 동작, 가사는 그대로입니다. 저장하면 유지됩니다." },
+    { L"Hide media sessions list", L"Сховати список медіасеансів", L"Скрыть список медиасеансов", L"Liste der Mediensitzungen ausblenden", L"मीडिया सत्र सूची छिपाएँ", L"隐藏媒体会话列表", L"隱藏媒體工作階段清單", L"Ocultar la lista de sesiones multimedia", L"Masquer la liste des sessions multimédias", L"Ocultar a lista de sessões de mídia", L"Nascondi l'elenco delle sessioni multimediali", L"Ukryj listę sesji multimediów", L"Medya oturumları listesini gizle", L"メディア セッション一覧を隠す", L"미디어 세션 목록 숨기기" },
     { L"Album colors", L"Кольори альбому", L"Цвета альбома", L"Albumfarben", L"एल्बम रंग", L"专辑颜色", L"專輯色彩", L"Colores del álbum", L"Couleurs de l'album", L"Cores do álbum", L"Colori dell'album", L"Kolory albumu", L"Albüm renkleri", L"アルバムの色", L"앨범 색상" },
-    { L"The blurred cover behind the player and everything in its colors.", L"Розмита обкладинка позаду плеєра і все в її кольорах.", L"Размытая обложка за плеером и всё в её цветах.", L"Das unscharfe Cover hinter dem Player und alles in seinen Farben.", L"प्लेयर के पीछे धुंधला कवर और सब कुछ उसके रंगों में।", L"播放器后面是模糊封面，一切都用它的颜色。", L"播放器後方是模糊封面，一切都用它的顏色。", L"La portada desenfocada detrás del reproductor y todo en sus colores.", L"La pochette floutée derrière le lecteur et tout dans ses couleurs.", L"A capa desfocada atrás do player e tudo nas cores dela.", L"La copertina sfocata dietro il lettore e tutto nei suoi colori.", L"Rozmyta okładka za odtwarzaczem i wszystko w jej kolorach.", L"Oynatıcının arkasında bulanık kapak ve her şey onun renklerinde.", L"プレーヤーの後ろにぼかしたカバー、すべてがその色に。", L"플레이어 뒤의 흐린 커버와 그 색으로 된 모든 것." },
     { L"Paste settings", L"Вставити налаштування", L"Вставить настройки", L"Einstellungen einfügen", L"सेटिंग्स चिपकाएँ", L"粘贴设置", L"貼上設定", L"Pegar configuración", L"Coller les paramètres", L"Colar configurações", L"Incolla impostazioni", L"Wklej ustawienia", L"Ayarları yapıştır", L"設定を貼り付け", L"설정 붙여넣기" },
     { L"Paste", L"Вставити", L"Вставить", L"Einfügen", L"चिपकाएँ", L"粘贴", L"貼上", L"Pegar", L"Coller", L"Colar", L"Incolla", L"Wklej", L"Yapıştır", L"貼り付け", L"붙여넣기" },
     { L"Settings copied with \"Copy settings to clipboard\", from here or from someone else. Only what they name changes; Save keeps them.", L"Налаштування, скопійовані кнопкою копіювання, звідси або від когось іншого. Змінюється лише названe; Зберегти залишає їх.", L"Настройки, скопированные кнопкой копирования, отсюда или от кого-то ещё. Меняется только названное; Сохранить оставляет их.", L"Mit dem Kopieren-Knopf kopierte Einstellungen, von hier oder von jemand anderem. Nur Genanntes ändert sich; Speichern behält sie.", L"कॉपी बटन से कॉपी की गई सेटिंग्स, यहाँ से या किसी और से। केवल नामित बदलती हैं; सहेजें उन्हें रखता है।", L"用复制按钮复制的设置，来自这里或别人。只改其中列出的；保存即保留。", L"以複製按鈕複製的設定，來自這裡或別人。只改其中列出的；儲存即保留。", L"Configuración copiada con el botón de copiar, de aquí o de otra persona. Solo cambia lo que nombra; Guardar la conserva.", L"Paramètres copiés avec le bouton de copie, d'ici ou de quelqu'un d'autre. Seul ce qu'ils nomment change ; Enregistrer les garde.", L"Configurações copiadas com o botão de copiar, daqui ou de outra pessoa. Só muda o que elas citam; Salvar as mantém.", L"Impostazioni copiate con il pulsante di copia, da qui o da altri. Cambia solo ciò che nominano; Salva le mantiene.", L"Ustawienia skopiowane przyciskiem kopiowania, stąd lub od kogoś innego. Zmienia się tylko to, co wymieniają; Zapisz je zachowuje.", L"Kopyala düğmesiyle kopyalanan ayarlar, buradan ya da başkasından. Yalnızca adı geçenler değişir; Kaydet onları korur.", L"コピー ボタンでコピーした設定 (ここからでも他の人からでも)。書かれたものだけ変わり、保存で残ります。", L"복사 버튼으로 복사한 설정(여기서 또는 다른 사람에게서). 적힌 것만 바뀌고 저장하면 유지됩니다." },
@@ -30036,12 +30125,6 @@ static void WireActionButton(wuxc::Button const& b, const std::wstring& id) {
     } else if (id == L"paste_settings") {
         b.Click([](IInspectable const&, wux::RoutedEventArgs const&) {
             AfterSettingsImported(ImportSettingsText(ReadClipboardText(s_hostWnd)));
-        });
-    } else if (id.rfind(L"preset:", 0) == 0) {
-        const std::wstring which = id.substr(7);
-        b.Click([which](IInspectable const&, wux::RoutedEventArgs const&) {
-            for (const auto& pr : SETTINGS_PRESETS)
-                if (which == pr.id) AfterSettingsImported(ImportSettingsText(pr.yaml));
         });
     } else if (id == L"copy_versions") {
         b.Click([](IInspectable const& sender, wux::RoutedEventArgs const&) {
@@ -34243,6 +34326,464 @@ static void RelabelNavItems() {
     }
 }
 
+// A cover blurred and mixed with the window color so text stays readable. Its
+// own decode on this thread: the player's blur cache belongs to the taskbar's.
+static wuxm::Brush BlurredCoverBrush(const std::vector<BYTE>& bytes) {
+    if (bytes.empty()) return nullptr;
+    std::vector<BYTE> px;
+    int w = 0, h = 0;
+    if (!DecodeImageToBGRA(bytes, px, w, h, 96) || w <= 0 || h <= 0) return nullptr;
+    for (int i = 0; i < 3; i++) ApplyBoxBlurBGRA(px, w, h, 6);
+    const double base = s_light ? 243.0 : 32.0, cover = s_light ? 0.45 : 0.5;
+    for (size_t i = 0; i + 3 < px.size(); i += 4) {
+        for (int c = 0; c < 3; c++) px[i + c] = (BYTE)std::lround(px[i + c] * cover + base * (1.0 - cover));
+        px[i + 3] = 255;
+    }
+    auto wb = MakeWriteableBitmapPBGRA(px, w, h);
+    if (!wb) return nullptr;
+    wuxm::ImageBrush brush;
+    brush.ImageSource(wb);
+    brush.Stretch(wuxm::Stretch::UniformToFill);
+    return brush;
+}
+
+// ---- Presets: whole looks, each drawn as a small player ----
+// With the song that's playing, its cover and its colors, from the same values
+// Apply sets: the picture can't promise something else.
+struct PresetSong {
+    std::wstring title, artist;
+    wuxm::Brush cover{ nullptr }, blurred{ nullptr };
+};
+
+static PresetSong SongForPresets() {
+    PresetSong song;
+    std::vector<BYTE> bytes;
+    {
+        std::lock_guard<std::mutex> lk(g_mediaMtx);
+        if (g_media.hasMedia) { song.title = g_media.title; song.artist = g_media.artist; bytes = g_media.thumbnailBytes; }
+    }
+    if (song.title.empty()) { song.title = Loc(L"Name"); song.artist = Loc(L"Artist"); }
+    if (bytes.empty()) bytes = MakeGeneratedCover(song.title + L"\x1f" + song.artist);
+    std::vector<BYTE> px;
+    int w = 0, h = 0;
+    std::wstring info;
+    if (DecodeImageScaledPBGRA(bytes, 96, px, w, h, info))
+        if (auto wb = MakeWriteableBitmapPBGRA(px, w, h)) {
+            wuxm::ImageBrush brush;
+            brush.ImageSource(wb);
+            brush.Stretch(wuxm::Stretch::UniformToFill);
+            song.cover = brush;
+        }
+    song.blurred = BlurredCoverBrush(bytes);
+    return song;
+}
+
+// How high the visualizer's bars stand in a picture.
+static constexpr double PRESET_BARS[] = { 0.35, 0.7, 0.5, 0.95, 0.6, 0.82, 0.4, 0.66, 0.9, 0.48, 0.75, 0.3 };
+
+// `moving` collects what dances while the pointer is over the tile.
+static wux::FrameworkElement PresetPlayer(const std::map<std::wstring, std::wstring>& look, const PresetSong& song,
+                                          std::vector<wux::FrameworkElement>& moving, wux::FrameworkElement& record) {
+    namespace wsh = winrt::Windows::UI::Xaml::Shapes;
+    static constexpr double H = 40, ART = 30;
+    auto str = [&](const wchar_t* k) { auto it = look.find(k); return it == look.end() ? std::wstring() : it->second; };
+    auto on = [&](const wchar_t* k) { return str(k) == L"1"; };
+    auto num = [&](const wchar_t* k) { return (double)_wtoi(str(k).c_str()); };
+    auto paint = [&](const wchar_t* color, int percent = 100) { return ColorSettingBrush(str(color), OpacityByte(percent)); };
+    auto radius = [&](const wchar_t* k, double size) {   // "50%" of the size, or pixels
+        const double v = num(k), r = std::min(str(k).ends_with(L'%') ? size * v / 100 : v, size / 2);
+        return wux::CornerRadius{ r, r, r, r };
+    };
+    auto bar = [&](double w, double h, wuxm::Brush const& fill, double round) {
+        wsh::Rectangle r;
+        r.Width(w); r.Height(h);
+        r.RadiusX(round); r.RadiusY(round);
+        r.Fill(fill);
+        r.VerticalAlignment(wux::VerticalAlignment::Center);
+        return r;
+    };
+    // One gradient over a row of separate shapes: each takes its share of it.
+    auto share = [&](const wchar_t* key, double at) -> wuxm::Brush {
+        winrt::Windows::UI::Color a, b, m;
+        if (!ColorSettingEnds(str(key), 255, a, b, &m)) return paint(key);
+        auto mix = [](BYTE x, BYTE y, double t) { return (BYTE)std::lround(x + (y - x) * t); };
+        const auto &from = at < 0.5 ? a : m, &to = at < 0.5 ? m : b;
+        const double t = at < 0.5 ? at * 2 : at * 2 - 1;
+        return Brush(255, mix(from.R, to.R, t), mix(from.G, to.G, t), mix(from.B, to.B, t));
+    };
+    auto dances = [&](wux::FrameworkElement const& el) {
+        el.RenderTransformOrigin({ 0.5f, 0.5f });
+        el.RenderTransform(wuxm::ScaleTransform());
+        moving.push_back(el);
+    };
+    auto text = [&](const std::wstring& words, const wchar_t* font, wuxm::Brush const& color, double size) {
+        wuxc::TextBlock t;
+        t.Text(winrt::hstring{ words });
+        t.FontFamily(wuxm::FontFamily(winrt::hstring{ MapFontName(str(font)) }));
+        t.FontSize(size);
+        t.Foreground(color);
+        t.TextTrimming(wux::TextTrimming::CharacterEllipsis);
+        return t;
+    };
+
+    wuxc::Grid player;
+    player.Height(H);
+    player.VerticalAlignment(wux::VerticalAlignment::Center);
+    player.HorizontalAlignment(wux::HorizontalAlignment::Center);
+    const auto corners = radius(L"cornerRadius", H);
+    const bool light = IsSystemLightTheme();
+
+    // Acrylic and Glass blur what's behind the taskbar; here they're the tint they leave.
+    const std::wstring back = str(L"backgroundType");
+    wuxc::Border fill;
+    fill.CornerRadius(corners);
+    if (back == L"solid") fill.Background(paint(L"solidColor", (int)num(L"solidOpacity")));
+    else if (back == L"gradient")
+        fill.Background(MakeBackgroundBrushFromParams({ BackgroundType::Gradient, str(L"solidColor"), str(L"solidColor2"), L"0 0 0",
+                                                        (int)num(L"solidOpacity"), (int)num(L"gradientAngle"), 50, 50, 50 }));
+    else if (back == L"album_art_blur") fill.Background(song.blurred);
+    else if (back == L"acrylic") fill.Background(light ? Brush(0x99, 255, 255, 255) : Brush(0x99, 35, 35, 35));
+    else if (back == L"glass") {
+        fill.Background(light ? Brush(0x66, 255, 255, 255) : Brush(0x1F, 255, 255, 255));
+        wuxm::LinearGradientBrush edge;   // light from above
+        edge.StartPoint({ 0.5f, 0.0f });
+        edge.EndPoint({ 0.5f, 1.0f });
+        for (auto [at, alpha] : { std::pair{ 0.0, 0x90 }, std::pair{ 0.5, 0x20 }, std::pair{ 1.0, 0x48 } }) {
+            wuxm::GradientStop stop;
+            stop.Color({ (BYTE)alpha, 255, 255, 255 });
+            stop.Offset(at);
+            edge.GradientStops().Append(stop);
+        }
+        fill.BorderBrush(edge);
+        fill.BorderThickness(wux::Thickness{ 1, 1, 1, 1 });
+    }
+    if (on(L"playerGlow")) {
+        fill.BorderBrush(share(L"vizColor", 0.0));
+        fill.BorderThickness(wux::Thickness{ 1.5, 1.5, 1.5, 1.5 });
+    }
+    player.Children().Append(fill);
+
+    const bool viz = on(L"vizEnabled"), behind = viz && on(L"vizBehindPlayer");
+    if (behind) {
+        wuxc::Grid across;
+        across.Opacity(num(L"vizBehindOpacity") / 100);
+        across.Margin(wux::Thickness{ 14, 0, 14, 0 });
+        const int n = 26;
+        if (str(L"vizStyle") == L"line") {
+            wsh::Polyline line;
+            line.Stroke(paint(L"vizColor"));
+            line.StrokeThickness(2);
+            line.StrokeLineJoin(wuxm::PenLineJoin::Round);
+            line.Stretch(wuxm::Stretch::Fill);
+            line.Height(H * 0.6);
+            line.VerticalAlignment(wux::VerticalAlignment::Center);
+            for (int i = 0; i <= 96; i++) {
+                const double t = i / 96.0;
+                line.Points().Append({ (float)(t * 100), (float)(std::sin(t * 19) * std::sin(t * 3.14159) * (0.6 + 0.4 * std::sin(t * 47))) });
+            }
+            dances(line);
+            across.Children().Append(line);
+        } else {
+            for (int i = 0; i < n; i++) {
+                wuxc::ColumnDefinition col;
+                col.Width(wux::GridLength{ 1, wux::GridUnitType::Star });
+                across.ColumnDefinitions().Append(col);
+                auto b = bar(4, H * 0.8 * PRESET_BARS[(i * 5) % std::size(PRESET_BARS)], paint(L"vizColor"), 2);
+                wuxc::Grid::SetColumn(b, i);
+                dances(b);
+                across.Children().Append(b);
+            }
+        }
+        player.Children().Append(across);
+    }
+
+    wuxc::StackPanel parts;
+    parts.Orientation(wuxc::Orientation::Horizontal);
+    parts.Spacing(10);
+    parts.Margin(wux::Thickness{ 5, 0, 12, 0 });
+    if (on(L"showAlbumArt")) {
+        wuxc::Grid art;
+        art.Width(ART); art.Height(ART);
+        art.VerticalAlignment(wux::VerticalAlignment::Center);
+        wuxc::Border cover;
+        cover.Background(song.cover);
+        const bool disc = on(L"albumArtDisc");
+        cover.CornerRadius(disc ? wux::CornerRadius{ ART / 2, ART / 2, ART / 2, ART / 2 } : radius(L"albumArtCornerRadius", ART));
+        art.Children().Append(cover);
+        if (disc) {
+            wsh::Ellipse hole;
+            hole.Width(6); hole.Height(6);
+            hole.Fill(paint(L"solidColor"));
+            hole.HorizontalAlignment(wux::HorizontalAlignment::Center);
+            hole.VerticalAlignment(wux::VerticalAlignment::Center);
+            art.Children().Append(hole);
+            art.RenderTransformOrigin({ 0.5f, 0.5f });
+            art.RenderTransform(wuxm::RotateTransform());
+            record = art;
+        }
+        parts.Children().Append(art);
+    }
+
+    const bool progress = on(L"showProgressBar"), inText = progress && str(L"progressBarDisplayMode") == L"text_line";
+    wuxc::StackPanel words;
+    words.VerticalAlignment(wux::VerticalAlignment::Center);
+    words.Width(108);
+    if (on(L"showTrackTitle")) {
+        auto t = text(song.title, L"titleFont", paint(L"titleColor"), 12);
+        const std::wstring weight = str(L"titleFontWeight");
+        if (!weight.empty()) t.FontWeight(weight == L"Bold" ? wut::FontWeights::Bold() : wut::FontWeights::SemiBold());
+        words.Children().Append(t);
+    }
+    if (on(L"showTrackArtist") && !song.artist.empty()) {
+        auto t = text(song.artist, L"artistFont", paint(L"artistColor", (int)num(L"artistColorOpacity")), 11);
+        if (str(L"artistFontStyle") == L"Italic") t.FontStyle(wut::FontStyle::Italic);
+        words.Children().Append(t);
+    }
+    if (inText) {   // the wave: played in the color, the rest dim
+        wuxc::StackPanel wave;
+        wave.Orientation(wuxc::Orientation::Horizontal);
+        wave.Spacing(num(L"progressBarVizGap"));
+        wave.Height(num(L"progressBarVizHeight"));
+        wave.Margin(wux::Thickness{ 0, 3, 0, 0 });
+        const double w = num(L"progressBarVizBarWidth");
+        const int n = (int)(words.Width() / (w + wave.Spacing()));
+        for (int i = 0; i < n; i++) {
+            auto b = bar(w, wave.Height() * PRESET_BARS[(i * 7) % std::size(PRESET_BARS)], paint(L"progressBarColor"), 1);
+            if (i > n * 0.45) b.Opacity(0.3);
+            dances(b);
+            wave.Children().Append(b);
+        }
+        words.Children().Append(wave);
+    }
+    parts.Children().Append(words);
+
+    if (on(L"showMediaButtons")) {
+        const IconStyle style = ParseSettingChoice(str(L"iconStyle"), ICON_STYLES, IconStyle::FluentOutline);
+        wuxc::StackPanel buttons;
+        buttons.Orientation(wuxc::Orientation::Horizontal);
+        buttons.Spacing(12);
+        buttons.VerticalAlignment(wux::VerticalAlignment::Center);
+        for (MediaCommand cmd : { MediaCommand::Previous, MediaCommand::PlayPause, MediaCommand::Next }) {
+            wuxc::TextBlock icon;
+            icon.Text(GetGlyphWithStyle(cmd, style, true));
+            icon.FontFamily(wuxm::FontFamily(IsFluentIconStyle(style) ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets"));
+            icon.FontSize(12);
+            icon.Foreground(paint(L"buttonColor"));
+            buttons.Children().Append(icon);
+        }
+        parts.Children().Append(buttons);
+    }
+
+    if (viz && !behind) {
+        wuxc::StackPanel bars;
+        bars.Orientation(wuxc::Orientation::Horizontal);
+        bars.VerticalAlignment(wux::VerticalAlignment::Center);
+        const bool blocks = str(L"vizStyle") == L"blocks";
+        bars.Spacing(blocks ? 2 : 3);
+        for (int i = 0; i < 7; i++) {
+            const auto color = share(L"vizColor", i / 6.0);
+            if (!blocks) {
+                auto b = bar(4, 24 * PRESET_BARS[i], color, std::min(2.0, num(L"vizBarCornerRadius")));
+                dances(b);
+                bars.Children().Append(b);
+                continue;
+            }
+            wuxc::StackPanel column;   // lit from the bottom, like an LED meter
+            column.Spacing(1.5);
+            const int lit = (int)std::lround(6 * PRESET_BARS[i]);
+            for (int k = 6; k > 0; k--) {
+                auto cell = bar(5, 2.5, color, 0);
+                if (k > lit) cell.Opacity(0.15);
+                column.Children().Append(cell);
+            }
+            bars.Children().Append(column);
+        }
+        parts.Children().Append(bars);
+    }
+    player.Children().Append(parts);
+
+    if (progress && !inText) {
+        const double left = std::max(corners.TopLeft * 0.7, 5.0), h = num(L"progressBarHeight");
+        wuxc::Grid line;
+        line.Height(h);
+        line.VerticalAlignment(wux::VerticalAlignment::Bottom);
+        line.Margin(wux::Thickness{ left, 0, left, 1 });
+        for (double part : { 0.45, 0.55 }) {
+            wuxc::ColumnDefinition col;
+            col.Width(wux::GridLength{ part, wux::GridUnitType::Star });
+            line.ColumnDefinitions().Append(col);
+        }
+        auto rest = bar(0, h, Brush(0x40, 128, 128, 128), h / 2);
+        rest.Width(std::numeric_limits<double>::quiet_NaN());
+        wuxc::Grid::SetColumnSpan(rest, 2);
+        auto played = bar(0, h, paint(L"progressBarColor"), h / 2);
+        played.Width(std::numeric_limits<double>::quiet_NaN());
+        line.Children().Append(rest);
+        line.Children().Append(played);
+        player.Children().Append(line);
+    }
+    return player;
+}
+
+// The look from before the first preset of this window, by whole keys.
+static std::map<std::wstring, std::wstring> s_lookBefore;
+
+static void SetLook(const std::map<std::wstring, std::wstring>& wholeKeys) {
+    for (const auto& [key, value] : wholeKeys) SetOverrideLive(key, value);
+    ApplySettingsLiveNow();
+    if (s_hostWnd) PostMessageW(s_hostWnd, WM_XS_REFRESH, 0, 0);
+}
+
+static wuxc::StackPanel BuildPresetTiles() {
+    using winrt::hstring;
+    using winrt::Windows::Foundation::IInspectable;
+    wuxc::StackPanel all;
+
+    wuxc::TextBlock about;
+    about.Text(hstring{ Loc(L"Colors, fonts and what the player shows change. Where it sits, clicks and lyrics stay as they are. Save keeps it.") });
+    about.FontSize(12);
+    about.Opacity(0.7);
+    about.TextWrapping(wux::TextWrapping::Wrap);
+    about.Margin(wux::Thickness{ 2, 0, 0, 10 });
+    all.Children().Append(about);
+
+    wuxc::Grid grid;
+    grid.ColumnSpacing(8);
+    grid.RowSpacing(8);
+    for (int k = 0; k < 2; k++) {
+        wuxc::ColumnDefinition col;
+        col.Width(wux::GridLength{ 1, wux::GridUnitType::Star });
+        grid.ColumnDefinitions().Append(col);
+    }
+    const PresetSong song = SongForPresets();
+    const auto ac = AccentTargetColor();
+    const bool light = IsSystemLightTheme();
+    auto mixed = [&](BYTE base, BYTE accent) { return (BYTE)std::lround(base * 0.78 + accent * 0.22); };
+    const BYTE base = light ? 238 : 30;
+
+    for (size_t i = 0; i < std::size(SETTINGS_PRESETS); i++) {
+        const auto look = LookValues(SETTINGS_PRESETS[i]);
+        std::map<std::wstring, std::wstring> wholeKeys;
+        bool inUse = true;
+        for (const auto& [name, value] : look) {
+            const std::wstring key = WholeSettingKey(name);
+            if (key.empty()) continue;
+            wholeKeys[key] = value;
+            inUse = inUse && SameSettingValue(RuleCurrentValue(key.c_str()), value);
+        }
+
+        wuxc::Button tile;
+        StyleButton(tile, ButtonLook::Subtle);
+        tile.Padding(wux::Thickness{ 0, 0, 0, 0 });
+        tile.CornerRadius(wux::CornerRadius{ 8, 8, 8, 8 });
+        tile.HorizontalAlignment(wux::HorizontalAlignment::Stretch);
+        tile.HorizontalContentAlignment(wux::HorizontalAlignment::Stretch);
+        const double line = inUse ? 2 : 1;
+        tile.BorderThickness(wux::Thickness{ line, line, line, line });
+        tile.BorderBrush(inUse ? Brush(0xFF, ac.R, ac.G, ac.B) : (s_light ? Brush(0x20, 0, 0, 0) : Brush(0x20, 255, 255, 255)));
+
+        wuxc::StackPanel content;
+        // A piece of taskbar under the player, lit by a little of the accent so
+        // see-through looks have something to let through.
+        wuxc::Border strip;
+        strip.Height(60);
+        strip.CornerRadius(wux::CornerRadius{ 6, 6, 0, 0 });
+        wuxm::LinearGradientBrush bar;
+        bar.StartPoint({ 0.0f, 0.0f });
+        bar.EndPoint({ 1.0f, 1.0f });
+        for (int k = 0; k < 3; k++) {
+            wuxm::GradientStop stop;
+            stop.Color(k == 1 ? winrt::Windows::UI::Color{ 255, mixed(base, ac.R), mixed(base, ac.G), mixed(base, ac.B) }
+                              : winrt::Windows::UI::Color{ 255, base, base, base });
+            stop.Offset(k / 2.0);
+            bar.GradientStops().Append(stop);
+        }
+        strip.Background(bar);
+        std::vector<wux::FrameworkElement> moving;
+        wux::FrameworkElement record{ nullptr };
+        wuxc::Viewbox fit;   // life-size, smaller only in a narrow window
+        fit.StretchDirection(wuxc::StretchDirection::DownOnly);
+        fit.Margin(wux::Thickness{ 10, 0, 10, 0 });
+        fit.IsHitTestVisible(false);
+        try { fit.Child(PresetPlayer(look, song, moving, record)); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        strip.Child(fit);
+        content.Children().Append(strip);
+
+        wuxc::Grid label;
+        label.Padding(wux::Thickness{ 12, 7, 12, 8 });
+        const std::wstring title = Loc(SETTINGS_PRESETS[i].name);
+        wuxc::TextBlock name;
+        name.Text(hstring{ title });
+        name.FontSize(13);
+        name.HorizontalAlignment(wux::HorizontalAlignment::Left);
+        label.Children().Append(name);
+        if (inUse) {
+            wuxc::TextBlock used;
+            used.Text(hstring{ L"\u2713  " + Loc(L"In use") });
+            used.FontSize(12);
+            used.Foreground(AccentBrush());
+            used.HorizontalAlignment(wux::HorizontalAlignment::Right);
+            used.VerticalAlignment(wux::VerticalAlignment::Center);
+            label.Children().Append(used);
+        }
+        content.Children().Append(label);
+        tile.Content(content);
+        winrt::Windows::UI::Xaml::Automation::AutomationProperties::SetName(tile, hstring{ inUse ? title + L", " + Loc(L"In use") : title });
+
+        // Under the pointer the bars dance and the record turns.
+        if (MotionOn() && (!moving.empty() || record)) {
+            wma::Storyboard dance;
+            auto add = [&](wux::DependencyObject const& target, const wchar_t* prop, double from, double to, int ms, bool back) {
+                wma::DoubleAnimation a;
+                a.From(from);
+                a.To(to);
+                a.Duration(MotionDuration(ms));
+                a.AutoReverse(back);
+                a.RepeatBehavior(wma::RepeatBehaviorHelper::Forever());
+                if (back) { wma::SineEase ease; ease.EasingMode(wma::EasingMode::EaseInOut); a.EasingFunction(ease); }
+                wma::Storyboard::SetTarget(a, target);
+                wma::Storyboard::SetTargetProperty(a, hstring{ prop });
+                dance.Children().Append(a);
+            };
+            for (size_t k = 0; k < moving.size(); k++)
+                add(moving[k].RenderTransform(), L"ScaleY", 1.0, k % 3 == 1 ? 1.25 : 0.4, 260 + (int)(k * 73 % 240), true);
+            if (record) add(record.RenderTransform(), L"Angle", 0, 360, 4000, false);
+            tile.Resources().Insert(winrt::box_value(L"Dance"), dance);   // keeps it; the handlers hold it weakly
+            tile.PointerEntered([weak = winrt::make_weak(dance)](IInspectable const&, auto const&) {
+                try { if (auto d = weak.get()) d.Begin(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+            });
+            tile.PointerExited([weak = winrt::make_weak(dance)](IInspectable const&, auto const&) {
+                try { if (auto d = weak.get()) d.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+            });
+        }
+
+        tile.Click([wholeKeys](IInspectable const&, wux::RoutedEventArgs const&) {
+            if (s_lookBefore.empty())
+                for (const auto& [key, value] : wholeKeys) s_lookBefore[key] = RuleCurrentValue(key.c_str());
+            SetLook(wholeKeys);
+        });
+        if (i % 2 == 0) {
+            wuxc::RowDefinition rd;
+            rd.Height(wux::GridLength{ 1, wux::GridUnitType::Auto });
+            grid.RowDefinitions().Append(rd);
+        }
+        wuxc::Grid::SetRow(tile, (int)(i / 2));
+        wuxc::Grid::SetColumn(tile, (int)(i % 2));
+        grid.Children().Append(tile);
+    }
+    all.Children().Append(grid);
+
+    if (!s_lookBefore.empty()) {
+        wuxc::Button undo;
+        StyleButton(undo);
+        undo.Content(winrt::box_value(hstring{ Loc(L"Bring back my look") }));
+        undo.Margin(wux::Thickness{ 0, 10, 0, 0 });
+        undo.Click([](IInspectable const&, wux::RoutedEventArgs const&) { SetLook(std::exchange(s_lookBefore, {})); });
+        all.Children().Append(undo);
+    }
+    return all;
+}
+
 static void GoToPageByLabel(const std::wstring& label);   // with the sidebar, below
 
 // `animate`: the Windows 11 page entrance, for picking a page in the sidebar.
@@ -34281,6 +34822,14 @@ static void BuildPage(const SettingCategory& cat, bool animate = false) {
             b.Padding(wux::Thickness{ 14, 6, 14, 8 });
             b.Child(BuildLayoutPreview());
             panel.Children().Append(b);
+            return;
+        }
+        if (card.looks) {
+            wuxc::TextBlock sec; sec.Text(hstring{ Loc(card.title) });
+            sec.FontWeight(wut::FontWeights::SemiBold()); sec.FontSize(14);
+            sec.Margin(wux::Thickness{ 2, 24, 0, 4 });
+            panel.Children().Append(sec);
+            panel.Children().Append(BuildPresetTiles());
             return;
         }
         if (card.overview) {
@@ -34697,6 +35246,12 @@ static SettingCategory BuildSearchResults(const std::wstring& query) {
             results.cards.push_back(c);
         }
         for (const auto& card : cat.cards) {
+            if (card.looks) {
+                bool found = lower(Loc(card.title)).find(q) != std::wstring::npos;
+                for (const auto& look : SETTINGS_PRESETS) found = found || lower(Loc(look.name)).find(q) != std::wstring::npos;
+                if (found) results.cards.push_back(card);
+                continue;
+            }
             if (card.overview || card.chips || card.layoutPreview || !card.actionAddId.empty()) continue;
             if (!card.rows.empty() && card.rows[0].reorderable) continue;
             SettingCard c;
@@ -35242,28 +35797,11 @@ static bool WantedLightTheme() {
 
 static uint64_t s_albumBgHash = 0;   // the cover the window's background was made from
 
-// The cover playing now, blurred and mixed with the window color so text
-// stays readable. Its own decode on this thread: the player's blur cache
-// belongs to the taskbar's. Null with nothing playing.
+// The cover playing now, for the window's background. Null with nothing playing.
 static wuxm::Brush MakeAlbumWindowBrush(uint64_t& outHash) {
     std::vector<BYTE> bytes;
     { std::lock_guard<std::mutex> lk(g_mediaMtx); bytes = g_media.thumbnailBytes; outHash = g_media.thumbnailHash; }
-    if (bytes.empty()) return nullptr;
-    std::vector<BYTE> px;
-    int w = 0, h = 0;
-    if (!DecodeImageToBGRA(bytes, px, w, h, 96) || w <= 0 || h <= 0) return nullptr;
-    for (int i = 0; i < 3; i++) ApplyBoxBlurBGRA(px, w, h, 6);
-    const double base = s_light ? 243.0 : 32.0, cover = s_light ? 0.45 : 0.5;
-    for (size_t i = 0; i + 3 < px.size(); i += 4) {
-        for (int c = 0; c < 3; c++) px[i + c] = (BYTE)std::lround(px[i + c] * cover + base * (1.0 - cover));
-        px[i + 3] = 255;
-    }
-    auto wb = MakeWriteableBitmapPBGRA(px, w, h);
-    if (!wb) return nullptr;
-    wuxm::ImageBrush brush;
-    brush.ImageSource(wb);
-    brush.Stretch(wuxm::Stretch::UniformToFill);
-    return brush;
+    return BlurredCoverBrush(bytes);
 }
 
 // Puts (or removes) the Mica visual under the XAML content, as taskbar-ai-usage does for its flyout:
@@ -35631,6 +36169,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             s_navTops.clear();
             s_searchBox = nullptr;
             s_searchActive = false;
+            s_lookBefore.clear();
             s_navPill = nullptr;
             s_navPillAnim = nullptr;
             s_pageFade = nullptr;

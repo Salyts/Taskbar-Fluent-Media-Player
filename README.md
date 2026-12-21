@@ -158,6 +158,7 @@ Updating from an older version? Your settings are copied over the first time it 
 - The seek bar's round handle can be turned off for a plain line.
 - 9 layouts: Full, Poster, Cover, Compact, Tile, Small tile, Bar, Pill and Wave, each with a lyrics button, with its own visualizer if you want one, and a seek bar that can be a visualizer too.
 - Long titles scroll. Set its width and how thick the seek bar is.
+- Icons for lyrics, the list of other things playing, the media app, and the player's right-click menu.
 - Acrylic, Mica, Mica Alt, solid, album gradient or blurred cover background.
 - A button switches the visualizer between the app in the player and everything on the PC.
 
@@ -177,7 +178,7 @@ Updating from an older version? Your settings are copied over the first time it 
 
 - Right-click the player and pick Settings. Every option is sorted into pages, and changes show up on the player while you make them.
 - It opens on an Overview with every part's switch, and a search box finds any setting.
-- Presets to start from, and settings someone shared can be pasted in to try them. Closing with unsaved changes asks whether to save them.
+- Ten presets to start from, each drawn with the song you're playing, and settings someone shared can be pasted in to try them. Closing with unsaved changes asks whether to save them.
 - Comes in 15 languages and follows your Windows language by default.
 - Mica, Acrylic, a blurred album cover or a color of your own as the background, with adjustable transparency and blur. Acrylic shows what's behind the window, live wallpapers included.
 

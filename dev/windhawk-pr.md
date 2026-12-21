@@ -38,6 +38,8 @@ Synced lyrics, weather and clock parts, hiding Windows' own taskbar buttons, a n
 * Settings window: the lyrics have a page of their own after Visualizer (placement first, like the other parts of the player), linked from Overview.
 * Fix: timers still running when the mod was turned off or updated could crash Explorer.
 * Mini player: centered over the player, and the seek bar's knob can be turned off.
+* Mini player: buttons for the media sessions list and the right-click menu.
+* Settings window: ten presets, each drawn as a small player with the current song.
 * Layout page: a clearer copy of the taskbar, and the player can be dropped on either side of a part.
 * Fix: Explorer could crash after the mod was updated or turned off if a copy of the player had been left on a taskbar.
 * Weather: the weather from Windows' Widgets button as a part of its own, anywhere on the taskbar. It can show only when nothing plays, or take the player's place.
