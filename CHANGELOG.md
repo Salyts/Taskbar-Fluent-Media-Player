@@ -157,6 +157,12 @@
 
 ### Fixes
 
+- Lyrics follow the song with the progress bar, the time and the mini player off: a skip or a repeat was only noticed with one of them on. The visualizer's song progress colors too.
+- A song on repeat starts over in the progress bar and the time as well, like in the mini player.
+- Lyrics that couldn't be looked up (offline, or just out of sleep) are tried again, up to three times, instead of staying empty for the whole song.
+- Online weather: a city changed while the last one was still loading kept the old city's weather for 20 minutes, and switching the source away and back left it empty for as long.
+- The mini player opens on the song's current time, not on the last one the app sent.
+- After Explorer rebuilds the taskbar, the mod no longer holds on to the old progress bar and time text.
 - Lyrics with "Album color" (or a gradient ending in it) stayed the Windows accent color: they now repaint once the cover's colors are worked out, like the title.
 - Lyrics stopped after a YouTube video on repeat started over. The restart is now seen, and the lyrics follow it.
 - **"Left/Right of Search" on build 26300.** There the tray sits in the taskbar's app list like Search does, and the player went next to the tray instead of Search. Search is now told apart from the tray, and hiding Search can no longer hide the tray.

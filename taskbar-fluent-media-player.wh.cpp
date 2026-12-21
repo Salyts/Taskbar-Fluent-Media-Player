@@ -2808,6 +2808,15 @@ struct DetachedWidgetState {
     int              injectedPosition    = -1;
     // Its taskbar is vertical: g_sidebarMode only holds that while it's built.
     bool             vertical            = false;
+
+    // Out of the taskbar, or its taskbar is gone.
+    void Forget() {
+        grid             = nullptr;
+        injectionParent  = nullptr;
+        column           = -1;
+        injectedOnWnd    = nullptr;
+        injectedPosition = -1;
+    }
 };
 
 [[clang::no_destroy]] static DetachedWidgetState g_detachedAlbumArt{ .markerName = L"FluentMediaDetachedAlbumArt" };
@@ -3932,6 +3941,22 @@ static constexpr SettingSpec SList(const wchar_t* key) {
     return SettingSpec{key, SettingKind::List};
 }
 
+// A part's own background, the same for every part (LoadDetachedBg reads them).
+#define PART_BACKGROUND_SETTINGS(base)           \
+    SStr(base L"Type", L"inherit"),              \
+    SStr(base L"Color", L"35 35 35"),            \
+    SStr(base L"Color2", L"35 35 35"),           \
+    SStr(base L"GradientColor2", L"128 128 128"), \
+    SIntRaw(base L"Opacity"),                    \
+    SIntRaw(base L"GradientAngle"),              \
+    SIntRaw(base L"GradientBalance"),            \
+    SIntRaw(base L"AcrylicOpacity"),             \
+    SIntRaw(base L"MicaOpacity"),                \
+    SStr(base L"CornerRadius", L"10%"),          \
+    SStr(base L"HoverEffect", L"auto"),          \
+    SStr(base L"Padding", L"8 8"),               \
+    SStr(base L"Size", L"0 0")
+
 static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"MainSettings.PlayerSetting.monitor"),
     SStr(L"MainSettings.PlayerSetting.position", L"taskbar_after_widgets_left", &ModSettings::positionValue),
@@ -3979,19 +4004,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"MainSettings.AlbumArtSetting.albumArtDetached", &ModSettings::albumArtDetached),
     SStr(L"MainSettings.AlbumArtSetting.albumArtDetachedPosition", L"taskbar_left_edge"),
     SIntRaw(L"MainSettings.AlbumArtSetting.albumArtDetachedMonitor"),
-    SStr(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundType", L"inherit"),
-    SStr(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundColor", L"35 35 35"),
-    SStr(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundColor2", L"35 35 35"),
-    SStr(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundGradientColor2", L"128 128 128"),
-    SIntRaw(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundOpacity"),
-    SIntRaw(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundGradientAngle"),
-    SIntRaw(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundGradientBalance"),
-    SIntRaw(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundAcrylicOpacity"),
-    SIntRaw(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundMicaOpacity"),
-    SStr(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundCornerRadius", L"10%"),
-    SStr(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundHoverEffect", L"auto"),
-    SStr(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundPadding", L"8 8"),
-    SStr(L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundSize", L"0 0"),
+    PART_BACKGROUND_SETTINGS(L"MainSettings.AlbumArtSetting.albumArtDetachedBackground"),
     SStr(L"MainSettings.AlbumArtSetting.albumArtWidth", L"32 64"),
     SStr(L"MainSettings.AlbumArtSetting.albumArtHeight", L"32 32"),
     SStr(L"MainSettings.AlbumArtSetting.albumArtMargin", L"0 0"),
@@ -4018,19 +4031,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"MainSettings.TextAreaSetting.infoDetached", &ModSettings::infoDetached),
     SStr(L"MainSettings.TextAreaSetting.infoDetachedPosition", L"taskbar_left_edge"),
     SIntRaw(L"MainSettings.TextAreaSetting.infoDetachedMonitor"),
-    SStr(L"MainSettings.TextAreaSetting.infoDetachedBackgroundType", L"inherit"),
-    SStr(L"MainSettings.TextAreaSetting.infoDetachedBackgroundColor", L"35 35 35"),
-    SStr(L"MainSettings.TextAreaSetting.infoDetachedBackgroundColor2", L"35 35 35"),
-    SStr(L"MainSettings.TextAreaSetting.infoDetachedBackgroundGradientColor2", L"128 128 128"),
-    SIntRaw(L"MainSettings.TextAreaSetting.infoDetachedBackgroundOpacity"),
-    SIntRaw(L"MainSettings.TextAreaSetting.infoDetachedBackgroundGradientAngle"),
-    SIntRaw(L"MainSettings.TextAreaSetting.infoDetachedBackgroundGradientBalance"),
-    SIntRaw(L"MainSettings.TextAreaSetting.infoDetachedBackgroundAcrylicOpacity"),
-    SIntRaw(L"MainSettings.TextAreaSetting.infoDetachedBackgroundMicaOpacity"),
-    SStr(L"MainSettings.TextAreaSetting.infoDetachedBackgroundCornerRadius", L"10%"),
-    SStr(L"MainSettings.TextAreaSetting.infoDetachedBackgroundHoverEffect", L"auto"),
-    SStr(L"MainSettings.TextAreaSetting.infoDetachedBackgroundPadding", L"8 8"),
-    SStr(L"MainSettings.TextAreaSetting.infoDetachedBackgroundSize", L"0 0"),
+    PART_BACKGROUND_SETTINGS(L"MainSettings.TextAreaSetting.infoDetachedBackground"),
     SStr(L"MainSettings.TextAreaSetting.textAreaWidth", L"0 120"),
     SStr(L"MainSettings.TextAreaSetting.textAreaHeight", L"0 0"),
     SStr(L"MainSettings.TextAreaSetting.textAreaMargin", L"5 5"),
@@ -4054,19 +4055,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"MainSettings.MediaButtonsSettings.buttonsDetached", &ModSettings::buttonsDetached),
     SStr(L"MainSettings.MediaButtonsSettings.buttonsDetachedPosition", L"taskbar_left_edge"),
     SIntRaw(L"MainSettings.MediaButtonsSettings.buttonsDetachedMonitor"),
-    SStr(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundType", L"inherit"),
-    SStr(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundColor", L"35 35 35"),
-    SStr(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundColor2", L"35 35 35"),
-    SStr(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundGradientColor2", L"128 128 128"),
-    SIntRaw(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundOpacity"),
-    SIntRaw(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundGradientAngle"),
-    SIntRaw(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundGradientBalance"),
-    SIntRaw(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundAcrylicOpacity"),
-    SIntRaw(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundMicaOpacity"),
-    SStr(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundCornerRadius", L"10%"),
-    SStr(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundHoverEffect", L"auto"),
-    SStr(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundPadding", L"8 8"),
-    SStr(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundSize", L"0 0"),
+    PART_BACKGROUND_SETTINGS(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackground"),
     SList(L"MainSettings.MediaButtonsSettings.mediaButtons"),
     SList(L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden"),
     SStr(L"MainSettings.MediaButtonsSettings.mediaButtonsMargin", L"2 2"),
@@ -4091,19 +4080,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"MainSettings.WeatherSetting.weatherReplacesPlayer", &ModSettings::weatherReplacesPlayer),
     SStr(L"MainSettings.WeatherSetting.weatherPosition", L"tray_left"),
     SIntRaw(L"MainSettings.WeatherSetting.weatherMonitor"),
-    SStr(L"MainSettings.WeatherSetting.weatherBackgroundType", L"inherit"),
-    SStr(L"MainSettings.WeatherSetting.weatherBackgroundColor", L"35 35 35"),
-    SStr(L"MainSettings.WeatherSetting.weatherBackgroundColor2", L"35 35 35"),
-    SStr(L"MainSettings.WeatherSetting.weatherBackgroundGradientColor2", L"128 128 128"),
-    SIntRaw(L"MainSettings.WeatherSetting.weatherBackgroundOpacity"),
-    SIntRaw(L"MainSettings.WeatherSetting.weatherBackgroundGradientAngle"),
-    SIntRaw(L"MainSettings.WeatherSetting.weatherBackgroundGradientBalance"),
-    SIntRaw(L"MainSettings.WeatherSetting.weatherBackgroundAcrylicOpacity"),
-    SIntRaw(L"MainSettings.WeatherSetting.weatherBackgroundMicaOpacity"),
-    SStr(L"MainSettings.WeatherSetting.weatherBackgroundCornerRadius", L"10%"),
-    SStr(L"MainSettings.WeatherSetting.weatherBackgroundHoverEffect", L"auto"),
-    SStr(L"MainSettings.WeatherSetting.weatherBackgroundPadding", L"8 8"),
-    SStr(L"MainSettings.WeatherSetting.weatherBackgroundSize", L"0 0"),
+    PART_BACKGROUND_SETTINGS(L"MainSettings.WeatherSetting.weatherBackground"),
     SBool(L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", &ModSettings::clockWidgetEnabled),
     SBool(L"MainSettings.ClockWidgetSetting.clockWidgetOnlyWhenIdle", &ModSettings::clockWidgetOnlyWhenIdle),
     SBool(L"MainSettings.ClockWidgetSetting.clockWidgetReplacesPlayer", &ModSettings::clockWidgetReplacesPlayer),
@@ -4118,19 +4095,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SStrRaw(L"MainSettings.ClockWidgetSetting.clockWidgetDateFontWeight", &ModSettings::clockWidgetDateFontWeight),
     SStr(L"MainSettings.ClockWidgetSetting.clockWidgetPosition", L"tray_left"),
     SIntRaw(L"MainSettings.ClockWidgetSetting.clockWidgetMonitor"),
-    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"inherit"),
-    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundColor", L"35 35 35"),
-    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundColor2", L"35 35 35"),
-    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientColor2", L"128 128 128"),
-    SIntRaw(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundOpacity"),
-    SIntRaw(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientAngle"),
-    SIntRaw(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientBalance"),
-    SIntRaw(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundAcrylicOpacity"),
-    SIntRaw(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundMicaOpacity"),
-    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundCornerRadius", L"10%"),
-    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundHoverEffect", L"auto"),
-    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundPadding", L"8 8"),
-    SStr(L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundSize", L"0 0"),
+    PART_BACKGROUND_SETTINGS(L"MainSettings.ClockWidgetSetting.clockWidgetBackground"),
     SBool(L"MainSettings.LyricsSetting.lyricsEnabled", &ModSettings::lyricsEnabled),
     SBool(L"MainSettings.LyricsSetting.lyricsDetached", &ModSettings::lyricsDetached),
     SInt(L"MainSettings.LyricsSetting.lyricsOrder", 0, 5, &ModSettings::lyricsOrder),
@@ -4146,35 +4111,11 @@ static constexpr SettingSpec SETTINGS[] = {
     SInt(L"MainSettings.LyricsSetting.lyricsOffset", -10000, 10000, &ModSettings::lyricsOffset),
     SStr(L"MainSettings.LyricsSetting.lyricsPosition", L"tray_left"),
     SIntRaw(L"MainSettings.LyricsSetting.lyricsMonitor"),
-    SStr(L"MainSettings.LyricsSetting.lyricsBackgroundType", L"inherit"),
-    SStr(L"MainSettings.LyricsSetting.lyricsBackgroundColor", L"35 35 35"),
-    SStr(L"MainSettings.LyricsSetting.lyricsBackgroundColor2", L"35 35 35"),
-    SStr(L"MainSettings.LyricsSetting.lyricsBackgroundGradientColor2", L"128 128 128"),
-    SIntRaw(L"MainSettings.LyricsSetting.lyricsBackgroundOpacity"),
-    SIntRaw(L"MainSettings.LyricsSetting.lyricsBackgroundGradientAngle"),
-    SIntRaw(L"MainSettings.LyricsSetting.lyricsBackgroundGradientBalance"),
-    SIntRaw(L"MainSettings.LyricsSetting.lyricsBackgroundAcrylicOpacity"),
-    SIntRaw(L"MainSettings.LyricsSetting.lyricsBackgroundMicaOpacity"),
-    SStr(L"MainSettings.LyricsSetting.lyricsBackgroundCornerRadius", L"10%"),
-    SStr(L"MainSettings.LyricsSetting.lyricsBackgroundHoverEffect", L"auto"),
-    SStr(L"MainSettings.LyricsSetting.lyricsBackgroundPadding", L"8 8"),
-    SStr(L"MainSettings.LyricsSetting.lyricsBackgroundSize", L"0 0"),
+    PART_BACKGROUND_SETTINGS(L"MainSettings.LyricsSetting.lyricsBackground"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizPlacement", L"player"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedPosition", L"taskbar_left_edge"),
     SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizDetachedMonitor"),
-    SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundType", L"inherit"),
-    SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundColor", L"35 35 35"),
-    SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundColor2", L"35 35 35"),
-    SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundGradientColor2", L"128 128 128"),
-    SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundOpacity"),
-    SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundGradientAngle"),
-    SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundGradientBalance"),
-    SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundAcrylicOpacity"),
-    SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundMicaOpacity"),
-    SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundCornerRadius", L"10%"),
-    SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundHoverEffect", L"auto"),
-    SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundPadding", L"8 8"),
-    SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundSize", L"0 0"),
+    PART_BACKGROUND_SETTINGS(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackground"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizStyle", L"bars"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizShape", L"stereo"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizEQ", L"default"),
@@ -5251,6 +5192,29 @@ static int64_t LiveTimelinePosition(
         if (elapsed > 0) pos += elapsed;
     }
     return duration > 0 ? std::clamp<int64_t>(pos, 0, duration) : 0;
+}
+
+// Where the song is `elapsed` seconds after `position` was read, in ticks.
+// Still playing past its end with no word from the app: it's on repeat.
+static int64_t SongPositionAfter(int64_t position, int64_t duration, bool playing, double elapsed) {
+    constexpr int64_t TICKS_PER_SECOND = 10000000LL;
+    if (playing) position += (int64_t)(elapsed * TICKS_PER_SECOND);
+    if (duration <= 0) return position;   // no length known
+    if (playing && position > duration + TICKS_PER_SECOND) position %= duration;
+    return std::clamp<int64_t>(position, 0, duration);
+}
+
+// The song's position right now. Everything that shows or uses it (seek bars,
+// times, lyrics, the visualizer's progress colors) asks here.
+struct SongClock {
+    int64_t position = 0, duration = 0;   // ticks
+    double Ratio() const { return duration > 0 ? std::clamp((double)position / (double)duration, 0.0, 1.0) : 0.0; }
+};
+static SongClock SongClockNow() {
+    std::lock_guard<std::mutex> lk(g_mediaMtx);
+    const bool sampled = g_mediaPositionTimestamp.time_since_epoch().count() != 0;
+    const double elapsed = sampled ? std::chrono::duration<double>(std::chrono::steady_clock::now() - g_mediaPositionTimestamp).count() : 0.0;
+    return { SongPositionAfter(g_media.positionTicks, g_media.durationTicks, g_media.isPlaying, elapsed), g_media.durationTicks };
 }
 
 enum class RepeatMode {
@@ -10526,72 +10490,214 @@ static void EdgeFadeAmounts(const TextScrollState& s, double& fadeL, double& fad
     fadeR = std::min(f, std::max(0.0, s.textWidth - s.viewWidth - s.offset));
 }
 
+// Puts one scrolling text (and, in loop mode, the copy following it) where its scroll is now.
+static void PlaceScrollingText(const TextScrollState& scroll, const wchar_t* viewName, const wchar_t* blockName, const wchar_t* cloneName) {
+    try {
+        auto view = FindMediaChild(viewName).try_as<Canvas>();
+        if (!view) return;
+        double fadeL = 0, fadeR = 0;
+        EdgeFadeAmounts(scroll, fadeL, fadeR);
+        for (const auto& child : view.Children()) {
+            auto text = child.try_as<TextBlock>();
+            if (!text) continue;
+            const bool clone = text.Name() == cloneName;
+            if (clone ? g_settings.scrollMode != TextScrollMode::Loop : text.Name() != blockName) continue;
+            const double x = (clone ? scroll.textWidth + g_settings.loopGap : 0.0) - scroll.offset;
+            // Right to left: the same scroll seen in a mirror.
+            const bool mirror = scroll.textWidth > scroll.viewWidth && ReadsRightToLeft(text.Text());
+            const double at = mirror ? scroll.viewWidth - scroll.textWidth - x : x;
+            Canvas::SetLeft(text, at);
+            ApplyEdgeFade(text, scroll.viewWidth, at, mirror ? fadeR : fadeL, mirror ? fadeL : fadeR);
+        }
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+}
+
 static void UpdateScrollTransforms() {
-    // Detached text scrolls too when the main player is off.
-    if (!HasAnyPlayerUi() || (!g_settings.enableTitleScrolling && !g_settings.enableArtistScrolling)) return;
-    bool isLoop = (g_settings.scrollMode == TextScrollMode::Loop);
-    double tfL = 0, tfR = 0, afL = 0, afR = 0;
-    EdgeFadeAmounts(g_titleScroll, tfL, tfR);
-    EdgeFadeAmounts(g_artistScroll, afL, afR);
-
-    if (g_settings.enableTitleScrolling) {
-        try {
-            if (auto fe = FindMediaChild(TITLE_SCROLL_VIEW_NAME)) {
-                if (auto cv = fe.try_as<Canvas>()) {
-                    int n = VisualTreeHelper::GetChildrenCount(cv);
-                    for (int i = 0; i < n; i++) {
-                        auto child = VisualTreeHelper::GetChild(cv, i);
-                        if (auto tb = child.try_as<TextBlock>()) {
-                            auto name = tb.Name();
-                            // Right to left: the same scroll seen in a mirror.
-                            const bool mirror = g_titleScroll.textWidth > g_titleScroll.viewWidth && ReadsRightToLeft(tb.Text());
-                            auto place = [&](double x) {
-                                const double at = mirror ? g_titleScroll.viewWidth - g_titleScroll.textWidth - x : x;
-                                Canvas::SetLeft(tb, at);
-                                ApplyEdgeFade(tb, g_titleScroll.viewWidth, at, mirror ? tfR : tfL, mirror ? tfL : tfR);
-                            };
-                            if (name == TITLE_BLOCK_NAME) {
-                                place(-g_titleScroll.offset);
-                            } else if (isLoop && name == TITLE_CLONE_NAME) {
-                                place(g_titleScroll.textWidth + g_settings.loopGap - g_titleScroll.offset);
-                            }
-                        }
-                    }
-                }
-            }
-        } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    }
-
-    if (g_settings.enableArtistScrolling) {
-        try {
-            if (auto fe = FindMediaChild(ARTIST_SCROLL_VIEW_NAME)) {
-                if (auto cv = fe.try_as<Canvas>()) {
-                    int n = VisualTreeHelper::GetChildrenCount(cv);
-                    for (int i = 0; i < n; i++) {
-                        auto child = VisualTreeHelper::GetChild(cv, i);
-                        if (auto ab = child.try_as<TextBlock>()) {
-                            auto name = ab.Name();
-                            // Right to left: the same scroll seen in a mirror.
-                            const bool mirror = g_artistScroll.textWidth > g_artistScroll.viewWidth && ReadsRightToLeft(ab.Text());
-                            auto place = [&](double x) {
-                                const double at = mirror ? g_artistScroll.viewWidth - g_artistScroll.textWidth - x : x;
-                                Canvas::SetLeft(ab, at);
-                                ApplyEdgeFade(ab, g_artistScroll.viewWidth, at, mirror ? afR : afL, mirror ? afL : afR);
-                            };
-                            if (name == ARTIST_BLOCK_NAME) {
-                                place(-g_artistScroll.offset);
-                            } else if (isLoop && name == ARTIST_CLONE_NAME) {
-                                place(g_artistScroll.textWidth + g_settings.loopGap - g_artistScroll.offset);
-                            }
-                        }
-                    }
-                }
-            }
-        } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    }
+    if (!HasAnyPlayerUi()) return;   // detached text scrolls too when the main player is off
+    if (g_settings.enableTitleScrolling)
+        PlaceScrollingText(g_titleScroll, TITLE_SCROLL_VIEW_NAME, TITLE_BLOCK_NAME, TITLE_CLONE_NAME);
+    if (g_settings.enableArtistScrolling)
+        PlaceScrollingText(g_artistScroll, ARTIST_SCROLL_VIEW_NAME, ARTIST_BLOCK_NAME, ARTIST_CLONE_NAME);
 }
 
 } // namespace UI
+
+// ===========================================================================
+// [Core] Online: text, HTTPS and JSON, for the lyrics and the weather
+// ===========================================================================
+namespace Core {
+
+static std::string ToUtf8(const std::wstring& w) {
+    if (w.empty()) return {};
+    const int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), nullptr, 0, nullptr, nullptr);
+    std::string out(std::max(0, n), '\0');
+    if (n > 0) WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), out.data(), n, nullptr, nullptr);
+    return out;
+}
+static std::wstring FromUtf8(const std::string& u) {
+    if (u.empty()) return {};
+    const int n = MultiByteToWideChar(CP_UTF8, 0, u.data(), (int)u.size(), nullptr, 0);
+    std::wstring out(std::max(0, n), L'\0');
+    if (n > 0) MultiByteToWideChar(CP_UTF8, 0, u.data(), (int)u.size(), out.data(), n);
+    return out;
+}
+static std::wstring UrlEncode(const std::wstring& w) {
+    std::wstring out;
+    for (unsigned char c : ToUtf8(w)) {
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~') {
+            out += (wchar_t)c;
+        } else {
+            wchar_t b[4];
+            swprintf_s(b, L"%%%02X", c);
+            out += b;
+        }
+    }
+    return out;
+}
+
+// GET https://<host><path>; false on any failure or a status other than 200.
+static bool HttpsGet(const wchar_t* host, const std::wstring& path, std::string& body) {
+    body.clear();
+    HINTERNET session = WinHttpOpen(L"Taskbar Fluent Media Player/1.7.1 (Windhawk mod)",
+                                    WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!session) return false;
+    WinHttpSetTimeouts(session, 4000, 4000, 5000, 5000);   // an unload waits on this worker
+    bool ok = false;
+    if (HINTERNET conn = WinHttpConnect(session, host, INTERNET_DEFAULT_HTTPS_PORT, 0)) {
+        if (HINTERNET req = WinHttpOpenRequest(conn, L"GET", path.c_str(), nullptr, WINHTTP_NO_REFERER,
+                                               WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE)) {
+            DWORD code = 0, len = sizeof(code);
+            if (WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
+                WinHttpReceiveResponse(req, nullptr) &&
+                WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
+                                    &code, &len, WINHTTP_NO_HEADER_INDEX) &&
+                code == 200) {
+                for (;;) {
+                    DWORD avail = 0, got = 0;
+                    if (g_unloading || !WinHttpQueryDataAvailable(req, &avail)) break;
+                    if (!avail) { ok = true; break; }
+                    const size_t at = body.size();
+                    body.resize(at + avail);
+                    if (!WinHttpReadData(req, body.data() + at, avail, &got)) break;
+                    body.resize(at + got);
+                    if (body.size() > (4u << 20)) break;
+                }
+            }
+            WinHttpCloseHandle(req);
+        }
+        WinHttpCloseHandle(conn);
+    }
+    WinHttpCloseHandle(session);
+    return ok;
+}
+
+// A JSON answer as a tree: true and false are 1 and 0.
+struct JsonNode {
+    enum Kind { Null, Num, Text, Arr, Obj } kind = Null;
+    double num = NAN;
+    std::string str;
+    std::vector<std::string> keys;   // Obj
+    std::vector<JsonNode> items;     // Arr, or Obj's values
+    const JsonNode* Get(const char* k) const {
+        for (size_t i = 0; i < keys.size(); i++) if (keys[i] == k) return &items[i];
+        return nullptr;
+    }
+};
+// Reads the text a value at a time (ParseJsonNode).
+struct JsonReader {
+    const std::string& s;
+    size_t i = 0;
+    void Ws() { while (i < s.size() && (s[i] == ' ' || s[i] == '\n' || s[i] == '\r' || s[i] == '\t')) i++; }
+    static void PutUtf8(std::string& o, uint32_t cp) {
+        if (cp < 0x80) { o += (char)cp; return; }
+        const int extra = cp < 0x800 ? 1 : cp < 0x10000 ? 2 : 3;
+        o += (char)((extra == 1 ? 0xC0 : extra == 2 ? 0xE0 : 0xF0) | (cp >> (6 * extra)));
+        for (int k = extra - 1; k >= 0; k--) o += (char)(0x80 | ((cp >> (6 * k)) & 0x3F));
+    }
+    uint32_t Hex4() {
+        if (i + 4 > s.size()) return 0xFFFD;
+        const uint32_t v = (uint32_t)strtoul(s.substr(i, 4).c_str(), nullptr, 16);
+        i += 4;
+        return v;
+    }
+    bool Str(std::string* out) {
+        if (i >= s.size() || s[i] != '"') return false;
+        i++;
+        while (i < s.size()) {
+            const char c = s[i++];
+            if (c == '"') return true;
+            if (c != '\\') { if (out) *out += c; continue; }
+            if (i >= s.size()) return false;
+            const char e = s[i++];
+            if (e == 'u') {
+                uint32_t cp = Hex4();
+                if (cp >= 0xD800 && cp < 0xDC00 && i + 6 <= s.size() && s[i] == '\\' && s[i + 1] == 'u') {
+                    i += 2;
+                    const uint32_t lo = Hex4();
+                    cp = lo >= 0xDC00 && lo < 0xE000 ? 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00) : 0xFFFD;
+                }
+                if (out) PutUtf8(*out, cp);
+            } else if (out) {
+                *out += e == 'n' ? '\n' : e == 't' ? '\t' : e == 'r' ? '\r' : e == 'b' || e == 'f' ? ' ' : e;
+            }
+        }
+        return false;
+    }
+};
+static bool ParseJsonNode(JsonReader& j, JsonNode& out, int depth = 0) {
+    j.Ws();
+    if (j.i >= j.s.size() || depth > 32) return false;
+    const char c = j.s[j.i];
+    if (c == '"') { out.kind = JsonNode::Text; return j.Str(&out.str); }
+    if (c == '{' || c == '[') {
+        const bool obj = c == '{';
+        const char close = obj ? '}' : ']';
+        out.kind = obj ? JsonNode::Obj : JsonNode::Arr;
+        j.i++;
+        j.Ws();
+        if (j.i < j.s.size() && j.s[j.i] == close) { j.i++; return true; }
+        for (;;) {
+            if (obj) {
+                j.Ws();
+                std::string k;
+                if (!j.Str(&k)) return false;
+                j.Ws();
+                if (j.i >= j.s.size() || j.s[j.i] != ':') return false;
+                j.i++;
+                out.keys.push_back(std::move(k));
+            }
+            out.items.emplace_back();
+            if (!ParseJsonNode(j, out.items.back(), depth + 1)) return false;
+            j.Ws();
+            if (j.i >= j.s.size()) return false;
+            if (j.s[j.i] == ',') { j.i++; continue; }
+            if (j.s[j.i] == close) { j.i++; return true; }
+            return false;
+        }
+    }
+    if (j.s.compare(j.i, 4, "null") == 0) { j.i += 4; return true; }
+    if (j.s.compare(j.i, 4, "true") == 0) { out.kind = JsonNode::Num; out.num = 1; j.i += 4; return true; }
+    if (j.s.compare(j.i, 5, "false") == 0) { out.kind = JsonNode::Num; out.num = 0; j.i += 5; return true; }
+    char* end = nullptr;
+    out.num = strtod(j.s.c_str() + j.i, &end);
+    if (end == j.s.c_str() + j.i) return false;
+    out.kind = JsonNode::Num;
+    j.i = (size_t)(end - j.s.c_str());
+    return true;
+}
+static bool ParseJson(const std::string& body, JsonNode& root) {
+    JsonReader j{ body };
+    return ParseJsonNode(j, root);
+}
+static double JsonNum(const JsonNode* n, double def = NAN) { return n && n->kind == JsonNode::Num ? n->num : def; }
+static double JsonAt(const JsonNode* arr, size_t i, double def = NAN) {
+    return arr && arr->kind == JsonNode::Arr && i < arr->items.size() ? JsonNum(&arr->items[i], def) : def;
+}
+static std::string JsonStr(const JsonNode* n) { return n && n->kind == JsonNode::Text ? n->str : std::string(); }
+static std::string JsonStrAt(const JsonNode* arr, size_t i) {
+    return arr && arr->kind == JsonNode::Arr && i < arr->items.size() ? JsonStr(&arr->items[i]) : std::string();
+}
+} // namespace Core
 
 // ===========================================================================
 // [UI] Visualizer container
@@ -10730,22 +10836,6 @@ static double VizZoneExtent(bool vertical) {
 
 // `rest` puts the bars straight down, for when the visualizer stops while it's
 // still on screen.
-// How far through the song playback is, 0 to 1 (0 without a known length).
-static double CurrentPlaybackRatio() {
-    int64_t pos = 0, dur = 0;
-    bool playing = false;
-    std::chrono::steady_clock::time_point stamp{};
-    {
-        std::lock_guard<std::mutex> lk(g_mediaMtx);
-        pos = g_media.positionTicks; dur = g_media.durationTicks;
-        playing = g_media.isPlaying; stamp = g_mediaPositionTimestamp;
-    }
-    if (dur <= 0) return 0.0;
-    if (playing && stamp.time_since_epoch().count() != 0)
-        pos += (int64_t)(std::chrono::duration<double>(std::chrono::steady_clock::now() - stamp).count() * 10000000.0);
-    return std::clamp((double)pos / (double)dur, 0.0, 1.0);
-}
-
 // ---- Lyrics, from LRCLIB (lrclib.net), only with "Get lyrics from LRCLIB"
 // on. Up to three lookups per song (cached): its title and artist go out,
 // nothing else (the length only picks among the answers, here). Synced lyrics
@@ -10763,6 +10853,9 @@ struct LyricsState {
     // song's length, which picked a version with another intro (16 s off).
     std::vector<LrclibHit> hits;
     double pickedFor = 0;
+    // No answer from LRCLIB (offline, just out of sleep): when to ask again, and how often it went that way.
+    ULONGLONG retryAt = 0;
+    int misses = 0;
 };
 [[clang::no_destroy]] static LyricsState g_lyrics;
 [[clang::no_destroy]] static std::map<std::wstring, LyricsState> g_lyricsCache;
@@ -10780,188 +10873,19 @@ static bool LyricsWanted() {
     return g_settings.lyricsOnline && (g_settings.lyricsEnabled || MiniLyricsShown());
 }
 
-static std::string LyricsUtf8(const std::wstring& w) {
-    if (w.empty()) return {};
-    const int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), nullptr, 0, nullptr, nullptr);
-    std::string out(std::max(0, n), '\0');
-    if (n > 0) WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), out.data(), n, nullptr, nullptr);
-    return out;
-}
-static std::wstring LyricsWide(const std::string& u) {
-    if (u.empty()) return {};
-    const int n = MultiByteToWideChar(CP_UTF8, 0, u.data(), (int)u.size(), nullptr, 0);
-    std::wstring out(std::max(0, n), L'\0');
-    if (n > 0) MultiByteToWideChar(CP_UTF8, 0, u.data(), (int)u.size(), out.data(), n);
-    return out;
-}
-static std::wstring LyricsUrlEncode(const std::wstring& w) {
-    std::wstring out;
-    for (unsigned char c : LyricsUtf8(w)) {
-        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~') {
-            out += (wchar_t)c;
-        } else {
-            wchar_t b[4];
-            swprintf_s(b, L"%%%02X", c);
-            out += b;
-        }
-    }
-    return out;
-}
-
-// GET https://<host><path>; false on any failure or a status other than 200.
-static bool HttpsGet(const wchar_t* host, const std::wstring& path, std::string& body) {
-    body.clear();
-    HINTERNET session = WinHttpOpen(L"Taskbar Fluent Media Player/1.7.1 (Windhawk mod)",
-                                    WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (!session) return false;
-    WinHttpSetTimeouts(session, 4000, 4000, 5000, 5000);   // an unload waits on this worker
-    bool ok = false;
-    if (HINTERNET conn = WinHttpConnect(session, host, INTERNET_DEFAULT_HTTPS_PORT, 0)) {
-        if (HINTERNET req = WinHttpOpenRequest(conn, L"GET", path.c_str(), nullptr, WINHTTP_NO_REFERER,
-                                               WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE)) {
-            DWORD code = 0, len = sizeof(code);
-            if (WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
-                WinHttpReceiveResponse(req, nullptr) &&
-                WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
-                                    &code, &len, WINHTTP_NO_HEADER_INDEX) &&
-                code == 200) {
-                for (;;) {
-                    DWORD avail = 0, got = 0;
-                    if (g_unloading || !WinHttpQueryDataAvailable(req, &avail)) break;
-                    if (!avail) { ok = true; break; }
-                    const size_t at = body.size();
-                    body.resize(at + avail);
-                    if (!WinHttpReadData(req, body.data() + at, avail, &got)) break;
-                    body.resize(at + got);
-                    if (body.size() > (4u << 20)) break;
-                }
-            }
-            WinHttpCloseHandle(req);
-        }
-        WinHttpCloseHandle(conn);
-    }
-    WinHttpCloseHandle(session);
-    return ok;
-}
-static bool LrclibGet(const std::wstring& path, std::string& body) { return HttpsGet(L"lrclib.net", path, body); }
-
-// Just enough JSON for LRCLIB's answers: an array of tracks (search) or one.
-struct LrclibJson {
-    const std::string& s;
-    size_t i = 0;
-    void Ws() { while (i < s.size() && (s[i] == ' ' || s[i] == '\n' || s[i] == '\r' || s[i] == '\t')) i++; }
-    static void PutUtf8(std::string& o, uint32_t cp) {
-        if (cp < 0x80) { o += (char)cp; return; }
-        const int extra = cp < 0x800 ? 1 : cp < 0x10000 ? 2 : 3;
-        o += (char)((extra == 1 ? 0xC0 : extra == 2 ? 0xE0 : 0xF0) | (cp >> (6 * extra)));
-        for (int k = extra - 1; k >= 0; k--) o += (char)(0x80 | ((cp >> (6 * k)) & 0x3F));
-    }
-    uint32_t Hex4() {
-        if (i + 4 > s.size()) return 0xFFFD;
-        const uint32_t v = (uint32_t)strtoul(s.substr(i, 4).c_str(), nullptr, 16);
-        i += 4;
-        return v;
-    }
-    bool Str(std::string* out) {
-        if (i >= s.size() || s[i] != '"') return false;
-        i++;
-        while (i < s.size()) {
-            const char c = s[i++];
-            if (c == '"') return true;
-            if (c != '\\') { if (out) *out += c; continue; }
-            if (i >= s.size()) return false;
-            const char e = s[i++];
-            if (e == 'u') {
-                uint32_t cp = Hex4();
-                if (cp >= 0xD800 && cp < 0xDC00 && i + 6 <= s.size() && s[i] == '\\' && s[i + 1] == 'u') {
-                    i += 2;
-                    const uint32_t lo = Hex4();
-                    cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
-                }
-                if (out) PutUtf8(*out, cp);
-            } else if (out) {
-                *out += e == 'n' ? '\n' : e == 't' ? '\t' : e == 'r' ? '\r' : e == 'b' || e == 'f' ? ' ' : e;
-            }
-        }
-        return false;
-    }
-    bool Skip(int depth = 0) {
-        Ws();
-        if (i >= s.size()) return false;
-        const char c = s[i];
-        if (c == '"') return Str(nullptr);
-        if (c == '{' || c == '[') {
-            if (depth >= 32) return false;   // an answer of nothing but "[[[[" would overflow the stack
-            const char close = c == '{' ? '}' : ']';
-            i++;
-            Ws();
-            if (i < s.size() && s[i] == close) { i++; return true; }
-            for (;;) {
-                if (c == '{') {
-                    Ws();
-                    if (!Str(nullptr)) return false;
-                    Ws();
-                    if (i >= s.size() || s[i] != ':') return false;
-                    i++;
-                }
-                if (!Skip(depth + 1)) return false;
-                Ws();
-                if (i >= s.size()) return false;
-                if (s[i] == ',') { i++; continue; }
-                if (s[i] == close) { i++; return true; }
-                return false;
-            }
-        }
-        while (i < s.size() && s[i] != ',' && s[i] != '}' && s[i] != ']' && s[i] != ' ' && s[i] != '\n' && s[i] != '\r' && s[i] != '\t') i++;
-        return true;
-    }
-    bool Track(LrclibHit& h) {
-        Ws();
-        if (i >= s.size() || s[i] != '{') return false;
-        i++;
-        Ws();
-        if (i < s.size() && s[i] == '}') { i++; return true; }
-        for (;;) {
-            Ws();
-            std::string key;
-            if (!Str(&key)) return false;
-            Ws();
-            if (i >= s.size() || s[i] != ':') return false;
-            i++;
-            Ws();
-            if (key == "duration" && i < s.size() && s[i] != 'n') h.duration = strtod(s.c_str() + i, nullptr);
-            if (key == "instrumental") h.instrumental = s.compare(i, 4, "true") == 0;
-            std::string* text = key == "syncedLyrics" ? &h.synced : key == "plainLyrics" ? &h.plain
-                              : key == "trackName" ? &h.track : key == "artistName" ? &h.artist : nullptr;
-            if (text && i < s.size() && s[i] == '"') {
-                if (!Str(text)) return false;
-            } else if (!Skip()) return false;
-            Ws();
-            if (i >= s.size()) return false;
-            if (s[i] == ',') { i++; continue; }
-            if (s[i] == '}') { i++; return true; }
-            return false;
-        }
-    }
-};
 static std::vector<LrclibHit> ParseLrclib(const std::string& body) {
     std::vector<LrclibHit> hits;
-    LrclibJson j{ body };
-    j.Ws();
-    if (j.i < body.size() && body[j.i] == '[') {
-        j.i++;
-        for (;;) {
-            j.Ws();
-            if (j.i >= body.size() || body[j.i] == ']') break;
-            LrclibHit h;
-            if (!j.Track(h)) break;
-            hits.push_back(std::move(h));
-            j.Ws();
-            if (j.i < body.size() && body[j.i] == ',') j.i++;
-        }
-    } else {
+    JsonNode root;
+    if (!ParseJson(body, root) || root.kind != JsonNode::Arr) return hits;
+    for (const JsonNode& track : root.items) {
         LrclibHit h;
-        if (j.Track(h)) hits.push_back(std::move(h));
+        h.duration = JsonNum(track.Get("duration"), -1);
+        h.instrumental = JsonNum(track.Get("instrumental"), 0) != 0;
+        h.synced = JsonStr(track.Get("syncedLyrics"));
+        h.plain = JsonStr(track.Get("plainLyrics"));
+        h.track = JsonStr(track.Get("trackName"));
+        h.artist = JsonStr(track.Get("artistName"));
+        hits.push_back(std::move(h));
     }
     return hits;
 }
@@ -11026,8 +10950,8 @@ static LyricsState PickLyrics(const std::vector<LrclibHit>& hits, double songSec
         if (score < bestScore) { bestScore = score; best = &h; }
     }
     if (!best) return st;
-    if (!best->plain.empty()) st.plain = LyricsWide(best->plain);
-    if (!best->synced.empty()) st.lines = ParseLrc(LyricsWide(best->synced));
+    if (!best->plain.empty()) st.plain = FromUtf8(best->plain);
+    if (!best->synced.empty()) st.lines = ParseLrc(FromUtf8(best->synced));
     st.status = !st.lines.empty() ? LyricsStatus::Synced
               : !st.plain.empty() ? LyricsStatus::Plain
               : best->instrumental ? LyricsStatus::Instrumental : LyricsStatus::NotFound;
@@ -11076,13 +11000,13 @@ static std::wstring LyricsLeadArtist(std::wstring a) {
 // one: a search finds any song of that name, by anyone (Japanese lines turned
 // up in Chris Brown's "Kiss Kiss").
 static bool LyricsSameSong(const LrclibHit& h, const std::wstring& title, const std::wstring& artist) {
-    const std::wstring theirs = LyricsLoose(LyricsCleanTitle(LyricsWide(h.track))), ours = LyricsLoose(title);
+    const std::wstring theirs = LyricsLoose(LyricsCleanTitle(FromUtf8(h.track))), ours = LyricsLoose(title);
     if (theirs.empty() || ours.empty()) return false;
     if (theirs.find(ours) == std::wstring::npos && ours.find(theirs) == std::wstring::npos) return false;
     const std::wstring by = LyricsLoose(LyricsLeadArtist(artist));
     if (by.empty()) return true;
-    const std::wstring theirBy = LyricsLoose(LyricsWide(h.artist));
-    return !theirBy.empty() && (theirBy.find(by) != std::wstring::npos || by.find(LyricsLoose(LyricsLeadArtist(LyricsWide(h.artist)))) != std::wstring::npos);
+    const std::wstring theirBy = LyricsLoose(FromUtf8(h.artist));
+    return !theirBy.empty() && (theirBy.find(by) != std::wstring::npos || by.find(LyricsLoose(LyricsLeadArtist(FromUtf8(h.artist)))) != std::wstring::npos);
 }
 
 // false: no answer from LRCLIB at all (nothing to cache).
@@ -11108,10 +11032,10 @@ static bool FetchLyrics(const std::wstring& title, const std::wstring& artistIn,
     for (const auto& [track, by, mustBy] : tries) {
         if (g_unloading || gen != g_lyricsGen || !LyricsWanted()) break;   // off, or another song, since the wait began
         if (track.empty()) continue;
-        std::wstring path = L"/api/search?track_name=" + LyricsUrlEncode(track);
-        if (!by.empty()) path += L"&artist_name=" + LyricsUrlEncode(by);
+        std::wstring path = L"/api/search?track_name=" + UrlEncode(track);
+        if (!by.empty()) path += L"&artist_name=" + UrlEncode(by);
         std::string body;
-        if (!LrclibGet(path, body)) continue;
+        if (!HttpsGet(L"lrclib.net", path, body)) continue;
         answered = true;
         std::vector<LrclibHit> all = ParseLrclib(body), kept;
         for (auto& h : all) {   // this song only, one per length: the rest are copies
@@ -11142,9 +11066,12 @@ static void UpdateLyricsSong() {
         songSec = (double)g_media.durationTicks / 1e7;
     }
     const std::wstring key = hasMedia && !title.empty() ? artist + L'\x1f' + title : L"";
+    int misses = 0;
     {
         std::lock_guard<std::mutex> lk(g_lyricsMtx);
-        if (key == g_lyrics.key) {
+        if (key == g_lyrics.key && g_lyrics.retryAt && GetTickCount64() >= g_lyrics.retryAt) {
+            misses = g_lyrics.misses;
+        } else if (key == g_lyrics.key) {
             // The same song: pick again if its length came in or changed.
             if (key.empty() || g_lyrics.hits.empty() || songSec <= 0 || std::fabs(songSec - g_lyrics.pickedFor) < 1.5) return;
             LyricsState again = PickLyrics(g_lyrics.hits, songSec);
@@ -11172,7 +11099,7 @@ static void UpdateLyricsSong() {
         if (g_lyrics.status != LyricsStatus::Loading) return;
     }
     const int gen = ++g_lyricsGen;
-    SpawnTrackedWorker([key, title, artist, gen]() {
+    SpawnTrackedWorker([key, title, artist, gen, misses]() {
         // A burst of song changes asks once, and the new length has come in.
         if (!SleepUnlessUnloading(500) || gen != g_lyricsGen || !LyricsWanted()) return;
         double songSec = 0;
@@ -11188,6 +11115,9 @@ static void UpdateLyricsSong() {
             if (answered) {
                 if (g_lyricsCache.size() > 60) g_lyricsCache.clear();
                 g_lyricsCache[key] = st;
+            } else if (misses < 3) {
+                st.misses = misses + 1;
+                st.retryAt = GetTickCount64() + 30000ull * st.misses;
             }
             if (g_lyrics.key == key) {
                 g_lyrics = std::move(st);
@@ -11201,21 +11131,7 @@ static void UpdateLyricsSong() {
 
 // Where the song is now in ms, with the "Lyrics timing" applied (plus: later).
 static int LyricsNowMs() {
-    int64_t pos = 0, dur = 0;
-    bool playing = false;
-    std::chrono::steady_clock::time_point stamp{};
-    {
-        std::lock_guard<std::mutex> lk(g_mediaMtx);
-        pos = g_media.positionTicks;
-        dur = g_media.durationTicks;
-        playing = g_media.isPlaying;
-        stamp = g_mediaPositionTimestamp;
-    }
-    if (playing && stamp.time_since_epoch().count() != 0)
-        pos += (int64_t)(std::chrono::duration<double>(std::chrono::steady_clock::now() - stamp).count() * 10000000.0);
-    // Still playing past its end with no word from the app: it's on repeat.
-    if (playing && dur > 10000000LL && pos > dur + 10000000LL) pos %= dur;
-    return (int)(pos / 10000) - g_settings.lyricsOffset;
+    return (int)(SongClockNow().position / 10000) - g_settings.lyricsOffset;
 }
 
 // The line being sung at `ms`; -1 before the first.
@@ -11443,7 +11359,7 @@ static void VizApplyFrame(bool rest = false) {
     const float frameK = (float)g_settings.vizFrameMs / 16.f;
     auto perFrame = [frameK](float f) { return frameK > 1.01f ? 1.f - powf(1.f - std::min(f, 0.999f), frameK) : f; };
 
-    const double songProgress = g_settings.vizColorMode == VizColorMode::Progress ? CurrentPlaybackRatio() : 0.0;
+    const double songProgress = g_settings.vizColorMode == VizColorMode::Progress ? SongClockNow().Ratio() : 0.0;
     for (int i = 0; i < barCount; i++) {
         float tgt = g_vizTarget[i], cur = g_vizPeak[i];
         float a = attack, d = decay;
@@ -11985,6 +11901,23 @@ static void RefreshThemeColors() {
 // ===========================================================================
 namespace UI {
 
+// Whether a pointer event is over the element: a press can end outside it.
+static bool PointerIsOver(UIElement const& el, PointerRoutedEventArgs const& e) {
+    try {
+        if (!el) return false;
+        const auto size = el.RenderSize();
+        const auto at = e.GetCurrentPoint(el).Position();
+        return at.X >= 0 && at.X <= size.Width && at.Y >= 0 && at.Y <= size.Height;
+    } catch (...) { LOG_IGNORED_EXCEPTION(); return false; }
+}
+// Ends a press: lets go of the pointer and says whether it's still over the element.
+static bool ReleasePointerOver(winrt::Windows::Foundation::IInspectable const& sender, PointerRoutedEventArgs const& e) {
+    auto el = sender.try_as<UIElement>();
+    if (!el) return false;
+    el.ReleasePointerCapture(e.Pointer());
+    return PointerIsOver(el, e);
+}
+
 static const wchar_t* GetGlyphWithStyle(MediaCommand cmd, IconStyle style, bool isPlaying = false) {
     bool isFluent = IsFluentIconStyle(style);
     bool isFilled = IsFilledIconStyle(style);
@@ -12209,16 +12142,7 @@ static Button MakeControlButton(MediaCommand cmd, bool isPlaying, winrt::Windows
         });
 
         btn.PointerReleased([isPressed, isHovered, updateBtnVisualState](auto const& sender, winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const& e) {
-            bool actuallyHovered = false;
-
-            if (auto elem = sender.template try_as<UIElement>()) {
-                elem.ReleasePointerCapture(e.Pointer());
-                try {
-                    auto bounds = elem.RenderSize();
-                    auto pos = e.GetCurrentPoint(elem).Position();
-                    actuallyHovered = (pos.X >= 0 && pos.X <= bounds.Width && pos.Y >= 0 && pos.Y <= bounds.Height);
-                } catch (...) { LOG_IGNORED_EXCEPTION(); }
-            }
+            const bool actuallyHovered = ReleasePointerOver(sender, e);
             *isPressed = false;
             *isHovered = actuallyHovered;
             updateBtnVisualState();
@@ -12234,13 +12158,7 @@ static Button MakeControlButton(MediaCommand cmd, bool isPlaying, winrt::Windows
 
         btn.PointerCaptureLost([isPressed, isHovered, updateBtnVisualState](auto const& sender, winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const& e) {
             *isPressed = false;
-            if (auto elem = sender.template try_as<UIElement>()) {
-                try {
-                    auto bounds = elem.RenderSize();
-                    auto pos = e.GetCurrentPoint(elem).Position();
-                    *isHovered = (pos.X >= 0 && pos.X <= bounds.Width && pos.Y >= 0 && pos.Y <= bounds.Height);
-                } catch (...) { *isHovered = false; }
-            }
+            *isHovered = PointerIsOver(sender.template try_as<UIElement>(), e);
             updateBtnVisualState();
         });
 
@@ -12978,16 +12896,7 @@ COLD_UNOPTIMIZED static Grid BuildAlbumArtContainer() {
 
         auto artClicks = std::make_shared<PlayerClicks>();
         artContainer.PointerReleased([artClicks](auto const& sender, winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const& e) mutable {
-            bool actuallyHovered = false;
-            if (auto elem = sender.template try_as<UIElement>()) {
-                elem.ReleasePointerCapture(e.Pointer());
-                try {
-                    auto pointerPoint = e.GetCurrentPoint(elem);
-                    auto bounds = elem.RenderSize();
-                    auto pos = pointerPoint.Position();
-                    actuallyHovered = (pos.X >= 0 && pos.X <= bounds.Width && pos.Y >= 0 && pos.Y <= bounds.Height);
-                } catch (...) { actuallyHovered = false; }
-            }
+            const bool actuallyHovered = ReleasePointerOver(sender, e);
 
             if (g_unloading) return;
 
@@ -13246,57 +13155,30 @@ COLD_UNOPTIMIZED static Border BuildTextContainer() {
             return line;
         };
 
-        if (g_settings.swapTitleArtist) {
-            if (artistBlock) {
-                if (g_settings.enableArtistScrolling) {
-                    Canvas artistScrollView;
-                    MakeScrollView(artistScrollView, artistBlock, ARTIST_SCROLL_VIEW_NAME, ARTIST_BLOCK_NAME, ARTIST_CLONE_NAME);
-                    textStack.Children().Append(withMicroViz(artistScrollView));
-                } else {
-                    if (g_settings.enableTitleScrolling && g_settings.textAreaMaxWidth > 0) {
-                        artistBlock.MaxWidth((double)g_settings.textAreaMaxWidth);
-                    }
-                    textStack.Children().Append(withMicroViz(artistBlock));
-                }
+        auto addTitle = [&]() {
+            if (!titleBlock) return;
+            if (g_settings.enableTitleScrolling) {
+                Canvas view;
+                MakeScrollView(view, titleBlock, TITLE_SCROLL_VIEW_NAME, TITLE_BLOCK_NAME, TITLE_CLONE_NAME);
+                textStack.Children().Append(view);
+                return;
             }
-            if (titleBlock) {
-                if (g_settings.enableTitleScrolling) {
-                    Canvas titleScrollView;
-                    MakeScrollView(titleScrollView, titleBlock, TITLE_SCROLL_VIEW_NAME, TITLE_BLOCK_NAME, TITLE_CLONE_NAME);
-                    textStack.Children().Append(titleScrollView);
-                } else {
-                    if (g_settings.enableArtistScrolling && g_settings.textAreaMaxWidth > 0) {
-                        titleBlock.MaxWidth((double)g_settings.textAreaMaxWidth);
-                    }
-                    textStack.Children().Append(titleBlock);
-                }
+            if (g_settings.enableArtistScrolling && g_settings.textAreaMaxWidth > 0) titleBlock.MaxWidth((double)g_settings.textAreaMaxWidth);
+            textStack.Children().Append(titleBlock);
+        };
+        auto addArtist = [&]() {
+            if (!artistBlock) return;
+            if (g_settings.enableArtistScrolling) {
+                Canvas view;
+                MakeScrollView(view, artistBlock, ARTIST_SCROLL_VIEW_NAME, ARTIST_BLOCK_NAME, ARTIST_CLONE_NAME);
+                textStack.Children().Append(withMicroViz(view));
+                return;
             }
-        } else {
-            if (titleBlock) {
-                if (g_settings.enableTitleScrolling) {
-                    Canvas titleScrollView;
-                    MakeScrollView(titleScrollView, titleBlock, TITLE_SCROLL_VIEW_NAME, TITLE_BLOCK_NAME, TITLE_CLONE_NAME);
-                    textStack.Children().Append(titleScrollView);
-                } else {
-                    if (g_settings.enableArtistScrolling && g_settings.textAreaMaxWidth > 0) {
-                        titleBlock.MaxWidth((double)g_settings.textAreaMaxWidth);
-                    }
-                    textStack.Children().Append(titleBlock);
-                }
-            }
-            if (artistBlock) {
-                if (g_settings.enableArtistScrolling) {
-                    Canvas artistScrollView;
-                    MakeScrollView(artistScrollView, artistBlock, ARTIST_SCROLL_VIEW_NAME, ARTIST_BLOCK_NAME, ARTIST_CLONE_NAME);
-                    textStack.Children().Append(withMicroViz(artistScrollView));
-                } else {
-                    if (g_settings.enableTitleScrolling && g_settings.textAreaMaxWidth > 0) {
-                        artistBlock.MaxWidth((double)g_settings.textAreaMaxWidth);
-                    }
-                    textStack.Children().Append(withMicroViz(artistBlock));
-                }
-            }
-        }
+            if (g_settings.enableTitleScrolling && g_settings.textAreaMaxWidth > 0) artistBlock.MaxWidth((double)g_settings.textAreaMaxWidth);
+            textStack.Children().Append(withMicroViz(artistBlock));
+        };
+        if (g_settings.swapTitleArtist) { addArtist(); addTitle(); }
+        else { addTitle(); addArtist(); }
     }
 
     // "In the text, as its own line": the bar is a line under the title (and
@@ -13686,36 +13568,16 @@ static std::wstring FormatMediaTime(int64_t ticks) {
 static void RefreshMiniPlayerSeekPosition() {
     if (!g_miniPlayerFlyoutOpen || g_miniPlayerSeekDragging.load()) return;
 
-    int64_t posTicks = 0, durTicks = 0;
-    bool canSeek = false, hasMedia = false, isPlaying = false;
-    bool hadSeekCapability = false;
-    std::chrono::steady_clock::time_point posTimestamp{};
+    constexpr int64_t TICKS_PER_SECOND = 10000000LL;
+    const SongClock clock = SongClockNow();
+    const int64_t durTicks = clock.duration;
+    const int64_t posTicks = durTicks > 0 ? clock.position / TICKS_PER_SECOND * TICKS_PER_SECOND : 0;
+    bool canSeek = false, hasMedia = false, hadSeekCapability = false;
     {
         std::lock_guard<std::mutex> lk(g_mediaMtx);
-        posTicks = g_media.positionTicks;
-        durTicks = g_media.durationTicks;
         canSeek = g_media.canSeek;
         hasMedia = g_media.hasMedia;
-        isPlaying = g_media.isPlaying;
-        posTimestamp = g_mediaPositionTimestamp;
         hadSeekCapability = g_media.hadSeekCapability;
-    }
-
-    constexpr int64_t TICKS_PER_SECOND = 10000000LL;
-    if (isPlaying && durTicks > 0 && posTimestamp.time_since_epoch().count() != 0) {
-        auto elapsed = std::chrono::steady_clock::now() - posTimestamp;
-        posTicks += static_cast<int64_t>(
-            std::chrono::duration<double>(elapsed).count() * TICKS_PER_SECOND);
-    }
-    posTicks = std::clamp(posTicks, int64_t(0), std::max(int64_t(0), durTicks));
-    posTicks = (posTicks / TICKS_PER_SECOND) * TICKS_PER_SECOND;
-
-    if (isPlaying && durTicks > 0 && posTicks >= durTicks) {
-        posTicks = 0;
-        posTimestamp = std::chrono::steady_clock::now();
-        std::lock_guard<std::mutex> lk(g_mediaMtx);
-        g_media.positionTicks = 0;
-        g_mediaPositionTimestamp = posTimestamp;
     }
 
     const bool effectiveSeekEnabled = (canSeek || hadSeekCapability) && durTicks > 0 && hasMedia;
@@ -13868,15 +13730,7 @@ static void SeekBySeconds(int seconds) {
     constexpr int64_t TICKS_PER_SECOND = 10000000LL;
     static int64_t s_target = 0;
     static ULONGLONG s_targetAt = 0;
-    int64_t duration = 0, position = 0;
-    {
-        std::lock_guard<std::mutex> lk(g_mediaMtx);
-        duration = g_media.durationTicks;
-        position = g_media.positionTicks;
-        if (g_media.isPlaying && g_mediaPositionTimestamp.time_since_epoch().count() != 0)
-            position += (int64_t)(std::chrono::duration<double>(std::chrono::steady_clock::now() - g_mediaPositionTimestamp).count() *
-                                  TICKS_PER_SECOND);
-    }
+    auto [position, duration] = SongClockNow();
     if (duration <= 0) {   // no length known here: the app works it out itself
         SendMediaCommandAsync(seconds > 0 ? MediaCommand::Forward5s : MediaCommand::Rewind5s);
         return;
@@ -15303,7 +15157,7 @@ static Grid BuildSeekBars(int maxCount, double height, double minBar,
 static Grid BuildMiniSeekVisualizer(double height = 26.0) {
     auto dragRatio = std::make_shared<double>(-1.0);
     Grid strip = BuildSeekBars(48, height, 3.0,
-        [dragRatio] { return *dragRatio >= 0 ? *dragRatio : CurrentPlaybackRatio(); },
+        [dragRatio] { return *dragRatio >= 0 ? *dragRatio : SongClockNow().Ratio(); },
         [] {
             SeekBarColors c;
             MiniSeekEndColors(c.left, c.right, c.mid);
@@ -15868,15 +15722,9 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
     // Seek bar: elapsed | slider | duration (Salyts 1.6.1).
     Grid seekRowRef{ nullptr };
     {
-        int64_t initPos      = 0;
-        int64_t initDuration = 0;
-        bool    initCanSeek  = false;
-        {
-            std::lock_guard<std::mutex> lk(g_mediaMtx);
-            initPos      = g_media.positionTicks;
-            initDuration = g_media.durationTicks;
-            initCanSeek  = g_media.canSeek;
-        }
+        const auto [initPos, initDuration] = SongClockNow();
+        bool initCanSeek = false;
+        { std::lock_guard<std::mutex> lk(g_mediaMtx); initCanSeek = g_media.canSeek; }
 
         TextBlock elapsedBlock;
         elapsedBlock.Name(L"FluentMediaMiniPlayerElapsedText");
@@ -17750,28 +17598,8 @@ static Border BuildMainProgressBar() {
 static void RefreshMainProgressBar() {
     if (!g_settings.showProgressBar || !g_mainProgressFillRef || g_mainProgressDragging) return;
 
-    int64_t posTicks = 0, durTicks = 0;
-    bool isPlaying = false;
-    std::chrono::steady_clock::time_point posTimestamp{};
-    {
-        std::lock_guard<std::mutex> lk(g_mediaMtx);
-        posTicks    = g_media.positionTicks;
-        durTicks    = g_media.durationTicks;
-        isPlaying   = g_media.isPlaying;
-        posTimestamp = g_mediaPositionTimestamp;
-    }
-
-    constexpr int64_t TICKS_PER_SECOND = 10000000LL;
-    if (isPlaying && durTicks > 0 && posTimestamp.time_since_epoch().count() != 0) {
-        auto elapsed = std::chrono::steady_clock::now() - posTimestamp;
-        posTicks += static_cast<int64_t>(
-            std::chrono::duration<double>(elapsed).count() * TICKS_PER_SECOND);
-    }
-    posTicks = std::clamp(posTicks, int64_t(0), std::max(int64_t(0), durTicks));
-
-    double ratio = (durTicks > 0)
-        ? std::clamp((double)posTicks / (double)durTicks, 0.0, 1.0)
-        : 0.0;
+    const SongClock clock = SongClockNow();
+    const double ratio = clock.Ratio();
 
     // "Hide when nothing is playing": no bar without a song with a length.
     try {
@@ -17779,7 +17607,7 @@ static void RefreshMainProgressBar() {
             if (auto track = VisualTreeHelper::GetParent(inner).try_as<FrameworkElement>()) {
                 bool hasMedia = false;
                 { std::lock_guard<std::mutex> lk(g_mediaMtx); hasMedia = g_media.hasMedia; }
-                const bool show = !g_settings.progressBarHideIdle || (hasMedia && durTicks > 0);
+                const bool show = !g_settings.progressBarHideIdle || (hasMedia && clock.duration > 0);
                 const auto vis = show ? Visibility::Visible : Visibility::Collapsed;
                 if (track.Visibility() != vis) track.Visibility(vis);
             }
@@ -17797,26 +17625,10 @@ static void RefreshMainProgressBar() {
 static void RefreshMainArtistTimeText() {
     if (!g_settings.showTrackArtist || !g_settings.showArtistAsTime || !g_artistTimeTextRef) return;
 
-    int64_t posTicks = 0, durTicks = 0;
-    bool isPlaying = false, hasSession = false;
-    std::chrono::steady_clock::time_point posTimestamp{};
-    {
-        std::lock_guard<std::mutex> lk(g_mediaMtx);
-        posTicks    = g_media.positionTicks;
-        durTicks    = g_media.durationTicks;
-        isPlaying   = g_media.isPlaying;
-        posTimestamp = g_mediaPositionTimestamp;
-    }
+    bool hasSession = false;
     { std::lock_guard<std::mutex> lk(g_sessionMtx); hasSession = (g_currentSession != nullptr); }
+    const auto [posTicks, durTicks] = SongClockNow();
     if (!hasSession || durTicks <= 0) return;  // RefreshPlayerContents already fell back to the artist name
-
-    constexpr int64_t TICKS_PER_SECOND = 10000000LL;
-    if (isPlaying && posTimestamp.time_since_epoch().count() != 0) {
-        auto elapsed = std::chrono::steady_clock::now() - posTimestamp;
-        posTicks += static_cast<int64_t>(
-            std::chrono::duration<double>(elapsed).count() * TICKS_PER_SECOND);
-    }
-    posTicks = std::clamp(posTicks, int64_t(0), durTicks);
 
     try {
         auto text = winrt::hstring(FormatMediaTime(posTicks) + L"/" + FormatMediaTime(durTicks));
@@ -18350,15 +18162,7 @@ COLD_UNOPTIMIZED static Grid BuildPlayerGrid() {
 
         winrt::weak_ref<std::decay_t<decltype(wrapper)>> weakWrapper = wrapper;  // panel's parent
         panel.PointerExited([weakWrapper, isHovered, updatePlayerVisualState](auto const&, PointerRoutedEventArgs const& e) {
-            bool stillInside = false;
-            try {
-                if (auto w = weakWrapper.get()) {
-                    auto pos = e.GetCurrentPoint(w).Position();
-                    auto bounds = w.RenderSize();
-                    stillInside = pos.X >= 0 && pos.X <= bounds.Width && pos.Y >= 0 && pos.Y <= bounds.Height;
-                }
-            } catch (...) { LOG_IGNORED_EXCEPTION(); }
-            if (!stillInside) {
+            if (!PointerIsOver(weakWrapper.get(), e)) {
                 *isHovered = false;
                 updatePlayerVisualState();
             }
@@ -18385,16 +18189,7 @@ COLD_UNOPTIMIZED static Grid BuildPlayerGrid() {
         auto wrapperClicks = std::make_shared<PlayerClicks>();
         wrapper.PointerReleased([isPressed, isHovered, updatePlayerVisualState, wrapperClicks](auto const& sender, winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const& e) mutable {
             *isPressed = false;
-            bool actuallyHovered = false;
-            if (auto elem = sender.template try_as<UIElement>()) {
-                elem.ReleasePointerCapture(e.Pointer());
-                try {
-                    auto pointerPoint = e.GetCurrentPoint(elem);
-                    auto bounds = elem.RenderSize();
-                    auto pos = pointerPoint.Position();
-                    actuallyHovered = (pos.X >= 0 && pos.X <= bounds.Width && pos.Y >= 0 && pos.Y <= bounds.Height);
-                } catch (...) { actuallyHovered = false; }
-            }
+            const bool actuallyHovered = ReleasePointerOver(sender, e);
             *isHovered = actuallyHovered;
             updatePlayerVisualState();
 
@@ -18421,14 +18216,7 @@ COLD_UNOPTIMIZED static Grid BuildPlayerGrid() {
 
         wrapper.PointerCaptureLost([isPressed, isHovered, updatePlayerVisualState](auto const& sender, winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const& e) mutable {
             *isPressed = false;
-            if (auto elem = sender.template try_as<UIElement>()) {
-                try {
-                    auto pointerPoint = e.GetCurrentPoint(elem);
-                    auto bounds = elem.RenderSize();
-                    auto pos = pointerPoint.Position();
-                    *isHovered = (pos.X >= 0 && pos.X <= bounds.Width && pos.Y >= 0 && pos.Y <= bounds.Height);
-                } catch (...) { *isHovered = false; }
-            }
+            *isHovered = PointerIsOver(sender.template try_as<UIElement>(), e);
             updatePlayerVisualState();
         });
 
@@ -18934,22 +18722,8 @@ static void RefreshTrackText(const PlayerSnapshot& m) {
 
                 // "2:02/4:24" replaces the artist text once a duration is known.
                 if (g_settings.showArtistAsTime && hasSession) {
-                    int64_t posTicks = 0, durTicks = 0;
-                    bool playingNow = false;
-                    std::chrono::steady_clock::time_point posStamp{};
-                    { std::lock_guard<std::mutex> lk(g_mediaMtx);
-                      posTicks = g_media.positionTicks; durTicks = g_media.durationTicks;
-                      playingNow = g_media.isPlaying; posStamp = g_mediaPositionTimestamp; }
-                    // Same extrapolation as RefreshMainArtistTimeText, or every
-                    // full refresh would flash the last sampled time.
-                    if (playingNow && posStamp.time_since_epoch().count() != 0) {
-                        posTicks += static_cast<int64_t>(std::chrono::duration<double>(
-                            std::chrono::steady_clock::now() - posStamp).count() * 10000000.0);
-                    }
-                    if (durTicks > 0) {
-                        posTicks = std::clamp<int64_t>(posTicks, 0, durTicks);
+                    if (const auto [posTicks, durTicks] = SongClockNow(); durTicks > 0)
                         displayArtist = FormatMediaTime(posTicks) + L"/" + FormatMediaTime(durTicks);
-                    }
                 }
 
                 ab.Text(winrt::hstring(displayArtist));
@@ -20401,21 +20175,6 @@ static FrameworkElement FindStartButton(FrameworkElement const& repeater) {
     return FindElementInRepeater(repeater, START_BUTTON_NAMES, ARRAYSIZE(START_BUTTON_NAMES));
 }
 
-static FrameworkElement FindElementByClassName(FrameworkElement const& parent, const wchar_t* className) {
-    if (!parent) return nullptr;
-
-    int childCount = VisualTreeHelper::GetChildrenCount(parent);
-    for (int i = 0; i < childCount; i++) {
-        auto child = VisualTreeHelper::GetChild(parent, i).try_as<FrameworkElement>();
-        if (!child) continue;
-
-        auto childClassName = winrt::get_class_name(child);
-        if (childClassName == className) return child;
-    }
-
-    return nullptr;
-}
-
 static FrameworkElement FindNthElementByClassName(FrameworkElement const& parent, const wchar_t* className, int index) {
     if (!parent) return nullptr;
 
@@ -21585,6 +21344,30 @@ static bool InjectPlayerGrid() {
     }
 }
 
+// Drops every handle into the player and what was drawn from them, without
+// calling into the taskbar's tree: after it's taken out, or when the tree died.
+static void ForgetPlayerHandles() {
+    g_playerGrid             = nullptr;
+    g_injectionParent        = nullptr;
+    g_playerColumn           = -1;
+    g_mainProgressFillRef    = nullptr;
+    g_artistTimeTextRef      = nullptr;
+    g_playerInjectedOnWnd    = nullptr;
+    g_playerInjectedPosition = -1;
+
+    g_cachedAlbumTitle.clear();
+    g_cachedAlbumArtist.clear();
+    g_cachedThumbnailBytes.clear();
+    g_cachedPaletteHash = 0;
+    g_cachedAppIconSize = -1;
+    g_blurBgCache.Invalidate();
+
+    g_scrollCachedTitle.clear();
+    g_scrollCachedArtist.clear();
+    ResetScrollState(g_titleScroll);
+    ResetScrollState(g_artistScroll);
+}
+
 static void RemovePlayerGrid() {
     if (!g_injectionParent) return;
 
@@ -21642,26 +21425,7 @@ static void RemovePlayerGrid() {
             targetGrid.ColumnDefinitions().RemoveAt(playerCol);
         }
 
-        g_playerGrid      = nullptr;
-        g_injectionParent = nullptr;
-        g_playerColumn    = -1;
-        g_mainProgressFillRef = nullptr;
-        g_artistTimeTextRef   = nullptr;
-        g_playerInjectedOnWnd = nullptr;
-        g_playerInjectedPosition = -1;
-
-        g_cachedAlbumTitle.clear();
-        g_cachedAlbumArtist.clear();
-        g_cachedThumbnailBytes.clear();
-        g_cachedPaletteHash = 0;
-        g_blurBgCache.Invalidate();
-        g_cachedAppIconSize = -1;
-
-        g_scrollCachedTitle.clear();
-        g_scrollCachedArtist.clear();
-
-        ResetScrollState(g_titleScroll);
-        ResetScrollState(g_artistScroll);
+        ForgetPlayerHandles();
     } catch (...) {
         LOG_IGNORED_EXCEPTION();
         // The handles are about to go, so it can't be left in the tree: its
@@ -21674,28 +21438,12 @@ static void RemovePlayerGrid() {
                 }
             }
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
-        g_playerGrid      = nullptr;
-        g_injectionParent = nullptr;
-        g_playerColumn    = -1;
-        g_mainProgressFillRef = nullptr;
-        g_artistTimeTextRef   = nullptr;
-        g_playerInjectedOnWnd = nullptr;
-        g_playerInjectedPosition = -1;
-
-        g_cachedAlbumTitle.clear();
-        g_cachedAlbumArtist.clear();
-        g_cachedThumbnailBytes.clear();
-        g_cachedPaletteHash = 0;
-        g_blurBgCache.Invalidate();
-        g_cachedAppIconSize = -1;
-
-        ResetScrollState(g_titleScroll);
-        ResetScrollState(g_artistScroll);
+        ForgetPlayerHandles();
     }
 }
 
 // ---- Detached container injection ----
-// Any of the four containers can be injected on its own at its own position.
+// Any part can be injected on its own at its own position (DETACHED_PART_TABLE).
 static int RemoveDetachedWidgetChildren(Grid const& targetGrid, const wchar_t* markerName) {
     if (!targetGrid || !markerName) return -1;
 
@@ -21888,11 +21636,7 @@ static void RemoveDetachedWidgetOnThread(void* p) {
         }
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
 
-    state.grid            = nullptr;
-    state.injectionParent = nullptr;
-    state.column          = -1;
-    state.injectedOnWnd   = nullptr;
-    state.injectedPosition = -1;
+    state.Forget();
 }
 
 // Runs on the taskbar the part is on now, which can differ from its monitor
@@ -21905,10 +21649,7 @@ static void RemoveDetachedWidget(DetachedWidgetState& state, PlayerPosition posi
         // Lost track of which window it's on (shouldn't normally happen) —
         // best effort: just clear the bookkeeping without touching the XAML,
         // since we can't safely reach whatever thread it might still be on.
-        state.grid            = nullptr;
-        state.injectionParent = nullptr;
-        state.column          = -1;
-        state.injectedOnWnd   = nullptr;
+        state.Forget();
         return;
     }
 
@@ -22069,16 +21810,7 @@ static FrameworkElement WrapDetachedContent(FrameworkElement content, const Deta
         }
     });
     wrapper.PointerReleased([](auto const& sender, winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const& e) mutable {
-        bool actuallyHovered = false;
-        if (auto elem = sender.template try_as<UIElement>()) {
-            elem.ReleasePointerCapture(e.Pointer());
-            try {
-                auto pointerPoint = e.GetCurrentPoint(elem);
-                auto bounds = elem.RenderSize();
-                auto pos = pointerPoint.Position();
-                actuallyHovered = (pos.X >= 0 && pos.X <= bounds.Width && pos.Y >= 0 && pos.Y <= bounds.Height);
-            } catch (...) { actuallyHovered = false; }
-        }
+        const bool actuallyHovered = ReleasePointerOver(sender, e);
         if (g_unloading || !actuallyHovered) return;
         auto kind = e.GetCurrentPoint(nullptr).Properties().PointerUpdateKind();
         if (kind == winrt::Windows::UI::Input::PointerUpdateKind::RightButtonReleased) {
@@ -22272,70 +22004,16 @@ struct WeatherForecast {
 [[clang::no_destroy]] static std::wstring g_forecastProblem; // why there's none, for the forecast
 static std::atomic<bool> g_forecastBusy{false};
 static std::atomic<ULONGLONG> g_forecastNextFetch{0};        // GetTickCount64
+static int g_forecastGen = 0;                                // under g_weatherMtx: which place, units and source it's for
 
-// A whole JSON answer as a tree; Open-Meteo's are small.
-struct JsonNode {
-    enum Kind { Null, Num, Text, Arr, Obj } kind = Null;
-    double num = NAN;
-    std::string str;
-    std::vector<std::string> keys;   // Obj
-    std::vector<JsonNode> items;     // Arr, or Obj's values
-    const JsonNode* Get(const char* k) const {
-        for (size_t i = 0; i < keys.size(); i++) if (keys[i] == k) return &items[i];
-        return nullptr;
-    }
-};
-static bool ParseJsonNode(LrclibJson& j, JsonNode& out, int depth = 0) {
-    j.Ws();
-    if (j.i >= j.s.size() || depth > 32) return false;
-    const char c = j.s[j.i];
-    if (c == '"') { out.kind = JsonNode::Text; return j.Str(&out.str); }
-    if (c == '{' || c == '[') {
-        const bool obj = c == '{';
-        const char close = obj ? '}' : ']';
-        out.kind = obj ? JsonNode::Obj : JsonNode::Arr;
-        j.i++;
-        j.Ws();
-        if (j.i < j.s.size() && j.s[j.i] == close) { j.i++; return true; }
-        for (;;) {
-            if (obj) {
-                j.Ws();
-                std::string k;
-                if (!j.Str(&k)) return false;
-                j.Ws();
-                if (j.i >= j.s.size() || j.s[j.i] != ':') return false;
-                j.i++;
-                out.keys.push_back(std::move(k));
-            }
-            out.items.emplace_back();
-            if (!ParseJsonNode(j, out.items.back(), depth + 1)) return false;
-            j.Ws();
-            if (j.i >= j.s.size()) return false;
-            if (j.s[j.i] == ',') { j.i++; continue; }
-            if (j.s[j.i] == close) { j.i++; return true; }
-            return false;
-        }
-    }
-    if (j.s.compare(j.i, 4, "null") == 0) { j.i += 4; return true; }
-    if (j.s.compare(j.i, 4, "true") == 0) { out.kind = JsonNode::Num; out.num = 1; j.i += 4; return true; }
-    if (j.s.compare(j.i, 5, "false") == 0) { out.kind = JsonNode::Num; out.num = 0; j.i += 5; return true; }
-    char* end = nullptr;
-    out.num = strtod(j.s.c_str() + j.i, &end);
-    if (end == j.s.c_str() + j.i) return false;
-    out.kind = JsonNode::Num;
-    j.i = (size_t)(end - j.s.c_str());
-    return true;
-}
-static bool ParseJsonText(const std::string& body, JsonNode& root) {
-    LrclibJson j{ body };
-    return ParseJsonNode(j, root) && root.kind == JsonNode::Obj;
-}
-static double JsonNum(const JsonNode* n, double def = NAN) { return n && n->kind == JsonNode::Num ? n->num : def; }
-static double JsonAt(const JsonNode* arr, size_t i, double def = NAN) {
-    return arr && arr->kind == JsonNode::Arr && i < arr->items.size() ? JsonNum(&arr->items[i], def) : def;
-}
-static std::string JsonStrAt(const JsonNode* arr, size_t i) {
-    return arr && arr->kind == JsonNode::Arr && i < arr->items.size() ? arr->items[i].str : std::string();
+// Another place, units or source: what's shown isn't its weather, and neither
+// is an answer still on its way.
+static void ForgetWeather() {
+    std::lock_guard<std::mutex> lk(g_weatherMtx);
+    ++g_forecastGen;
+    g_weather = {};
+    g_forecast = {};
+    g_forecastNextFetch = 0;
 }
 
 // WMO weather codes, as Open-Meteo gives them: words and an emoji, by day and night.
@@ -22434,12 +22112,12 @@ static bool ResolveWeatherPlace(const std::wstring& query, double& lat, double& 
     GetUserDefaultLocaleName(locale, ARRAYSIZE(locale));
     std::wstring lang = locale;
     lang = lang.substr(0, lang.find(L'-'));
-    std::wstring path = L"/v1/search?count=10&format=json&name=" + LyricsUrlEncode(town);
-    if (!lang.empty()) path += L"&language=" + LyricsUrlEncode(lang);
+    std::wstring path = L"/v1/search?count=10&format=json&name=" + UrlEncode(town);
+    if (!lang.empty()) path += L"&language=" + UrlEncode(lang);
     std::string body;
     if (!HttpsGet(L"geocoding-api.open-meteo.com", path, body)) return false;
     JsonNode root;
-    if (!ParseJsonText(body, root)) return false;
+    if (!ParseJson(body, root)) return false;
     const JsonNode* results = root.Get("results");
     if (!results || results->kind != JsonNode::Arr || results->items.empty()) { notFound = true; return false; }
     const JsonNode* pick = &results->items[0];
@@ -22448,7 +22126,7 @@ static bool ResolveWeatherPlace(const std::wstring& query, double& lat, double& 
             bool match = false;
             for (const char* k : { "country_code", "country", "admin1", "admin2" })
                 if (const JsonNode* v = r.Get(k); v && v->kind == JsonNode::Text)
-                    match = match || WeatherLowerCase(LyricsWide(v->str)).rfind(hint, 0) == 0;
+                    match = match || WeatherLowerCase(FromUtf8(v->str)).rfind(hint, 0) == 0;
             if (match) { pick = &r; break; }
         }
     lat = JsonNum(pick->Get("latitude"));
@@ -22456,8 +22134,8 @@ static bool ResolveWeatherPlace(const std::wstring& query, double& lat, double& 
     if (!std::isfinite(lat) || !std::isfinite(lon)) { notFound = true; return false; }
     const JsonNode* nm = pick->Get("name");
     const JsonNode* country = pick->Get("country");
-    name = nm ? LyricsWide(nm->str) : town;
-    if (country && !country->str.empty()) name += L", " + LyricsWide(country->str);
+    name = nm ? FromUtf8(nm->str) : town;
+    if (country && !country->str.empty()) name += L", " + FromUtf8(country->str);
     wchar_t b[64];
     swprintf_s(b, L"%.5f\x1f%.5f", lat, lon);
     Wh_SetStringValue(PLACE_KEY, (query + L"\x1f" + b + L"\x1f" + name).c_str());
@@ -22466,7 +22144,7 @@ static bool ResolveWeatherPlace(const std::wstring& query, double& lat, double& 
 
 static bool ParseForecast(const std::string& body, WeatherForecast& f) {
     JsonNode root;
-    if (!ParseJsonText(body, root)) return false;
+    if (!ParseJson(body, root)) return false;
     const JsonNode* cur = root.Get("current");
     if (!cur) return false;
     f.temp = JsonNum(cur->Get("temperature_2m"));
@@ -22492,14 +22170,14 @@ static bool ParseForecast(const std::string& body, WeatherForecast& f) {
         for (size_t i = 0; t && t->kind == JsonNode::Arr && i < t->items.size(); i++)
             f.days.push_back({ JsonStrAt(t, i), JsonAt(d->Get("temperature_2m_max"), i), JsonAt(d->Get("temperature_2m_min"), i),
                                (int)JsonAt(d->Get("weather_code"), i, -1), (int)JsonAt(d->Get("precipitation_probability_max"), i, -1) });
-        f.sunrise = LyricsWide(JsonStrAt(d->Get("sunrise"), 0));
-        f.sunset = LyricsWide(JsonStrAt(d->Get("sunset"), 0));
+        f.sunrise = FromUtf8(JsonStrAt(d->Get("sunrise"), 0));
+        f.sunset = FromUtf8(JsonStrAt(d->Get("sunset"), 0));
     }
     return std::isfinite(f.temp);
 }
 
 // On a worker: the forecast for the place in the settings, into g_forecast and the weather part.
-static void FetchOnlineWeather(std::wstring query, bool fahrenheit) {
+static void FetchOnlineWeather(std::wstring query, bool fahrenheit, int gen) {
     WeatherForecast f;
     f.fahrenheit = fahrenheit;
     std::wstring problem;
@@ -22523,7 +22201,7 @@ static void FetchOnlineWeather(std::wstring query, bool fahrenheit) {
         if (ok && !g_unloading && HttpsGet(L"air-quality-api.open-meteo.com",
                 std::wstring(L"/v1/air-quality?") + coords + L"&current=us_aqi,pm2_5,pm10,ozone,nitrogen_dioxide&timezone=auto", body)) {
             JsonNode root;
-            if (ParseJsonText(body, root))
+            if (ParseJson(body, root))
                 if (const JsonNode* cur = root.Get("current")) {
                     f.aqi = (int)JsonNum(cur->Get("us_aqi"), -1);
                     f.pm25 = JsonNum(cur->Get("pm2_5"));
@@ -22534,9 +22212,9 @@ static void FetchOnlineWeather(std::wstring query, bool fahrenheit) {
         }
     }
     GetLocalTime(&f.fetchedLocal);
-    {
-        std::lock_guard<std::mutex> lk(g_weatherMtx);
+    if (std::lock_guard<std::mutex> lk(g_weatherMtx); gen == g_forecastGen) {   // still the place that's set
         g_forecastProblem = problem;
+        g_forecastNextFetch = GetTickCount64() + (ok ? 20 * 60000ull : problem == L"Location not found" || query.empty() ? 60 * 60000ull : 2 * 60000ull);
         if (ok) {
             const WeatherCodeLook look = LookOfWeatherCode(f.code);
             g_weather = WeatherInfo{ WeatherDegrees(f.temp) + (fahrenheit ? L"F" : L"C"), Loc(look.text), L"", (int64_t)time(nullptr) };
@@ -22547,7 +22225,6 @@ static void FetchOnlineWeather(std::wstring query, bool fahrenheit) {
             g_weather = WeatherInfo{ L"\u2013\u00B0", Loc(problem), L"", (int64_t)time(nullptr) };
         }
     }
-    g_forecastNextFetch = GetTickCount64() + (ok ? 20 * 60000ull : problem == L"Location not found" || query.empty() ? 60 * 60000ull : 2 * 60000ull);
     g_forecastBusy = false;
     g_weatherReadSoon = true;   // paint it now
     if (g_timerUpdateEvent) SetEvent(g_timerUpdateEvent);
@@ -22560,16 +22237,13 @@ static void UpdateOnlineWeather() {
     const bool fahrenheit = WeatherInFahrenheit();
     const std::wstring key = query + (fahrenheit ? L"|F" : L"|C");
     if (key != s_key) {
-        if (!s_key.empty()) {
-            std::lock_guard<std::mutex> lk(g_weatherMtx);
-            g_weather = {};
-            g_forecast = {};
-        }
         s_key = key;
-        g_forecastNextFetch = 0;
+        ForgetWeather();
     }
     if (GetTickCount64() < g_forecastNextFetch || g_forecastBusy.exchange(true)) return;
-    if (!SpawnTrackedWorker([query, fahrenheit]() { FetchOnlineWeather(query, fahrenheit); })) g_forecastBusy = false;
+    int gen = 0;
+    { std::lock_guard<std::mutex> lk(g_weatherMtx); gen = g_forecastGen; }
+    if (!SpawnTrackedWorker([query, fahrenheit, gen]() { FetchOnlineWeather(query, fahrenheit, gen); })) g_forecastBusy = false;
 }
 
 // Fills the weather part from g_weather; on the part's thread.
@@ -22761,8 +22435,8 @@ static StackPanel BuildWeatherForecastPanel(const WeatherForecast& f, const std:
             if (std::isfinite(f.humidity)) tiles.push_back({ L"Humidity", std::to_wstring((int)std::lround(f.humidity)) + L"%" });
             if (std::isfinite(f.wind)) tiles.push_back({ L"Wind", std::to_wstring((int)std::lround(f.wind)) + (f.fahrenheit ? L" mph" : L" km/h") });
             if (std::isfinite(f.uv)) tiles.push_back({ L"UV index", std::to_wstring((int)std::lround(f.uv)) });
-            if (!f.sunrise.empty()) tiles.push_back({ L"Sunrise", WeatherClockText(LyricsUtf8(f.sunrise), false) });
-            if (!f.sunset.empty()) tiles.push_back({ L"Sunset", WeatherClockText(LyricsUtf8(f.sunset), false) });
+            if (!f.sunrise.empty()) tiles.push_back({ L"Sunrise", WeatherClockText(ToUtf8(f.sunrise), false) });
+            if (!f.sunset.empty()) tiles.push_back({ L"Sunset", WeatherClockText(ToUtf8(f.sunset), false) });
             if (f.aqi >= 0) tiles.push_back({ L"Air quality", std::to_wstring(f.aqi) + L" · " + Loc(AirQualityWords(f.aqi)) });
             Grid grid;
             grid.ColumnSpacing(6);
@@ -23606,13 +23280,7 @@ static void ForgetInjectedTreeState() {
     ReleaseLiveTrackingGroups();
     ForgetHiddenWidgetsBookkeeping();
 
-    g_playerGrid          = nullptr;
-    g_injectionParent     = nullptr;
-    g_playerColumn        = -1;
-    g_playerInjectedOnWnd = nullptr;
-    g_playerInjectedPosition = -1;
-    g_mainProgressFillRef = nullptr;
-    g_artistTimeTextRef   = nullptr;
+    ForgetPlayerHandles();
 
     // Not Hide()d first, deliberately: hiding calls into the flyout, and this
     // path exists precisely for when that is no longer safe.
@@ -23620,21 +23288,7 @@ static void ForgetInjectedTreeState() {
     g_miniPlayerFlyoutOpen = false;
     g_miniPlayerSeekDragging.store(false);
 
-    for (DetachedWidgetState* dw : DETACHED_PARTS) {
-        dw->grid            = nullptr;
-        dw->injectionParent = nullptr;
-        dw->column          = -1;
-        dw->injectedOnWnd   = nullptr;
-    }
-
-    g_cachedAlbumTitle.clear();
-    g_cachedAlbumArtist.clear();
-    g_cachedThumbnailBytes.clear();
-    g_cachedPaletteHash = 0;
-    g_cachedAppIconSize = -1;
-    g_blurBgCache.Invalidate();
-    ResetScrollState(g_titleScroll);
-    ResetScrollState(g_artistScroll);
+    for (DetachedWidgetState* dw : DETACHED_PARTS) dw->Forget();
 }
 
 // Cheap values that change whenever monitors come, go or move, the primary
@@ -24920,7 +24574,7 @@ static DWORD WINAPI TimerThreadProc(void*) {
                 static bool s_available = false;
                 static int s_online = -1;
                 if (s_online != (int)g_settings.weatherOnline) {   // the other source's weather isn't this one's
-                    if (s_online != -1) { std::lock_guard<std::mutex> lk(g_weatherMtx); g_weather = {}; }
+                    ForgetWeather();
                     s_online = (int)g_settings.weatherOnline;
                 }
                 if (g_settings.weatherOnline) UpdateOnlineWeather();
@@ -24993,10 +24647,12 @@ static DWORD WINAPI TimerThreadProc(void*) {
             }, nullptr);
         }
 
-        // Once a second: refresh the timeline (one fetch for all three) and update the
-        // seek bar, progress bar and time text that are showing.
-        bool wantArtistTime = g_settings.showTrackArtist && g_settings.showArtistAsTime;
-        if (g_miniPlayerFlyoutOpen || g_settings.showProgressBar || wantArtistTime) {
+        // Once a second: refresh the timeline (one fetch for everything that follows
+        // the song) and update the seek bar, progress bar and time text that are showing.
+        const bool wantPosition = g_miniPlayerFlyoutOpen || g_settings.showProgressBar || LyricsWanted() ||
+            (g_settings.showTrackArtist && g_settings.showArtistAsTime) ||
+            (g_settings.vizEnabled && g_settings.vizColorMode == VizColorMode::Progress);
+        if (wantPosition) {
             static auto lastSeekRefresh = std::chrono::steady_clock::time_point{};
             auto now = std::chrono::steady_clock::now();
             // Paused, the position stands still: every 3 s is plenty. With the
@@ -25295,26 +24951,13 @@ static void WINAPI TrayUI_StartTaskbar_Hook(void* pThis) {
     }
 
     Wh_Log(L"TrayUI_StartTaskbar_Hook: Reinitializing (hWnd=%p, prev=%p)", hWnd, g_taskbarWnd);
-    g_playerGrid      = nullptr;
-    g_injectionParent = nullptr;
-    g_playerColumn    = -1;
+    ForgetPlayerHandles();
     // The tree is being rebuilt, so every held handle is dead: just drop the
     // bookkeeping (the hidden Widgets list too).
     ResetTrackingGroupsForTaskbarReinit();
     ForgetHiddenWidgetsBookkeeping();
-    for (DetachedWidgetState* dw : DETACHED_PARTS) {
-        dw->grid                              = nullptr;
-        dw->injectionParent                   = nullptr;
-        dw->column                            = -1;
-    }
+    for (DetachedWidgetState* dw : DETACHED_PARTS) dw->Forget();
     g_taskbarWnd = hWnd;
-
-    g_cachedAlbumTitle.clear();
-    g_cachedAlbumArtist.clear();
-    g_cachedThumbnailBytes.clear();
-    g_cachedPaletteHash = 0;
-    g_cachedAppIconSize = -1;
-    g_blurBgCache.Invalidate();
 
     g_hookFailCount = 0;
 
@@ -29377,70 +29020,11 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.AlbumArtSetting.albumArtDetachedPosition", 13, false, L"MainSettings.AlbumArtSetting.albumArtDetached", L"true" },
     { L"MainSettings.AlbumArtSetting.albumArtDetachedMonitor", 14, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
     { L"MainSettings.AlbumArtSetting.albumArtDetachedMonitor", 14, false, L"MainSettings.AlbumArtSetting.albumArtDetached", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundType", 15, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundType", 15, false, L"MainSettings.AlbumArtSetting.albumArtDetached", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundColor", 16, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundColor", 16, false, L"MainSettings.AlbumArtSetting.albumArtDetached", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundColor", 16, false, L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundType", L"solid|acrylic|mica|mica_alt" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundColor2", 17, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundColor2", 17, false, L"MainSettings.AlbumArtSetting.albumArtDetached", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundColor2", 17, false, L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundType", L"gradient" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundGradientColor2", 18, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundGradientColor2", 18, false, L"MainSettings.AlbumArtSetting.albumArtDetached", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundGradientColor2", 18, false, L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundType", L"gradient" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundOpacity", 19, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundOpacity", 19, false, L"MainSettings.AlbumArtSetting.albumArtDetached", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundOpacity", 19, false, L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundType", L"solid|gradient" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundGradientAngle", 20, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundGradientAngle", 20, false, L"MainSettings.AlbumArtSetting.albumArtDetached", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundGradientAngle", 20, false, L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundType", L"gradient" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundGradientBalance", 21, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundGradientBalance", 21, false, L"MainSettings.AlbumArtSetting.albumArtDetached", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundGradientBalance", 21, false, L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundType", L"gradient" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundAcrylicOpacity", 22, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundAcrylicOpacity", 22, false, L"MainSettings.AlbumArtSetting.albumArtDetached", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundAcrylicOpacity", 22, false, L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundType", L"acrylic" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundMicaOpacity", 23, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundMicaOpacity", 23, false, L"MainSettings.AlbumArtSetting.albumArtDetached", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundMicaOpacity", 23, false, L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundType", L"mica|mica_alt" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundCornerRadius", 24, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundCornerRadius", 24, false, L"MainSettings.AlbumArtSetting.albumArtDetached", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundCornerRadius", 25, true, L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundType", L"inherit" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundHoverEffect", 26, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundHoverEffect", 26, false, L"MainSettings.AlbumArtSetting.albumArtDetached", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundPadding", 6757, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundPadding", 6757, false, L"MainSettings.AlbumArtSetting.albumArtDetached", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundSize", 6758, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundSize", 6758, false, L"MainSettings.AlbumArtSetting.albumArtDetached", L"true" },
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundHoverEffect", 27, true, L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundType", L"inherit" },
     { L"MainSettings.AlbumArtSetting.albumArtWidth", 28, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
     { L"MainSettings.AlbumArtSetting.albumArtHeight", 29, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
     { L"MainSettings.AlbumArtSetting.albumArtMargin", 30, false, L"MainSettings.AlbumArtSetting.showAlbumArt", L"true" },
     { L"MainSettings.TextAreaSetting.infoDetachedPosition", 31, false, L"MainSettings.TextAreaSetting.infoDetached", L"true" },
     { L"MainSettings.TextAreaSetting.infoDetachedMonitor", 32, false, L"MainSettings.TextAreaSetting.infoDetached", L"true" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundType", 33, false, L"MainSettings.TextAreaSetting.infoDetached", L"true" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundColor", 34, false, L"MainSettings.TextAreaSetting.infoDetached", L"true" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundColor", 34, false, L"MainSettings.TextAreaSetting.infoDetachedBackgroundType", L"solid|acrylic|mica|mica_alt" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundColor2", 35, false, L"MainSettings.TextAreaSetting.infoDetached", L"true" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundColor2", 35, false, L"MainSettings.TextAreaSetting.infoDetachedBackgroundType", L"gradient" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundGradientColor2", 36, false, L"MainSettings.TextAreaSetting.infoDetached", L"true" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundGradientColor2", 36, false, L"MainSettings.TextAreaSetting.infoDetachedBackgroundType", L"gradient" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundOpacity", 37, false, L"MainSettings.TextAreaSetting.infoDetached", L"true" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundOpacity", 37, false, L"MainSettings.TextAreaSetting.infoDetachedBackgroundType", L"solid|gradient" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundGradientAngle", 38, false, L"MainSettings.TextAreaSetting.infoDetached", L"true" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundGradientAngle", 38, false, L"MainSettings.TextAreaSetting.infoDetachedBackgroundType", L"gradient" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundGradientBalance", 39, false, L"MainSettings.TextAreaSetting.infoDetached", L"true" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundGradientBalance", 39, false, L"MainSettings.TextAreaSetting.infoDetachedBackgroundType", L"gradient" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundAcrylicOpacity", 40, false, L"MainSettings.TextAreaSetting.infoDetached", L"true" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundAcrylicOpacity", 40, false, L"MainSettings.TextAreaSetting.infoDetachedBackgroundType", L"acrylic" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundMicaOpacity", 41, false, L"MainSettings.TextAreaSetting.infoDetached", L"true" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundMicaOpacity", 41, false, L"MainSettings.TextAreaSetting.infoDetachedBackgroundType", L"mica|mica_alt" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundCornerRadius", 42, false, L"MainSettings.TextAreaSetting.infoDetached", L"true" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundCornerRadius", 43, true, L"MainSettings.TextAreaSetting.infoDetachedBackgroundType", L"inherit" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundHoverEffect", 44, false, L"MainSettings.TextAreaSetting.infoDetached", L"true" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundPadding", 6759, false, L"MainSettings.TextAreaSetting.infoDetached", L"true" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundSize", 6760, false, L"MainSettings.TextAreaSetting.infoDetached", L"true" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackgroundHoverEffect", 45, true, L"MainSettings.TextAreaSetting.infoDetachedBackgroundType", L"inherit" },
     { L"MainSettings.TextAreaSetting.scrollSpeed", 46, true, L"MainSettings.TextAreaSetting.enableTitleScrolling", L"false" },
     { L"MainSettings.TextAreaSetting.scrollSpeed", 46, true, L"MainSettings.TextAreaSetting.enableArtistScrolling", L"false" },
     { L"MainSettings.TextAreaSetting.scrollPauseDuration", 47, true, L"MainSettings.TextAreaSetting.enableTitleScrolling", L"false" },
@@ -29461,42 +29045,6 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.MediaButtonsSettings.buttonsDetachedPosition", 53, false, L"MainSettings.MediaButtonsSettings.buttonsDetached", L"true" },
     { L"MainSettings.MediaButtonsSettings.buttonsDetachedMonitor", 54, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
     { L"MainSettings.MediaButtonsSettings.buttonsDetachedMonitor", 54, false, L"MainSettings.MediaButtonsSettings.buttonsDetached", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundType", 55, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundType", 55, false, L"MainSettings.MediaButtonsSettings.buttonsDetached", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundColor", 56, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundColor", 56, false, L"MainSettings.MediaButtonsSettings.buttonsDetached", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundColor", 56, false, L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundType", L"solid|acrylic|mica|mica_alt" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundColor2", 57, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundColor2", 57, false, L"MainSettings.MediaButtonsSettings.buttonsDetached", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundColor2", 57, false, L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundType", L"gradient" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundGradientColor2", 58, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundGradientColor2", 58, false, L"MainSettings.MediaButtonsSettings.buttonsDetached", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundGradientColor2", 58, false, L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundType", L"gradient" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundOpacity", 59, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundOpacity", 59, false, L"MainSettings.MediaButtonsSettings.buttonsDetached", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundOpacity", 59, false, L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundType", L"solid|gradient" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundGradientAngle", 60, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundGradientAngle", 60, false, L"MainSettings.MediaButtonsSettings.buttonsDetached", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundGradientAngle", 60, false, L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundType", L"gradient" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundGradientBalance", 61, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundGradientBalance", 61, false, L"MainSettings.MediaButtonsSettings.buttonsDetached", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundGradientBalance", 61, false, L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundType", L"gradient" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundAcrylicOpacity", 62, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundAcrylicOpacity", 62, false, L"MainSettings.MediaButtonsSettings.buttonsDetached", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundAcrylicOpacity", 62, false, L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundType", L"acrylic" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundMicaOpacity", 63, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundMicaOpacity", 63, false, L"MainSettings.MediaButtonsSettings.buttonsDetached", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundMicaOpacity", 63, false, L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundType", L"mica|mica_alt" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundCornerRadius", 64, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundCornerRadius", 64, false, L"MainSettings.MediaButtonsSettings.buttonsDetached", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundCornerRadius", 65, true, L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundType", L"inherit" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundHoverEffect", 66, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundHoverEffect", 66, false, L"MainSettings.MediaButtonsSettings.buttonsDetached", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundPadding", 6761, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundPadding", 6761, false, L"MainSettings.MediaButtonsSettings.buttonsDetached", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundSize", 6762, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundSize", 6762, false, L"MainSettings.MediaButtonsSettings.buttonsDetached", L"true" },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundHoverEffect", 67, true, L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundType", L"inherit" },
     { L"MainSettings.MediaButtonsSettings.mediaButtons", 68, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
     { L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden", 6754, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
     { L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden", 6754, false, L"MainSettings.MediaButtonsSettings.hideUnsupportedButtons", L"true" },
@@ -29527,136 +29075,18 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.VisualizerFunctionsSettings.vizDetachedPosition", 78, false, L"MainSettings.VisualizerFunctionsSettings.vizDetached", L"true" },
     { L"MainSettings.VisualizerFunctionsSettings.vizDetachedMonitor", 79, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
     { L"MainSettings.VisualizerFunctionsSettings.vizDetachedMonitor", 79, false, L"MainSettings.VisualizerFunctionsSettings.vizDetached", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundType", 80, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundType", 80, false, L"MainSettings.VisualizerFunctionsSettings.vizDetached", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundColor", 81, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundColor", 81, false, L"MainSettings.VisualizerFunctionsSettings.vizDetached", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundColor", 81, false, L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundType", L"solid|acrylic|mica|mica_alt" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundColor2", 82, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundColor2", 82, false, L"MainSettings.VisualizerFunctionsSettings.vizDetached", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundColor2", 82, false, L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundType", L"gradient" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundGradientColor2", 83, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundGradientColor2", 83, false, L"MainSettings.VisualizerFunctionsSettings.vizDetached", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundGradientColor2", 83, false, L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundType", L"gradient" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundOpacity", 84, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundOpacity", 84, false, L"MainSettings.VisualizerFunctionsSettings.vizDetached", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundOpacity", 84, false, L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundType", L"solid|gradient" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundGradientAngle", 85, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundGradientAngle", 85, false, L"MainSettings.VisualizerFunctionsSettings.vizDetached", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundGradientAngle", 85, false, L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundType", L"gradient" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundGradientBalance", 86, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundGradientBalance", 86, false, L"MainSettings.VisualizerFunctionsSettings.vizDetached", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundGradientBalance", 86, false, L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundType", L"gradient" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundAcrylicOpacity", 87, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundAcrylicOpacity", 87, false, L"MainSettings.VisualizerFunctionsSettings.vizDetached", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundAcrylicOpacity", 87, false, L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundType", L"acrylic" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundMicaOpacity", 88, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundMicaOpacity", 88, false, L"MainSettings.VisualizerFunctionsSettings.vizDetached", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundMicaOpacity", 88, false, L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundType", L"mica|mica_alt" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundCornerRadius", 89, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundCornerRadius", 89, false, L"MainSettings.VisualizerFunctionsSettings.vizDetached", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundCornerRadius", 90, true, L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundType", L"inherit" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundHoverEffect", 91, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundHoverEffect", 91, false, L"MainSettings.VisualizerFunctionsSettings.vizDetached", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundPadding", 6763, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundPadding", 6763, false, L"MainSettings.VisualizerFunctionsSettings.vizDetached", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundSize", 6764, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundSize", 6764, false, L"MainSettings.VisualizerFunctionsSettings.vizDetached", L"true" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundHoverEffect", 92, true, L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundType", L"inherit" },
     { L"MainSettings.WeatherSetting.weatherPosition", 6078, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
     { L"MainSettings.WeatherSetting.weatherMonitor", 6079, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundType", 6080, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundColor", 6081, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundColor", 6081, false, L"MainSettings.WeatherSetting.weatherBackgroundType", L"solid|acrylic|mica|mica_alt" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundColor2", 6082, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundColor2", 6082, false, L"MainSettings.WeatherSetting.weatherBackgroundType", L"gradient" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundGradientColor2", 6083, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundGradientColor2", 6083, false, L"MainSettings.WeatherSetting.weatherBackgroundType", L"gradient" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundOpacity", 6084, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundOpacity", 6084, false, L"MainSettings.WeatherSetting.weatherBackgroundType", L"solid|gradient" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundGradientAngle", 6085, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundGradientAngle", 6085, false, L"MainSettings.WeatherSetting.weatherBackgroundType", L"gradient" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundGradientBalance", 6086, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundGradientBalance", 6086, false, L"MainSettings.WeatherSetting.weatherBackgroundType", L"gradient" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundAcrylicOpacity", 6087, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundAcrylicOpacity", 6087, false, L"MainSettings.WeatherSetting.weatherBackgroundType", L"acrylic" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundMicaOpacity", 6088, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundMicaOpacity", 6088, false, L"MainSettings.WeatherSetting.weatherBackgroundType", L"mica|mica_alt" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundCornerRadius", 6089, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundCornerRadius", 6090, true, L"MainSettings.WeatherSetting.weatherBackgroundType", L"inherit" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundHoverEffect", 6091, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundPadding", 6765, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundSize", 6766, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
-    { L"MainSettings.WeatherSetting.weatherBackgroundHoverEffect", 6092, true, L"MainSettings.WeatherSetting.weatherBackgroundType", L"inherit" },
     { L"MainSettings.WeatherSetting.weatherOnlyWhenIdle", 6201, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
     { L"MainSettings.WeatherSetting.weatherOnlyWhenIdle", 6203, false, L"MainSettings.WeatherSetting.weatherReplacesPlayer", L"false" },
     { L"MainSettings.WeatherSetting.weatherReplacesPlayer", 6202, false, L"MainSettings.WeatherSetting.weatherEnabled", L"true" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetPosition", 6678, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetMonitor", 6679, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", 6680, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundColor", 6681, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundColor", 6681, false, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"solid|acrylic|mica|mica_alt" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundColor2", 6682, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundColor2", 6682, false, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"gradient" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientColor2", 6683, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientColor2", 6683, false, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"gradient" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundOpacity", 6684, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundOpacity", 6684, false, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"solid|gradient" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientAngle", 6685, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientAngle", 6685, false, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"gradient" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientBalance", 6686, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientBalance", 6686, false, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"gradient" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundAcrylicOpacity", 6687, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundAcrylicOpacity", 6687, false, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"acrylic" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundMicaOpacity", 6688, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundMicaOpacity", 6688, false, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"mica|mica_alt" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundCornerRadius", 6689, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundCornerRadius", 6690, true, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"inherit" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundHoverEffect", 6691, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundPadding", 6767, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundSize", 6768, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundHoverEffect", 6692, true, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"inherit" },
     { L"MainSettings.LyricsSetting.lyricsPosition", 6720, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsMonitor", 6721, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsOrder", 6746, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundType", 6722, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundColor", 6723, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundColor", 6723, false, L"MainSettings.LyricsSetting.lyricsBackgroundType", L"solid|acrylic|mica|mica_alt" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundColor2", 6724, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundColor2", 6724, false, L"MainSettings.LyricsSetting.lyricsBackgroundType", L"gradient" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundGradientColor2", 6725, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundGradientColor2", 6725, false, L"MainSettings.LyricsSetting.lyricsBackgroundType", L"gradient" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundOpacity", 6726, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundOpacity", 6726, false, L"MainSettings.LyricsSetting.lyricsBackgroundType", L"solid|gradient" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundGradientAngle", 6727, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundGradientAngle", 6727, false, L"MainSettings.LyricsSetting.lyricsBackgroundType", L"gradient" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundGradientBalance", 6728, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundGradientBalance", 6728, false, L"MainSettings.LyricsSetting.lyricsBackgroundType", L"gradient" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundAcrylicOpacity", 6729, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundAcrylicOpacity", 6729, false, L"MainSettings.LyricsSetting.lyricsBackgroundType", L"acrylic" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundMicaOpacity", 6730, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundMicaOpacity", 6730, false, L"MainSettings.LyricsSetting.lyricsBackgroundType", L"mica|mica_alt" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundCornerRadius", 6731, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundCornerRadius", 6732, true, L"MainSettings.LyricsSetting.lyricsBackgroundType", L"inherit" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundHoverEffect", 6733, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundHoverEffect", 6734, true, L"MainSettings.LyricsSetting.lyricsBackgroundType", L"inherit" },
     { L"MainSettings.LyricsSetting.lyricsPosition", 6720, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
     { L"MainSettings.LyricsSetting.lyricsMonitor", 6721, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundType", 6722, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundColor", 6723, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundColor2", 6724, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundGradientColor2", 6725, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundOpacity", 6726, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundGradientAngle", 6727, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundGradientBalance", 6728, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundAcrylicOpacity", 6729, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundMicaOpacity", 6730, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundCornerRadius", 6731, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundHoverEffect", 6733, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundPadding", 6769, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundPadding", 6769, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundSize", 6770, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
-    { L"MainSettings.LyricsSetting.lyricsBackgroundSize", 6770, false, L"MainSettings.LyricsSetting.lyricsDetached", L"true" },
     { L"MainSettings.LyricsSetting.lyricsDetached", 6742, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsWidth", 6741, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
     { L"MainSettings.LyricsSetting.lyricsMargin", 6747, false, L"MainSettings.LyricsSetting.lyricsEnabled", L"true" },
@@ -29767,6 +29197,37 @@ static const RowRule ROW_RULES[] = {
     { L"AppearanceSettings.AlbumArtDisplaySettings.albumArtCornerRadius", 6408, true, L"AppearanceSettings.AlbumArtDisplaySettings.albumArtDisc", L"true" },
 };
 
+// The parts' own backgrounds, "<base>Type", "<base>Color"...: the rows are the
+// same for every part, so a new part is one more line here. They show with
+// `on` and, for the parts that can sit in the player too, `detached`.
+struct PartBackground { const wchar_t* base; const wchar_t* on; const wchar_t* detached; };
+static const PartBackground PART_BACKGROUNDS[] = {
+    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackground", L"MainSettings.AlbumArtSetting.showAlbumArt", L"MainSettings.AlbumArtSetting.albumArtDetached" },
+    { L"MainSettings.TextAreaSetting.infoDetachedBackground", L"MainSettings.TextAreaSetting.infoDetached", nullptr },
+    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackground", L"MainSettings.MediaButtonsSettings.showMediaButtons", L"MainSettings.MediaButtonsSettings.buttonsDetached" },
+    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackground", L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"MainSettings.VisualizerFunctionsSettings.vizDetached" },
+    { L"MainSettings.WeatherSetting.weatherBackground", L"MainSettings.WeatherSetting.weatherEnabled", nullptr },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetBackground", L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", nullptr },
+    { L"MainSettings.LyricsSetting.lyricsBackground", L"MainSettings.LyricsSetting.lyricsEnabled", L"MainSettings.LyricsSetting.lyricsDetached" },
+};
+// Which background types a row is for; without them, any.
+struct PartBackgroundRow { const wchar_t* name; const wchar_t* types; bool hide = false; };
+static const PartBackgroundRow PART_BACKGROUND_ROWS[] = {
+    { L"Type", nullptr },
+    { L"Color", L"solid|acrylic|mica|mica_alt" },
+    { L"Color2", L"gradient" },
+    { L"GradientColor2", L"gradient" },
+    { L"Opacity", L"solid|gradient" },
+    { L"GradientAngle", L"gradient" },
+    { L"GradientBalance", L"gradient" },
+    { L"AcrylicOpacity", L"acrylic" },
+    { L"MicaOpacity", L"mica|mica_alt" },
+    { L"CornerRadius", L"inherit", true },
+    { L"HoverEffect", L"inherit", true },
+    { L"Padding", nullptr },
+    { L"Size", nullptr },
+};
+
 static std::wstring RuleCurrentValue(const wchar_t* key) {
     std::wstring v = GetSettingOverride(key, L"\x1f");
     if (v != L"\x1f") return v;
@@ -29792,10 +29253,11 @@ static bool RowSwitchOn(const SettingRow& r) {
     return false;
 }
 
-static bool RuleClauseHolds(const RowRule& r, const std::wstring& pageToggle, const std::wstring& cardToggle) {
+// Whether the setting `cond` is one of `values`.
+static bool RuleClauseHolds(const wchar_t* cond, const wchar_t* values, const std::wstring& pageToggle, const std::wstring& cardToggle) {
     // These switches dim their rows instead of hiding them: read as on.
-    const std::wstring v = pageToggle == r.cond || cardToggle == r.cond ? L"1" : RuleCurrentValue(r.cond);
-    std::wstring_view vals = r.values;
+    const std::wstring v = pageToggle == cond || cardToggle == cond ? L"1" : RuleCurrentValue(cond);
+    std::wstring_view vals = values;
     for (;;) {
         const size_t bar = vals.find(L'|');
         const std::wstring_view t = vals.substr(0, bar);
@@ -29814,17 +29276,32 @@ static bool RuleCovers(const RowRule& r, const std::wstring& key) {
     return key == r.key || (key.size() > n && key.compare(0, n, r.key) == 0 && key[n] == L'.');
 }
 
+static bool IsPartBackgroundRowShown(const std::wstring& key, const std::wstring& pageToggle, const std::wstring& cardToggle) {
+    for (const auto& p : PART_BACKGROUNDS) {
+        const size_t n = wcslen(p.base);
+        if (key.compare(0, n, p.base) != 0) continue;
+        for (const auto& r : PART_BACKGROUND_ROWS) {
+            if (key.compare(n, std::wstring::npos, r.name) != 0) continue;
+            return RuleClauseHolds(p.on, L"true", pageToggle, cardToggle) &&
+                   (!p.detached || RuleClauseHolds(p.detached, L"true", pageToggle, cardToggle)) &&
+                   (!r.types || RuleClauseHolds((std::wstring(p.base) + L"Type").c_str(), r.types, pageToggle, cardToggle) != r.hide);
+        }
+    }
+    return true;
+}
+
 // Whether a row applies with the current values. `pageToggle` is the page's
 // main switch and `cardToggle` its expander card's: they dim instead of hiding.
 static bool IsRowShown(const std::wstring& rowKey, const std::wstring& pageToggle, const std::wstring& cardToggle = {}) {
     std::wstring key = rowKey, real;
     if (SplitPositionSubKey(rowKey, real) >= 0) key = real;
+    if (!IsPartBackgroundRowShown(key, pageToggle, cardToggle)) return false;
     for (size_t i = 0; i < ARRAYSIZE(ROW_RULES);) {
         size_t j = i;
         while (j < ARRAYSIZE(ROW_RULES) && ROW_RULES[j].group == ROW_RULES[i].group) j++;
         if (RuleCovers(ROW_RULES[i], key)) {
             bool all = true;
-            for (size_t k = i; k < j && all; k++) all = RuleClauseHolds(ROW_RULES[k], pageToggle, cardToggle);
+            for (size_t k = i; k < j && all; k++) all = RuleClauseHolds(ROW_RULES[k].cond, ROW_RULES[k].values, pageToggle, cardToggle);
             if (ROW_RULES[i].hide ? all : !all) return false;
         }
         i = j;
@@ -29842,6 +29319,8 @@ static void RelayoutIfNeeded(const std::wstring& key, UINT delayMs = 0) {
                   std::find(sw.linkedKeys.begin(), sw.linkedKeys.end(), key) != sw.linkedKeys.end();
     }
     for (const auto& r : ROW_RULES) affects = affects || key == r.cond;
+    for (const auto& p : PART_BACKGROUNDS)
+        affects = affects || key == p.on || (p.detached && key == p.detached) || key == std::wstring(p.base) + L"Type";
     if (affects && s_hostWnd) SetTimer(s_hostWnd, RELAYOUT_TIMER, std::max<UINT>(delayMs, 1), nullptr);
 }
 
@@ -31859,19 +31338,31 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
     side.VerticalAlignment(wux::VerticalAlignment::Top);
     wuxc::Grid::SetColumn(side, 1);
 
+    // One choice of a segmented row; it lights up under the pointer unless it's the picked one.
+    auto makeSegment = [](const wchar_t* label, std::function<bool()> picked) {
+        wuxc::Border seg;
+        seg.CornerRadius(wux::CornerRadius{ 4, 4, 4, 4 });
+        seg.Padding(wux::Thickness{ 12, 4, 12, 5 });
+        wuxc::TextBlock t;
+        t.Text(hstring{ Loc(label) });
+        t.FontSize(12);
+        seg.Child(t);
+        seg.PointerEntered([picked](auto const& sender, auto const&) {
+            if (!picked()) sender.template as<wuxc::Border>().Background(s_light ? Brush(18, 0, 0, 0) : Brush(22, 255, 255, 255));
+        });
+        seg.PointerExited([picked](auto const& sender, auto const&) {
+            if (!picked()) sender.template as<wuxc::Border>().Background(Brush(0, 0, 0, 0));
+        });
+        return seg;
+    };
+
     // Both themes | Light | Dark
     side.Children().Append(caption(L"Applies to"));
     {
         std::vector<wuxc::Border> segs;
         const wchar_t* labels[] = { L"Both themes", L"Light", L"Dark" };
         for (int i = 0; i < 3; i++) {
-            wuxc::Border seg;
-            seg.CornerRadius(wux::CornerRadius{ 4, 4, 4, 4 });
-            seg.Padding(wux::Thickness{ 12, 4, 12, 5 });
-            wuxc::TextBlock t;
-            t.Text(hstring{ Loc(labels[i]) });
-            t.FontSize(12);
-            seg.Child(t);
+            auto seg = makeSegment(labels[i], [st, i] { return SelectedSegment(*st) == i; });
             seg.Tapped([st, i](auto const&, auto const&) {
                 if (i == 0) {
                     // One color again: keep the half that's being edited.
@@ -31885,13 +31376,6 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
                 } else {
                     RepaintColorPicker(*st);
                 }
-            });
-            seg.PointerEntered([st, i](auto const& sender, auto const&) {
-                if (SelectedSegment(*st) != i)
-                    sender.template as<wuxc::Border>().Background(s_light ? Brush(18, 0, 0, 0) : Brush(22, 255, 255, 255));
-            });
-            seg.PointerExited([st, i](auto const& sender, auto const&) {
-                if (SelectedSegment(*st) != i) sender.template as<wuxc::Border>().Background(Brush(0, 0, 0, 0));
             });
             st->segments.push_back(seg);
             segs.push_back(seg);
@@ -31909,13 +31393,7 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
         std::vector<wuxc::Border> segs;
         const wchar_t* labels[] = { L"Solid", L"Gradient" };
         for (int i = 0; i < 2; i++) {
-            wuxc::Border seg;
-            seg.CornerRadius(wux::CornerRadius{ 4, 4, 4, 4 });
-            seg.Padding(wux::Thickness{ 12, 4, 12, 5 });
-            wuxc::TextBlock t;
-            t.Text(hstring{ Loc(labels[i]) });
-            t.FontSize(12);
-            seg.Child(t);
+            auto seg = makeSegment(labels[i], [st, i] { return EditedIsGradient(*st) == (i == 1); });
             seg.Tapped([st, i](auto const&, auto const&) {
                 const bool gradient = EditedIsGradient(*st);
                 if ((i == 1) == gradient) return;
@@ -31929,13 +31407,6 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
                 const std::wstring second = first == L"-1 -1 -1" ? L"255 255 255" : L"-1 -1 -1";
                 st->end = 1;   // the new end is the one to pick
                 CommitColorHalf(*st, first + L">" + second);
-            });
-            seg.PointerEntered([st, i](auto const& sender, auto const&) {
-                if ((i == 1) != EditedIsGradient(*st))
-                    sender.template as<wuxc::Border>().Background(s_light ? Brush(18, 0, 0, 0) : Brush(22, 255, 255, 255));
-            });
-            seg.PointerExited([st, i](auto const& sender, auto const&) {
-                if ((i == 1) != EditedIsGradient(*st)) sender.template as<wuxc::Border>().Background(Brush(0, 0, 0, 0));
             });
             st->fillSegments.push_back(seg);
             segs.push_back(seg);
