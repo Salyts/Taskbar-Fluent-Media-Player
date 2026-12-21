@@ -53,7 +53,21 @@ Synced lyrics, weather and clock parts, hiding Windows' own taskbar buttons, a n
 <!-- changelog:end -->
 ```
 
+## Since the released 1.7.1
+
+For the next pull request. Raise `@version` first: Windhawk only offers an update when it changes.
+
+```markdown
+* Weather from Open-Meteo for a typed place, with a forecast on click.
+* Lyrics: hide while paused, faded ends, romaji or original script, margin and offset; Arabic and Persian lines start at their right end.
+* A second button list for when unsupported buttons are hidden; padding and size for parts on their own.
+* If Explorer closes twice right after the mod starts, the mod stays off and says so. It also says when it can't start or reach the taskbar on a new Windows version.
+* Fix: album covers that stayed missing when they came after the song's details, or couldn't be read at first.
+* Fix: lyrics didn't follow a skip or a repeat with the progress bar, time and mini player off.
+```
+
 ## Worth telling the reviewers
 
-- The only server contacted is lrclib.net (a free lyrics site), over HTTPS, and only while lyrics are shown: lyrics are off by default, and "Get lyrics from LRCLIB" turns the requests off. Only the song's title and artist are sent, in up to three lookups per song. "Report a bug" copies a report to the clipboard and opens the mod's Discord invite in the browser.
+- `LastStart`, `NoticeSymbols` and `NoticeTaskbar` in mod storage belong to the crash-loop guard and its messages (`WTSSendMessageW`, which doesn't wait, so nothing of the mod runs after it).
+- Two servers are contacted, over HTTPS: api.open-meteo.com and its geocoding and air quality hosts, only with "Weather source" set to Open-Meteo (off by default; only the typed place is sent), and lrclib.net (a free lyrics site), only while lyrics are shown: lyrics are off by default, and "Get lyrics from LRCLIB" turns the requests off. Only the song's title and artist are sent, in up to three lookups per song. "Report a bug" copies a report to the clipboard and opens the mod's Discord invite in the browser.
 - Settings saved in the settings window live in mod storage (`Wh_SetStringValue`), in a printable format that portable Windhawk keeps intact. Edits on Windhawk's Settings tab still come in, including ones made while the mod was off.

@@ -11,7 +11,7 @@
 // @license             MIT
 // @include             explorer.exe
 // @architecture        x86-64
-// @compilerOptions     -lole32 -loleaut32 -lruntimeobject -luuid -luser32 -lwindowsapp -lshell32 -lgdi32 -lgdiplus -lshlwapi -lwindowscodecs -ldwmapi -lshcore -lksuser -ladvapi32 -lpowrprof -lwinmm -lwinhttp
+// @compilerOptions     -lole32 -loleaut32 -lruntimeobject -luuid -luser32 -lwindowsapp -lshell32 -lgdi32 -lgdiplus -lshlwapi -lwindowscodecs -ldwmapi -lshcore -lksuser -ladvapi32 -lpowrprof -lwinmm -lwinhttp -lwtsapi32
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -61,7 +61,7 @@ A look at what it does. There are many more layouts, modes and settings than we 
 - **Settings window:** opens at the size you closed it at, and never bigger than the screen.
 - **Fixed:** the visualizer sticking out past the player at some bar widths, and Hiding Search taking tray icons with it.
 - **Fixed:** slow media apps lost album art, song details or button presses. Explorer could crash after turning the mod off or updating it.
-- **Weather:** the weather from Windows' Widgets button as a part of its own, anywhere on the taskbar. It can show only when nothing plays, or take the player's place until music plays again.
+- **Weather:** the weather from Windows' Widgets button, or from Open-Meteo for a city you type, as a part of its own, anywhere on the taskbar. It can show only when nothing plays, or take the player's place until music plays again.
 - **Clock:** the time over the date as a part of its own, in your Windows format, with or without the year, in your colors.
 - **Hide Windows' own buttons:** Start, Search, Task View, Widgets, and in the tray the hidden icons arrow, network and volume, language, the clock and Show desktop. You can also hide the year on the clock.
 - **Smooth song changes:** the text fades in and the player glides to its new width.
@@ -95,7 +95,7 @@ A look at what it does. There are many more layouts, modes and settings than we 
 
 - Synced lyrics for the song playing, from [LRCLIB](https://lrclib.net) (a free lyrics site): the line being sung, in the player or as a part of its own anywhere on the taskbar. Each new line rolls up into place, and a long one scrolls. Its font, size and color are yours to set, and it can sit anywhere among the player's parts.
 - In the mini player: a lyrics button on every layout, with the lyrics beside the player or under it. Click a line to jump to it.
-- Off until you want it: turn on **Show lyrics** on the Lyrics page, or press the lyrics button in the mini player. Only then does the mod go online, and only the song's title and artist are sent (in a browser, the tab's media title), in up to three lookups per song. Turn off **Get lyrics from LRCLIB** to keep it offline.
+- Off until you want it: turn on **Show lyrics** on the Lyrics page, or press the lyrics button in the mini player. Only then does the mod go online for them, and only the song's title and artist are sent (in a browser, the tab's media title), in up to three lookups per song. Turn off **Get lyrics from LRCLIB** to keep it offline.
 - Not every song has lyrics; the part hides when there are none.
 
 ### Placement and layout
@@ -132,6 +132,7 @@ A look at what it does. There are many more layouts, modes and settings than we 
 ## Good to know
 
 - **Where settings are kept:** in the mod's own storage, which also works with portable Windhawk. Windhawk's Settings tab doesn't show what you save in the settings window, so it can show older values. A setting you change and save on that tab still comes in, even while the mod is off.
+- **After a Windows update:** if the mod can't start or can't reach the taskbar, a message says so. If Explorer closes twice right after the mod starts, the mod stays off until you turn it off and on in Windhawk, or until the mod or Windows is updated.
 - **If something goes wrong:** use **Reset to Windhawk's settings** on the Other page of the settings window. The storage is in the registry under `HKEY_LOCAL_MACHINE\SOFTWARE\Windhawk\Engine\ModsWritable\taskbar-fluent-media-player\LocalStorage` (portable Windhawk keeps it in its own data folder), and deleting that key also starts over from Windhawk's Settings tab.
 - **Hex colors in Windhawk's code view:** put quotes around them (`'#1ED760'`), since YAML reads a bare `#` as a comment.
 
@@ -2498,6 +2499,7 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
 #include <wincodec.h>
 #include <mmsystem.h>
 #include <winhttp.h>
+#include <wtsapi32.h>
 #include <propsys.h>
 #include <dwmapi.h>
 #include <sddl.h>
@@ -5035,6 +5037,23 @@ static bool IsReadableMemoryRange(const void* address, size_t size) {
            size <= regionEnd - start;
 }
 
+// Whether `p` can be asked for an interface: its first pointer leads to a table
+// of functions in a loaded module. A wrong pointer used as an object takes
+// Explorer down, and no catch stops that.
+static bool LooksLikeComObject(void* p) {
+    if (!IsReadableMemoryRange(p, sizeof(void*))) return false;
+    void** table = *static_cast<void***>(p);
+    MEMORY_BASIC_INFORMATION memory{};
+    if (!IsReadableMemoryRange(table, 3 * sizeof(void*)) ||
+        !VirtualQuery(table, &memory, sizeof(memory)) || memory.Type != MEM_IMAGE) return false;
+    for (int i = 0; i < 3; i++) {   // QueryInterface, AddRef, Release
+        if (!VirtualQuery(table[i], &memory, sizeof(memory)) || memory.State != MEM_COMMIT ||
+            !(memory.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)))
+            return false;
+    }
+    return true;
+}
+
 using WindowThreadProc = void(*)(void*);
 
 static bool RunFromWindowThread(HWND hWnd, WindowThreadProc proc, void* param) {
@@ -5085,6 +5104,113 @@ static bool RunFromWindowThread(HWND hWnd, WindowThreadProc proc, void* param) {
     { std::lock_guard<std::mutex> lk(s_payloadMtx); ran = s_livePayloads.erase(&pay) == 0; }
     UnhookWindowsHookEx(hook);
     return ran;  // false: `proc` never ran
+}
+
+} // namespace Core
+
+// ===========================================================================
+// [Core] Surviving Windows updates: versions, notices and the crash-loop guard
+// ===========================================================================
+namespace Core {
+
+static std::wstring ModVersion() {
+#ifdef WH_MOD_VERSION
+    return WH_MOD_VERSION;
+#else
+    return L"?";
+#endif
+}
+
+// Like "26300.10075".
+static std::wstring WindowsBuild() {
+    wchar_t build[32]{};
+    DWORD size = sizeof(build), ubr = 0, ubrSize = sizeof(ubr);
+    static const wchar_t* const KEY = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, KEY, L"CurrentBuild", RRF_RT_REG_SZ, nullptr, build, &size) != ERROR_SUCCESS)
+        return L"?";
+    std::wstring out = build;
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, KEY, L"UBR", RRF_RT_REG_DWORD, nullptr, &ubr, &ubrSize) == ERROR_SUCCESS)
+        out += L"." + std::to_wstring(ubr);
+    return out;
+}
+
+// What a problem with Windows depends on: once either changes, it's worth another try.
+static std::wstring VersionPair() { return ModVersion() + L"/" + WindowsBuild(); }
+
+// The Explorer with the desktop and the taskbar, or the one about to have them.
+// Opening a folder can start another that's gone a moment later.
+static bool IsShellProcess() {
+    DWORD pid = 0;
+    if (HWND shell = GetShellWindow()) GetWindowThreadProcessId(shell, &pid);
+    return !pid || pid == GetCurrentProcessId();
+}
+
+// A message box that Windows itself shows, so it works without the taskbar and
+// stays after the mod is gone. Doesn't wait for the answer.
+static void ShowNotice(const std::wstring& text) {
+    std::wstring title = L"Taskbar Fluent Media Player", body = text;
+    DWORD answer = 0;
+    if (!WTSSendMessageW(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION,
+                         title.data(), (DWORD)(title.size() * sizeof(wchar_t)),
+                         body.data(), (DWORD)(body.size() * sizeof(wchar_t)),
+                         MB_OK | MB_ICONWARNING, 0, &answer, FALSE))
+        Wh_Log(L"ShowNotice: failed (%u)", GetLastError());
+}
+
+// Once for this version of the mod on this version of Windows.
+static void ShowNoticeOnce(const wchar_t* key, const std::wstring& text) {
+    if (!IsShellProcess()) return;
+    wchar_t seen[128]{};
+    Wh_GetStringValue(key, seen, ARRAYSIZE(seen));
+    const std::wstring versions = VersionPair();
+    if (versions == seen) return;
+    Wh_SetStringValue(key, versions.c_str());
+    ShowNotice(text);
+}
+
+// ---- Crash-loop guard ----
+// Windows restarts Explorer after a crash and the mod loads with it, so a crash
+// at startup would repeat for good. When Explorer was gone within 30 s of the
+// mod's start twice in a row, the mod stays off until it's turned off and on
+// again, or until the mod or Windows is updated.
+struct StartRecord {
+    uint64_t process = 0;      // when that Explorer started: tells one from the next
+    uint64_t at = 0;           // when the mod started in it
+    int      quickDeaths = 0;  // Explorers in a row that didn't last
+};
+static constexpr int      QUICK_DEATHS_MAX = 2;
+static constexpr uint64_t QUICK_DEATH_TIME = 30ull * 10'000'000;   // in 100 ns, like the times above
+
+static StartRecord NextStart(const StartRecord& last, uint64_t process, uint64_t now, bool sameVersions) {
+    StartRecord next{ process, now, 0 };
+    // In the same Explorer nothing crashed: someone turned the mod on again.
+    if (!sameVersions || process == last.process) return next;
+    if (last.quickDeaths >= QUICK_DEATHS_MAX) next.quickDeaths = last.quickDeaths;   // off until then
+    else if (process >= last.at && process - last.at < QUICK_DEATH_TIME) next.quickDeaths = last.quickDeaths + 1;
+    return next;
+}
+
+// Notes this start. True when the mod should stay off.
+static bool StayOffAfterCrashes() {
+    if (!IsShellProcess()) return false;
+    static const wchar_t* const KEY = L"LastStart";
+    auto ticks = [](const FILETIME& t) { return ((uint64_t)t.dwHighDateTime << 32) | t.dwLowDateTime; };
+    FILETIME created{}, unused{}, now{};
+    if (!GetProcessTimes(GetCurrentProcess(), &created, &unused, &unused, &unused)) return false;
+    GetSystemTimeAsFileTime(&now);
+
+    StartRecord last;
+    wchar_t text[160]{}, versions[64]{};
+    Wh_GetStringValue(KEY, text, ARRAYSIZE(text));
+    const bool read = swscanf(text, L"%llu|%llu|%d|%63ls", &last.process, &last.at, &last.quickDeaths, versions) == 4;
+    const StartRecord next = NextStart(last, ticks(created), ticks(now), read && VersionPair() == versions);
+    Wh_SetStringValue(KEY, (std::to_wstring(next.process) + L"|" + std::to_wstring(next.at) + L"|" +
+                            std::to_wstring(next.quickDeaths) + L"|" + VersionPair()).c_str());
+    if (next.quickDeaths < QUICK_DEATHS_MAX) return false;
+    Wh_Log(L"Crash guard: Explorer was gone within 30 s of the mod's start %d times in a row, staying off", next.quickDeaths);
+    if (last.quickDeaths < QUICK_DEATHS_MAX)   // said when it happens, not at every sign-in
+        ShowNotice(Loc(L"Explorer closed twice right after this mod started, so the mod is staying off. To try again, turn it off and on in Windhawk. If it keeps happening, please report it on our Discord."));
+    return true;
 }
 
 } // namespace Core
@@ -5226,8 +5352,6 @@ enum class RepeatMode {
 static std::atomic<bool> g_shuffleEnabled{false};
 static std::atomic<RepeatMode> g_repeatMode{RepeatMode::Off};
 
-static std::wstring g_cachedAlbumTitle;
-static std::wstring g_cachedAlbumArtist;
 static std::vector<BYTE> g_cachedThumbnailBytes;
 static int g_cachedAppIconSize = -1;
 
@@ -5924,8 +6048,10 @@ static uint64_t CoverHash(const std::vector<BYTE>& bytes) {
 // ---- [Playback] GSMTC session tracking and media thread ----
 // Reads a session thumbnail. LoadAsync can return fewer bytes than asked, so
 // keep loading until it's all there (GitHub #81), and log why art is skipped.
+// `whole` (when asked for) is false if there's no image or it ended early.
 static std::vector<BYTE> ReadThumbnailBytes(winrt::Windows::Storage::Streams::IRandomAccessStreamReference const& ref,
-                                            const wchar_t* where) {
+                                            const wchar_t* where, bool* whole = nullptr) {
+    if (whole) *whole = false;
     std::vector<BYTE> bytes;
     if (!ref) return bytes;
     try {
@@ -5952,6 +6078,8 @@ static std::vector<BYTE> ReadThumbnailBytes(winrt::Windows::Storage::Streams::IR
         if (got < bytes.size()) {
             Wh_Log(L"Album art (%s): the image stream ended after %zu of %zu bytes", where, got, bytes.size());
             bytes.resize(got);  // a cut-off image may still decode; empty means no art
+        } else if (whole) {
+            *whole = true;
         }
     } catch (...) {
         Wh_Log(L"Album art (%s): reading the image failed", where);
@@ -6049,6 +6177,77 @@ static bool StillCurrentSession(GlobalSystemMediaTransportControlsSession const&
     return g_currentSession == s;
 }
 
+static bool IsBrowserAppId(const std::wstring& appUserModelId) {
+    static const wchar_t* const BROWSERS[] = {
+        L"chrome", L"msedge", L"firefox", L"opera", L"brave", L"vivaldi", L"zen",
+        L"floorp", L"librewolf", L"waterfox", L"thorium", L"yandex", L"thebrowsercompany",
+    };
+    std::wstring lower = ToLowerCopy(appUserModelId);
+    for (auto b : BROWSERS) if (lower.find(b) != std::wstring::npos) return true;
+    // Firefox and its forks register under a hashed ID; the exe tells.
+    std::wstring exe = ProcessStemForAppId(lower);
+    for (auto b : BROWSERS) if (!exe.empty() && exe.find(b) != std::wstring::npos) return true;
+    return false;
+}
+
+// ---- Covers that come late ----
+// Apps often send a new song's details first and its cover a moment later, or
+// the cover can't be read yet, and not every app says when it's there. So the
+// song is looked at again a few times until it has one, and for the first
+// moments the last cover stays instead of flashing the empty one.
+struct CoverWait {
+    std::wstring song;      // with its app
+    ULONGLONG since = 0;    // when the song was first seen
+    ULONGLONG nextAt = 0;   // the next look, already on its way
+    int       looks = 0;
+};
+static constexpr int       COVER_LOOK_AGAIN_MS[] = { 800, 2000, 5000, 15000 };
+static constexpr ULONGLONG COVER_KEEP_LAST_MS    = 2500;
+
+// After a look at `song`: how long until the next one, or 0 for none.
+static int NextCoverLook(CoverWait& wait, const std::wstring& song, bool hasCover, ULONGLONG now) {
+    if (song != wait.song) wait = { song, now, 0, 0 };
+    if (hasCover || now < wait.nextAt || wait.looks >= (int)std::size(COVER_LOOK_AGAIN_MS)) return 0;
+    const int delay = COVER_LOOK_AGAIN_MS[wait.looks++];
+    wait.nextAt = now + delay;
+    return delay;
+}
+
+static void LookForCoverIn(int ms) {
+    if (ms <= 0 || g_unloading) return;
+    SpawnTrackedWorker([ms]() {
+        if (!SleepUnlessUnloading(ms)) return;
+        g_refetchMediaProps = true;
+        if (g_timerUpdateEvent) SetEvent(g_timerUpdateEvent);
+    });
+}
+
+// The last cover each fetch goes by. Leaves `bytes` alone, or puts the last
+// cover in while the new one isn't there.
+static void KeepCoverWhileWaiting(const std::wstring& app, const std::wstring& song, bool whole,
+                                  std::vector<BYTE>& bytes, uint64_t& hash) {
+    static std::mutex s_mtx;
+    static CoverWait s_wait;
+    static std::wstring s_app, s_song;
+    static std::vector<BYTE> s_bytes;
+    static uint64_t s_hash = 0;
+    int lookIn = 0;
+    {
+        std::lock_guard<std::mutex> lk(s_mtx);
+        const ULONGLONG now = GetTickCount64();
+        lookIn = NextCoverLook(s_wait, app + L"\x1f" + song, whole, now);
+        const bool sameSong = app == s_app && song == s_song;
+        if (whole || (!bytes.empty() && !sameSong)) {
+            s_app = app; s_song = song; s_bytes = bytes; s_hash = hash;
+        } else if (!s_bytes.empty() && (sameSong || (app == s_app && now - s_wait.since <= COVER_KEEP_LAST_MS))) {
+            bytes = s_bytes;
+            hash = s_hash;
+        }
+    }
+    if (lookIn) Wh_Log(L"Album art: no whole cover yet, looking again in %d ms", lookIn);
+    LookForCoverIn(lookIn);
+}
+
 static void FetchMediaPropertiesAsync() {
     Wh_Log(L"FetchMediaPropertiesAsync: Called");
     const uint64_t myGen = ++g_mediaPropsFetchGen;
@@ -6076,11 +6275,15 @@ static void FetchMediaPropertiesAsync() {
             }
 
             try {
-                auto props = AwaitOrCancel(session.TryGetMediaPropertiesAsync());
+                GlobalSystemMediaTransportControlsSessionMediaProperties props{ nullptr };
+                try { props = AwaitOrCancel(session.TryGetMediaPropertiesAsync()); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+                static std::atomic<int> s_noAnswers{0};   // in a row
                 if (!props) {
+                    if (s_noAnswers++ < 3) LookForCoverIn(3000);
                     winrt::uninit_apartment();
                     return;
                 }
+                s_noAnswers = 0;
 
                 // The new song's name goes up now, its cover when it's read. In one
                 // go, the title waited for the cover (and its colors), which Spotify
@@ -6107,53 +6310,18 @@ static void FetchMediaPropertiesAsync() {
                 std::vector<BYTE> thumbBytes;
                 uint64_t          thumbHash = 0;
 
-                if (auto thumbRef = props.Thumbnail()) {
-                    thumbBytes = ReadThumbnailBytes(thumbRef, L"player");
-                    thumbHash = CoverHash(thumbBytes);
-                }
-                // Apps often send a new song's details first and its cover a moment
-                // later: from the same app, for the same song or within 2.5 s, the
-                // last cover stays instead of flashing the empty one. Looked at
-                // again after that. (Island Media Controls does the same.)
                 const std::wstring songTitle = props.Title().c_str(), songArtist = props.Artist().c_str();
-                {
-                    static std::mutex s_coverMtx;
-                    static std::wstring s_coverApp, s_coverSong;
-                    static std::vector<BYTE> s_coverBytes;
-                    static uint64_t s_coverHash = 0;
-                    static ULONGLONG s_coverAt = 0;
-                    const std::wstring song = songTitle + L"\x1f" + songArtist;
-                    const ULONGLONG nowMs = GetTickCount64();
-                    bool recheck = false;
-                    {
-                        std::lock_guard<std::mutex> lk(s_coverMtx);
-                        if (!thumbBytes.empty()) {
-                            s_coverApp = aumid; s_coverSong = song; s_coverBytes = thumbBytes; s_coverHash = thumbHash; s_coverAt = nowMs;
-                        } else if (!s_coverBytes.empty() && aumid == s_coverApp &&
-                                   (song == s_coverSong || nowMs - s_coverAt <= 2500)) {
-                            thumbBytes = s_coverBytes;
-                            thumbHash = s_coverHash;
-                            recheck = song != s_coverSong;
-                        }
-                    }
-                    if (recheck && !g_unloading)
-                        SpawnTrackedWorker([]() {
-                            if (!SleepUnlessUnloading(2700)) return;
-                            g_refetchMediaProps = true;
-                            if (g_timerUpdateEvent) SetEvent(g_timerUpdateEvent);
-                        });
-                }
                 // Browsers send a video frame or the site's logo: with "Made covers
                 // for browsers" the song gets a made cover instead.
-                auto fromBrowser = [](std::wstring id) {
-                    for (auto& ch : id) ch = (wchar_t)towlower(ch);
-                    for (const wchar_t* b : { L"chrome", L"msedge", L"firefox", L"opera", L"brave", L"vivaldi", L"zen",
-                                              L"librewolf", L"waterfox", L"floorp", L"yandex", L"thebrowsercompany" })
-                        if (id.find(b) != std::wstring::npos) return true;
-                    return false;
-                };
-                const bool browserCover = g_settings.browserMadeCovers && fromBrowser(aumid);
-                if (browserCover) { thumbBytes.clear(); thumbHash = 0; }
+                const bool browserCover = g_settings.browserMadeCovers && IsBrowserAppId(aumid);
+                if (g_settings.albumArtSource == 0 && !browserCover && !(songTitle.empty() && songArtist.empty())) {
+                    bool whole = false;
+                    try {
+                        thumbBytes = ReadThumbnailBytes(props.Thumbnail(), L"player", &whole);
+                    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+                    thumbHash = CoverHash(thumbBytes);
+                    KeepCoverWhileWaiting(aumid, songTitle + L"\x1f" + songArtist, whole, thumbBytes, thumbHash);
+                }
                 if (thumbBytes.empty() && g_settings.albumArtSource == 0 &&
                     (browserCover || g_settings.albumArtEmptyBehavior == AlbumArtEmptyBehavior::Generated) &&
                     !(songTitle.empty() && songArtist.empty())) {
@@ -6162,10 +6330,8 @@ static void FetchMediaPropertiesAsync() {
                 }
                 // "Album art shows": the app's icon, or no picture at all (the
                 // stand-in icon), in the cover's place (GitHub #113, #120).
-                if (g_settings.albumArtSource != 0) {
-                    thumbBytes.clear();
-                    thumbHash = 0;
-                    if (g_settings.albumArtSource == 1) thumbBytes = FetchAppIconAsCover(aumid);
+                if (g_settings.albumArtSource == 1) {
+                    thumbBytes = FetchAppIconAsCover(aumid);
                     thumbHash = CoverHash(thumbBytes);
                 }
 
@@ -6242,19 +6408,6 @@ static void FetchMediaPropertiesAsync() {
 static std::atomic<uint64_t> g_mediaPropsDebounceGen{ 0 };
 static constexpr int MEDIA_PROPS_DEBOUNCE_BROWSER_MS = 1000;
 static constexpr int MEDIA_PROPS_DEBOUNCE_APP_MS     = 200;
-
-static bool IsBrowserAppId(const std::wstring& appUserModelId) {
-    static const wchar_t* const BROWSERS[] = {
-        L"chrome", L"msedge", L"firefox", L"opera", L"brave", L"vivaldi", L"zen",
-        L"floorp", L"librewolf", L"waterfox", L"thorium", L"yandex",
-    };
-    std::wstring lower = ToLowerCopy(appUserModelId);
-    for (auto b : BROWSERS) if (lower.find(b) != std::wstring::npos) return true;
-    // Firefox and its forks register under a hashed ID; the exe tells.
-    std::wstring exe = ProcessStemForAppId(lower);
-    for (auto b : BROWSERS) if (!exe.empty() && exe.find(b) != std::wstring::npos) return true;
-    return false;
-}
 
 // [[maybe_unused]]: only called from a generic-lambda event handler, which
 // clang's -Wunneeded-internal-declaration check can miss.
@@ -10558,7 +10711,7 @@ static std::wstring UrlEncode(const std::wstring& w) {
 // GET https://<host><path>; false on any failure or a status other than 200.
 static bool HttpsGet(const wchar_t* host, const std::wstring& path, std::string& body) {
     body.clear();
-    HINTERNET session = WinHttpOpen(L"Taskbar Fluent Media Player/1.7.1 (Windhawk mod)",
+    HINTERNET session = WinHttpOpen((L"Taskbar Fluent Media Player/" + ModVersion() + L" (Windhawk mod)").c_str(),
                                     WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!session) return false;
     WinHttpSetTimeouts(session, 4000, 4000, 5000, 5000);   // an unload waits on this worker
@@ -19018,8 +19171,6 @@ static void RefreshPauseOverlay(const PlayerSnapshot& m) {
 // Album art, the empty-art behavior and the player background. Returns true
 // when the album palette changed (see ApplyPaletteColors).
 static bool RefreshAlbumArt(const PlayerSnapshot& m) {
-    const std::wstring& title  = m.title;
-    const std::wstring& artist = m.artist;
     const std::vector<BYTE>& thumbBytes = m.thumbBytes;
     const uint64_t thumbHash = m.thumbHash;
     bool paletteChanged = false;
@@ -19074,12 +19225,8 @@ static bool RefreshAlbumArt(const PlayerSnapshot& m) {
     if (auto fe = FindMediaChild(ART_IMAGE_NAME))
         if (auto img = fe.try_as<Controls::Image>()) {
             if (!thumbBytes.empty() && g_settings.showAlbumArt) {
-                bool isSameAlbum = (!g_cachedThumbnailBytes.empty() &&
-                                   title == g_cachedAlbumTitle &&
-                                   artist == g_cachedAlbumArtist &&
-                                   thumbBytes == g_cachedThumbnailBytes);
-
-                if (!isSameAlbum) {
+                // The next song of an album has the same cover: loading it again blinked.
+                if (thumbBytes != g_cachedThumbnailBytes) {
                     try {
                         auto rasStream = BytesStream(thumbBytes);
                         if (rasStream) {
@@ -19113,8 +19260,6 @@ static bool RefreshAlbumArt(const PlayerSnapshot& m) {
                             bmp.SetSourceAsync(rasStream);
                             img.Visibility(Visibility::Visible);
 
-                            g_cachedAlbumTitle = title;
-                            g_cachedAlbumArtist = artist;
                             g_cachedThumbnailBytes = thumbBytes;
 
                             if (auto parent = VisualTreeHelper::GetParent(img)) {
@@ -19197,8 +19342,6 @@ static bool RefreshAlbumArt(const PlayerSnapshot& m) {
                     }
                 }
             } else {
-                g_cachedAlbumTitle.clear();
-                g_cachedAlbumArtist.clear();
                 g_cachedThumbnailBytes.clear();
                 g_blurBgCache.Invalidate();
 
@@ -19876,6 +20019,40 @@ static HWND FindCurrentProcessTaskbarWnd() {
     return FindTaskbarWndForMonitorWithHopBack(GetEffectiveMonitorSetting());
 }
 
+static bool CanReachSecondTaskbars() {
+    return CSecondaryTaskBand_ITaskListWndSite_vftable && CSecondaryTaskBand_GetTaskbarHost_Original;
+}
+
+// Where TaskbarHost keeps its XAML element, read from the code of its
+// FrameHeight. 0x10 is only a guess when that code looks different.
+static size_t TaskbarElementOffset() {
+#if defined(_M_X64) || defined(__x86_64__)
+    // 48:83EC 28 | sub rsp,28
+    // 48:83C1 48 | add rcx,48
+    const BYTE* b = (const BYTE*)TaskbarHost_FrameHeight_Original;
+    if (b && b[0] == 0x48 && b[1] == 0x83 && b[2] == 0xEC && b[4] == 0x48 &&
+        b[5] == 0x83 && b[6] == 0xC1 && b[7] <= 0x7F) return b[7];
+#elif defined(_M_ARM64) || defined(__aarch64__)
+    // 7f2303d5 pacibsp
+    // fd7bbfa9 stp fp, lr, [sp, #-0x10]!
+    // fd030091 mov fp, sp
+    // 080c41f8 ldr x8, [x0, #0x10]!
+    const DWORD* p = (const DWORD*)TaskbarHost_FrameHeight_Original;
+    if (p && p[0] == 0xD503237F && (p[1] & 0xFFC07FFF) == 0xA9807BFD &&
+        p[2] == 0x910003FD && (p[3] & 0xFFF00FE0) == 0xF8400C00) return (p[3] >> 12) & 0xFF;
+#endif
+    static std::atomic<bool> s_said{false};
+    if (!s_said.exchange(true)) Wh_Log(L"TaskbarElementOffset: unknown TaskbarHost::FrameHeight code, trying 0x10");
+    return 0x10;
+}
+
+static void SayTaskbarMoved() {
+    static std::atomic<bool> s_said{false};
+    if (s_said.exchange(true)) return;
+    Wh_Log(L"GetTaskbarXamlRoot: no XAML element where this Windows version should have it");
+    ShowNoticeOnce(L"NoticeTaskbar", Loc(L"The mod can't reach the taskbar on this version of Windows, so the player won't show. It needs an update. Your settings are kept."));
+}
+
 static XamlRoot GetTaskbarXamlRoot(HWND hTaskbarWnd) {
     // The primary and secondary taskbars use different classes (CTaskBand vs
     // CSecondaryTaskBand) with different vtables; using the primary's vtable
@@ -19917,50 +20094,142 @@ static XamlRoot GetTaskbarXamlRoot(HWND hTaskbarWnd) {
     getTaskbarHost(taskBandForTaskListWndSite, taskbarHostSharedPtr);
     if (!taskbarHostSharedPtr[0]) return nullptr;
 
-    size_t taskbarElementIUnknownOffset = 0x10;
-#if defined(_M_X64) || defined(__x86_64__)
-    {
-        // 48:83EC 28 | sub rsp,28
-        // 48:83C1 48 | add rcx,48
-        const BYTE* b = (const BYTE*)TaskbarHost_FrameHeight_Original;
-        if (b && b[0] == 0x48 && b[1] == 0x83 && b[2] == 0xEC && b[4] == 0x48 &&
-            b[5] == 0x83 && b[6] == 0xC1 && b[7] <= 0x7F) {
-            taskbarElementIUnknownOffset = b[7];
-        } else {
-            Wh_Log(L"Unsupported TaskbarHost::FrameHeight pattern (x64)");
-        }
-    }
-#elif defined(_M_ARM64) || defined(__aarch64__)
-    {
-        // 7f2303d5 pacibsp
-        // fd7bbfa9 stp fp, lr, [sp, #-0x10]!
-        // fd030091 mov fp, sp
-        // 080c41f8 ldr x8, [x0, #0x10]!
-        const DWORD* p = (const DWORD*)TaskbarHost_FrameHeight_Original;
-        if (p && p[0] == 0xD503237F && (p[1] & 0xFFC07FFF) == 0xA9807BFD &&
-            p[2] == 0x910003FD && (p[3] & 0xFFF00FE0) == 0xF8400C00) {
-            taskbarElementIUnknownOffset = (p[3] >> 12) & 0xFF;
-        } else {
-            Wh_Log(L"Unsupported TaskbarHost::FrameHeight pattern (arm64)");
-        }
-    }
-#else
-    Wh_Log(L"GetTaskbarXamlRoot: Unknown architecture, using default offset 0x10");
-#endif
-
-    auto* taskbarElementIUnknown =
-        *(IUnknown**)((BYTE*)taskbarHostSharedPtr[0] +
-                      taskbarElementIUnknownOffset);
-    if (!taskbarElementIUnknown) return nullptr;
-
+    void* slot = (BYTE*)taskbarHostSharedPtr[0] + TaskbarElementOffset();
+    const bool readable = IsReadableMemoryRange(slot, sizeof(void*));
+    auto* element = readable ? *(IUnknown**)slot : nullptr;
     FrameworkElement taskbarElement{nullptr};
-    taskbarElementIUnknown->QueryInterface(winrt::guid_of<FrameworkElement>(),
-                                           winrt::put_abi(taskbarElement));
+    // Empty is a taskbar that isn't ready. Anything else that isn't an object, or
+    // isn't an element, means Windows moved it.
+    bool moved = !readable;
+    if (element) {
+        moved = !LooksLikeComObject(element) ||
+                FAILED(element->QueryInterface(winrt::guid_of<FrameworkElement>(), winrt::put_abi(taskbarElement)));
+    }
+    if (moved) SayTaskbarMoved();
     auto result = taskbarElement ? taskbarElement.XamlRoot() : nullptr;
 
     if (taskbarHostSharedPtr[1] && Std_Ref_Decref_Original)
         Std_Ref_Decref_Original(taskbarHostSharedPtr[1]);
     return result;
+}
+
+} // namespace Taskbar
+
+// ===========================================================================
+// [Taskbar] Windows' own parts
+//
+// Every name the mod looks for on the taskbar, in one place. When a Windows
+// update renames a part, add the new name to its row: old and new both work.
+// ===========================================================================
+namespace Taskbar {
+
+enum class WinPart {
+    Frame, RootGrid, ButtonList, Start, TaskView, Search, AppButton,
+    Widgets, WidgetsPanel, WidgetsContent,
+    Tray, TrayRow, HiddenIcons, TrayIcons, Language, QuickSettings, Clock, ClockTime, ShowDesktop,
+    Count
+};
+struct WinPartNames {
+    WinPart part;
+    const wchar_t* label;                  // in logs and bug reports
+    std::array<const wchar_t*, 4> names;   // element names, tried in this order
+    const wchar_t* cls = nullptr;          // its class, when no name matches
+    const wchar_t* id = nullptr;           // its automation ID
+    bool expected = false;                 // on every taskbar: a bug report says when it isn't found
+};
+static constexpr WinPartNames WIN_PARTS[] = {
+    { WinPart::Frame,          L"taskbar frame",   { L"TaskbarFrame" }, L"Taskbar.TaskbarFrame" },
+    { WinPart::RootGrid,       L"main grid",       { L"RootGrid" }, nullptr, nullptr, true },
+    { WinPart::ButtonList,     L"button list",     { L"TaskbarFrameRepeater" }, nullptr, nullptr, true },
+    { WinPart::Start,          L"Start",           { L"StartButton", L"StartMenuButton", L"StartMenuLaunchButton", L"LaunchListButton" },
+                                                   nullptr, L"StartButton", true },
+    { WinPart::TaskView,       L"Task View",       {}, L"Taskbar.ExperienceToggleButton", L"TaskViewButton" },   // Start shares the class
+    { WinPart::Search,         L"Search",          {}, L"Taskbar.TaskbarExtensionElement" },   // so does the tray on 26300 (IsTrayExtensionElement)
+    { WinPart::AppButton,      L"app button",      {}, L"Taskbar.TaskListButton" },
+    { WinPart::Widgets,        L"Widgets",         { L"AugmentedEntryPointButton" }, L"Taskbar.AugmentedEntryPointButton" },
+    { WinPart::WidgetsPanel,   L"Widgets panel",   { L"ExperienceToggleButtonRootPanel" }, L"Taskbar.TaskListButtonPanel" },
+    { WinPart::WidgetsContent, L"Widgets content", { L"AugmentedEntryPointContentGrid" } },
+    { WinPart::Tray,           L"tray",            {}, L"SystemTray.SystemTrayFrame" },
+    { WinPart::TrayRow,        L"tray buttons",    { L"SystemTrayFrameGrid" }, nullptr, nullptr, true },
+    { WinPart::HiddenIcons,    L"hidden icons",    { L"NotifyIconStack" } },
+    { WinPart::TrayIcons,      L"tray icons",      { L"NotificationAreaIcons" } },
+    { WinPart::Language,       L"language",        { L"NonActivatableStack" } },
+    { WinPart::QuickSettings,  L"quick settings",  { L"ControlCenterButton" }, nullptr, nullptr, true },
+    { WinPart::Clock,          L"clock",           { L"NotificationCenterButton", L"ClockButton" }, nullptr, nullptr, true },
+    { WinPart::ClockTime,      L"clock time",      { L"TimeInnerTextBlock" } },
+    { WinPart::ShowDesktop,    L"Show desktop",    { L"ShowDesktopStack" } },
+};
+static_assert([] {   // NamesOf looks a part up by its place
+    for (size_t i = 0; i < std::size(WIN_PARTS); i++) if (WIN_PARTS[i].part != (WinPart)i) return false;
+    return std::size(WIN_PARTS) == (size_t)WinPart::Count;
+}());
+static constexpr const WinPartNames& NamesOf(WinPart part) { return WIN_PARTS[(size_t)part]; }
+
+static bool HasNameOf(std::wstring_view name, WinPart part) {
+    return std::ranges::any_of(NamesOf(part).names, [&](const wchar_t* n) { return n && name == n; });
+}
+static bool HasClassOf(std::wstring_view cls, WinPart part) {
+    return NamesOf(part).cls && cls == NamesOf(part).cls;
+}
+static bool IsWinPart(FrameworkElement const& el, WinPart part) {
+    return el && (HasNameOf(el.Name(), part) || HasClassOf(winrt::get_class_name(el), part));
+}
+// Search is also recognized by any class with the word in it.
+static bool IsSearchClass(std::wstring_view cls) {
+    return HasClassOf(cls, WinPart::Search) || cls.find(L"Search") != std::wstring_view::npos;
+}
+
+static std::wstring AutomationIdOf(FrameworkElement const& el) {
+    try { return winrt::Windows::UI::Xaml::Automation::AutomationProperties::GetAutomationId(el).c_str(); }
+    catch (...) { LOG_IGNORED_EXCEPTION(); }
+    return {};
+}
+
+static FrameworkElement FindChildByClassName(FrameworkElement const& parent, const wchar_t* className, int depth = 32) {
+    if (!parent || depth <= 0) return nullptr;
+
+    int childCount = VisualTreeHelper::GetChildrenCount(parent);
+    for (int i = 0; i < childCount; i++) {
+        auto child = VisualTreeHelper::GetChild(parent, i).try_as<FrameworkElement>();
+        if (!child) continue;
+
+        if (winrt::get_class_name(child) == className) return child;
+        if (auto found = FindChildByClassName(child, className, depth - 1)) return found;
+    }
+
+    return nullptr;
+}
+
+// Calls `fn` with the first element under `under` for each of the part's names.
+template <typename Fn>
+static void ForEachWinPart(FrameworkElement const& under, WinPart part, Fn&& fn) {
+    for (const wchar_t* name : NamesOf(part).names)
+        if (auto el = name ? FindChildByName(under, name) : nullptr) fn(el);
+}
+
+static FrameworkElement FindWinPart(FrameworkElement const& under, WinPart part) {
+    for (const wchar_t* name : NamesOf(part).names)
+        if (auto el = name ? FindChildByName(under, name) : nullptr) return el;
+    return NamesOf(part).cls ? FindChildByClassName(under, NamesOf(part).cls) : nullptr;
+}
+
+// For bug reports: what a Windows update may have renamed or moved.
+static std::wstring MissingWinParts(HWND taskbarWnd) {
+    struct Look { HWND wnd; std::wstring missing; } look{ taskbarWnd, {} };
+    const bool ran = taskbarWnd && RunFromWindowThread(taskbarWnd, [](void* param) {
+        auto& look = *static_cast<Look*>(param);
+        try {
+            auto xamlRoot = GetTaskbarXamlRoot(look.wnd);
+            auto root = xamlRoot ? xamlRoot.Content().try_as<FrameworkElement>() : nullptr;
+            if (!root) { look.missing = L"the whole taskbar"; return; }
+            for (const WinPartNames& p : WIN_PARTS)
+                if (p.expected && !FindWinPart(root, p.part))
+                    look.missing += (look.missing.empty() ? L"" : L", ") + std::wstring(p.label);
+        } catch (...) { look.missing = L"couldn't look"; }
+    }, &look);
+    if (!ran) look.missing = L"couldn't look";
+    if (!CanReachSecondTaskbars()) look.missing += (look.missing.empty() ? L"" : L", ") + std::wstring(L"other monitors' taskbars");
+    return look.missing.empty() ? L"none" : look.missing;
 }
 
 } // namespace Taskbar
@@ -20044,28 +20313,21 @@ static void UpdateAnchorDebugOverlay(Grid const& targetGrid, FrameworkElement co
     }
 }
 
-static const wchar_t* const START_BUTTON_NAMES[] = {
-    L"StartButton",
-    L"StartMenuButton",
-    L"StartMenuLaunchButton", 
-    L"LaunchListButton",
-};
-
 // The tray's row of buttons. By name first; a build that renames it is found
 // from what it holds (the clock, Show desktop, the quick settings button): the
 // nearest Grid or StackPanel above one of them with the tray's other items in it.
 [[clang::no_destroy]] static winrt::weak_ref<FrameworkElement> g_trayFrameByContent;   // found the second way
 static FrameworkElement FindTrayFrameGrid(FrameworkElement const& under) {
     if (!under) return nullptr;
-    if (auto f = FindChildByName(under, L"SystemTrayFrameGrid")) return f;
-    for (const wchar_t* inner : { L"NotificationCenterButton", L"ClockButton", L"ShowDesktopStack", L"ControlCenterButton" }) {
-        auto el = FindChildByName(under, inner);
+    if (auto f = FindWinPart(under, WinPart::TrayRow)) return f;
+    for (WinPart inner : { WinPart::Clock, WinPart::ShowDesktop, WinPart::QuickSettings }) {
+        auto el = FindWinPart(under, inner);
         if (!el) continue;
         for (auto up = VisualTreeHelper::GetParent(el); up; up = VisualTreeHelper::GetParent(up)) {
             auto panel = up.try_as<Panel>();
             if (!panel || !(up.try_as<Grid>() || up.try_as<StackPanel>()) || panel.Children().Size() < 3) continue;
             static bool s_logged = false;
-            if (!s_logged) { s_logged = true; Wh_Log(L"FindTrayFrameGrid: no SystemTrayFrameGrid, using the panel around %s", inner); }
+            if (!s_logged) { s_logged = true; Wh_Log(L"FindTrayFrameGrid: no SystemTrayFrameGrid, using the panel around %s", NamesOf(inner).label); }
             g_trayFrameByContent = winrt::make_weak(panel.as<FrameworkElement>());
             return panel.as<FrameworkElement>();
         }
@@ -20074,7 +20336,7 @@ static FrameworkElement FindTrayFrameGrid(FrameworkElement const& under) {
 }
 
 static bool IsTrayFrameGrid(FrameworkElement const& el) {
-    return el && (el.Name() == L"SystemTrayFrameGrid" || g_trayFrameByContent.get() == el);
+    return el && (IsWinPart(el, WinPart::TrayRow) || g_trayFrameByContent.get() == el);
 }
 
 // The taskbar's frame and its RootGrid. Builds move and rename things: one
@@ -20085,7 +20347,7 @@ static Grid FindTaskbarRootGrid(FrameworkElement const& root) {
     if (!root) return nullptr;
     FrameworkElement taskbarFrame = nullptr;
     // Windows 11 26H2 (26300): the XAML root is the TaskbarFrame itself, not a parent of it.
-    if (winrt::get_class_name(root) == L"Taskbar.TaskbarFrame" || root.Name() == L"TaskbarFrame") taskbarFrame = root;
+    if (IsWinPart(root, WinPart::Frame)) taskbarFrame = root;
     std::vector<DependencyObject> level{ root };
     for (int depth = 0; depth < 16 && !taskbarFrame && !level.empty(); depth++) {
         std::vector<DependencyObject> next;
@@ -20094,7 +20356,7 @@ static Grid FindTaskbarRootGrid(FrameworkElement const& root) {
             for (int i = 0; i < count && !taskbarFrame; i++) {
                 auto child = VisualTreeHelper::GetChild(node, i);
                 auto c = child.try_as<FrameworkElement>();
-                if (c && (winrt::get_class_name(c) == L"Taskbar.TaskbarFrame" || c.Name() == L"TaskbarFrame"))
+                if (IsWinPart(c, WinPart::Frame))
                     taskbarFrame = c;
                 else
                     next.push_back(child);
@@ -20104,15 +20366,15 @@ static Grid FindTaskbarRootGrid(FrameworkElement const& root) {
         level.swap(next);
     }
     if (taskbarFrame)
-        if (auto g = FindChildByName(taskbarFrame, L"RootGrid").try_as<Grid>()) return g;
+        if (auto g = FindWinPart(taskbarFrame, WinPart::RootGrid).try_as<Grid>()) return g;
 
     // The grid the taskbar's buttons sit in.
-    if (auto repeater = FindChildByName(root, L"TaskbarFrameRepeater")) {
+    if (auto repeater = FindWinPart(root, WinPart::ButtonList)) {
         Grid nearest{ nullptr };
         for (auto up = VisualTreeHelper::GetParent(repeater); up; up = VisualTreeHelper::GetParent(up)) {
             auto g = up.try_as<Grid>();
             if (!g) continue;
-            if (g.Name() == L"RootGrid") return g;
+            if (IsWinPart(g, WinPart::RootGrid)) return g;
             if (!nearest) nearest = g;
         }
         if (nearest) {
@@ -20121,7 +20383,7 @@ static Grid FindTaskbarRootGrid(FrameworkElement const& root) {
             return nearest;
         }
     }
-    if (auto g = FindChildByName(root, L"RootGrid").try_as<Grid>()) {
+    if (auto g = FindWinPart(root, WinPart::RootGrid).try_as<Grid>()) {
         static bool s_logged = false;
         if (!s_logged) { s_logged = true; Wh_Log(L"FindTaskbarRootGrid: no TaskbarFrame, using the first RootGrid"); }
         return g;
@@ -20129,7 +20391,7 @@ static Grid FindTaskbarRootGrid(FrameworkElement const& root) {
     return nullptr;
 }
 
-static FrameworkElement FindElementInRepeater(FrameworkElement const& repeater, const wchar_t* const* names, int nameCount) {
+static FrameworkElement FindElementInRepeater(FrameworkElement const& repeater, WinPart part) {
     if (!repeater) return nullptr;
 
     int childCount = VisualTreeHelper::GetChildrenCount(repeater);
@@ -20137,9 +20399,7 @@ static FrameworkElement FindElementInRepeater(FrameworkElement const& repeater, 
         auto child = VisualTreeHelper::GetChild(repeater, i).try_as<FrameworkElement>();
         if (!child) continue;
 
-        for (int j = 0; j < nameCount; j++) {
-            if (child.Name() == names[j]) return child;
-        }
+        if (HasNameOf(child.Name(), part)) return child;
     }
 
     for (int i = 0; i < childCount; i++) {
@@ -20151,9 +20411,7 @@ static FrameworkElement FindElementInRepeater(FrameworkElement const& repeater, 
             auto subChild = VisualTreeHelper::GetChild(child, k).try_as<FrameworkElement>();
             if (!subChild) continue;
 
-            for (int j = 0; j < nameCount; j++) {
-                if (subChild.Name() == names[j]) return subChild;
-            }
+            if (HasNameOf(subChild.Name(), part)) return subChild;
         }
     }
 
@@ -20168,11 +20426,9 @@ static FrameworkElement FindStartButton(FrameworkElement const& repeater) {
     for (int i = 0; i < n; i++) {
         auto child = VisualTreeHelper::GetChild(repeater, i).try_as<FrameworkElement>();
         if (!child) continue;
-        try {
-            if (winrt::Windows::UI::Xaml::Automation::AutomationProperties::GetAutomationId(child) == L"StartButton") return child;
-        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        if (AutomationIdOf(child) == NamesOf(WinPart::Start).id) return child;
     }
-    return FindElementInRepeater(repeater, START_BUTTON_NAMES, ARRAYSIZE(START_BUTTON_NAMES));
+    return FindElementInRepeater(repeater, WinPart::Start);
 }
 
 static FrameworkElement FindNthElementByClassName(FrameworkElement const& parent, const wchar_t* className, int index) {
@@ -20195,31 +20451,16 @@ static FrameworkElement FindNthElementByClassName(FrameworkElement const& parent
     return nullptr;
 }
 
-static FrameworkElement FindChildByClassName(FrameworkElement const& parent, const wchar_t* className, int depth = 32) {
-    if (!parent || depth <= 0) return nullptr;
-
-    int childCount = VisualTreeHelper::GetChildrenCount(parent);
-    for (int i = 0; i < childCount; i++) {
-        auto child = VisualTreeHelper::GetChild(parent, i).try_as<FrameworkElement>();
-        if (!child) continue;
-
-        if (winrt::get_class_name(child) == className) return child;
-        if (auto found = FindChildByClassName(child, className, depth - 1)) return found;
-    }
-
-    return nullptr;
-}
-
 // Windows 11 build 26300 hosts the tray in the taskbar's repeater, in the same
 // TaskbarExtensionElement class as Search, so the class alone isn't Search:
 // "left of Search" went next to the tray. The one that holds the tray isn't it.
 static bool IsTrayExtensionElement(FrameworkElement const& el) {
     try {
-        if (!el || winrt::get_class_name(el) != L"Taskbar.TaskbarExtensionElement") return false;
+        if (!el || !HasClassOf(winrt::get_class_name(el), WinPart::Search)) return false;
         if (auto cc = el.try_as<ContentControl>())
             if (auto content = cc.Content(); content && std::wstring(winrt::get_class_name(content).c_str()).rfind(L"SystemTray.", 0) == 0)
                 return true;
-        return (bool)FindChildByClassName(el, L"SystemTray.SystemTrayFrame", 4);
+        return (bool)FindChildByClassName(el, NamesOf(WinPart::Tray).cls, 4);
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
     return false;
 }
@@ -20228,7 +20469,7 @@ static FrameworkElement FindSearchExtensionElement(FrameworkElement const& repea
     const int n = VisualTreeHelper::GetChildrenCount(repeater);
     for (int i = 0; i < n; i++) {
         auto child = VisualTreeHelper::GetChild(repeater, i).try_as<FrameworkElement>();
-        if (child && winrt::get_class_name(child) == L"Taskbar.TaskbarExtensionElement" && !IsTrayExtensionElement(child))
+        if (child && HasClassOf(winrt::get_class_name(child), WinPart::Search) && !IsTrayExtensionElement(child))
             return child;
     }
     return nullptr;
@@ -20239,11 +20480,10 @@ static bool IsStartButtonModActive(FrameworkElement const& root) {
         auto rootGrid = FindTaskbarRootGrid(root);
         if (!rootGrid) return false;
 
-        auto repeater = FindChildByName(rootGrid, L"TaskbarFrameRepeater");
+        auto repeater = FindWinPart(rootGrid, WinPart::ButtonList);
         if (!repeater) return false;
 
-        static const wchar_t* START_NAMES[] = {L"StartButton"};
-        auto startButton = FindElementInRepeater(repeater, START_NAMES, 1);
+        auto startButton = FindStartButton(repeater);
         if (!startButton) return false;
 
         auto margin = startButton.Margin();
@@ -20258,11 +20498,10 @@ static double GetStartButtonAdjustment(FrameworkElement const& root) {
         auto rootGrid = FindTaskbarRootGrid(root);
         if (!rootGrid) return 0.0;
 
-        auto repeater = FindChildByName(rootGrid, L"TaskbarFrameRepeater");
+        auto repeater = FindWinPart(rootGrid, WinPart::ButtonList);
         if (!repeater) return 0.0;
 
-        static const wchar_t* START_NAMES[] = {L"StartButton"};
-        auto startButton = FindElementInRepeater(repeater, START_NAMES, 1);
+        auto startButton = FindStartButton(repeater);
         if (!startButton) return 0.0;
 
         return startButton.ActualWidth();
@@ -20315,9 +20554,7 @@ static constexpr ULONGLONG TRACKING_UNSETTLED_WINDOW_MS  = 1000;
 // Anchor to the outer AugmentedEntryPointButton: Windows rewrites the inner
 // panel's Margin constantly, and writing ours there was a crash loop.
 static FrameworkElement FindWidgetsAnchorElement(FrameworkElement const& repeater) {
-    auto outer = FindChildByName(repeater, L"AugmentedEntryPointButton");
-    if (!outer) outer = FindChildByClassName(repeater, L"Taskbar.AugmentedEntryPointButton");
-    return outer;
+    return FindWinPart(repeater, WinPart::Widgets);
 }
 
 // Find Task View by its automation ID. "The second toggle button" became
@@ -20329,15 +20566,13 @@ static FrameworkElement FindTaskViewButton(FrameworkElement const& repeater) {
     int childCount = VisualTreeHelper::GetChildrenCount(repeater);
     for (int i = 0; i < childCount; i++) {
         auto child = VisualTreeHelper::GetChild(repeater, i).try_as<FrameworkElement>();
-        if (!child || winrt::get_class_name(child) != L"Taskbar.ExperienceToggleButton") continue;
-        std::wstring id;
-        try { id = std::wstring(winrt::Windows::UI::Xaml::Automation::AutomationProperties::GetAutomationId(child)); }
-        catch (...) { LOG_IGNORED_EXCEPTION(); }
+        if (!child || !HasClassOf(winrt::get_class_name(child), WinPart::TaskView)) continue;
+        const std::wstring id = AutomationIdOf(child);
         if (id.empty()) continue;
         sawAnyId = true;
-        if (id == L"TaskViewButton") return child;
+        if (id == NamesOf(WinPart::TaskView).id) return child;
     }
-    return sawAnyId ? nullptr : FindNthElementByClassName(repeater, L"Taskbar.ExperienceToggleButton", 1);
+    return sawAnyId ? nullptr : FindNthElementByClassName(repeater, NamesOf(WinPart::TaskView).cls, 1);
 }
 
 // A turned-off button can stay in the repeater, collapsed or parked
@@ -20898,23 +21133,23 @@ static void RemovePlayerGridChildrenPanel(Panel const& panel) {
     }
 }
 
-// The tray button a position sits next to, and on which side of it. Null name
+// The tray button a position sits next to, and on which side of it. No part
 // for the positions with no such button.
 struct TrayAnchor {
-    const wchar_t* name;
-    bool after;
+    std::optional<WinPart> part;
+    bool after = false;
 };
 static TrayAnchor TrayAnchorOf(PlayerPosition position) {
     switch (position) {
-        case PlayerPosition::TrayBeforeOmniLeft:   return { L"ControlCenterButton",   false };
-        case PlayerPosition::TrayBeforeOmniRight:  return { L"ControlCenterButton",   true };
-        case PlayerPosition::TrayLanguageLeft:     return { L"NonActivatableStack",   false };
-        case PlayerPosition::TrayLanguageRight:    return { L"NonActivatableStack",   true };
-        case PlayerPosition::TrayHiddenIconsLeft:  return { L"NotifyIconStack",       false };
-        case PlayerPosition::TrayHiddenIconsRight: return { L"NotifyIconStack",       true };
-        case PlayerPosition::TrayIconsLeft:        return { L"NotificationAreaIcons", false };
-        case PlayerPosition::TrayIconsRight:       return { L"NotificationAreaIcons", true };
-        default:                                   return { nullptr, false };
+        case PlayerPosition::TrayBeforeOmniLeft:   return { WinPart::QuickSettings, false };
+        case PlayerPosition::TrayBeforeOmniRight:  return { WinPart::QuickSettings, true };
+        case PlayerPosition::TrayLanguageLeft:     return { WinPart::Language, false };
+        case PlayerPosition::TrayLanguageRight:    return { WinPart::Language, true };
+        case PlayerPosition::TrayHiddenIconsLeft:  return { WinPart::HiddenIcons, false };
+        case PlayerPosition::TrayHiddenIconsRight: return { WinPart::HiddenIcons, true };
+        case PlayerPosition::TrayIconsLeft:        return { WinPart::TrayIcons, false };
+        case PlayerPosition::TrayIconsRight:       return { WinPart::TrayIcons, true };
+        default:                                   return {};
     }
 }
 
@@ -20922,11 +21157,11 @@ static TrayAnchor TrayAnchorOf(PlayerPosition position) {
 // while the button isn't there: nothing to compare with.
 static bool TrayPlacementIsOff(FrameworkElement const& element, PlayerPosition position) {
     const TrayAnchor a = TrayAnchorOf(position);
-    if (!a.name || !element) return false;
+    if (!a.part || !element) return false;
     auto parent = VisualTreeHelper::GetParent(element);
     auto tray = parent ? parent.try_as<Panel>() : nullptr;
     if (!tray || !IsTrayFrameGrid(tray)) return false;
-    auto anchor = TrayDirectChild(tray, FindChildByName(tray, a.name));
+    auto anchor = TrayDirectChild(tray, FindWinPart(tray, *a.part));
     if (!anchor) return false;
     int mine = 0, theirs = 0;
     if (auto stack = tray.try_as<StackPanel>()) {
@@ -20953,18 +21188,10 @@ static InjectionTarget ResolveInjectionTarget(
         Panel tray = trayGrid ? Panel(trayGrid) : Panel(trayStack);
         const int end = trayGrid ? (int)trayGrid.ColumnDefinitions().Size()
                                  : (int)trayStack.Children().Size();
-        auto anchorOf = [&](const wchar_t* name) {
-            return TrayDirectChild(tray, FindChildByName(tray, name));
-        };
-        auto clock = [&] {
-            auto c = anchorOf(L"NotificationCenterButton");
-            return c ? c : anchorOf(L"ClockButton");
-        };
-
         const wchar_t* missing = nullptr;
-        auto slotAt = [&](const wchar_t* name, bool after) {
-            int slot = TraySlot(tray, anchorOf(name), after);
-            if (slot < 0) missing = name;
+        auto slotAt = [&](WinPart part, bool after) {
+            int slot = TraySlot(tray, TrayDirectChild(tray, FindWinPart(tray, part)), after);
+            if (slot < 0) missing = NamesOf(part).label;
             return slot;
         };
 
@@ -20973,23 +21200,21 @@ static InjectionTarget ResolveInjectionTarget(
             case PlayerPosition::TrayLeft:  slot = 0;   break;
             case PlayerPosition::TrayRight: slot = end; break;
             case PlayerPosition::TrayBeforeClock:
-                slot = TraySlot(tray, clock(), false);
-                if (slot < 0) missing = L"NotificationCenterButton";
+                slot = slotAt(WinPart::Clock, false);
                 break;
             // "Right of clock" has always meant "left of Show Desktop".
             case PlayerPosition::TrayAfterClock:
             case PlayerPosition::TrayAfterShowDesktopLeft:
-                slot = TraySlot(tray, anchorOf(L"ShowDesktopStack"), false);
-                if (slot < 0) slot = TraySlot(tray, clock(), true);
-                if (slot < 0) missing = L"ShowDesktopStack";
+                slot = slotAt(WinPart::ShowDesktop, false);
+                if (slot < 0) slot = slotAt(WinPart::Clock, true);
                 break;
             case PlayerPosition::TrayAfterShowDesktopRight: {
-                int sd = TraySlot(tray, anchorOf(L"ShowDesktopStack"), true);
+                int sd = slotAt(WinPart::ShowDesktop, true);
                 slot = sd >= 0 ? sd : end;
                 break;
             }
             default:
-                if (const TrayAnchor a = TrayAnchorOf(position); a.name) slot = slotAt(a.name, a.after);
+                if (const TrayAnchor a = TrayAnchorOf(position); a.part) slot = slotAt(*a.part, a.after);
                 break;
         }
         // A button that's hidden or renamed on this build used to leave the
@@ -21121,7 +21346,7 @@ static TaskbarPlacement PlaceInTaskbar(HWND hWnd, FrameworkElement const& root, 
         return result;
     }
 
-    auto repeater  = FindChildByName(targetGrid, L"TaskbarFrameRepeater");
+    auto repeater  = FindWinPart(targetGrid, WinPart::ButtonList);
     auto trayFrame = FindTrayFrameGrid(targetGrid);
     bool isEdgePosition     = IsEdgePosition(position);
     bool isTrackingPosition = IsAnchorPosition(position);
@@ -21237,7 +21462,7 @@ static bool InjectPlayerGrid() {
             DumpXamlTree(root, 0, 5);
             auto rootGrid = FindTaskbarRootGrid(root);
             if (rootGrid) {
-                auto repeater = FindChildByName(rootGrid, L"TaskbarFrameRepeater");
+                auto repeater = FindWinPart(rootGrid, WinPart::ButtonList);
                 if (repeater) {
                     DumpXamlTree(repeater, 0, 3);
                 }
@@ -21355,8 +21580,6 @@ static void ForgetPlayerHandles() {
     g_playerInjectedOnWnd    = nullptr;
     g_playerInjectedPosition = -1;
 
-    g_cachedAlbumTitle.clear();
-    g_cachedAlbumArtist.clear();
     g_cachedThumbnailBytes.clear();
     g_cachedPaletteHash = 0;
     g_cachedAppIconSize = -1;
@@ -21856,7 +22079,7 @@ static void CollectWeatherTexts(DependencyObject const& n, std::vector<TextBlock
     // still holds the live weather: only Windows' own hiding counts.
     if (depth > 0)
         if (auto el = n.try_as<FrameworkElement>(); el && (el.Visibility() == Visibility::Collapsed ||
-                (el.Opacity() < 0.01 && el.Name() != L"ExperienceToggleButtonRootPanel"))) return;
+                (el.Opacity() < 0.01 && !HasNameOf(el.Name(), WinPart::WidgetsPanel)))) return;
     if (auto t = n.try_as<TextBlock>()) {
         std::wstring s = t.Text().c_str();
         bool plain = !s.empty();
@@ -21938,7 +22161,7 @@ static void ReadWeatherOnThread(void*) {
         auto xr = primary ? GetTaskbarXamlRoot(primary) : nullptr;
         auto root = xr ? xr.Content().try_as<FrameworkElement>() : nullptr;
         auto rootGrid = root ? FindTaskbarRootGrid(root) : nullptr;
-        auto repeater = rootGrid ? FindChildByName(rootGrid, L"TaskbarFrameRepeater") : nullptr;
+        auto repeater = rootGrid ? FindWinPart(rootGrid, WinPart::ButtonList) : nullptr;
         if (auto widgets = repeater ? FindWidgetsAnchorElement(repeater) : nullptr) {
             std::vector<TextBlock> texts;
             CollectWeatherTexts(widgets, texts, 0);
@@ -23370,8 +23593,6 @@ static void CheckMonitorTopologyChanged() {
             } else {
                 RemovePlayerGrid();
                 RemoveAllDetachedContainers();
-                g_cachedAlbumTitle.clear();
-                g_cachedAlbumArtist.clear();
                 g_cachedThumbnailBytes.clear();
                 g_cachedPaletteHash = 0;
                 g_blurBgCache.Invalidate();
@@ -23410,7 +23631,7 @@ namespace Taskbar {
 static FrameworkElement GetFrameworkElementFromThis(void* pThis) {
     if (!pThis) return nullptr;
     auto* unknown = *reinterpret_cast<::IUnknown**>(pThis);
-    if (!unknown) return nullptr;
+    if (!LooksLikeComObject(unknown)) return nullptr;
     FrameworkElement element{nullptr};
     HRESULT hr = unknown->QueryInterface(winrt::guid_of<FrameworkElement>(), winrt::put_abi(element));
     return SUCCEEDED(hr) ? element : nullptr;
@@ -23440,7 +23661,7 @@ static void SetWidgetsHiddenLook(FrameworkElement const& el, bool hidden) {
         FrameworkElement outer{nullptr};
         for (DependencyObject cur = el, parent = VisualTreeHelper::GetParent(el); parent;
              cur = parent, parent = VisualTreeHelper::GetParent(parent)) {
-            if (auto pfe = parent.try_as<FrameworkElement>(); pfe && pfe.Name() == L"TaskbarFrameRepeater") {
+            if (auto pfe = parent.try_as<FrameworkElement>(); IsWinPart(pfe, WinPart::ButtonList)) {
                 outer = cur.try_as<FrameworkElement>();
                 break;
             }
@@ -23466,9 +23687,7 @@ static void SetWidgetsHiddenLook(FrameworkElement const& el, bool hidden) {
 
 // A taskbar's own Widgets inner panel (the element the hide collapses).
 static FrameworkElement WidgetsInnerPanelOf(FrameworkElement const& outer) {
-    auto inner = FindChildByName(outer, L"ExperienceToggleButtonRootPanel");
-    if (!inner) inner = FindChildByClassName(outer, L"Taskbar.TaskListButtonPanel");
-    return inner;
+    return FindWinPart(outer, WinPart::WidgetsPanel);
 }
 
 static FrameworkElement FindWidgetsInnerPanelForTaskbar(HWND taskbarWnd) {
@@ -23479,10 +23698,9 @@ static FrameworkElement FindWidgetsInnerPanelForTaskbar(HWND taskbarWnd) {
     if (!root) return nullptr;
     auto rootGrid = FindTaskbarRootGrid(root);
     if (!rootGrid) return nullptr;
-    auto repeater = FindChildByName(rootGrid, L"TaskbarFrameRepeater");
+    auto repeater = FindWinPart(rootGrid, WinPart::ButtonList);
     if (!repeater) return nullptr;
-    auto outer = FindChildByName(repeater, L"AugmentedEntryPointButton");
-    if (!outer) outer = FindChildByClassName(repeater, L"Taskbar.AugmentedEntryPointButton");
+    auto outer = FindWidgetsAnchorElement(repeater);
     if (!outer) return nullptr;
     return WidgetsInnerPanelOf(outer);
 }
@@ -23717,8 +23935,7 @@ static void ApplyClockYearOnThread(FrameworkElement const& root) {
         auto trayFrame = FindTrayFrameGrid(root);
         if (!trayFrame) return;
         std::vector<TextBlock> texts;
-        for (const wchar_t* name : { L"NotificationCenterButton", L"ClockButton" })
-            if (auto clock = FindChildByName(trayFrame, name)) CollectClockTexts(clock, texts, 0);
+        ForEachWinPart(trayFrame, WinPart::Clock, [&](FrameworkElement const& clock) { CollectClockTexts(clock, texts, 0); });
         for (auto& tb : texts) {
             if (std::any_of(hooks.begin(), hooks.end(), [&](const ClockDateHook& h) { return h.tb.get() == tb; })) continue;
             const std::wstring now = tb.Text().c_str();
@@ -23740,7 +23957,7 @@ static void ApplyClockYearOnThread(FrameworkElement const& root) {
             ClockDateHook hook{ winrt::make_weak(tb), token, original };
             FrameworkElement lines{ nullptr };   // what holds both the time and the date
             for (auto up = VisualTreeHelper::GetParent(tb); up && !lines; up = VisualTreeHelper::GetParent(up))
-                if (auto fe = up.try_as<FrameworkElement>(); fe && FindChildByName(fe, L"TimeInnerTextBlock")) lines = fe;
+                if (auto fe = up.try_as<FrameworkElement>(); fe && FindWinPart(fe, WinPart::ClockTime)) lines = fe;
             if (lines) {
                 const Thickness m = lines.Margin();
                 hook.lines = winrt::make_weak(lines);
@@ -23758,23 +23975,19 @@ static void ApplyClockYearOnThread(FrameworkElement const& root) {
 // is: Start and Task View share a class and a name.
 static int NativeButtonKind(FrameworkElement const& el) {
     try {
-        std::wstring id;
-        try { id = winrt::Windows::UI::Xaml::Automation::AutomationProperties::GetAutomationId(el).c_str(); }
-        catch (...) { LOG_IGNORED_EXCEPTION(); }
-        if (id == L"StartButton") return 1;
-        if (id == L"TaskViewButton") return 3;
-        const std::wstring cls = winrt::get_class_name(el).c_str();
+        const std::wstring id = AutomationIdOf(el);
+        if (id == NamesOf(WinPart::Start).id) return 1;
+        if (id == NamesOf(WinPart::TaskView).id) return 3;
         if (IsTrayExtensionElement(el)) return 0;   // the tray, on 26300
-        if (cls == L"Taskbar.TaskbarExtensionElement" || cls.find(L"Search") != std::wstring::npos) return 2;
+        if (IsSearchClass(winrt::get_class_name(el))) return 2;
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
     return 0;
 }
 
-// The tray's own buttons, by the names the tray placements use too.
-struct TrayNativeButton { const wchar_t* name; int kind; };
+struct TrayNativeButton { WinPart part; int kind; };
 static constexpr TrayNativeButton TRAY_NATIVE_BUTTONS[] = {
-    { L"NotifyIconStack", 4 }, { L"ControlCenterButton", 5 }, { L"NonActivatableStack", 6 },
-    { L"NotificationCenterButton", 7 }, { L"ClockButton", 7 }, { L"ShowDesktopStack", 8 },
+    { WinPart::HiddenIcons, 4 }, { WinPart::QuickSettings, 5 }, { WinPart::Language, 6 },
+    { WinPart::Clock, 7 }, { WinPart::ShowDesktop, 8 },
 };
 
 static bool NativeButtonKindWanted(int kind) {
@@ -23830,7 +24043,7 @@ static void ApplyNativeButtonHidingOnThread(void* param) {
         auto root = xamlRoot ? xamlRoot.Content().try_as<FrameworkElement>() : nullptr;
         auto rootGrid = root ? FindTaskbarRootGrid(root) : nullptr;
         auto trayFrame = root ? FindTrayFrameGrid(root) : nullptr;
-        if (auto repeater = rootGrid ? FindChildByName(rootGrid, L"TaskbarFrameRepeater") : nullptr) {
+        if (auto repeater = rootGrid ? FindWinPart(rootGrid, WinPart::ButtonList) : nullptr) {
             // Where the tray starts: a "Search" inside it is the tray's own (same extension
             // class), and hiding it took the tray's icons with it.
             double trayLeft = 1e9;
@@ -23844,11 +24057,12 @@ static void ApplyNativeButtonHidingOnThread(void* param) {
                     }
         }
         if (auto tray = trayFrame ? trayFrame.try_as<Panel>() : nullptr) {
-            for (const auto& t : TRAY_NATIVE_BUTTONS) {
-                auto el = TrayDirectChild(tray, FindChildByName(tray, t.name));
-                if (el && std::none_of(present.begin(), present.end(), [&](auto const& p) { return p.first == el; }))
-                    present.push_back({ el, t.kind });
-            }
+            for (const auto& t : TRAY_NATIVE_BUTTONS)
+                ForEachWinPart(tray, t.part, [&](FrameworkElement const& found) {
+                    auto el = TrayDirectChild(tray, found);
+                    if (el && std::none_of(present.begin(), present.end(), [&](auto const& p) { return p.first == el; }))
+                        present.push_back({ el, t.kind });
+                });
         }
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
 
@@ -24799,7 +25013,7 @@ static void ApplySettingsWithRetry(FrameworkElement xamlRootContent,
     // waiting for it retried forever. Only tray positions need it; everything
     // else uses TaskbarFrame -> RootGrid, which both orientations have.
     bool trayReady = false;
-    if (auto systemTrayFrame = FindChildByClassName(xamlRootContent, L"SystemTray.SystemTrayFrame")) {
+    if (auto systemTrayFrame = FindWinPart(xamlRootContent, WinPart::Tray)) {
         auto trayFrameGrid = FindTrayFrameGrid(systemTrayFrame);
         trayReady = (bool)trayFrameGrid;
     }
@@ -24910,7 +25124,7 @@ static void KeepTrayPlacement(HWND hWnd) {
     if (now < s_nextCheck) return;
     s_nextCheck = now + (g_trayPlacementOkStreak >= 10 ? 15000 : 3000);
     if (g_unloading || g_applyingSettings) return;
-    auto anchored = [](bool used, PlayerPosition p) { return used && TrayAnchorOf(p).name; };
+    auto anchored = [](bool used, PlayerPosition p) { return used && TrayAnchorOf(p).part; };
     if (!anchored((bool)g_playerGrid, g_settings.position) &&
         std::none_of(std::begin(DETACHED_PART_TABLE), std::end(DETACHED_PART_TABLE),
                      [&](const DetachedPart& p) { return anchored((bool)p.state->grid, g_settings.*p.position); }))
@@ -25009,9 +25223,9 @@ static bool HookTaskbarDllSymbols() {
         {{LR"(public: virtual class std::shared_ptr<class TaskbarHost> __cdecl CTaskBand::GetTaskbarHost(void)const )"},
          &CTaskBand_GetTaskbarHost_Original},
         {{LR"(const CSecondaryTaskBand::`vftable'{for `ITaskListWndSite'})"},
-         &CSecondaryTaskBand_ITaskListWndSite_vftable},
+         &CSecondaryTaskBand_ITaskListWndSite_vftable, nullptr, true},   // optional: only other monitors need it
         {{LR"(public: virtual class std::shared_ptr<class TaskbarHost> __cdecl CSecondaryTaskBand::GetTaskbarHost(void)const )"},
-         &CSecondaryTaskBand_GetTaskbarHost_Original},
+         &CSecondaryTaskBand_GetTaskbarHost_Original, nullptr, true},
         {{LR"(public: int __cdecl TaskbarHost::FrameHeight(void)const )"},
          &TaskbarHost_FrameHeight_Original},
         {{LR"(public: void __cdecl std::_Ref_count_base::_Decref(void))"},
@@ -25023,6 +25237,7 @@ static bool HookTaskbarDllSymbols() {
     if (!WindhawkUtils::HookSymbols(h, taskbarDllHooks, ARRAYSIZE(taskbarDllHooks))) {
         return FALSE;
     }
+    if (!CanReachSecondTaskbars()) Wh_Log(L"HookTaskbarDllSymbols: no CSecondaryTaskBand, the player can't go on other monitors");
     return TRUE;
 }
 
@@ -25071,7 +25286,7 @@ static void WINAPI RepeatButton_Width_Hook(void* pThis, double width) {
 
     if (widgetsUpdate && !g_unloading) {
         if (auto candidate = GetFrameworkElementFromThis(pThis)) {
-            if (FindChildByName(candidate, L"AugmentedEntryPointContentGrid"))
+            if (FindWinPart(candidate, WinPart::WidgetsContent))
                 g_widgetsCandidateButton = candidate;
         }
     }
@@ -25891,17 +26106,14 @@ static std::wstring VersionsText() {
         return RegGetValueW(HKEY_LOCAL_MACHINE, KEY, name, RRF_RT_REG_SZ, nullptr, buf, &size) == ERROR_SUCCESS
             ? std::wstring(buf) : std::wstring();
     };
-    std::wstring product = str(L"ProductName"), display = str(L"DisplayVersion"), build = str(L"CurrentBuild");
-    DWORD ubr = 0, ubrSize = sizeof(ubr);
-    const bool haveUbr = RegGetValueW(HKEY_LOCAL_MACHINE, KEY, L"UBR", RRF_RT_REG_DWORD, nullptr, &ubr, &ubrSize) == ERROR_SUCCESS;
+    std::wstring product = str(L"ProductName"), display = str(L"DisplayVersion");
+    const std::wstring build = WindowsBuild();
     if (_wtoi(build.c_str()) >= 22000)
         if (const size_t at = product.find(L"Windows 10"); at != std::wstring::npos) product.replace(at, 10, L"Windows 11");
     std::wstring out = product.empty() ? std::wstring(L"Windows") : product;
     if (!display.empty()) out += L" " + display;
-    if (!build.empty()) out += L", build " + build + (haveUbr ? L"." + std::to_wstring(ubr) : L"");
-#ifdef WH_MOD_VERSION
-    out += std::wstring(L"  \u00B7  Taskbar Fluent Media Player ") + WH_MOD_VERSION;
-#endif
+    out += L", build " + build;
+    out += L"  \u00B7  Taskbar Fluent Media Player " + ModVersion();
     return out;
 }
 
@@ -28085,6 +28297,9 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Album left", L"Ліва частина альбому", L"Левая часть альбома", L"Album links", L"एल्बम बाएँ", L"专辑左侧", L"專輯左側", L"Álbum izquierda", L"Album gauche", L"Álbum esquerda", L"Album sinistra", L"Album lewo", L"Albüm sol", L"アルバム左", L"앨범 왼쪽" },
     { L"Album right", L"Права частина альбому", L"Правая часть альбома", L"Album rechts", L"एल्बम दाएँ", L"专辑右侧", L"專輯右側", L"Álbum derecha", L"Album droite", L"Álbum direita", L"Album destra", L"Album prawo", L"Albüm sağ", L"アルバム右", L"앨범 오른쪽" },
     { L"Ready", L"Готово", L"Готово", L"Bereit", L"तैयार", L"就绪", L"就緒", L"Listo", L"Prêt", L"Pronto", L"Pronto", L"Gotowe", L"Hazır", L"準備完了", L"준비됨" },
+    { L"Explorer closed twice right after this mod started, so the mod is staying off. To try again, turn it off and on in Windhawk. If it keeps happening, please report it on our Discord.", L"Провідник двічі закрився одразу після запуску цього мода, тому мод залишається вимкненим. Щоб спробувати ще раз, вимкніть і ввімкніть його у Windhawk. Якщо це повторюється, повідомте в нашому Discord.", L"Проводник дважды закрылся сразу после запуска этого мода, поэтому мод остаётся выключенным. Чтобы попробовать снова, выключите и включите его в Windhawk. Если это повторяется, сообщите в нашем Discord.", L"Der Explorer wurde zweimal direkt nach dem Start dieses Mods beendet, daher bleibt der Mod aus. Schalten Sie ihn in Windhawk aus und wieder ein, um es erneut zu versuchen. Wenn es weiter passiert, melden Sie es bitte in unserem Discord.", L"यह मॉड शुरू होते ही एक्सप्लोरर दो बार बंद हो गया, इसलिए मॉड बंद रहेगा। फिर से कोशिश करने के लिए इसे Windhawk में बंद करके चालू करें। अगर ऐसा होता रहे, तो कृपया हमारे Discord पर बताएं।", L"此模组启动后资源管理器连续两次立即关闭，因此模组将保持关闭。要重试，请在 Windhawk 中将其关闭再打开。如果问题持续出现，请在我们的 Discord 上报告。", L"此模組啟動後檔案總管連續兩次立即關閉，因此模組將保持關閉。若要重試，請在 Windhawk 中將其關閉再開啟。如果問題持續發生，請在我們的 Discord 上回報。", L"El Explorador se cerró dos veces justo después de iniciarse este mod, así que el mod seguirá desactivado. Para volver a intentarlo, desactívalo y actívalo en Windhawk. Si sigue ocurriendo, infórmanos en nuestro Discord.", L"L'Explorateur s'est fermé deux fois juste après le démarrage de ce mod, qui reste donc désactivé. Pour réessayer, désactivez-le puis réactivez-le dans Windhawk. Si cela continue, signalez-le sur notre Discord.", L"O Explorador fechou duas vezes logo após o início deste mod, então o mod ficará desativado. Para tentar de novo, desative-o e ative-o no Windhawk. Se continuar acontecendo, avise no nosso Discord.", L"Esplora risorse si è chiuso due volte subito dopo l'avvio di questa mod, quindi la mod resta disattivata. Per riprovare, disattivala e riattivala in Windhawk. Se continua a succedere, segnalalo sul nostro Discord.", L"Eksplorator dwa razy zamknął się zaraz po uruchomieniu tego moda, więc mod pozostanie wyłączony. Aby spróbować ponownie, wyłącz go i włącz w Windhawk. Jeśli to się powtarza, zgłoś to na naszym Discordzie.", L"Bu mod başladıktan hemen sonra Explorer iki kez kapandı, bu yüzden mod kapalı kalacak. Yeniden denemek için Windhawk'ta kapatıp açın. Sorun sürerse lütfen Discord'umuzda bildirin.", L"この MOD の開始直後にエクスプローラーが 2 回終了したため、MOD はオフのままになります。もう一度試すには、Windhawk で MOD をオフにしてからオンにしてください。繰り返し起きる場合は、Discord で報告してください。", L"이 모드가 시작된 직후 탐색기가 두 번 종료되어 모드를 꺼 둡니다. 다시 시도하려면 Windhawk에서 모드를 껐다가 켜세요. 계속 발생하면 Discord에 신고해 주세요." },
+    { L"The mod couldn't start: Windhawk doesn't have the files it needs for this version of Windows yet. Exit Windhawk from the tray, open it again and wait until \"Loading symbols\" is done.", L"Мод не вдалося запустити: у Windhawk ще немає файлів, потрібних для цієї версії Windows. Закрийте Windhawk із трея, відкрийте його знову й дочекайтеся завершення «Loading symbols».", L"Мод не удалось запустить: у Windhawk ещё нет файлов, нужных для этой версии Windows. Закройте Windhawk из трея, откройте его снова и дождитесь завершения «Loading symbols».", L"Der Mod konnte nicht starten: Windhawk hat die Dateien für diese Windows-Version noch nicht. Beenden Sie Windhawk über den Infobereich, öffnen Sie es erneut und warten Sie, bis „Loading symbols“ fertig ist.", L"मॉड शुरू नहीं हो सका: Windhawk के पास अभी Windows के इस संस्करण की ज़रूरी फ़ाइलें नहीं हैं। ट्रे से Windhawk बंद करें, उसे फिर से खोलें और \"Loading symbols\" पूरा होने तक रुकें।", L"模组无法启动：Windhawk 尚未获得此 Windows 版本所需的文件。请从托盘退出 Windhawk，重新打开并等待“Loading symbols”完成。", L"模組無法啟動：Windhawk 尚未取得此 Windows 版本所需的檔案。請從系統匣結束 Windhawk，重新開啟並等待「Loading symbols」完成。", L"El mod no pudo iniciarse: Windhawk aún no tiene los archivos necesarios para esta versión de Windows. Cierra Windhawk desde la bandeja, ábrelo de nuevo y espera a que termine \"Loading symbols\".", L"Le mod n'a pas pu démarrer : Windhawk n'a pas encore les fichiers nécessaires pour cette version de Windows. Quittez Windhawk depuis la zone de notification, rouvrez-le et attendez la fin de « Loading symbols ».", L"O mod não pôde iniciar: o Windhawk ainda não tem os arquivos necessários para esta versão do Windows. Feche o Windhawk pela bandeja, abra-o de novo e espere \"Loading symbols\" terminar.", L"La mod non è riuscita ad avviarsi: Windhawk non ha ancora i file necessari per questa versione di Windows. Chiudi Windhawk dall'area di notifica, riaprilo e attendi che \"Loading symbols\" sia terminato.", L"Nie udało się uruchomić moda: Windhawk nie ma jeszcze plików potrzebnych dla tej wersji Windows. Zamknij Windhawk z zasobnika, otwórz go ponownie i poczekaj, aż „Loading symbols” się zakończy.", L"Mod başlatılamadı: Windhawk'ta bu Windows sürümü için gereken dosyalar henüz yok. Windhawk'tan tepsiden çıkın, yeniden açın ve \"Loading symbols\" bitene kadar bekleyin.", L"MOD を開始できませんでした。このバージョンの Windows に必要なファイルが Windhawk にまだありません。トレイから Windhawk を終了し、もう一度開いて「Loading symbols」が終わるまでお待ちください。", L"모드를 시작할 수 없습니다. Windhawk에 이 Windows 버전에 필요한 파일이 아직 없습니다. 트레이에서 Windhawk를 종료하고 다시 연 다음 \"Loading symbols\"가 끝날 때까지 기다리세요." },
+    { L"The mod can't reach the taskbar on this version of Windows, so the player won't show. It needs an update. Your settings are kept.", L"Мод не може дістатися панелі завдань у цій версії Windows, тому плеєр не з'явиться. Мод потребує оновлення. Ваші налаштування збережено.", L"Мод не может получить доступ к панели задач в этой версии Windows, поэтому плеер не появится. Моду нужно обновление. Ваши настройки сохранены.", L"Der Mod erreicht die Taskleiste in dieser Windows-Version nicht, daher wird der Player nicht angezeigt. Er braucht ein Update. Ihre Einstellungen bleiben erhalten.", L"मॉड Windows के इस संस्करण में टास्कबार तक नहीं पहुँच पा रहा, इसलिए प्लेयर नहीं दिखेगा। मॉड को अपडेट की ज़रूरत है। आपकी सेटिंग्स सुरक्षित हैं।", L"模组无法在此 Windows 版本上访问任务栏，因此播放器不会显示。模组需要更新。你的设置会保留。", L"模組無法在此 Windows 版本上存取工作列，因此播放器不會顯示。模組需要更新。你的設定會保留。", L"El mod no puede acceder a la barra de tareas en esta versión de Windows, así que el reproductor no aparecerá. Necesita una actualización. Tu configuración se conserva.", L"Le mod n'arrive pas à accéder à la barre des tâches sur cette version de Windows, le lecteur ne s'affichera donc pas. Il a besoin d'une mise à jour. Vos paramètres sont conservés.", L"O mod não consegue acessar a barra de tarefas nesta versão do Windows, então o player não vai aparecer. Ele precisa de uma atualização. Suas configurações foram mantidas.", L"La mod non riesce ad accedere alla barra delle applicazioni in questa versione di Windows, quindi il lettore non verrà mostrato. Serve un aggiornamento. Le tue impostazioni restano salvate.", L"Mod nie może uzyskać dostępu do paska zadań w tej wersji Windows, więc odtwarzacz się nie pojawi. Mod wymaga aktualizacji. Twoje ustawienia zostały zachowane.", L"Mod bu Windows sürümünde görev çubuğuna erişemiyor, bu yüzden oynatıcı görünmeyecek. Modun güncellenmesi gerekiyor. Ayarlarınız korunuyor.", L"このバージョンの Windows では MOD がタスク バーにアクセスできないため、プレーヤーは表示されません。MOD の更新が必要です。設定は保持されます。", L"이 Windows 버전에서는 모드가 작업 표시줄에 접근할 수 없어 플레이어가 표시되지 않습니다. 모드 업데이트가 필요합니다. 설정은 유지됩니다." },
     { L"Taskbar Fluent Media Player is loaded.", L"Taskbar Fluent Media Player завантажено.", L"Taskbar Fluent Media Player загружен.", L"Taskbar Fluent Media Player ist geladen.", L"Taskbar Fluent Media Player लोड हो गया है।", L"Taskbar Fluent Media Player 已加载。", L"Taskbar Fluent Media Player 已載入。", L"Taskbar Fluent Media Player está cargado.", L"Taskbar Fluent Media Player est chargé.", L"O Taskbar Fluent Media Player foi carregado.", L"Taskbar Fluent Media Player è caricato.", L"Taskbar Fluent Media Player jest załadowany.", L"Taskbar Fluent Media Player yüklendi.", L"Taskbar Fluent Media Player を読み込みました。", L"Taskbar Fluent Media Player가 로드되었습니다." },
     { L"A small bubble over the player when the mod loads.", L"Невелика підказка над плеєром, коли мод завантажується.", L"Небольшая подсказка над плеером при загрузке мода.", L"Eine kleine Blase über dem Player, wenn der Mod lädt.", L"मॉड लोड होने पर प्लेयर के ऊपर एक छोटा बबल।", L"模组加载时在播放器上方显示一个小气泡。", L"模組載入時在播放器上方顯示一個小泡泡。", L"Una pequeña burbuja sobre el reproductor cuando se carga el mod.", L"Une petite bulle au-dessus du lecteur quand le mod se charge.", L"Uma pequena bolha sobre o player quando o mod carrega.", L"Un piccolo fumetto sopra il lettore quando la mod si carica.", L"Mały dymek nad odtwarzaczem po załadowaniu moda.", L"Mod yüklendiğinde oynatıcının üstünde küçük bir balon.", L"MOD の読み込み時にプレーヤーの上に小さな吹き出しを表示します。", L"모드가 로드되면 플레이어 위에 작은 말풍선이 표시됩니다." },
     { L"Notification sound", L"Звук сповіщення", L"Звук уведомления", L"Benachrichtigungston", L"सूचना ध्वनि", L"通知声音", L"通知音效", L"Sonido de notificación", L"Son de notification", L"Som de notificação", L"Suono di notifica", L"Dźwięk powiadomienia", L"Bildirim sesi", L"通知音", L"알림 소리" },
@@ -29572,31 +29787,14 @@ static void FlashButtonLabel(wuxc::Button const& b, const std::wstring& flash, c
 static constexpr size_t BUG_TEXT_MAX = 1500;
 static constexpr const wchar_t* BUG_REPORT_URL = L"https://discord.gg/vdSrFVMY6J";
 
-static std::wstring BugWindowsBuild() {
-    wchar_t build[32]{};
-    DWORD size = sizeof(build), ubr = 0, ubrSize = sizeof(ubr);
-    static const wchar_t* const KEY = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
-    if (RegGetValueW(HKEY_LOCAL_MACHINE, KEY, L"CurrentBuild", RRF_RT_REG_SZ, nullptr, build, &size) != ERROR_SUCCESS)
-        return L"?";
-    std::wstring out = build;
-    if (RegGetValueW(HKEY_LOCAL_MACHINE, KEY, L"UBR", RRF_RT_REG_DWORD, nullptr, &ubr, &ubrSize) == ERROR_SUCCESS)
-        out += L"." + std::to_wstring(ubr);
-    return out;
-}
-
 // The post, in Discord Markdown with the fields of the bug-reports template,
 // with the user's name taken out.
 static std::wstring BuildBugReportText(std::wstring text, bool withErrors, bool withSettings) {
-#ifdef WH_MOD_VERSION
-    const std::wstring version = WH_MOD_VERSION;
-#else
-    const std::wstring version = L"?";
-#endif
     if (text.size() > BUG_TEXT_MAX) {
         text.resize(BUG_TEXT_MAX);
         if (IS_HIGH_SURROGATE(text.back())) text.pop_back();
     }
-    std::wstring out = L"**Mod version:** " + version + L"\n**Windows version:** " + BugWindowsBuild() +
+    std::wstring out = L"**Mod version:** " + ModVersion() + L"\n**Windows version:** " + WindowsBuild() +
                        L"\n**What happened:** " + text + L"\n";
     if (withErrors) {
         std::wstring recent;
@@ -29605,6 +29803,7 @@ static std::wstring BuildBugReportText(std::wstring text, bool withErrors, bool 
             for (const auto& e : g_recentErrors) recent += e + L"\n";
         }
         out += L"**Errors the mod caught:**\n```\n" + (recent.empty() ? L"none\n" : recent) + L"```\n";
+        out += L"**Taskbar parts not found:** " + MissingWinParts(g_taskbarWnd) + L"\n";
     }
     if (withSettings)
         out += L"**Settings:**\n```yaml\n" + BuildSettingsExportYaml() + L"\n```\n";
@@ -32036,7 +32235,7 @@ static void TakeLpSnapOnThread(void* param) {
         auto trayFrame = FindTrayFrameGrid(root);
         if (trayFrame) { double x, w; if (rectOf(trayFrame, x, w)) { trayX = x; trayR = x + w; } }
 
-        auto repeater = FindChildByName(rootGrid, L"TaskbarFrameRepeater");
+        auto repeater = FindWinPart(rootGrid, WinPart::ButtonList);
         bool hiddenWidgetsShell = false;
         if (repeater) {
             const int n = VisualTreeHelper::GetChildrenCount(repeater);
@@ -32048,7 +32247,7 @@ static void TakeLpSnapOnThread(void* param) {
                 if (ours(name)) continue;
                 if (!rectOf(c, x, w)) {
                     // The Widgets button we hide is still there, just zero wide.
-                    if (name == L"AugmentedEntryPointButton" && g_settings.hideNativeWidgetsButton) {
+                    if (HasNameOf(name, WinPart::Widgets) && g_settings.hideNativeWidgetsButton) {
                         try {
                             const double hx = c.TransformToVisual(root).TransformPoint({ 0, 0 }).X;
                             if (hx >= 0 && hx < W) {
@@ -32062,18 +32261,16 @@ static void TakeLpSnapOnThread(void* param) {
                     continue;
                 }
                 const std::wstring cls = winrt::get_class_name(c).c_str();
-                std::wstring id;
-                try { id = winrt::Windows::UI::Xaml::Automation::AutomationProperties::GetAutomationId(c).c_str(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+                const std::wstring id = AutomationIdOf(c);
                 int kind = LpOtherButton;
                 // By ID first: Task View shares Start's class and can share its name.
-                bool start = id == L"StartButton";
-                if (id.empty()) for (auto* s : START_BUTTON_NAMES) start = start || name == s;
-                if (id == L"TaskViewButton") kind = LpTaskView;
+                const bool start = id.empty() ? HasNameOf(name, WinPart::Start) : id == NamesOf(WinPart::Start).id;
+                if (id == NamesOf(WinPart::TaskView).id) kind = LpTaskView;
                 else if (start) kind = LpStart;
                 else if (IsTrayExtensionElement(c)) continue;   // the tray (26300), drawn as the tray
-                else if (cls == L"Taskbar.TaskbarExtensionElement" || cls.find(L"Search") != std::wstring::npos) kind = w > H * 2.2 ? LpSearchBox : LpSearchIcon;
-                else if (cls == L"Taskbar.AugmentedEntryPointButton" || name == L"AugmentedEntryPointButton") kind = LpWidgets;
-                else if (cls == L"Taskbar.TaskListButton") kind = LpApp;
+                else if (IsSearchClass(cls)) kind = w > H * 2.2 ? LpSearchBox : LpSearchIcon;
+                else if (HasClassOf(cls, WinPart::Widgets) || HasNameOf(name, WinPart::Widgets)) kind = LpWidgets;
+                else if (HasClassOf(cls, WinPart::AppButton)) kind = LpApp;
                 if (LpKindHiddenByMod(kind)) continue;
                 snap->items.push_back({ kind, x, w });
             }
@@ -32111,16 +32308,16 @@ static void TakeLpSnapOnThread(void* param) {
         slot(PlayerPosition::TaskbarRightEdge, trayX - 6, true);
 
         if (auto tray = trayFrame ? trayFrame.try_as<Panel>() : nullptr) {
-            struct Named { const wchar_t* name; int kind; };
-            static const Named named[] = {
-                { L"NotifyIconStack", LpChevron }, { L"NotificationAreaIcons", LpTrayIcons },
-                { L"NonActivatableStack", LpLanguage }, { L"ControlCenterButton", LpOmni },
-                { L"NotificationCenterButton", LpClock }, { L"ClockButton", LpClock },
-                { L"ShowDesktopStack", LpShowDesktop },
+            static constexpr std::pair<WinPart, int> trayParts[] = {
+                { WinPart::HiddenIcons, LpChevron }, { WinPart::TrayIcons, LpTrayIcons },
+                { WinPart::Language, LpLanguage }, { WinPart::QuickSettings, LpOmni },
+                { WinPart::Clock, LpClock }, { WinPart::ShowDesktop, LpShowDesktop },
             };
             std::vector<std::pair<FrameworkElement, int>> known;
-            for (auto& nm : named)
-                if (auto d = TrayDirectChild(tray, FindChildByName(tray, nm.name))) known.push_back({ d, nm.kind });
+            for (auto [part, kind] : trayParts)
+                ForEachWinPart(tray, part, [&, kind = kind](FrameworkElement const& found) {
+                    if (auto d = TrayDirectChild(tray, found)) known.push_back({ d, kind });
+                });
             double clockX = -1, clockR = -1, sdX = -1, sdR = -1;
             for (auto const& ch : tray.Children()) {
                 auto c = ch.try_as<FrameworkElement>();
@@ -32154,7 +32351,7 @@ static void TakeLpSnapOnThread(void* param) {
                                       PlayerPosition::TrayHiddenIconsLeft, PlayerPosition::TrayHiddenIconsRight,
                                       PlayerPosition::TrayIconsLeft, PlayerPosition::TrayIconsRight }) {
                 const TrayAnchor a = TrayAnchorOf(p);
-                auto el = TrayDirectChild(tray, FindChildByName(tray, a.name));
+                auto el = TrayDirectChild(tray, FindWinPart(tray, *a.part));
                 double x, w;
                 if (el && rectOf(el, x, w)) {
                     slot(p, a.after ? x + w + 3 : x - 3);
@@ -35509,11 +35706,7 @@ static DWORD WINAPI ThreadProc(void*) {
     HMONITOR mon = MonitorFromPoint(pt, MONITOR_DEFAULTTOPRIMARY);
     MONITORINFO mi{ sizeof(mi) }; GetMonitorInfo(mon, &mi);
 
-#ifdef WH_MOD_VERSION
-    const std::wstring windowTitle = std::wstring(L"Taskbar Fluent Media Player ") + WH_MOD_VERSION;
-#else
-    const std::wstring windowTitle = L"Taskbar Fluent Media Player";
-#endif
+    const std::wstring windowTitle = L"Taskbar Fluent Media Player " + ModVersion();
     s_hostWnd = CreateWindowExW(WS_EX_APPWINDOW, s_windowClass, windowTitle.c_str(),
                              WS_OVERLAPPEDWINDOW, mi.rcWork.left, mi.rcWork.top, 100, 100,
                              nullptr, nullptr, s_classModule, nullptr);
@@ -35700,12 +35893,14 @@ BOOL Wh_ModInit() {
     LoadSettings();
 
     Wh_Log(L"Wh_ModInit: Calling HookTaskbarDllSymbols");
+    if (StayOffAfterCrashes()) return FALSE;
     if (!HookTaskbarDllSymbols()) {
         // Usually Windhawk's symbol download for a new taskbar.dll failed. It
         // remembers that until Windhawk restarts, so say so where users look.
         Wh_Log(L"Wh_ModInit: HookTaskbarDllSymbols failed");
         Wh_Log(L"Wh_ModInit: taskbar.dll symbols didn't load, the mod can't start. "
                    L"Usually Windhawk's symbol download failed: exit Windhawk from the tray, reopen it, and let \"Loading symbols\" finish.");
+        ShowNoticeOnce(L"NoticeSymbols", Loc(L"The mod couldn't start: Windhawk doesn't have the files it needs for this version of Windows yet. Exit Windhawk from the tray, open it again and wait until \"Loading symbols\" is done."));
         return FALSE;
     }
     if (HMODULE taskbarView = FindTaskbarViewModule()) {
@@ -35753,8 +35948,6 @@ void Wh_ModAfterInit() {
 
         RunFromWindowThread(hWnd, [](void*) {
             Wh_Log(L"Wh_ModAfterInit: Inside window thread callback");
-            g_cachedAlbumTitle.clear();
-            g_cachedAlbumArtist.clear();
             g_cachedThumbnailBytes.clear();
             g_cachedPaletteHash = 0;
             g_cachedAppIconSize = -1;
@@ -35977,8 +36170,6 @@ void Wh_ModSettingsChanged() {
         StopVizTimer();
         StopVizCaptureThread();
         try { LoadSettings(); } catch (...) { Wh_Log(L"Wh_ModSettingsChanged: LoadSettings threw"); }
-        g_cachedAlbumTitle.clear();
-        g_cachedAlbumArtist.clear();
         g_cachedThumbnailBytes.clear();
         g_cachedPaletteHash = 0;
         g_blurBgCache.Invalidate();

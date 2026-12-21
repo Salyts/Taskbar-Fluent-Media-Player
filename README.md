@@ -195,6 +195,8 @@ Updating from an older version? Your settings are copied over the first time it 
 <details>
 <summary><b>The player doesn't show up</b></summary>
 
+If a message said the mod is staying off, or can't start or reach the taskbar, follow what it says: that's usually a Windows update the mod or Windhawk has to catch up with.
+
 It shows what Windows' media controls show, so play something in an app that appears there. Also check that the mod is turned on in Windhawk and that the app isn't in "Ignored processes", and that "Only show these apps" is empty or has it.
 
 </details>

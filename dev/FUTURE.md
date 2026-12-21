@@ -51,7 +51,8 @@ Windhawk 2.0 is in alpha (alpha 6 as of Sept 21). Things in it that matter to th
 
 ## 1.7.1
 
-On the `1.7.1` branch, not sent to Windhawk yet (see windhawk-pr.md):
+Released 2026-12-07 on Windhawk (tag `1.7.1`). The `1.7.1` branch has moved on since and still
+says 1.7.1: Windhawk only offers an update when the version changes, so raise it before sending.
 
 - **Lyrics:** shipped, from lrclib.net, off by default (the changelog notes the permission from Windhawk's owner: have it at hand for the pull request).
 - **Color picker, corner radius in %, per-monitor positions, context menu items:** done.
@@ -61,8 +62,8 @@ On the `1.7.1` branch, not sent to Windhawk yet (see windhawk-pr.md):
   the player's spot when nothing plays, and "Show Widgets when nothing plays"
   does it with Windows' own button. Still open: the date/time, the last song
   dimmed, or just the reserved width, so the taskbar icons don't move at all.
-- **Weather:** done without going online. The weather part reads Windows'
-  Widgets button (it keeps the last reading while the button shows news).
+- **Weather:** the weather part reads Windows' Widgets button (it keeps the last
+  reading while the button shows news), or asks Open-Meteo for a typed place.
 - **The Windhawk review's functionality notes:** all fixed (Widgets hiding and
   its hooks, `AttachToSession` locking, the icon-refresh flag, the mini player
   session/drag/monitor bugs, `monitor: -1`, per-part sidebar mode, the 2.5 s
@@ -73,6 +74,21 @@ On the `1.7.1` branch, not sent to Windhawk yet (see windhawk-pr.md):
 
 Before it goes to Windhawk: run the compatibility checklist below, with the
 weather part, hidden Windows buttons and a vertical taskbar added to it.
+
+## When Windows changes
+
+What keeps a Windows update from taking Explorer down, and where to fix things:
+
+- **A taskbar part was renamed:** add the new name to its row in `WIN_PARTS`. Every
+  lookup goes through that table (`FindWinPart`, `IsWinPart`, `HasNameOf`). A bug
+  report's "Taskbar parts not found" line says which row.
+- **The taskbar can't be reached:** `GetTaskbarXamlRoot`. `TaskbarElementOffset` reads
+  where the element is from `TaskbarHost::FrameHeight`; `LooksLikeComObject` checks it
+  before it's used. No catch stops a crash from a wrong pointer, so check first.
+- **Private functions:** `HookTaskbarDllSymbols`. The two for other monitors are optional.
+- **Crash-loop guard:** `StayOffAfterCrashes` and `NextStart`. Two Explorers in a row gone
+  within 30 s of the mod's start keep it off. Turning the mod off and on resets it, and so
+  does a new version of the mod or Windows.
 
 ## Next
 
@@ -136,6 +152,9 @@ The number defaults have to move into the code first (see "Improve now").
 
 ## Compatibility checklist before a release
 
+- On the newest Windows Insider build: the player shows, and a bug report says "Taskbar parts not found: none".
+- Second monitor: the player and a part on it.
+- Skip through ten songs quickly, and play an album: every cover shows, none blinks.
 - Update over 1.7.0 with "Open Windhawk" switched off: it stays off.
 - Turn the mod off with the mini player open and its bars moving: no crash.
 - Album art, skip, repeat and shuffle with a browser and Spotify.

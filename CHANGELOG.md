@@ -155,8 +155,19 @@
 - While paused, the progress bar asks for the position every 3 seconds instead of every second.
 - Album colors and the blurred background decode a smaller copy of the cover.
 
+### When Windows changes
+
+- **No more crash loops.** If Explorer closes within 30 seconds of the mod starting, twice in a row, the mod stays off and says so. Turn it off and on in Windhawk to try again; an update of the mod or of Windows tries again by itself.
+- **It says why it isn't there.** When Windhawk doesn't have the files for a new Windows version yet, or the mod can't reach the taskbar on it, a message says what to do, once per version, in your language. Before, only the log said so.
+- The mod checks that what it finds in the taskbar's memory is what it expects before using it. A Windows update that moved it could crash Explorer.
+- A Windows update that only changes the taskbars on other monitors no longer stops the mod on the main one.
+- "Report a bug" lists the taskbar parts that weren't found (with "Include recent errors" ticked), so a Windows change is quicker to fix.
+
 ### Fixes
 
+- **Missing album covers.** When a song's details came before its cover, or the cover couldn't be read, it often stayed missing until the next song. The mod now looks again, up to four times in 23 seconds, and keeps the last cover for the first moments instead of flashing the empty one.
+- The cover no longer blinks between songs with the same cover, like the songs of an album.
+- "Made covers for browsers" works in Firefox too.
 - Lyrics follow the song with the progress bar, the time and the mini player off: a skip or a repeat was only noticed with one of them on. The visualizer's song progress colors too.
 - A song on repeat starts over in the progress bar and the time as well, like in the mini player.
 - Lyrics that couldn't be looked up (offline, or just out of sleep) are tried again, up to three times, instead of staying empty for the whole song.
