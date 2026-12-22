@@ -2872,6 +2872,7 @@ namespace UI {
     static void ShowMiniPlayerFlyout(FrameworkElement const& target);  // mini player popup (Salyts 1.6.0)
     static void CloseMiniPlayerBeforeRebuild();
     static void ReopenMiniPlayer();
+    static HWND MiniPlayerWnd();
     static void RefreshPlayerContents();
     static void UpdateVisibility();
     static bool PlayerHasInlineContent();
@@ -13638,6 +13639,7 @@ static uint64_t g_miniPlayerBgKey = 0;  // track + palette the background was bu
 [[clang::no_destroy]] static StackPanel      g_miniPlayerSessionListRef{nullptr};
 [[clang::no_destroy]] static Border          g_miniPlayerSessionListSepRef{nullptr};
 [[clang::no_destroy]] static ScrollViewer    g_miniPlayerSessionScrollRef{nullptr};
+[[clang::no_destroy]] static Button          g_miniPlayerSessionsBtnRef{nullptr};   // the icon that shows and hides them
 // Seek bar refs (Salyts 1.6.1).
 [[clang::no_destroy]] static Controls::Slider g_miniPlayerSeekRef{nullptr};
 [[clang::no_destroy]] static TextBlock        g_miniPlayerElapsedRef{nullptr};
@@ -14262,6 +14264,15 @@ static void RefreshMiniPlayerBackground(const std::vector<BYTE>& thumbBytes, uin
     ApplyMiniPlayerBackground(g_miniPlayerContentBgRef, IsSystemLightTheme(), thumbBytes, thumbHash);
 }
 
+// The session list's icon: dim while the list is off, like shuffle.
+static void PaintMiniSessionsButton() {
+    if (!g_miniPlayerSessionsBtnRef) return;
+    const bool on = !g_settings.hideMediaSessionsList;
+    if (auto t = g_miniPlayerSessionsBtnRef.Content().try_as<TextBlock>()) t.Opacity(on ? 1.0 : 0.5);
+    ToolTipService::SetToolTip(g_miniPlayerSessionsBtnRef,
+        winrt::box_value(winrt::hstring(Loc(on ? L"Hide media sessions list" : L"Show media sessions list"))));
+}
+
 static void RefreshMiniPlayerFlyoutUI() {
     if (!g_miniPlayerFlyoutOpen) return;
     RecolorMiniSeekBar(false);  // a new album brings new colors
@@ -14389,16 +14400,14 @@ static void RefreshMiniPlayerFlyoutUI() {
                 infos = g_miniSessionInfos;
             }
 
-            bool noMusic = (!hasMedia || title.empty()) && infos.empty();
-            bool hasOtherSessions = !infos.empty();
+            const auto listVisibility = infos.empty() || g_settings.hideMediaSessionsList ? Visibility::Collapsed : Visibility::Visible;
+            PaintMiniSessionsButton();
             if (g_miniPlayerSessionListSepRef) {
-                g_miniPlayerSessionListSepRef.Visibility(
-                    (noMusic || !hasOtherSessions || g_settings.hideMediaSessionsList) ? Visibility::Collapsed : Visibility::Visible);
+                g_miniPlayerSessionListSepRef.Visibility(listVisibility);
             }
 
             if (g_miniPlayerSessionListRef) {
                 auto sessionList = g_miniPlayerSessionListRef;
-                Visibility listVisibility = (noMusic || !hasOtherSessions) ? Visibility::Collapsed : Visibility::Visible;
                 // Toggle the ScrollViewer wrapper if available, otherwise the StackPanel itself.
                 if (g_miniPlayerSessionScrollRef) {
                     g_miniPlayerSessionScrollRef.Visibility(listVisibility);
@@ -14873,53 +14882,111 @@ static Button BuildSessionRowButton(const MiniSessionInfo& info, bool isCurrent,
     return rowBtn;
 }
 
+// Fills the mini player's list of media sessions. All apps are asked at once
+// and the names go up before the covers: asked one after another, an app that
+// didn't answer (10 s) or a slow cover kept the whole list away.
 static void FetchMiniSessionInfosAsync(HWND taskbarWnd) {
-    SpawnTrackedWorker([taskbarWnd]() {
+    static std::atomic<unsigned> s_asked{0};
+    const unsigned mine = ++s_asked;
+    SpawnTrackedWorker([taskbarWnd, mine]() {
         winrt::init_apartment(winrt::apartment_type::multi_threaded);
-        std::vector<MiniSessionInfo> infos;
+        struct Asked {
+            MiniSessionInfo info;
+            winrt::Windows::Foundation::IAsyncOperation<GlobalSystemMediaTransportControlsSessionMediaProperties> op{ nullptr };
+            winrt::Windows::Storage::Streams::IRandomAccessStreamReference cover{ nullptr };
+            bool coverKnown = false;
+        };
+        std::vector<Asked> apps;
+        MiniSessionInfo playing;   // what the player shows: in the list even if its app doesn't answer now
+        {
+            std::lock_guard<std::mutex> lk(g_mediaMtx);
+            if (g_media.hasMedia) playing = { g_media.appUserModelId, g_media.title, g_media.artist, g_media.thumbnailBytes };
+        }
         GlobalSystemMediaTransportControlsSessionManager mgr{nullptr};
         {
             std::lock_guard<std::mutex> lk(g_sessionMtx);
             mgr = g_sessionMgr;
         }
-        if (!mgr) { winrt::uninit_apartment(); return; }
-        {
-            try {
-                auto sessions = mgr.GetSessions();
-                for (auto const& s : sessions) {
-                    try {
-                        std::wstring sid = std::wstring(s.SourceAppUserModelId());
-                        if (IsIgnoredMediaApp(sid)) continue;
-                        MiniSessionInfo info;
-                        info.id = sid;
-                        try {
-                            auto props = AwaitOrCancel(s.TryGetMediaPropertiesAsync());
-                            if (props) {
-                                info.title  = std::wstring(props.Title());
-                                info.artist = std::wstring(props.Artist());
-                                if (auto thumbRef = props.Thumbnail()) {
-                                    info.thumbBytes = ReadThumbnailBytes(thumbRef, L"session list");
-                                }
-                            }
-                        } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                        if (info.title.empty() && info.artist.empty()) continue;
-                        infos.push_back(std::move(info));
-                    } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                }
-            } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        try {
+            if (mgr) for (auto const& s : mgr.GetSessions()) {
+                try {
+                    Asked app;
+                    app.info.id = std::wstring(s.SourceAppUserModelId());
+                    if (IsIgnoredMediaApp(app.info.id)) continue;
+                    try { app.op = s.TryGetMediaPropertiesAsync(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+                    apps.push_back(std::move(app));
+                } catch (...) { LOG_IGNORED_EXCEPTION(); }
+            }
+        } catch (...) {
+            LOG_IGNORED_EXCEPTION();
+            if (apps.empty() && !playing.id.empty()) apps.push_back({ playing });
         }
-        {
-            std::lock_guard<std::mutex> lk(g_miniSessionMtx);
-            g_miniSessionInfos = std::move(infos);
-        }
-        winrt::uninit_apartment();
 
-        if (taskbarWnd) {
-            RunFromWindowThread(taskbarWnd, [](void*) {
-                if (!g_miniPlayerFlyoutOpen) return;
-                RefreshMiniPlayerFlyoutUI();
+        // Takes the answers that are in. True while some app still owes one.
+        auto takeAnswers = [&]() {
+            bool waiting = false;
+            for (auto& app : apps) {
+                if (!app.op) continue;
+                if (app.op.Status() == winrt::Windows::Foundation::AsyncStatus::Started) { waiting = true; continue; }
+                try {
+                    if (auto props = app.op.GetResults()) {
+                        app.info.title  = std::wstring(props.Title());
+                        app.info.artist = std::wstring(props.Artist());
+                        app.cover = props.Thumbnail();
+                        app.coverKnown = !app.cover;
+                    }
+                } catch (...) { LOG_IGNORED_EXCEPTION(); }
+                app.op = nullptr;
+            }
+            return waiting;
+        };
+        auto readCovers = [&]() {
+            bool any = false;
+            for (auto& app : apps) {
+                if (!app.cover) continue;
+                app.info.thumbBytes = ReadThumbnailBytes(app.cover, L"session list");
+                app.cover = nullptr;
+                app.coverKnown = any = true;
+            }
+            return any;
+        };
+        auto show = [&]() {
+            std::vector<MiniSessionInfo> infos;
+            {
+                std::lock_guard<std::mutex> lk(g_miniSessionMtx);
+                static unsigned s_shown = 0;
+                if (mine < s_shown) return;   // a later look is already up
+                s_shown = mine;
+                for (const auto& app : apps) {
+                    MiniSessionInfo info = app.info;
+                    if (info.title.empty() && info.artist.empty() && info.id == playing.id) info = playing;
+                    if (info.title.empty() && info.artist.empty()) continue;
+                    if (!app.coverKnown && info.thumbBytes.empty())   // the last cover until this one is read
+                        for (const auto& old : g_miniSessionInfos) if (old.id == info.id) info.thumbBytes = old.thumbBytes;
+                    infos.push_back(std::move(info));
+                }
+                g_miniSessionInfos = std::move(infos);
+            }
+            if (taskbarWnd) RunFromWindowThread(taskbarWnd, [](void*) {
+                if (g_miniPlayerFlyoutOpen) RefreshMiniPlayerFlyoutUI();
             }, nullptr);
+        };
+
+        const ULONGLONG start = GetTickCount64();
+        bool waiting = takeAnswers();
+        while (waiting && !g_unloading && GetTickCount64() - start < 300) { Sleep(5); waiting = takeAnswers(); }
+        show();
+        if (readCovers()) show();
+        // The slow ones join when they answer, unless a later look has taken over.
+        while (waiting && !g_unloading && mine == s_asked && GetTickCount64() - start < 10000) {
+            Sleep(20);
+            waiting = takeAnswers();
+            if (readCovers()) show();
         }
+        for (auto& app : apps) if (app.op) try { app.op.Cancel(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        apps.clear();
+        mgr = nullptr;
+        winrt::uninit_apartment();
     });
 }
 
@@ -15066,15 +15133,15 @@ static Grid BuildMiniPlayerIconTray(bool isLight, bool hasMedia, bool besideSong
     // Opens and closes the list of what else is playing: "Show media sessions
     // list", without going to Settings for it.
     {
-        const bool on = !g_settings.hideMediaSessionsList;
-        auto listBtn = MakeMiniPlayerTrayIcon(isLight, L"FluentMediaMiniPlayerSessionsButton", L"\uE8FD",
-                                              Loc(on ? L"Hide media sessions list" : L"Show media sessions list"), []() {
+        auto listBtn = MakeMiniPlayerTrayIcon(isLight, L"FluentMediaMiniPlayerSessionsButton", L"\uE8FD", L"", []() {
             const bool hide = !g_settings.hideMediaSessionsList;
             g_settings.hideMediaSessionsList = hide;
             SaveSingleSetting(L"PlayerMenuSettings.hideMediaSessionsList", hide ? L"1" : L"0");
-            ReopenMiniPlayer();
+            if (!hide) FetchMiniSessionInfosAsync(MiniPlayerWnd());
+            RefreshMiniPlayerFlyoutUI();
         });
-        if (auto t = listBtn.Content().try_as<TextBlock>()) t.Opacity(on ? 1.0 : 0.5);
+        g_miniPlayerSessionsBtnRef = listBtn;
+        PaintMiniSessionsButton();
         row.Children().InsertAt(1, listBtn);
     }
 
@@ -16482,7 +16549,7 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         content.Children().Append(sep);
     }
 
-    if (!g_settings.hideMediaSessionsList) {
+    {   // built with the list off too: RefreshMiniPlayerFlyoutUI shows it when it's turned on
         StackPanel sessionList;
         sessionList.Name(L"FluentMediaMiniPlayerSessionList");
         sessionList.Orientation(Orientation::Vertical);
@@ -16507,9 +16574,6 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         g_miniPlayerSessionScrollRef = sv;
         sessionsEl = wrapDebugBorder(sv, {0xFF, 0xFF, 0x00, 0xFF});
         content.Children().Append(sessionsEl);
-    } else {
-        g_miniPlayerSessionListRef   = nullptr;
-        g_miniPlayerSessionScrollRef = nullptr;
     }
 
     const bool showIconTray = !g_settings.hideMiniPlayerIconTray && !bar && !card && !poster;   // these have the icons inside
@@ -17240,6 +17304,7 @@ static void ShowMiniPlayerFlyout(FrameworkElement const& target) {
             g_miniPlayerSessionListRef = nullptr;
             g_miniPlayerSessionScrollRef = nullptr;
             g_miniPlayerSessionListSepRef = nullptr;
+            g_miniPlayerSessionsBtnRef = nullptr;
             g_miniPlayerSeekRef = nullptr;
             ResetMiniSeekPaint();
             g_miniPlayerElapsedRef = nullptr;
@@ -17318,6 +17383,13 @@ static void ShowMiniPlayerFlyout(FrameworkElement const& target) {
 // (the lyrics button). It waits for the close to finish first.
 static void ReopenMiniPlayer() {
     auto target = g_miniPlayerOpenedFrom.get();
+    if (!target || !target.IsLoaded()) {   // rebuilt since, by a settings change: what's on this taskbar now
+        target = nullptr;
+        const HWND wnd = MiniPlayerWnd();
+        if (g_playerGrid && g_playerInjectedOnWnd == wnd) target = g_playerGrid;
+        for (DetachedWidgetState* d : DETACHED_PARTS)
+            if (!target && d->grid && d->injectedOnWnd == wnd) target = d->grid;
+    }
     if (!g_miniPlayerFlyoutOpen || !g_miniPlayerFlyout || !target) return;
     g_miniPlayerExplicitCloseRequested.store(true);
     g_miniPlayerFlyout.Hide();
@@ -25014,6 +25086,8 @@ static void ApplySettings() {
         try { EnsureWidgetsHideStateApplied(); } catch (...) { Wh_Log(L"ApplySettings: Exception in EnsureWidgetsHideStateApplied"); }
         // The text may have moved to another taskbar's thread.
         if (g_settings.enableTitleScrolling || g_settings.enableArtistScrolling) StartScrollTimer();
+        // Opened from a part on its own, the mini player stays open through this.
+        if (g_miniPlayerFlyoutOpen) DispatchMediaUpdate();
     }
     Wh_Log(L"ApplySettings: Finished, g_playerGrid exists = %d", g_playerGrid ? 1 : 0);
 }
@@ -36626,6 +36700,7 @@ void Wh_ModUninit() {
             g_miniPlayerSessionListRef    = nullptr;
             g_miniPlayerSessionScrollRef  = nullptr;
             g_miniPlayerSessionListSepRef = nullptr;
+            g_miniPlayerSessionsBtnRef = nullptr;
             g_miniPlayerSeekRef           = nullptr;
             ResetMiniSeekPaint();
             g_miniPlayerElapsedRef        = nullptr;
