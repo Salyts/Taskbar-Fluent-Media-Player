@@ -10,7 +10,18 @@
   - **Volume:** scroll over it to change it, middle-click to mute. A click lists the output devices, goes to the next one, or mutes.
   - **Time and text:** a timer, the week number, another city's time, the first two lines of a text file, or your own words. A click starts the timer, opens the calendar, or opens a program or link.
 - **Your own text in each.** Words between % signs become live values and | starts a second line: `CPU %cpu%|RAM %ram%`. Every word works in all four, and so do your own formats, like `%date:ddd d MMM%`.
+- **More words.**
+  - Graphics card: `%gputemp%` (`%gputemp:f%` for Fahrenheit), `%vram%`, `%vramused%`, `%vramtotal%`.
+  - Memory: `%ramused%`, `%ramtotal%`. Disk: `%disk%`, `%diskread%`, `%diskwrite%`.
+  - Network: `%net%` is down and up together, and `%down:mbit%` shows megabits.
+  - Battery: `%batterytime%` is the time left, `%watts%` the power going in or out.
+  - The song: `%title%`, `%artist%`, `%album%`. The date: `%dayofyear%`.
+  - Another city in your own format: `%zone:Tokyo:ddd HH:mm%`. Dates and times can be mixed in one format.
 - They read their values away from the taskbar's own thread, not at all with the screen off or while hidden for a fullscreen app, and four times less often on battery saver.
+
+### Clock
+
+- **Your own formats.** Time format and Date format on the Clock card, like `HH:mm:ss` or `ddd d MMM`. With seconds in it, the clock ticks every second. Empty keeps Windows' own format.
 
 ### Settings window
 

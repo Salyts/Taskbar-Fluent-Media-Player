@@ -1237,6 +1237,14 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       #! $showIf: {clockWidgetEnabled: true, clockWidgetShow: [both, date]}
       $name: Show the year
       $description: 26/11/2026 instead of 26/11.
+    - clockWidgetTimeFormat: ""
+      #! $showIf: {clockWidgetEnabled: true, clockWidgetShow: [both, time]}
+      $name: Time format
+      $description: "Empty is Windows' own. HH:mm:ss has seconds, and h:mm tt is a 12-hour clock."
+    - clockWidgetDateFormat: ""
+      #! $showIf: {clockWidgetEnabled: true, clockWidgetShow: [both, date]}
+      $name: Date format
+      $description: "Empty is Windows' own. ddd d MMM is a short weekday, the day and the month."
     - clockWidgetAlign: "right"
       #! $showIf: {clockWidgetEnabled: true}
       $name: Text alignment
@@ -1542,7 +1550,7 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
     - statsWidgetFormat: "CPU %cpu%|RAM %ram%"
       #! $showIf: {statsWidgetEnabled: true}
       $name: PC stats text
-      $description: "Words in % become live values and | starts a second line. The words: %cpu% %ram% %gpu% %down% %up% %battery% %bluetooth% %volume% %device% %time% %date% %week% %timer% %file%, %zone:Tokyo% for the time there, and your own formats like %time:HH:mm:ss% or %date:ddd d MMM%."
+      $description: "Words in % become live values and | starts a second line. The words: %cpu% %ram% %ramused% %ramtotal% %gpu% %gputemp% %vram% %vramused% %vramtotal% %down% %up% %net% %disk% %diskread% %diskwrite% %battery% %batterytime% %watts% %bluetooth% %volume% %device% %title% %artist% %album% %time% %date% %week% %dayofyear% %timer% %file%, %zone:Tokyo% for the time there, and your own formats like %time:HH:mm:ss%, %date:ddd d MMM% or %zone:Tokyo:ddd HH:mm%. %down:mbit% (up, net) is in megabits, %gputemp:f% in Fahrenheit."
     - statsWidgetInterval: 2
       #! $showIf: {statsWidgetEnabled: true}
       $name: Refresh every (seconds, 1-60)
@@ -4282,6 +4290,8 @@ struct ModSettings {
     bool         clockWidgetReplacesPlayer = false;
     int          clockWidgetShow      = 0;   // 0 time and date, 1 time, 2 date
     bool         clockWidgetShowYear  = false;
+    std::wstring clockWidgetTimeFormat;      // empty: Windows' own
+    std::wstring clockWidgetDateFormat;
     std::wstring clockWidgetTimeColor = L"0 0 0$255 255 255";
     int          clockWidgetTimeColorOpacity = 100;
     std::wstring clockWidgetDateColor = L"0 0 0$255 255 255";
@@ -4642,6 +4652,8 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"MainSettings.ClockWidgetSetting.clockWidgetReplacesPlayer", &ModSettings::clockWidgetReplacesPlayer),
     SStr(L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both"),
     SBool(L"MainSettings.ClockWidgetSetting.clockWidgetShowYear", &ModSettings::clockWidgetShowYear),
+    SStrRaw(L"MainSettings.ClockWidgetSetting.clockWidgetTimeFormat", &ModSettings::clockWidgetTimeFormat),
+    SStrRaw(L"MainSettings.ClockWidgetSetting.clockWidgetDateFormat", &ModSettings::clockWidgetDateFormat),
     SStr(L"MainSettings.ClockWidgetSetting.clockWidgetTimeColor", L"0 0 0$255 255 255", &ModSettings::clockWidgetTimeColor),
     SInt(L"MainSettings.ClockWidgetSetting.clockWidgetTimeColorOpacity", 0, 100, &ModSettings::clockWidgetTimeColorOpacity),
     SStr(L"MainSettings.ClockWidgetSetting.clockWidgetDateColor", L"0 0 0$255 255 255", &ModSettings::clockWidgetDateColor),
@@ -23825,7 +23837,7 @@ static FrameworkElement BuildWeatherContainer() {
 
 
 // ---- Clock: the time over the date, in Windows' own formats, as a part of
-// its own. The timer repaints it when the minute changes.
+// its own. The timer repaints it when the minute changes, or the second if shown.
 static std::wstring ClockDateWithoutYear(const std::wstring& t);
 static std::wstring ClockWidgetText(bool time, bool withYear) {
     SYSTEMTIME st{};
@@ -23838,6 +23850,40 @@ static std::wstring ClockWidgetText(bool time, bool withYear) {
     return time || withYear ? s : ClockDateWithoutYear(s);
 }
 
+// A moment written by a picture like "ddd d MMM HH:mm". Windows formats dates and
+// times with a function each, so each stretch of the picture goes to its own.
+static std::optional<std::wstring> FormatMoment(const std::wstring& picture, const SYSTEMTIME& st) {
+    std::wstring out;
+    for (size_t at = 0; at < picture.size();) {
+        enum { NEITHER, TIME, DATE } kind = NEITHER;
+        size_t end = at;
+        for (bool quoted = false; end < picture.size(); end++) {
+            const wchar_t ch = picture[end];
+            if (ch == L'\'') quoted = !quoted;
+            const auto k = quoted ? NEITHER : wcschr(L"hHmst", ch) ? TIME : wcschr(L"dMyg", ch) ? DATE : NEITHER;
+            if (k == NEITHER) continue;
+            if (kind != NEITHER && k != kind) break;
+            kind = k;
+        }
+        const std::wstring part = picture.substr(at, end - at);
+        wchar_t buf[128] = {};
+        if (!(kind == DATE ? GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &st, part.c_str(), buf, ARRAYSIZE(buf), nullptr)
+                           : GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &st, part.c_str(), buf, ARRAYSIZE(buf)))) return std::nullopt;
+        out += buf;
+        at = end;
+    }
+    return out;
+}
+
+// The clock's time or date, in the format set for it or in Windows' own.
+static std::wstring ClockLine(bool time, bool withYear, const std::wstring& format) {
+    SYSTEMTIME st{};
+    GetLocalTime(&st);
+    if (!TrimCopy(format).empty())
+        if (auto own = FormatMoment(format, st)) return *own;
+    return ClockWidgetText(time, withYear);
+}
+
 static void PaintClock(FrameworkElement const& host) {
     if (!host) return;
     try {
@@ -23847,7 +23893,8 @@ static void PaintClock(FrameworkElement const& host) {
             if (!t) return;
             t.Visibility(on ? Visibility::Visible : Visibility::Collapsed);
             if (!on) return;
-            t.Text(winrt::hstring{ ClockWidgetText(time, g_settings.clockWidgetShowYear) });
+            t.Text(winrt::hstring{ ClockLine(time, g_settings.clockWidgetShowYear,
+                                              time ? g_settings.clockWidgetTimeFormat : g_settings.clockWidgetDateFormat) });
             t.Foreground(ColorSettingBrush(color, (BYTE)(std::clamp(opacity, 0, 100) * 255 / 100)));
         };
         line(L"FluentMedia_ClockTime", true, show != 2, g_settings.clockWidgetTimeColor, g_settings.clockWidgetTimeColorOpacity);
@@ -23930,9 +23977,14 @@ struct BtBattery { std::wstring name; int percent = 0; };
 struct Readouts {
     int cpu = -1, ram = -1, gpu = -1;    // percent; -1: not known
     double ramUsedGb = 0, ramGb = 0;
+    double vramUsedGb = -1, vramGb = 0;  // the graphics card's own memory
+    int gpuTemp = -1;                    // Celsius
     double down = -1, up = -1;           // bytes a second
+    double diskRead = -1, diskWrite = -1;
     int battery = -1;                    // -1: this PC has none
     bool charging = false;
+    int batterySeconds = -1;             // left on battery
+    double watts = -1;                   // into or out of the battery
     std::vector<BtBattery> bluetooth;
     int volume = -1;                     // -1: no output device
     bool muted = false;
@@ -23989,10 +24041,14 @@ static int IsoWeek(int year, int month, int day) {
     return (int)((thursday - jan1).count() / 7) + 1;
 }
 
-// "%.1f MB/s" and the like, from bytes a second.
-static std::wstring SpeedText(double bytes) {
+// "%.1f MB/s" and the like, from bytes a second; or in megabits, as internet plans are sold.
+static std::wstring SpeedText(double bytes, bool megabits = false) {
     if (bytes < 0) return L"\u2013";
     wchar_t buf[32];
+    if (megabits) {
+        swprintf_s(buf, bytes * 8 < 1e8 ? L"%.1f Mbit/s" : L"%.0f Mbit/s", bytes * 8 / 1e6);
+        return buf;
+    }
     const double kb = bytes / 1024.0;
     if (kb < 1000) swprintf_s(buf, L"%.0f KB/s", kb);
     else if (kb < 1024.0 * 100) swprintf_s(buf, L"%.1f MB/s", kb / 1024.0);
@@ -24096,32 +24152,88 @@ struct CpuReader {
     }
 };
 
-struct GpuReader {
+// One of Windows' performance counters, by its English name: a value for each
+// instance ("*"). Empty: this PC has no such counter, or it needs a second reading.
+struct CounterReader {
+    const wchar_t* path;
     PDH_HQUERY query = nullptr;
     PDH_HCOUNTER counter = nullptr;
     bool failed = false;
-    ~GpuReader() { if (query) PdhCloseQuery(query); }
-    int Read() {
-        if (failed) return -1;
+    ~CounterReader() { if (query) PdhCloseQuery(query); }
+    std::vector<std::pair<std::wstring, double>> Read() {
+        if (failed) return {};
         if (!query && (PdhOpenQueryW(nullptr, 0, &query) != ERROR_SUCCESS ||
-                       PdhAddEnglishCounterW(query, L"\\GPU Engine(*)\\Utilization Percentage", 0, &counter) != ERROR_SUCCESS)) {
-            Wh_Log(L"PC stats: no GPU counters on this PC");
+                       PdhAddEnglishCounterW(query, path, 0, &counter) != ERROR_SUCCESS)) {
+            Wh_Log(L"PC stats: no %s on this PC", path);
             failed = true;
-            return -1;
+            return {};
         }
-        if (PdhCollectQueryData(query) != ERROR_SUCCESS) return -1;
+        if (PdhCollectQueryData(query) != ERROR_SUCCESS) return {};
         DWORD size = 0, count = 0;
-        if (PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &size, &count, nullptr) != (PDH_STATUS)PDH_MORE_DATA) return -1;
+        if (PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &size, &count, nullptr) != (PDH_STATUS)PDH_MORE_DATA) return {};
         std::vector<BYTE> buf(size);
         auto* items = reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_W*>(buf.data());
-        if (PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &size, &count, items) != ERROR_SUCCESS) return -1;
+        if (PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &size, &count, items) != ERROR_SUCCESS) return {};
         std::vector<std::pair<std::wstring, double>> all;
         for (DWORD i = 0; i < count; i++)
             if (items[i].FmtValue.CStatus == PDH_CSTATUS_VALID_DATA || items[i].FmtValue.CStatus == PDH_CSTATUS_NEW_DATA)
                 all.push_back({ items[i].szName, items[i].FmtValue.doubleValue });
-        return GpuPercent(all);
+        return all;
+    }
+    // The values of the instances with this in their name, together; -1: none.
+    double Sum(const std::wstring& name = L"") {
+        double sum = -1;
+        for (const auto& [instance, value] : Read())
+            if (ToLowerCopy(instance).find(name) != std::wstring::npos) sum = std::max(sum, 0.0) + value;
+        return sum;
     }
 };
+struct PcCounters {
+    CounterReader gpu{ L"\\GPU Engine(*)\\Utilization Percentage" };
+    CounterReader vram{ L"\\GPU Adapter Memory(*)\\Dedicated Usage" };
+    CounterReader diskRead{ L"\\PhysicalDisk(_Total)\\Disk Read Bytes/sec" };
+    CounterReader diskWrite{ L"\\PhysicalDisk(_Total)\\Disk Write Bytes/sec" };
+};
+
+// The graphics card (of several, the one with the most memory of its own): its
+// memory, its temperature, and the name its counters go by. Asked the way Task
+// Manager does, from gdi32; this SDK has no header for it. Looked up anew each
+// time: a driver update or a card that's unplugged makes the old one stale.
+struct GraphicsCard { std::wstring counters; double memory = 0; int temperature = -1; };
+static GraphicsCard ReadGraphicsCard() {
+    struct Adapter { UINT handle; LUID luid; ULONG sources; BOOL regions; } adapters[16] = {};
+    struct { ULONG count; Adapter* adapters; } list{ ARRAYSIZE(adapters), adapters };
+    struct Query { UINT handle; int type; void* data; UINT size; };
+    struct { ULONGLONG dedicated, reserved, shared; } memory;
+    struct {
+        UINT32 index;
+        ULONGLONG memoryClock, maxMemoryClock, maxMemoryClockOc, memoryBandwidth, pcieBandwidth;
+        ULONG fan, power, temperature;   // tenths of a degree
+        UCHAR powerState;
+    } perf;
+    constexpr int SEGMENT_SIZE = 3, ADAPTER_PERF_DATA = 62;   // KMTQAITYPE_...
+    HMODULE gdi = GetModuleHandleW(L"gdi32.dll");
+    auto enumerate = reinterpret_cast<LONG (WINAPI*)(void*)>(GetProcAddress(gdi, "D3DKMTEnumAdapters2"));
+    auto ask       = reinterpret_cast<LONG (WINAPI*)(Query*)>(GetProcAddress(gdi, "D3DKMTQueryAdapterInfo"));
+    auto close     = reinterpret_cast<LONG (WINAPI*)(const UINT*)>(GetProcAddress(gdi, "D3DKMTCloseAdapter"));
+    GraphicsCard best;
+    if (!enumerate || !ask || !close || enumerate(&list) < 0) return best;
+    for (ULONG i = 0; i < std::min<ULONG>(list.count, ARRAYSIZE(adapters)); i++) {
+        const Adapter& a = adapters[i];
+        memory = {};
+        Query q{ a.handle, SEGMENT_SIZE, &memory, sizeof(memory) };
+        if (ask(&q) >= 0 && (double)memory.dedicated > best.memory) {
+            wchar_t name[40];
+            swprintf_s(name, L"luid_0x%08x_0x%08x_", (unsigned)a.luid.HighPart, (unsigned)a.luid.LowPart);
+            best = { name, (double)memory.dedicated, -1 };
+            perf = {};
+            q = { a.handle, ADAPTER_PERF_DATA, &perf, sizeof(perf) };
+            if (ask(&q) >= 0 && perf.temperature) best.temperature = (int)std::lround(perf.temperature / 10.0);
+        }
+        close(&a.handle);
+    }
+    return best;
+}
 
 struct NetReader {
     ULONG64 in = 0, out = 0;
@@ -24276,6 +24388,11 @@ static bool TimeInZone(const std::wstring& place, SYSTEMTIME& out) {
     return it->second && SystemTimeToTzSpecificLocalTimeEx(&*it->second, &utc, &out);
 }
 
+// What ReadoutWord knows, for the settings window.
+static constexpr wchar_t TEXT_PART_WORDS[] =
+    L"cpu, ram, ramused, ramtotal, gpu, gputemp, vram, vramused, vramtotal, down, up, net, disk, diskread, diskwrite, "
+    L"battery, batterytime, watts, bluetooth, volume, device, title, artist, album, time, date, week, dayofyear, timer, "
+    L"file, zone:Tokyo";
 // A %word%'s value; nothing for one that isn't ours.
 static std::optional<std::wstring> ReadoutWord(const std::wstring& name, const std::wstring& arg, const Readouts& r, int timerMinutes) {
     auto percent = [](int v) {   // two digits wide, so the taskbar doesn't shift at 9 and 10
@@ -24284,8 +24401,43 @@ static std::optional<std::wstring> ReadoutWord(const std::wstring& name, const s
     if (name == L"cpu") return percent(r.cpu);
     if (name == L"ram") return percent(r.ram);
     if (name == L"gpu") return percent(r.gpu);
-    if (name == L"down") return SpeedText(r.down);
-    if (name == L"up") return SpeedText(r.up);
+    auto gb = [](double v) {
+        wchar_t buf[32];
+        swprintf_s(buf, L"%.1f GB", v);
+        return v < 0 ? std::wstring(L"\u2013") : std::wstring(buf);
+    };
+    auto together = [](double a, double b) { return a < 0 || b < 0 ? -1 : a + b; };
+    const bool megabits = ToLowerCopy(arg) == L"mbit";
+    if (name == L"ramused") return gb(r.ramUsedGb);
+    if (name == L"ramtotal") return gb(r.ramGb);
+    if (name == L"vram") return percent(r.vramGb > 0 && r.vramUsedGb >= 0 ? (int)std::lround(100 * std::min(r.vramUsedGb / r.vramGb, 1.0)) : -1);
+    if (name == L"vramused") return gb(r.vramUsedGb);
+    if (name == L"vramtotal") return gb(r.vramGb > 0 ? r.vramGb : -1);
+    if (name == L"gputemp") {
+        if (r.gpuTemp < 0) return L"\u2013";
+        const bool f = ToLowerCopy(arg) == L"f";
+        return std::to_wstring(f ? (int)std::lround(r.gpuTemp * 1.8 + 32) : r.gpuTemp) + (f ? L"\u00B0F" : L"\u00B0C");
+    }
+    if (name == L"down") return SpeedText(r.down, megabits);
+    if (name == L"up") return SpeedText(r.up, megabits);
+    if (name == L"net") return SpeedText(together(r.down, r.up), megabits);
+    if (name == L"diskread") return SpeedText(r.diskRead);
+    if (name == L"diskwrite") return SpeedText(r.diskWrite);
+    if (name == L"disk") return SpeedText(together(r.diskRead, r.diskWrite));
+    if (name == L"batterytime") {
+        wchar_t buf[32];
+        swprintf_s(buf, L"%d:%02d", r.batterySeconds / 3600, r.batterySeconds / 60 % 60);
+        return r.batterySeconds < 0 ? L"" : buf;
+    }
+    if (name == L"watts") {
+        wchar_t buf[32];
+        swprintf_s(buf, L"%.1f W", r.watts);
+        return r.watts < 0 ? L"" : buf;
+    }
+    if (name == L"title" || name == L"artist" || name == L"album") {
+        std::lock_guard<std::mutex> lk(g_mediaMtx);
+        return name == L"title" ? g_media.title : name == L"artist" ? g_media.artist : g_media.album;
+    }
     if (name == L"battery") return r.battery < 0 ? L"" : std::to_wstring(r.battery) + L"%";
     if (name == L"bluetooth") {
         std::wstring all;
@@ -24301,18 +24453,19 @@ static std::optional<std::wstring> ReadoutWord(const std::wstring& name, const s
     }
     SYSTEMTIME st{};
     GetLocalTime(&st);
-    wchar_t buf[128] = {};
     if (name == L"week") return std::to_wstring(IsoWeek(st.wYear, st.wMonth, st.wDay));
-    if (name == L"time") {
-        if (arg.empty()) return ClockWidgetText(true, true);
-        return GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &st, arg.c_str(), buf, ARRAYSIZE(buf)) ? std::optional<std::wstring>(buf) : std::nullopt;
+    if (name == L"dayofyear") {
+        using namespace std::chrono;
+        return std::to_wstring((sys_days{ year{ st.wYear } / st.wMonth / st.wDay } - sys_days{ year{ st.wYear } / 1 / 1 }).count() + 1);
     }
-    if (name == L"date") {
-        if (arg.empty()) return ClockWidgetText(false, true);
-        return GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &st, arg.c_str(), buf, ARRAYSIZE(buf), nullptr) ? std::optional<std::wstring>(buf) : std::nullopt;
+    if (name == L"time" || name == L"date") return arg.empty() ? ClockWidgetText(name == L"time", true) : FormatMoment(arg, st);
+    if (name == L"zone") {   // "Tokyo", or with a format: "Tokyo:ddd HH:mm"
+        const size_t colon = arg.find(L':');
+        if (!TimeInZone(arg.substr(0, colon), st)) return std::nullopt;
+        if (colon != std::wstring::npos) return FormatMoment(arg.substr(colon + 1), st);
+        wchar_t buf[128] = {};
+        if (GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &st, nullptr, buf, ARRAYSIZE(buf))) return buf;
     }
-    if (name == L"zone" && TimeInZone(arg, st) && GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &st, nullptr, buf, ARRAYSIZE(buf)))
-        return buf;
     return std::nullopt;
 }
 
@@ -24411,7 +24564,7 @@ static void ReadoutsLoop() {
     Readouts r;
     CpuReader cpu;
     NetReader net;
-    auto gpu = std::make_unique<GpuReader>();
+    auto counters = std::make_unique<PcCounters>();
     ULONGLONG nextStats = 0, nextBattery = 0, nextFile = 0;
     std::wstring fileRead;
     while (!g_unloading) {
@@ -24436,8 +24589,25 @@ static void ReadoutsLoop() {
             if (now >= nextStats) {
                 nextStats = now + (ULONGLONG)c.statsMs * slower - 50;
                 if (uses(L"%cpu")) r.cpu = cpu.Read();
-                if (uses(L"%gpu")) r.gpu = gpu->Read();
-                if (uses(L"%down") || uses(L"%up")) net.Read(r);
+                if (uses(L"%gpu%")) r.gpu = GpuPercent(counters->gpu.Read());
+                if (uses(L"%vram") || uses(L"%gputemp")) {
+                    const GraphicsCard card = ReadGraphicsCard();
+                    const double used = card.memory > 0 && uses(L"%vram") ? counters->vram.Sum(card.counters) : -1;
+                    r.gpuTemp    = card.temperature;
+                    r.vramGb     = card.memory / (1 << 30);
+                    r.vramUsedGb = used < 0 ? -1 : used / (1 << 30);
+                }
+                if (uses(L"%down") || uses(L"%up") || uses(L"%net")) net.Read(r);
+                if (uses(L"%disk")) {
+                    r.diskRead  = counters->diskRead.Sum();
+                    r.diskWrite = counters->diskWrite.Sum();
+                }
+                if (uses(L"%watts")) {
+                    SYSTEM_BATTERY_STATE b{};
+                    const bool known = CallNtPowerInformation(SystemBatteryState, nullptr, 0, &b, sizeof(b)) >= 0 &&
+                                       b.BatteryPresent && b.Rate != 0x80000000;   // that one: "unknown"
+                    r.watts = known ? std::abs((double)(LONG)b.Rate) / 1000 : -1;   // minus while it drains
+                }
                 MEMORYSTATUSEX mem{ sizeof(mem) };
                 if (uses(L"%ram") && GlobalMemoryStatusEx(&mem)) {
                     r.ram = (int)mem.dwMemoryLoad;
@@ -24447,6 +24617,7 @@ static void ReadoutsLoop() {
             }
             r.battery = powerKnown && !(power.BatteryFlag & 128) && power.BatteryLifePercent <= 100 ? power.BatteryLifePercent : -1;
             r.charging = powerKnown && power.ACLineStatus == 1;
+            r.batterySeconds = powerKnown && r.battery >= 0 && !r.charging && power.BatteryLifeTime != (DWORD)-1 ? (int)power.BatteryLifeTime : -1;
             if (uses(L"%bluetooth") && now >= nextBattery) {
                 nextBattery = now + 60000ull * slower;
                 r.bluetooth = ReadBluetoothBatteries();
@@ -24486,7 +24657,7 @@ static void ReadoutsLoop() {
         // Half a second: the volume, and seconds in a time or the timer.
         WaitForSingleObject(g_readoutsWake, 500 * slower);
     }
-    gpu.reset();
+    counters.reset();
     if (comReady) winrt::uninit_apartment();
     g_readoutsRunning = false;
 }
@@ -26340,12 +26511,13 @@ static DWORD WINAPI TimerThreadProc(void*) {
         }
 
         if (g_settings.clockWidgetEnabled && !g_displayOff) {
-            static int s_shownMinute = -1;
+            static int s_shownAt = -1;
             SYSTEMTIME st{};
             GetLocalTime(&st);
-            const int minute = (st.wDay * 24 + st.wHour) * 60 + st.wMinute;
-            if (HWND w = g_detachedClock.injectedOnWnd; minute != s_shownMinute && w && IsWindow(w)) {
-                s_shownMinute = minute;
+            const bool seconds = (g_settings.clockWidgetTimeFormat + g_settings.clockWidgetDateFormat).find(L's') != std::wstring::npos;
+            const int at = ((st.wDay * 24 + st.wHour) * 60 + st.wMinute) * 60 + (seconds ? st.wSecond : 0);
+            if (HWND w = g_detachedClock.injectedOnWnd; at != s_shownAt && w && IsWindow(w)) {
+                s_shownAt = at;
                 RunFromWindowThread(w, PaintClockOnThread, nullptr);
             }
         }
@@ -28496,6 +28668,10 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                 RowCombo(L"What it shows", L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both",
                          { {L"both", L"Time and date"}, {L"time", L"Time only"}, {L"date", L"Date only"} }),
                 RowBool(L"Show the year", L"MainSettings.ClockWidgetSetting.clockWidgetShowYear"),
+                WithDesc(WithExample(RowTextAllowEmpty(L"Time format", L"MainSettings.ClockWidgetSetting.clockWidgetTimeFormat"), L"HH:mm:ss"),
+                         L"Empty is Windows' own. HH:mm:ss has seconds, and h:mm tt is a 12-hour clock."),
+                WithDesc(WithExample(RowTextAllowEmpty(L"Date format", L"MainSettings.ClockWidgetSetting.clockWidgetDateFormat"), L"ddd d MMM"),
+                         L"Empty is Windows' own. ddd d MMM is a short weekday, the day and the month."),
                 RowCombo(L"Text alignment", L"MainSettings.ClockWidgetSetting.clockWidgetAlign", L"right",
                          { {L"left", L"Left"}, {L"center", L"Center"}, {L"right", L"Right"} }),
                 RowCombo(L"Time font weight", L"MainSettings.ClockWidgetSetting.clockWidgetTimeFontWeight", L"", fontWeightOptions),
@@ -28510,7 +28686,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                             const wchar_t* text, std::vector<SettingRow> own) {
             std::vector<SettingRow> rows = {
                 WithDesc(RowText(L"Text", base + L"Format", text),
-                         L"Words between % signs are filled in, and | starts a second line: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. Your own formats work too: %time:HH:mm:ss%, %date:ddd d MMM%."),
+                         Loc(L"Words between % signs are filled in, and | starts a second line:") + L" " + TEXT_PART_WORDS + L". " +
+                         Loc(L"Your own formats work too:") + L" %time:HH:mm:ss%, %date:ddd d MMM%, %zone:Tokyo:ddd HH:mm%, %down:mbit%, %gputemp:f%."),
             };
             rows.insert(rows.end(), own.begin(), own.end());
             rows.push_back(RowSlider(L"Font size", base + L"FontSize", L"12", 8, 40));
@@ -30203,7 +30380,8 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Show time and text", L"Показувати час і текст", L"Показывать время и текст", L"Zeit und Text anzeigen", L"समय और पाठ दिखाएँ", L"显示时间和文本", L"顯示時間和文字", L"Mostrar hora y texto", L"Afficher l'heure et le texte", L"Mostrar hora e texto", L"Mostra ora e testo", L"Pokaż czas i tekst", L"Saat ve metni göster", L"時刻とテキストを表示", L"시간 및 텍스트 표시" },
     { L"A week number, a timer, another city's time, a text file or your own words.", L"Номер тижня, таймер, час в іншому місті, текстовий файл або власні слова.", L"Номер недели, таймер, время в другом городе, текстовый файл или свои слова.", L"Kalenderwoche, Timer, die Zeit einer anderen Stadt, eine Textdatei oder eigene Worte.", L"सप्ताह संख्या, टाइमर, किसी दूसरे शहर का समय, टेक्स्ट फ़ाइल या आपके अपने शब्द।", L"周数、计时器、其他城市的时间、文本文件或自定义文字。", L"週數、計時器、其他城市的時間、文字檔或自訂文字。", L"El número de semana, un temporizador, la hora de otra ciudad, un archivo de texto o tus propias palabras.", L"Le numéro de semaine, un minuteur, l'heure d'une autre ville, un fichier texte ou vos propres mots.", L"O número da semana, um timer, a hora de outra cidade, um arquivo de texto ou suas próprias palavras.", L"Il numero della settimana, un timer, l'ora di un'altra città, un file di testo o parole tue.", L"Numer tygodnia, minutnik, czas w innym mieście, plik tekstowy albo własne słowa.", L"Hafta numarası, zamanlayıcı, başka bir şehrin saati, bir metin dosyası veya kendi sözleriniz.", L"週番号、タイマー、別の都市の時刻、テキストファイル、または好きな言葉。", L"주 번호, 타이머, 다른 도시의 시간, 텍스트 파일 또는 직접 쓴 문구." },
     { L"Text", L"Текст", L"Текст", L"Text", L"पाठ", L"文本", L"文字", L"Texto", L"Texte", L"Texto", L"Testo", L"Tekst", L"Metin", L"テキスト", L"텍스트" },
-    { L"Words between % signs are filled in, and | starts a second line: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. Your own formats work too: %time:HH:mm:ss%, %date:ddd d MMM%.", L"Слова між знаками % підставляються, а | починає другий рядок: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. Працюють і власні формати: %time:HH:mm:ss%, %date:ddd d MMM%.", L"Слова между знаками % подставляются, а | начинает вторую строку: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. Работают и свои форматы: %time:HH:mm:ss%, %date:ddd d MMM%.", L"Wörter zwischen %-Zeichen werden ausgefüllt, | beginnt eine zweite Zeile: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. Eigene Formate gehen auch: %time:HH:mm:ss%, %date:ddd d MMM%.", L"% चिह्नों के बीच के शब्द भरे जाते हैं, और | दूसरी पंक्ति शुरू करता है: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo। आपके अपने प्रारूप भी चलते हैं: %time:HH:mm:ss%, %date:ddd d MMM%।", L"% 之间的词会替换为实际内容，| 表示换到第二行：cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo。也可以使用自定义格式：%time:HH:mm:ss%, %date:ddd d MMM%。", L"% 之間的字會換成實際內容，| 表示換到第二行：cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo。也可以使用自訂格式：%time:HH:mm:ss%, %date:ddd d MMM%。", L"Las palabras entre signos % se rellenan y | empieza una segunda línea: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. También valen tus propios formatos: %time:HH:mm:ss%, %date:ddd d MMM%.", L"Les mots entre signes % sont remplacés et | commence une deuxième ligne : cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. Vos propres formats marchent aussi : %time:HH:mm:ss%, %date:ddd d MMM%.", L"As palavras entre sinais de % são preenchidas e | começa uma segunda linha: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. Seus próprios formatos também funcionam: %time:HH:mm:ss%, %date:ddd d MMM%.", L"Le parole tra i segni % vengono sostituite e | inizia una seconda riga: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. Funzionano anche formati tuoi: %time:HH:mm:ss%, %date:ddd d MMM%.", L"Słowa między znakami % są podstawiane, a | zaczyna drugi wiersz: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. Działają też własne formaty: %time:HH:mm:ss%, %date:ddd d MMM%.", L"% işaretleri arasındaki sözcükler doldurulur, | ikinci satırı başlatır: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. Kendi biçimleriniz de olur: %time:HH:mm:ss%, %date:ddd d MMM%.", L"% で囲んだ語が実際の値になり、| で2行目に移ります: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo。独自の書式も使えます: %time:HH:mm:ss%, %date:ddd d MMM%。", L"% 사이의 단어가 실제 값으로 바뀌고 | 는 둘째 줄을 시작합니다: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. 직접 정한 형식도 됩니다: %time:HH:mm:ss%, %date:ddd d MMM%." },
+    { L"Words between % signs are filled in, and | starts a second line:", L"Слова між знаками % підставляються, а | починає другий рядок:", L"Слова между знаками % подставляются, а | начинает вторую строку:", L"Wörter zwischen %-Zeichen werden ausgefüllt, | beginnt eine zweite Zeile:", L"% चिह्नों के बीच के शब्द भरे जाते हैं, और | दूसरी पंक्ति शुरू करता है:", L"% 之间的词会替换为实际内容，| 表示换到第二行：", L"% 之間的字會換成實際內容，| 表示換到第二行：", L"Las palabras entre signos % se rellenan y | empieza una segunda línea:", L"Les mots entre signes % sont remplacés et | commence une deuxième ligne :", L"As palavras entre sinais de % são preenchidas e | começa uma segunda linha:", L"Le parole tra i segni % vengono sostituite e | inizia una seconda riga:", L"Słowa między znakami % są podstawiane, a | zaczyna drugi wiersz:", L"% işaretleri arasındaki sözcükler doldurulur, | ikinci satırı başlatır:", L"% で囲んだ語が実際の値になり、| で2行目に移ります:", L"% 사이의 단어가 실제 값으로 바뀌고 | 는 둘째 줄을 시작합니다:" },
+    { L"Your own formats work too:", L"Працюють і власні формати:", L"Работают и свои форматы:", L"Eigene Formate gehen auch:", L"आपके अपने प्रारूप भी चलते हैं:", L"也可以使用自定义格式：", L"也可以使用自訂格式：", L"También valen tus propios formatos:", L"Vos propres formats marchent aussi :", L"Seus próprios formatos também funcionam:", L"Funzionano anche formati tuoi:", L"Działają też własne formaty:", L"Kendi biçimleriniz de olur:", L"独自の書式も使えます:", L"직접 정한 형식도 됩니다:" },
     { L"Refresh every (seconds)", L"Оновлювати кожні (секунд)", L"Обновлять каждые (секунд)", L"Aktualisieren alle (Sekunden)", L"हर (सेकंड) में रीफ़्रेश करें", L"刷新间隔（秒）", L"重新整理間隔（秒）", L"Actualizar cada (segundos)", L"Actualiser toutes les (secondes)", L"Atualizar a cada (segundos)", L"Aggiorna ogni (secondi)", L"Odświeżaj co (sekundy)", L"Yenileme aralığı (saniye)", L"更新間隔（秒）", L"새로 고침 간격(초)" },
     { L"Low battery (%)", L"Низький заряд (%)", L"Низкий заряд (%)", L"Akku schwach (%)", L"कम बैटरी (%)", L"低电量 (%)", L"電量不足 (%)", L"Batería baja (%)", L"Batterie faible (%)", L"Bateria fraca (%)", L"Batteria scarica (%)", L"Niski poziom baterii (%)", L"Düşük pil (%)", L"バッテリー残量低下 (%)", L"배터리 부족(%)" },
     { L"The text turns red from this charge down.", L"Від цього заряду й нижче текст стає червоним.", L"При таком заряде и ниже текст становится красным.", L"Ab diesem Ladestand wird der Text rot.", L"इस चार्ज से नीचे पाठ लाल हो जाता है।", L"电量降到此值及以下时文本变红。", L"電量降到此值以下時文字變紅。", L"El texto se pone rojo a partir de esta carga hacia abajo.", L"Le texte devient rouge à partir de cette charge.", L"O texto fica vermelho a partir desta carga para baixo.", L"Il testo diventa rosso da questa carica in giù.", L"Od tego poziomu w dół tekst robi się czerwony.", L"Bu düzeyden itibaren metin kırmızı olur.", L"残量がこの値以下になると文字が赤くなります。", L"충전량이 이 값 이하가 되면 글자가 빨갛게 바뀝니다." },
@@ -30389,6 +30567,10 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Show the year", L"Показувати рік", L"Показывать год", L"Jahr anzeigen", L"वर्ष दिखाएँ", L"显示年份", L"顯示年份", L"Mostrar el año", L"Afficher l'année", L"Mostrar o ano", L"Mostra l'anno", L"Pokazuj rok", L"Yılı göster", L"年を表示", L"연도 표시" },
     { L"Time color", L"Колір часу", L"Цвет времени", L"Farbe der Uhrzeit", L"समय का रंग", L"时间颜色", L"時間色彩", L"Color de la hora", L"Couleur de l'heure", L"Cor da hora", L"Colore dell'ora", L"Kolor godziny", L"Saat rengi", L"時刻の色", L"시간 색" },
     { L"Date color", L"Колір дати", L"Цвет даты", L"Farbe des Datums", L"तारीख का रंग", L"日期颜色", L"日期色彩", L"Color de la fecha", L"Couleur de la date", L"Cor da data", L"Colore della data", L"Kolor daty", L"Tarih rengi", L"日付の色", L"날짜 색" },
+    { L"Time format", L"Формат часу", L"Формат времени", L"Zeitformat", L"समय का प्रारूप", L"时间格式", L"時間格式", L"Formato de la hora", L"Format de l'heure", L"Formato da hora", L"Formato dell'ora", L"Format godziny", L"Saat biçimi", L"時刻の書式", L"시간 형식" },
+    { L"Date format", L"Формат дати", L"Формат даты", L"Datumsformat", L"तारीख का प्रारूप", L"日期格式", L"日期格式", L"Formato de la fecha", L"Format de la date", L"Formato da data", L"Formato della data", L"Format daty", L"Tarih biçimi", L"日付の書式", L"날짜 형식" },
+    { L"Empty is Windows' own. HH:mm:ss has seconds, and h:mm tt is a 12-hour clock.", L"Порожньо: формат Windows. HH:mm:ss показує секунди, h:mm tt дає 12-годинний час.", L"Пусто: формат Windows. HH:mm:ss показывает секунды, h:mm tt даёт 12-часовое время.", L"Leer: das Format von Windows. HH:mm:ss zeigt Sekunden, h:mm tt die 12-Stunden-Zeit.", L"खाली: Windows का अपना प्रारूप। HH:mm:ss सेकंड दिखाता है, h:mm tt 12 घंटे की घड़ी है।", L"留空则使用 Windows 的格式。HH:mm:ss 显示秒，h:mm tt 为 12 小时制。", L"留空則使用 Windows 的格式。HH:mm:ss 顯示秒，h:mm tt 為 12 小時制。", L"Vacío: el de Windows. HH:mm:ss muestra los segundos y h:mm tt es un reloj de 12 horas.", L"Vide : celui de Windows. HH:mm:ss affiche les secondes, h:mm tt l'heure sur 12 heures.", L"Vazio: o do Windows. HH:mm:ss mostra os segundos e h:mm tt é um relógio de 12 horas.", L"Vuoto: quello di Windows. HH:mm:ss mostra i secondi, h:mm tt è l'orologio a 12 ore.", L"Puste: format systemu Windows. HH:mm:ss pokazuje sekundy, a h:mm tt to zegar 12-godzinny.", L"Boşsa Windows'un biçimi. HH:mm:ss saniyeyi gösterir, h:mm tt 12 saatlik düzendir.", L"空欄は Windows の書式です。HH:mm:ss は秒を表示し、h:mm tt は12時間制です。", L"비워 두면 Windows 형식입니다. HH:mm:ss는 초를 표시하고 h:mm tt는 12시간제입니다." },
+    { L"Empty is Windows' own. ddd d MMM is a short weekday, the day and the month.", L"Порожньо: формат Windows. ddd d MMM: скорочений день тижня, число й місяць.", L"Пусто: формат Windows. ddd d MMM: сокращённый день недели, число и месяц.", L"Leer: das Format von Windows. ddd d MMM ist kurzer Wochentag, Tag und Monat.", L"खाली: Windows का अपना प्रारूप। ddd d MMM: छोटा वार, तारीख और महीना।", L"留空则使用 Windows 的格式。ddd d MMM 为星期缩写、日和月。", L"留空則使用 Windows 的格式。ddd d MMM 為星期縮寫、日和月。", L"Vacío: el de Windows. ddd d MMM es el día de la semana abreviado, el día y el mes.", L"Vide : celui de Windows. ddd d MMM donne le jour abrégé, la date et le mois.", L"Vazio: o do Windows. ddd d MMM é o dia da semana abreviado, o dia e o mês.", L"Vuoto: quello di Windows. ddd d MMM è il giorno della settimana abbreviato, il giorno e il mese.", L"Puste: format systemu Windows. ddd d MMM to skrót dnia tygodnia, dzień i miesiąc.", L"Boşsa Windows'un biçimi. ddd d MMM kısa gün adı, gün ve aydır.", L"空欄は Windows の書式です。ddd d MMM は曜日の略称、日、月です。", L"비워 두면 Windows 형식입니다. ddd d MMM은 짧은 요일, 일, 월입니다." },
     { L"Time font weight", L"Товщина шрифту часу", L"Насыщенность шрифта времени", L"Schriftstärke der Uhrzeit", L"समय के फ़ॉन्ट की मोटाई", L"时间字体粗细", L"時間字型粗細", L"Grosor de la hora", L"Graisse de l'heure", L"Espessura da hora", L"Spessore dell'ora", L"Grubość godziny", L"Saat yazı kalınlığı", L"時刻のフォントの太さ", L"시간 글꼴 두께" },
     { L"Date font weight", L"Товщина шрифту дати", L"Насыщенность шрифта даты", L"Schriftstärke des Datums", L"तारीख के फ़ॉन्ट की मोटाई", L"日期字体粗细", L"日期字型粗細", L"Grosor de la fecha", L"Graisse de la date", L"Espessura da data", L"Spessore della data", L"Grubość daty", L"Tarih yazı kalınlığı", L"日付のフォントの太さ", L"날짜 글꼴 두께" },
     { L"Album gradient", L"Градієнт обкладинки", L"Градиент обложки", L"Album-Verlauf", L"एल्बम ग्रेडिएंट", L"专辑渐变", L"專輯漸層", L"Degradado del álbum", L"Dégradé de l'album", L"Gradiente do álbum", L"Sfumatura dell'album", L"Gradient albumu", L"Albüm geçişi", L"アルバムのグラデーション", L"앨범 그라데이션" },
@@ -30980,6 +31162,10 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.ClockWidgetSetting.clockWidgetShow", 6700, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetShowYear", 6701, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetShowYear", 6701, false, L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both|date" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetTimeFormat", 6811, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetTimeFormat", 6811, false, L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both|time" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetDateFormat", 6812, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
+    { L"MainSettings.ClockWidgetSetting.clockWidgetDateFormat", 6812, false, L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both|date" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetTimeColor", 6702, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetTimeColor", 6702, false, L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both|time" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetTimeColorOpacity", 6703, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
@@ -33549,6 +33735,8 @@ static const wchar_t* const NEW_SETTINGS[] = {
     L"MainSettings.VolumeWidgetSetting.volumeWidgetEnabled",
     L"MainSettings.UtilityWidgetSetting.utilityWidgetEnabled",
     L"MainSettings.MediaButtonsSettings.mediaButtonsOffsetY",
+    L"MainSettings.ClockWidgetSetting.clockWidgetTimeFormat",
+    L"MainSettings.ClockWidgetSetting.clockWidgetDateFormat",
 };
 static constexpr wchar_t SEEN_NEW_VALUE[] = L"SeenNewSettings";
 [[clang::no_destroy]] static std::set<std::wstring> s_seenNew;       // when this window opened: what has no badge in it
@@ -34446,7 +34634,8 @@ static wuxc::Border MakeLpPlaceholder(int part, double w, double h, bool live) {
             for (int i = 0; i < 2; i++) {
                 if ((i == 0 && show == L"date") || (i == 1 && show == L"time") || (i == 1 && ih < 18 && show != L"date")) continue;
                 wuxc::TextBlock t;
-                t.Text(winrt::hstring{ ClockWidgetText(i == 0, year) });
+                t.Text(winrt::hstring{ ClockLine(i == 0, year, RuleCurrentValue(i == 0 ? L"MainSettings.ClockWidgetSetting.clockWidgetTimeFormat"
+                                                                                 : L"MainSettings.ClockWidgetSetting.clockWidgetDateFormat")) });
                 t.FontSize(ih * (show == L"time" || show == L"date" ? 0.45 : 0.3));
                 const std::wstring side = RuleCurrentValue(L"MainSettings.ClockWidgetSetting.clockWidgetAlign");
                 t.HorizontalAlignment(side == L"left" ? wux::HorizontalAlignment::Left
