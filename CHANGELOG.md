@@ -17,6 +17,11 @@
 - **"New" badges.** What a release added has a badge, and so does its page in the sidebar, until you've seen that page once.
 - "Acrylic strength" and "Material opacity" also show when only the lyrics use such a background.
 
+### Fixed
+
+- **The title over the buttons.** In a player with a fixed width, turning the visualizer on (or picking a preset that has one, like Neon) could leave the title no room, and a scrolling title then ran over the buttons. The visualizer shows fewer bars there now, and the title stays in its place.
+- A scrolling title gets the right width when the parts of the player are in another order or the cover is off.
+
 ### Buttons
 
 - **Vertical offset.** Moves the player's buttons up or down (Buttons page), for layouts that tuck them under the title.

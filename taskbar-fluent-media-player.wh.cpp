@@ -3411,6 +3411,9 @@ namespace Taskbar {
     static void CheckMonitorTopologyChanged();
     static bool IsSidebarMode();
 } // namespace Taskbar
+namespace UI {
+    static int VizBarCount();
+} // namespace UI
 namespace SettingsUI {
     static std::wstring Loc(const std::wstring& en);
     static void ShowXamlSettingsWindow();  // native WinUI-style settings (XAML Islands)
@@ -10380,7 +10383,7 @@ static constexpr float VIZ_SEEDS[VIZ_BARS_MAX] = {
     0.29f, 1.03f, 0.66f, 0.88f, 0.45f, 1.21f, 0.57f, 0.93f, 0.31f, 1.15f};
 
 static void UpdateVisualizerPeaks() {
-    const int vizBars = std::max(1, std::min(g_settings.vizBars, VIZ_BARS_MAX));
+    const int vizBars = VizBarCount();
 
     float bands[VIZ_NUM_BANDS];
     float masterPeak = 0.f;
@@ -11063,6 +11066,7 @@ static double SidebarTextRunLength() {
     }
 }
 
+// How wide the title and artist may be; -1: as wide as they like.
 static double GetAvailableScrollTextAreaWidth() {
     try {
         // Sidebar mode measures along the strip. The horizontal math below used the
@@ -11075,28 +11079,30 @@ static double GetAvailableScrollTextAreaWidth() {
                 if (auto parent = VisualTreeHelper::GetParent(box).try_as<FrameworkElement>())
                     if (parent.ActualWidth() > 0)
                         return std::max(0.0, parent.ActualWidth() - g_settings.textAreaLeftMargin - g_settings.textAreaRightMargin);
-            return 0.0;
+            return -1.0;
         }
 
-        if (g_settings.playerMaxWidth <= 0) return 0.0;
+        if (g_settings.playerMaxWidth <= 0) return -1.0;
         // playerMaxWidth caps the shared player widget as a whole; once info is
         // detached into its own independent element there's no shared row of
         // sibling columns to steal width from, so that clamp doesn't apply.
-        if (g_settings.infoDetached) return 0.0;
+        if (g_settings.infoDetached) return -1.0;
 
-        if (!g_playerGrid) return 0.0;
+        if (!g_playerGrid) return -1.0;
         auto panelFe = FindMediaChild(PANEL_GRID_NAME);
-        if (!panelFe) return 0.0;
+        if (!panelFe) return -1.0;
         auto panelGrid = panelFe.try_as<Grid>();
-        if (!panelGrid) return 0.0;
+        if (!panelGrid) return -1.0;
 
         double total = panelGrid.ActualWidth();
-        if (total <= 0.0) return 0.0;
+        if (total <= 0.0) return -1.0;
 
         auto cols = panelGrid.ColumnDefinitions();
         double used = 0.0;
+        auto text = FindMediaChild(TEXT_CONTAINER_NAME);
+        const int textCol = text ? Grid::GetColumn(text) : -1;
         for (uint32_t i = 0; i < cols.Size(); i++) {
-            if (i == 1) continue;
+            if ((int)i == textCol) continue;
             used += cols.GetAt(i).ActualWidth();
         }
 
@@ -11107,7 +11113,7 @@ static double GetAvailableScrollTextAreaWidth() {
         if (available < 0.0) available = 0.0;
         return available;
     } catch (...) {
-        return 0.0;
+        return -1.0;
     }
 }
 
@@ -11560,6 +11566,24 @@ static int VizBarWidth() {
 }
 static int VizBarGap() {
     return VizIsMicro() ? std::clamp(g_settings.vizBarGap, 1, 2) : g_settings.vizBarGap;
+}
+
+// The bars that show: fewer than set when a player with a maximum width would
+// have no room left for its title. The cover, buttons and bars take theirs first.
+static int VizBarCount() {
+    const auto& c = g_settings;
+    const int bars = std::clamp(c.vizBars, 1, VIZ_BARS_MAX);
+    if (c.playerMaxWidth <= 0 || c.vizDetached || c.vizBehindPlayer || VizIsMicro() || ShouldVizBarsBeVertical() || IsSidebarMode() ||
+        c.infoDetached || !(c.showTrackTitle || c.showTrackArtist) || (c.lyricsEnabled && !c.lyricsDetached)) return bars;
+    int room = c.playerMaxWidth - 8 - c.textAreaLeftMargin - c.textAreaRightMargin - std::max(c.textAreaMinWidth, 40)
+             - c.vizPadLeft - c.vizPadRight - 12;   // 8: the player's own padding, 12: between the bars and their neighbors
+    if (c.showAlbumArt && !c.albumArtDetached) room -= c.albumArtMaxWidth + c.albumArtLeftMargin + c.albumArtRightMargin;
+    if (c.showMediaButtons && !c.buttonsDetached) {
+        std::lock_guard<std::mutex> lock(g_mediaButtonsMutex);
+        const int n = g_mediaButtons.empty() ? 3 : (int)g_mediaButtons.size();
+        room -= n * c.buttonSize + (n - 1) * c.buttonSpacing + c.mediaButtonsLeftMargin + c.mediaButtonsRightMargin;
+    }
+    return std::min(bars, std::max(3, (room + VizBarGap()) / std::max(1, VizBarWidth() + VizBarGap())));
 }
 
 static double VizZoneHeight() {
@@ -12023,7 +12047,7 @@ static void VizApplyFrame(bool rest = false) {
         default:                decay += sensBoost; break;
     }
 
-    int barCount = std::min((int)g_vizBars->size(), std::max(1, g_settings.vizBars));
+    int barCount = std::min((int)g_vizBars->size(), VizBarCount());
     double zoneH = VizZoneExtent(vertical);
     double maxBH = std::max(4.0, zoneH - 6.0);
     // Height floor 0, so idle bars can go flat; vizIdleBarSize sets the rest height.
@@ -12321,7 +12345,7 @@ COLD_UNOPTIMIZED static FrameworkElement BuildVisualizerElement(bool hasLeftNeig
     ClearVizLine();
 
     bool vertical = ShouldVizBarsBeVertical();
-    int barCount = std::clamp(g_settings.vizBars, 1, VIZ_BARS_MAX);
+    int barCount = VizBarCount();
     double zoneH = VizZoneExtent(vertical);
 
     // Bars plus gaps along the stack. On a sidebar nothing bounds the stack, so
@@ -12531,7 +12555,7 @@ static Canvas BuildVisualizerBehindPlayer(Thickness const& margin) {
     host.IsHitTestVisible(false);
     host.Children().Append(viz);
 
-    const int barCount = std::clamp(g_settings.vizBars, 1, VIZ_BARS_MAX);
+    const int barCount = VizBarCount();
     const double barsLength = barCount * (double)VizBarWidth() + std::max(0, barCount - 1) * (double)VizBarGap();
     const double zone = VizZoneExtent(false);
     winrt::Windows::UI::Xaml::Media::ScaleTransform scale;
@@ -19263,7 +19287,7 @@ static void UpdateMarqueeLine(TextBlock const& tb, TextScrollState& scroll, bool
                 if (maxW > 0 && viewW > maxW) viewW = maxW;
 
                 double availW = GetAvailableScrollTextAreaWidth();
-                if (availW > 0.0 && viewW > availW) {
+                if (availW >= 0.0 && viewW > availW) {
                     viewW = (minW > 0.0) ? std::max(availW, minW) : availW;
                 }
 
