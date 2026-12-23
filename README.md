@@ -59,6 +59,7 @@ Updating from an older version? Your settings are copied over the first time it 
 - **Synced lyrics:** the line being sung, on your taskbar, plus a lyrics button in the mini player.
 - **A new color picker:** gradients with up to three colors, five colors from the album cover, and RGB and HEX boxes.
 - **Weather and clock:** as parts of their own, anywhere on the taskbar.
+- **PC stats, battery, volume, and time and text:** four more parts, each showing the text you write, with live values in it.
 - **Hide Windows' own buttons:** Start, Search, Task View, Widgets and the tray items.
 - **Round corners by percentage:** from square to a full pill, at any size.
 - **Move between monitors:** from the right-click menu, with a position remembered for each.

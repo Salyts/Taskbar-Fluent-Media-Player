@@ -2,6 +2,25 @@
 
 ## 1.7.1
 
+### Text widgets
+
+- **PC stats, battery, volume, and time and text.** Four more parts on the Custom widgets page, off by default, placed anywhere like the clock, each with its own monitor, font size, color and background.
+  - **PC stats:** CPU, memory, graphics and network use. Click it for Task Manager.
+  - **Battery:** this PC's battery and those of connected Bluetooth devices, where Windows knows them. The text turns red when one runs low, and the part goes away while there is none.
+  - **Volume:** scroll over it to change it, middle-click to mute. A click lists the output devices, goes to the next one, or mutes.
+  - **Time and text:** a timer, the week number, another city's time, the first two lines of a text file, or your own words. A click starts the timer, opens the calendar, or opens a program or link.
+- **Your own text in each.** Words between % signs become live values and | starts a second line: `CPU %cpu%|RAM %ram%`. Every word works in all four, and so do your own formats, like `%date:ddd d MMM%`.
+- They read their values away from the taskbar's own thread, not at all with the screen off or while hidden for a fullscreen app, and four times less often on battery saver.
+
+### Settings window
+
+- **"New" badges.** What a release added has a badge, and so does its page in the sidebar, until you've seen that page once.
+- "Acrylic strength" and "Material opacity" also show when only the lyrics use such a background.
+
+### Buttons
+
+- **Vertical offset.** Moves the player's buttons up or down (Buttons page), for layouts that tuck them under the title.
+
 ### Weather
 
 - **Weather from Open-Meteo.** "Weather source" (Custom widgets, Weather): Windows' Widgets button as before, or Open-Meteo (open-meteo.com, free, no account) for the city or coordinates in "Location". It works with Widgets turned off, or when the Widgets button shows news, and fetches every 20 minutes; only the location is sent. Units follow Windows' region, or pick Celsius or Fahrenheit.

@@ -11,7 +11,7 @@
 // @license             MIT
 // @include             explorer.exe
 // @architecture        x86-64
-// @compilerOptions     -lole32 -loleaut32 -lruntimeobject -luuid -luser32 -lwindowsapp -lshell32 -lgdi32 -lgdiplus -lshlwapi -lwindowscodecs -ldwmapi -lshcore -lksuser -ladvapi32 -lpowrprof -lwinmm -lwinhttp -lwtsapi32
+// @compilerOptions     -lole32 -loleaut32 -lruntimeobject -luuid -luser32 -lwindowsapp -lshell32 -lgdi32 -lgdiplus -lshlwapi -lwindowscodecs -ldwmapi -lshcore -lksuser -ladvapi32 -lpowrprof -lwinmm -lwinhttp -lwtsapi32 -lpdh -liphlpapi -lcfgmgr32
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -63,6 +63,8 @@ A look at what it does. There are many more layouts, modes and settings than we 
 - **Fixed:** slow media apps lost album art, song details or button presses. Explorer could crash after turning the mod off or updating it.
 - **Weather:** the weather from Windows' Widgets button, or from Open-Meteo for a city you type, as a part of its own, anywhere on the taskbar. It can show only when nothing plays, or take the player's place until music plays again.
 - **Clock:** the time over the date as a part of its own, in your Windows format, with or without the year, in your colors.
+- **PC stats, battery, volume, and time and text:** four more parts for the taskbar. CPU, memory, graphics and network; this PC's and Bluetooth devices' batteries; the volume with a list of output devices; and a timer, week number, another city's time, a text file or your own words.
+- **"New" badges:** in the settings window, on what a release added, until you've seen its page once.
 - **Hide Windows' own buttons:** Start, Search, Task View, Widgets, and in the tray the hidden icons arrow, network and volume, language, the clock and Show desktop. You can also hide the year on the clock.
 - **Smooth song changes:** the text fades in and the player glides to its new width.
 - **Lighter on power:** a frame rate setting for the visualizer, pausing on battery saver, and nothing animates with the screen off or a game fullscreen.
@@ -223,7 +225,7 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
     - partOrder: "art,info,buttons,viz"
       #! $showIf: {settingsView: full}
       $name: Detached part order
-      $description: "When detached parts share a spot, the order they're placed in: art, info, buttons, viz, weather, clock, lyrics, and player for the player itself (first if not listed). The Layout page's drag and drop sets it."
+      $description: "When detached parts share a spot, the order they're placed in: art, info, buttons, viz, weather, clock, lyrics, stats, battery, volume, text, and player for the player itself (first if not listed). The Layout page's drag and drop sets it."
     - autoSwitchSession: true
       $name: Auto-switch to active media session
       $description: When enabled, the player automatically switches to whichever media session is currently playing. If the active session pauses and another session is already playing, the player will switch to it.
@@ -826,6 +828,10 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
     - mediaButtonsMargin: "2 2"
       #! $showIf: {showMediaButtons: true, settingsView: full}
       $name: Media buttons margin (left right)
+    - mediaButtonsOffsetY: 0
+      #! $showIf: {showMediaButtons: true}
+      $name: Media buttons vertical offset (px)
+      $description: Moves the buttons down, or up below 0 (-50 to 50).
     - buttonSize: 28
       #! $showIf: {showMediaButtons: true}
       $name: Button size
@@ -1529,6 +1535,497 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       $name: Lyrics size (width height)
       $description: Its background's size in px. 0 sizes it to what it shows, and the height to the player's.
     $name: Lyrics
+  - StatsWidgetSetting:
+    - statsWidgetEnabled: false
+      $name: Show PC stats
+      $description: CPU, memory, graphics and network, live, as a part of its own anywhere on the taskbar. Clicking it opens Task Manager.
+    - statsWidgetFormat: "CPU %cpu%|RAM %ram%"
+      #! $showIf: {statsWidgetEnabled: true}
+      $name: PC stats text
+      $description: "Words in % become live values and | starts a second line. The words: %cpu% %ram% %gpu% %down% %up% %battery% %bluetooth% %volume% %device% %time% %date% %week% %timer% %file%, %zone:Tokyo% for the time there, and your own formats like %time:HH:mm:ss% or %date:ddd d MMM%."
+    - statsWidgetInterval: 2
+      #! $showIf: {statsWidgetEnabled: true}
+      $name: Refresh every (seconds, 1-60)
+    - statsWidgetFontSize: 12
+      #! $showIf: {statsWidgetEnabled: true}
+      $name: PC stats font size
+    - statsWidgetColor: "0 0 0$255 255 255"
+      #! $showIf: {statsWidgetEnabled: true}
+      $name: PC stats color (RGB)
+      $description: "Two colors separated by a $ symbol are for the light and the dark theme."
+    - statsWidgetColorOpacity: 100
+      #! $showIf: {statsWidgetEnabled: true}
+      $name: PC stats color opacity (0-100)
+    - statsWidgetPosition: "tray_left"
+      #! $showIf: {statsWidgetEnabled: true}
+      $name: PC stats position
+      $options:
+      - "taskbar_left_edge": "Taskbar - Left edge (Overlay)"
+      - "taskbar_center_edge": "Taskbar - Center (Overlay)"
+      - "taskbar_right_edge": "Taskbar - Right edge (Overlay)"
+      - "taskbar_left_start": "Taskbar - Left of Start button"
+      - "taskbar_right_start": "Taskbar - Right of Start button"
+      - "taskbar_after_search_left": "Taskbar - Left of Search button"
+      - "taskbar_after_search_right": "Taskbar - Right of Search button"
+      - "taskbar_after_taskview_left": "Taskbar - Left of Task View button"
+      - "taskbar_after_taskview_right": "Taskbar - Right of Task View button"
+      - "taskbar_after_widgets_left": "Taskbar - Left of Widgets button"
+      - "taskbar_after_widgets_right": "Taskbar - Right of Widgets button"
+      - "tray_left": "Tray - Far left"
+      - "tray_right": "Tray - Far right"
+      - "tray_before_clock": "Tray - Left of Clock"
+      - "tray_after_clock": "Tray - Right of Clock"
+      - "tray_before_omni_left": "Tray - Left of Network/Volume button"
+      - "tray_before_omni_right": "Tray - Right of Network/Volume button"
+      - "tray_language_left": "Tray - Left of Language button"
+      - "tray_language_right": "Tray - Right of Language button"
+      - "tray_icons_left": "Tray - Left of Tray Icons"
+      - "tray_icons_right": "Tray - Right of Tray Icons"
+      - "tray_hidden_icons_left": "Tray - Left of Hidden icons button"
+      - "tray_hidden_icons_right": "Tray - Right of Hidden icons button"
+      - "tray_after_showdesktop_left": "Tray - Left of Show Desktop"
+      - "tray_after_showdesktop_right": "Tray - Right of Show Desktop"
+    - statsWidgetMonitor: 1
+      #! $showIf: {statsWidgetEnabled: true}
+      $name: PC stats monitor
+      $description: >-
+        Which monitor to show it on (1, 2, 3...),
+        independent of the main player's own monitor. If that monitor isn't
+        currently connected, it falls back one monitor at a time (2 -> 1)
+        rather than jumping straight to an arbitrary display. -1 hides it.
+    - statsWidgetBackgroundType: "inherit"
+      #! $showIf: {statsWidgetEnabled: true}
+      $name: PC stats background type
+      $description: "'inherit' makes it look exactly like the main player. Choose a different value to give it its own independent theme."
+      $options:
+      - "inherit":        "Inherit (same as main player)"
+      - "none":           "None (transparent)"
+      - "solid":          "Solid color"
+      - "gradient":       "Gradient"
+      - "acrylic":        "Acrylic"
+      - "mica":           "Mica"
+      - "mica_alt":       "Mica Alt"
+      - "glass":          "Glass"
+    - statsWidgetBackgroundColor: "35 35 35"
+      #! $showIf: {statsWidgetEnabled: true, statsWidgetBackgroundType: [solid, acrylic, mica, mica_alt]}
+      $name: PC stats background color (RGB)
+    - statsWidgetBackgroundColor2: "35 35 35"
+      #! $showIf: {statsWidgetEnabled: true, statsWidgetBackgroundType: [gradient]}
+      $name: PC stats gradient color 1 (RGB)
+    - statsWidgetBackgroundGradientColor2: "128 128 128"
+      #! $showIf: {statsWidgetEnabled: true, statsWidgetBackgroundType: [gradient]}
+      $name: PC stats gradient color 2 (RGB)
+    - statsWidgetBackgroundOpacity: 100
+      #! $showIf: {statsWidgetEnabled: true, statsWidgetBackgroundType: [solid, gradient]}
+      $name: PC stats background opacity (0-100)
+    - statsWidgetBackgroundGradientAngle: 50
+      #! $showIf: {statsWidgetEnabled: true, statsWidgetBackgroundType: [gradient]}
+      $name: PC stats gradient angle (0-360)
+    - statsWidgetBackgroundGradientBalance: 50
+      #! $showIf: {statsWidgetEnabled: true, statsWidgetBackgroundType: [gradient]}
+      $name: PC stats gradient balance (0-100)
+    - statsWidgetBackgroundAcrylicOpacity: 50
+      #! $showIf: {statsWidgetEnabled: true, statsWidgetBackgroundType: [acrylic]}
+      $name: PC stats acrylic tint opacity (0-100)
+    - statsWidgetBackgroundMicaOpacity: 50
+      #! $showIf: {statsWidgetEnabled: true, statsWidgetBackgroundType: [mica, mica_alt]}
+      $name: PC stats Mica/Mica Alt opacity (0-100)
+    - statsWidgetBackgroundCornerRadius: "10%"
+      #! $showIf: {statsWidgetEnabled: true}
+      #! $hideIf: {statsWidgetBackgroundType: inherit}
+      $name: PC stats corner radius
+    - statsWidgetBackgroundHoverEffect: "auto"
+      #! $showIf: {statsWidgetEnabled: true}
+      #! $hideIf: {statsWidgetBackgroundType: inherit}
+      $name: PC stats hover effect
+      $options:
+      - "auto":  "Auto (theme changes automatically)"
+      - "black": "Black"
+      - "white": "White"
+      - "off":   "Disable hover effect"
+    - statsWidgetBackgroundPadding: "8 8"
+      #! $showIf: {statsWidgetEnabled: true}
+      $name: PC stats padding (sides, top and bottom)
+      $description: Room between its background and what it shows, in px.
+    - statsWidgetBackgroundSize: "0 0"
+      #! $showIf: {statsWidgetEnabled: true}
+      $name: PC stats size (width height)
+      $description: Its background's size in px. 0 sizes it to what it shows, and the height to the player's.
+    $name: PC stats widget
+  - BatteryWidgetSetting:
+    - batteryWidgetEnabled: false
+      $name: Show battery
+      $description: This PC's battery and those of connected Bluetooth devices, where Windows knows them. It goes away while there is none. Clicking it opens Windows' settings.
+    - batteryWidgetFormat: "%battery%|%bluetooth%"
+      #! $showIf: {batteryWidgetEnabled: true}
+      $name: Battery text
+      $description: "The same words as in PC stats text."
+    - batteryWidgetLow: 20
+      #! $showIf: {batteryWidgetEnabled: true}
+      $name: Low battery (0-100)
+      $description: The text turns red from this charge down.
+    - batteryWidgetFontSize: 12
+      #! $showIf: {batteryWidgetEnabled: true}
+      $name: Battery font size
+    - batteryWidgetColor: "0 0 0$255 255 255"
+      #! $showIf: {batteryWidgetEnabled: true}
+      $name: Battery color (RGB)
+      $description: "Two colors separated by a $ symbol are for the light and the dark theme."
+    - batteryWidgetColorOpacity: 100
+      #! $showIf: {batteryWidgetEnabled: true}
+      $name: Battery color opacity (0-100)
+    - batteryWidgetPosition: "tray_left"
+      #! $showIf: {batteryWidgetEnabled: true}
+      $name: Battery position
+      $options:
+      - "taskbar_left_edge": "Taskbar - Left edge (Overlay)"
+      - "taskbar_center_edge": "Taskbar - Center (Overlay)"
+      - "taskbar_right_edge": "Taskbar - Right edge (Overlay)"
+      - "taskbar_left_start": "Taskbar - Left of Start button"
+      - "taskbar_right_start": "Taskbar - Right of Start button"
+      - "taskbar_after_search_left": "Taskbar - Left of Search button"
+      - "taskbar_after_search_right": "Taskbar - Right of Search button"
+      - "taskbar_after_taskview_left": "Taskbar - Left of Task View button"
+      - "taskbar_after_taskview_right": "Taskbar - Right of Task View button"
+      - "taskbar_after_widgets_left": "Taskbar - Left of Widgets button"
+      - "taskbar_after_widgets_right": "Taskbar - Right of Widgets button"
+      - "tray_left": "Tray - Far left"
+      - "tray_right": "Tray - Far right"
+      - "tray_before_clock": "Tray - Left of Clock"
+      - "tray_after_clock": "Tray - Right of Clock"
+      - "tray_before_omni_left": "Tray - Left of Network/Volume button"
+      - "tray_before_omni_right": "Tray - Right of Network/Volume button"
+      - "tray_language_left": "Tray - Left of Language button"
+      - "tray_language_right": "Tray - Right of Language button"
+      - "tray_icons_left": "Tray - Left of Tray Icons"
+      - "tray_icons_right": "Tray - Right of Tray Icons"
+      - "tray_hidden_icons_left": "Tray - Left of Hidden icons button"
+      - "tray_hidden_icons_right": "Tray - Right of Hidden icons button"
+      - "tray_after_showdesktop_left": "Tray - Left of Show Desktop"
+      - "tray_after_showdesktop_right": "Tray - Right of Show Desktop"
+    - batteryWidgetMonitor: 1
+      #! $showIf: {batteryWidgetEnabled: true}
+      $name: Battery monitor
+      $description: >-
+        Which monitor to show it on (1, 2, 3...),
+        independent of the main player's own monitor. If that monitor isn't
+        currently connected, it falls back one monitor at a time (2 -> 1)
+        rather than jumping straight to an arbitrary display. -1 hides it.
+    - batteryWidgetBackgroundType: "inherit"
+      #! $showIf: {batteryWidgetEnabled: true}
+      $name: Battery background type
+      $description: "'inherit' makes it look exactly like the main player. Choose a different value to give it its own independent theme."
+      $options:
+      - "inherit":        "Inherit (same as main player)"
+      - "none":           "None (transparent)"
+      - "solid":          "Solid color"
+      - "gradient":       "Gradient"
+      - "acrylic":        "Acrylic"
+      - "mica":           "Mica"
+      - "mica_alt":       "Mica Alt"
+      - "glass":          "Glass"
+    - batteryWidgetBackgroundColor: "35 35 35"
+      #! $showIf: {batteryWidgetEnabled: true, batteryWidgetBackgroundType: [solid, acrylic, mica, mica_alt]}
+      $name: Battery background color (RGB)
+    - batteryWidgetBackgroundColor2: "35 35 35"
+      #! $showIf: {batteryWidgetEnabled: true, batteryWidgetBackgroundType: [gradient]}
+      $name: Battery gradient color 1 (RGB)
+    - batteryWidgetBackgroundGradientColor2: "128 128 128"
+      #! $showIf: {batteryWidgetEnabled: true, batteryWidgetBackgroundType: [gradient]}
+      $name: Battery gradient color 2 (RGB)
+    - batteryWidgetBackgroundOpacity: 100
+      #! $showIf: {batteryWidgetEnabled: true, batteryWidgetBackgroundType: [solid, gradient]}
+      $name: Battery background opacity (0-100)
+    - batteryWidgetBackgroundGradientAngle: 50
+      #! $showIf: {batteryWidgetEnabled: true, batteryWidgetBackgroundType: [gradient]}
+      $name: Battery gradient angle (0-360)
+    - batteryWidgetBackgroundGradientBalance: 50
+      #! $showIf: {batteryWidgetEnabled: true, batteryWidgetBackgroundType: [gradient]}
+      $name: Battery gradient balance (0-100)
+    - batteryWidgetBackgroundAcrylicOpacity: 50
+      #! $showIf: {batteryWidgetEnabled: true, batteryWidgetBackgroundType: [acrylic]}
+      $name: Battery acrylic tint opacity (0-100)
+    - batteryWidgetBackgroundMicaOpacity: 50
+      #! $showIf: {batteryWidgetEnabled: true, batteryWidgetBackgroundType: [mica, mica_alt]}
+      $name: Battery Mica/Mica Alt opacity (0-100)
+    - batteryWidgetBackgroundCornerRadius: "10%"
+      #! $showIf: {batteryWidgetEnabled: true}
+      #! $hideIf: {batteryWidgetBackgroundType: inherit}
+      $name: Battery corner radius
+    - batteryWidgetBackgroundHoverEffect: "auto"
+      #! $showIf: {batteryWidgetEnabled: true}
+      #! $hideIf: {batteryWidgetBackgroundType: inherit}
+      $name: Battery hover effect
+      $options:
+      - "auto":  "Auto (theme changes automatically)"
+      - "black": "Black"
+      - "white": "White"
+      - "off":   "Disable hover effect"
+    - batteryWidgetBackgroundPadding: "8 8"
+      #! $showIf: {batteryWidgetEnabled: true}
+      $name: Battery padding (sides, top and bottom)
+      $description: Room between its background and what it shows, in px.
+    - batteryWidgetBackgroundSize: "0 0"
+      #! $showIf: {batteryWidgetEnabled: true}
+      $name: Battery size (width height)
+      $description: Its background's size in px. 0 sizes it to what it shows, and the height to the player's.
+    $name: Battery widget
+  - VolumeWidgetSetting:
+    - volumeWidgetEnabled: false
+      $name: Show volume
+      $description: The volume of what you're listening on. The mouse wheel over it changes it, a middle click mutes.
+    - volumeWidgetFormat: "%volume%"
+      #! $showIf: {volumeWidgetEnabled: true}
+      $name: Volume text
+      $description: "The same words as in PC stats text."
+    - volumeWidgetClick: "devices"
+      #! $showIf: {volumeWidgetEnabled: true}
+      $name: Clicking the volume
+      $options:
+      - "devices": "List of output devices"
+      - "next": "Next output device"
+      - "mute": "Mute"
+    - volumeWidgetFontSize: 12
+      #! $showIf: {volumeWidgetEnabled: true}
+      $name: Volume font size
+    - volumeWidgetColor: "0 0 0$255 255 255"
+      #! $showIf: {volumeWidgetEnabled: true}
+      $name: Volume color (RGB)
+      $description: "Two colors separated by a $ symbol are for the light and the dark theme."
+    - volumeWidgetColorOpacity: 100
+      #! $showIf: {volumeWidgetEnabled: true}
+      $name: Volume color opacity (0-100)
+    - volumeWidgetPosition: "tray_left"
+      #! $showIf: {volumeWidgetEnabled: true}
+      $name: Volume position
+      $options:
+      - "taskbar_left_edge": "Taskbar - Left edge (Overlay)"
+      - "taskbar_center_edge": "Taskbar - Center (Overlay)"
+      - "taskbar_right_edge": "Taskbar - Right edge (Overlay)"
+      - "taskbar_left_start": "Taskbar - Left of Start button"
+      - "taskbar_right_start": "Taskbar - Right of Start button"
+      - "taskbar_after_search_left": "Taskbar - Left of Search button"
+      - "taskbar_after_search_right": "Taskbar - Right of Search button"
+      - "taskbar_after_taskview_left": "Taskbar - Left of Task View button"
+      - "taskbar_after_taskview_right": "Taskbar - Right of Task View button"
+      - "taskbar_after_widgets_left": "Taskbar - Left of Widgets button"
+      - "taskbar_after_widgets_right": "Taskbar - Right of Widgets button"
+      - "tray_left": "Tray - Far left"
+      - "tray_right": "Tray - Far right"
+      - "tray_before_clock": "Tray - Left of Clock"
+      - "tray_after_clock": "Tray - Right of Clock"
+      - "tray_before_omni_left": "Tray - Left of Network/Volume button"
+      - "tray_before_omni_right": "Tray - Right of Network/Volume button"
+      - "tray_language_left": "Tray - Left of Language button"
+      - "tray_language_right": "Tray - Right of Language button"
+      - "tray_icons_left": "Tray - Left of Tray Icons"
+      - "tray_icons_right": "Tray - Right of Tray Icons"
+      - "tray_hidden_icons_left": "Tray - Left of Hidden icons button"
+      - "tray_hidden_icons_right": "Tray - Right of Hidden icons button"
+      - "tray_after_showdesktop_left": "Tray - Left of Show Desktop"
+      - "tray_after_showdesktop_right": "Tray - Right of Show Desktop"
+    - volumeWidgetMonitor: 1
+      #! $showIf: {volumeWidgetEnabled: true}
+      $name: Volume monitor
+      $description: >-
+        Which monitor to show it on (1, 2, 3...),
+        independent of the main player's own monitor. If that monitor isn't
+        currently connected, it falls back one monitor at a time (2 -> 1)
+        rather than jumping straight to an arbitrary display. -1 hides it.
+    - volumeWidgetBackgroundType: "inherit"
+      #! $showIf: {volumeWidgetEnabled: true}
+      $name: Volume background type
+      $description: "'inherit' makes it look exactly like the main player. Choose a different value to give it its own independent theme."
+      $options:
+      - "inherit":        "Inherit (same as main player)"
+      - "none":           "None (transparent)"
+      - "solid":          "Solid color"
+      - "gradient":       "Gradient"
+      - "acrylic":        "Acrylic"
+      - "mica":           "Mica"
+      - "mica_alt":       "Mica Alt"
+      - "glass":          "Glass"
+    - volumeWidgetBackgroundColor: "35 35 35"
+      #! $showIf: {volumeWidgetEnabled: true, volumeWidgetBackgroundType: [solid, acrylic, mica, mica_alt]}
+      $name: Volume background color (RGB)
+    - volumeWidgetBackgroundColor2: "35 35 35"
+      #! $showIf: {volumeWidgetEnabled: true, volumeWidgetBackgroundType: [gradient]}
+      $name: Volume gradient color 1 (RGB)
+    - volumeWidgetBackgroundGradientColor2: "128 128 128"
+      #! $showIf: {volumeWidgetEnabled: true, volumeWidgetBackgroundType: [gradient]}
+      $name: Volume gradient color 2 (RGB)
+    - volumeWidgetBackgroundOpacity: 100
+      #! $showIf: {volumeWidgetEnabled: true, volumeWidgetBackgroundType: [solid, gradient]}
+      $name: Volume background opacity (0-100)
+    - volumeWidgetBackgroundGradientAngle: 50
+      #! $showIf: {volumeWidgetEnabled: true, volumeWidgetBackgroundType: [gradient]}
+      $name: Volume gradient angle (0-360)
+    - volumeWidgetBackgroundGradientBalance: 50
+      #! $showIf: {volumeWidgetEnabled: true, volumeWidgetBackgroundType: [gradient]}
+      $name: Volume gradient balance (0-100)
+    - volumeWidgetBackgroundAcrylicOpacity: 50
+      #! $showIf: {volumeWidgetEnabled: true, volumeWidgetBackgroundType: [acrylic]}
+      $name: Volume acrylic tint opacity (0-100)
+    - volumeWidgetBackgroundMicaOpacity: 50
+      #! $showIf: {volumeWidgetEnabled: true, volumeWidgetBackgroundType: [mica, mica_alt]}
+      $name: Volume Mica/Mica Alt opacity (0-100)
+    - volumeWidgetBackgroundCornerRadius: "10%"
+      #! $showIf: {volumeWidgetEnabled: true}
+      #! $hideIf: {volumeWidgetBackgroundType: inherit}
+      $name: Volume corner radius
+    - volumeWidgetBackgroundHoverEffect: "auto"
+      #! $showIf: {volumeWidgetEnabled: true}
+      #! $hideIf: {volumeWidgetBackgroundType: inherit}
+      $name: Volume hover effect
+      $options:
+      - "auto":  "Auto (theme changes automatically)"
+      - "black": "Black"
+      - "white": "White"
+      - "off":   "Disable hover effect"
+    - volumeWidgetBackgroundPadding: "8 8"
+      #! $showIf: {volumeWidgetEnabled: true}
+      $name: Volume padding (sides, top and bottom)
+      $description: Room between its background and what it shows, in px.
+    - volumeWidgetBackgroundSize: "0 0"
+      #! $showIf: {volumeWidgetEnabled: true}
+      $name: Volume size (width height)
+      $description: Its background's size in px. 0 sizes it to what it shows, and the height to the player's.
+    $name: Volume widget
+  - UtilityWidgetSetting:
+    - utilityWidgetEnabled: false
+      $name: Show time and text
+      $description: A week number, a timer, another city's time, a text file or words of your own.
+    - utilityWidgetFormat: "Week %week%|%timer%"
+      #! $showIf: {utilityWidgetEnabled: true}
+      $name: Text
+      $description: "The same words as in PC stats text."
+    - utilityWidgetClick: "auto"
+      #! $showIf: {utilityWidgetEnabled: true}
+      $name: Clicking the time and text
+      $options:
+      - "auto": "Start or stop the timer, or open the calendar without one"
+      - "open": "Open a program or link"
+      - "none": "Nothing"
+    - utilityWidgetOpen: ""
+      #! $showIf: {utilityWidgetEnabled: true, utilityWidgetClick: open}
+      $name: Program or link
+      $description: A web address, or the full path of a program or file on this PC.
+    - utilityWidgetTimerMinutes: 25
+      #! $showIf: {utilityWidgetEnabled: true}
+      $name: Timer length (minutes, 1-600)
+    - utilityWidgetFile: ""
+      #! $showIf: {utilityWidgetEnabled: true}
+      $name: Text file
+      $description: "The full path of a text file on one of this PC's drives. %file% shows its first two lines."
+    - utilityWidgetFileSeconds: 30
+      #! $showIf: {utilityWidgetEnabled: true}
+      $name: Read the text file every (seconds, 2-3600)
+    - utilityWidgetFontSize: 12
+      #! $showIf: {utilityWidgetEnabled: true}
+      $name: Time and text font size
+    - utilityWidgetColor: "0 0 0$255 255 255"
+      #! $showIf: {utilityWidgetEnabled: true}
+      $name: Time and text color (RGB)
+      $description: "Two colors separated by a $ symbol are for the light and the dark theme."
+    - utilityWidgetColorOpacity: 100
+      #! $showIf: {utilityWidgetEnabled: true}
+      $name: Time and text color opacity (0-100)
+    - utilityWidgetPosition: "tray_left"
+      #! $showIf: {utilityWidgetEnabled: true}
+      $name: Time and text position
+      $options:
+      - "taskbar_left_edge": "Taskbar - Left edge (Overlay)"
+      - "taskbar_center_edge": "Taskbar - Center (Overlay)"
+      - "taskbar_right_edge": "Taskbar - Right edge (Overlay)"
+      - "taskbar_left_start": "Taskbar - Left of Start button"
+      - "taskbar_right_start": "Taskbar - Right of Start button"
+      - "taskbar_after_search_left": "Taskbar - Left of Search button"
+      - "taskbar_after_search_right": "Taskbar - Right of Search button"
+      - "taskbar_after_taskview_left": "Taskbar - Left of Task View button"
+      - "taskbar_after_taskview_right": "Taskbar - Right of Task View button"
+      - "taskbar_after_widgets_left": "Taskbar - Left of Widgets button"
+      - "taskbar_after_widgets_right": "Taskbar - Right of Widgets button"
+      - "tray_left": "Tray - Far left"
+      - "tray_right": "Tray - Far right"
+      - "tray_before_clock": "Tray - Left of Clock"
+      - "tray_after_clock": "Tray - Right of Clock"
+      - "tray_before_omni_left": "Tray - Left of Network/Volume button"
+      - "tray_before_omni_right": "Tray - Right of Network/Volume button"
+      - "tray_language_left": "Tray - Left of Language button"
+      - "tray_language_right": "Tray - Right of Language button"
+      - "tray_icons_left": "Tray - Left of Tray Icons"
+      - "tray_icons_right": "Tray - Right of Tray Icons"
+      - "tray_hidden_icons_left": "Tray - Left of Hidden icons button"
+      - "tray_hidden_icons_right": "Tray - Right of Hidden icons button"
+      - "tray_after_showdesktop_left": "Tray - Left of Show Desktop"
+      - "tray_after_showdesktop_right": "Tray - Right of Show Desktop"
+    - utilityWidgetMonitor: 1
+      #! $showIf: {utilityWidgetEnabled: true}
+      $name: Time and text monitor
+      $description: >-
+        Which monitor to show it on (1, 2, 3...),
+        independent of the main player's own monitor. If that monitor isn't
+        currently connected, it falls back one monitor at a time (2 -> 1)
+        rather than jumping straight to an arbitrary display. -1 hides it.
+    - utilityWidgetBackgroundType: "inherit"
+      #! $showIf: {utilityWidgetEnabled: true}
+      $name: Time and text background type
+      $description: "'inherit' makes it look exactly like the main player. Choose a different value to give it its own independent theme."
+      $options:
+      - "inherit":        "Inherit (same as main player)"
+      - "none":           "None (transparent)"
+      - "solid":          "Solid color"
+      - "gradient":       "Gradient"
+      - "acrylic":        "Acrylic"
+      - "mica":           "Mica"
+      - "mica_alt":       "Mica Alt"
+      - "glass":          "Glass"
+    - utilityWidgetBackgroundColor: "35 35 35"
+      #! $showIf: {utilityWidgetEnabled: true, utilityWidgetBackgroundType: [solid, acrylic, mica, mica_alt]}
+      $name: Time and text background color (RGB)
+    - utilityWidgetBackgroundColor2: "35 35 35"
+      #! $showIf: {utilityWidgetEnabled: true, utilityWidgetBackgroundType: [gradient]}
+      $name: Time and text gradient color 1 (RGB)
+    - utilityWidgetBackgroundGradientColor2: "128 128 128"
+      #! $showIf: {utilityWidgetEnabled: true, utilityWidgetBackgroundType: [gradient]}
+      $name: Time and text gradient color 2 (RGB)
+    - utilityWidgetBackgroundOpacity: 100
+      #! $showIf: {utilityWidgetEnabled: true, utilityWidgetBackgroundType: [solid, gradient]}
+      $name: Time and text background opacity (0-100)
+    - utilityWidgetBackgroundGradientAngle: 50
+      #! $showIf: {utilityWidgetEnabled: true, utilityWidgetBackgroundType: [gradient]}
+      $name: Time and text gradient angle (0-360)
+    - utilityWidgetBackgroundGradientBalance: 50
+      #! $showIf: {utilityWidgetEnabled: true, utilityWidgetBackgroundType: [gradient]}
+      $name: Time and text gradient balance (0-100)
+    - utilityWidgetBackgroundAcrylicOpacity: 50
+      #! $showIf: {utilityWidgetEnabled: true, utilityWidgetBackgroundType: [acrylic]}
+      $name: Time and text acrylic tint opacity (0-100)
+    - utilityWidgetBackgroundMicaOpacity: 50
+      #! $showIf: {utilityWidgetEnabled: true, utilityWidgetBackgroundType: [mica, mica_alt]}
+      $name: Time and text Mica/Mica Alt opacity (0-100)
+    - utilityWidgetBackgroundCornerRadius: "10%"
+      #! $showIf: {utilityWidgetEnabled: true}
+      #! $hideIf: {utilityWidgetBackgroundType: inherit}
+      $name: Time and text corner radius
+    - utilityWidgetBackgroundHoverEffect: "auto"
+      #! $showIf: {utilityWidgetEnabled: true}
+      #! $hideIf: {utilityWidgetBackgroundType: inherit}
+      $name: Time and text hover effect
+      $options:
+      - "auto":  "Auto (theme changes automatically)"
+      - "black": "Black"
+      - "white": "White"
+      - "off":   "Disable hover effect"
+    - utilityWidgetBackgroundPadding: "8 8"
+      #! $showIf: {utilityWidgetEnabled: true}
+      $name: Time and text padding (sides, top and bottom)
+      $description: Room between its background and what it shows, in px.
+    - utilityWidgetBackgroundSize: "0 0"
+      #! $showIf: {utilityWidgetEnabled: true}
+      $name: Time and text size (width height)
+      $description: Its background's size in px. 0 sizes it to what it shows, and the height to the player's.
+    $name: Time and text widget
   - NativeWidgetsSetting:
     - hideNativeWidgetsButton: false
       $name: Hide the weather widget (Windows' Widgets button)
@@ -2460,6 +2957,11 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
 
 // unknwn.h before C++/WinRT so classic-COM interop (.as<IUnknown-derived>())
 // works — needed for IDesktopWindowXamlSourceNative in the XAML Islands host.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-W#warnings"   // "include before windows.h": Windhawk's own header has it already
+#include <winsock2.h>   // these two for iphlpapi.h
+#include <ws2ipdef.h>
+#pragma clang diagnostic pop
 #include <unknwn.h>
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
@@ -2531,6 +3033,13 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
 #include <cmath>
 #include <chrono>
 #include <powrprof.h>
+#include <optional>
+#include <map>
+#include <iphlpapi.h>
+#include <netioapi.h>
+#include <pdh.h>
+#include <pdhmsg.h>
+#include <cfgmgr32.h>
 
 using namespace winrt::Windows::UI::Xaml;
 using namespace winrt::Windows::UI::Xaml::Controls;
@@ -2828,13 +3337,19 @@ struct DetachedWidgetState {
 [[clang::no_destroy]] static DetachedWidgetState g_detachedWeather{ .markerName = L"FluentMediaDetachedWeather" };
 [[clang::no_destroy]] static DetachedWidgetState g_detachedClock{ .markerName = L"FluentMediaDetachedClock" };
 [[clang::no_destroy]] static DetachedWidgetState g_detachedLyrics{ .markerName = L"FluentMediaDetachedLyrics" };
+[[clang::no_destroy]] static DetachedWidgetState g_detachedStats{ .markerName = L"FluentMediaDetachedStats" };
+[[clang::no_destroy]] static DetachedWidgetState g_detachedBattery{ .markerName = L"FluentMediaDetachedBattery" };
+[[clang::no_destroy]] static DetachedWidgetState g_detachedVolume{ .markerName = L"FluentMediaDetachedVolume" };
+[[clang::no_destroy]] static DetachedWidgetState g_detachedUtility{ .markerName = L"FluentMediaDetachedUtility" };
 // Every part that can sit on the taskbar by itself. Lists of parts read this;
 // what each one is and how it's put in is DETACHED_PART_TABLE (Taskbar).
 static DetachedWidgetState* const DETACHED_PARTS[] = {
     &g_detachedAlbumArt, &g_detachedInfo, &g_detachedButtons, &g_detachedViz,
     &g_detachedWeather, &g_detachedClock, &g_detachedLyrics,
+    &g_detachedStats, &g_detachedBattery, &g_detachedVolume, &g_detachedUtility,
 };
 static bool WeatherAvailable();   // with the weather part, below
+static bool TextPartIsEmpty(const DetachedWidgetState* state);   // with the text widgets, below
 
 } // namespace Taskbar
 
@@ -3423,6 +3938,16 @@ struct DetachedBackgroundSettings {
     int          width = 0, height = 0;        // its own size; 0: sized by its content (height: the player's)
 };
 
+// What each text widget (stats, battery, volume, time and text) keeps besides its own few settings.
+#define TEXT_PART_FIELDS(p, text)                              \
+    bool           p##Enabled      = false;                    \
+    std::wstring   p##Format       = text;                     \
+    int            p##FontSize     = 12;                       \
+    std::wstring   p##Color        = L"0 0 0$255 255 255";     \
+    int            p##ColorOpacity = 100;                      \
+    PlayerPosition p##Position     = PlayerPosition::TrayLeft; \
+    int            p##Monitor      = 1;                        \
+    DetachedBackgroundSettings p##Bg
 struct ModSettings {
     int          monitor              = 1;   // which display (Salyts 1.6)
     PlayerPosition position           = PlayerPosition::TaskbarAfterWidgetsLeft;
@@ -3644,6 +4169,7 @@ struct ModSettings {
     int          buttonSpacing        = 0;
     int          buttonsAlign         = -1;   // -1 auto (right, left when mirrored), 0 left, 1 center, 2 right
     int          buttonSize           = 28;
+    int          mediaButtonsOffsetY  = 0;     // px, down
     int          buttonIconSize       = 12;
     double       buttonCornerRadiusTL = 4;
     double       buttonCornerRadiusTR = 4;
@@ -3781,6 +4307,18 @@ struct ModSettings {
     PlayerPosition lyricsPosition     = PlayerPosition::TrayLeft;
     int          lyricsMonitor        = 1;
     DetachedBackgroundSettings lyricsBg;
+    TEXT_PART_FIELDS(statsWidget, L"CPU %cpu%|RAM %ram%");
+    int          statsWidgetInterval  = 2;       // seconds
+    TEXT_PART_FIELDS(batteryWidget, L"%battery%|%bluetooth%");
+    int          batteryWidgetLow     = 20;      // percent: red from there down
+    TEXT_PART_FIELDS(volumeWidget, L"%volume%");
+    std::wstring volumeWidgetClick    = L"devices";
+    TEXT_PART_FIELDS(utilityWidget, L"Week %week%|%timer%");
+    std::wstring utilityWidgetClick   = L"auto";
+    std::wstring utilityWidgetOpen;
+    int          utilityWidgetTimerMinutes = 25;
+    std::wstring utilityWidgetFile;
+    int          utilityWidgetFileSeconds  = 30;
     VizShape     vizShape        = VizShape::Stereo;
     VizStyle     vizStyle        = VizStyle::Bars;
     VizColorMode vizColorMode    = VizColorMode::Solid;
@@ -3960,6 +4498,17 @@ static constexpr SettingSpec SList(const wchar_t* key) {
     SStr(base L"Padding", L"8 8"),               \
     SStr(base L"Size", L"0 0")
 
+// A text widget's settings, the same for all of them (TEXT_PART_FIELDS holds them).
+#define TEXT_PART_SETTINGS(base, p, text)                                          \
+    SBool(base L"Enabled", &ModSettings::p##Enabled),                              \
+    SStr(base L"Format", text, &ModSettings::p##Format),                           \
+    SInt(base L"FontSize", 8, 40, &ModSettings::p##FontSize),                      \
+    SStr(base L"Color", L"0 0 0$255 255 255", &ModSettings::p##Color),             \
+    SInt(base L"ColorOpacity", 0, 100, &ModSettings::p##ColorOpacity),             \
+    SStr(base L"Position", L"tray_left"),                                          \
+    SIntRaw(base L"Monitor"),                                                      \
+    PART_BACKGROUND_SETTINGS(base L"Background")
+
 static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"MainSettings.PlayerSetting.monitor"),
     SStr(L"MainSettings.PlayerSetting.position", L"taskbar_after_widgets_left", &ModSettings::positionValue),
@@ -4062,6 +4611,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SList(L"MainSettings.MediaButtonsSettings.mediaButtons"),
     SList(L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden"),
     SStr(L"MainSettings.MediaButtonsSettings.mediaButtonsMargin", L"2 2"),
+    SInt(L"MainSettings.MediaButtonsSettings.mediaButtonsOffsetY", -50, 50, &ModSettings::mediaButtonsOffsetY),
     SInt(L"MainSettings.MediaButtonsSettings.buttonSize", 16, 48, &ModSettings::buttonSize),
     SBool(L"MainSettings.MediaButtonsSettings.hideUnsupportedButtons", &ModSettings::hideUnsupportedButtons),
     SBool(L"MainSettings.VisualizerFunctionsSettings.vizEnabled", &ModSettings::vizEnabled),
@@ -4115,6 +4665,18 @@ static constexpr SettingSpec SETTINGS[] = {
     SStr(L"MainSettings.LyricsSetting.lyricsPosition", L"tray_left"),
     SIntRaw(L"MainSettings.LyricsSetting.lyricsMonitor"),
     PART_BACKGROUND_SETTINGS(L"MainSettings.LyricsSetting.lyricsBackground"),
+    TEXT_PART_SETTINGS(L"MainSettings.StatsWidgetSetting.statsWidget", statsWidget, L"CPU %cpu%|RAM %ram%"),
+    SInt(L"MainSettings.StatsWidgetSetting.statsWidgetInterval", 1, 60, &ModSettings::statsWidgetInterval),
+    TEXT_PART_SETTINGS(L"MainSettings.BatteryWidgetSetting.batteryWidget", batteryWidget, L"%battery%|%bluetooth%"),
+    SInt(L"MainSettings.BatteryWidgetSetting.batteryWidgetLow", 0, 100, &ModSettings::batteryWidgetLow),
+    TEXT_PART_SETTINGS(L"MainSettings.VolumeWidgetSetting.volumeWidget", volumeWidget, L"%volume%"),
+    SStr(L"MainSettings.VolumeWidgetSetting.volumeWidgetClick", L"devices", &ModSettings::volumeWidgetClick),
+    TEXT_PART_SETTINGS(L"MainSettings.UtilityWidgetSetting.utilityWidget", utilityWidget, L"Week %week%|%timer%"),
+    SStr(L"MainSettings.UtilityWidgetSetting.utilityWidgetClick", L"auto", &ModSettings::utilityWidgetClick),
+    SStrRaw(L"MainSettings.UtilityWidgetSetting.utilityWidgetOpen", &ModSettings::utilityWidgetOpen),
+    SInt(L"MainSettings.UtilityWidgetSetting.utilityWidgetTimerMinutes", 1, 600, &ModSettings::utilityWidgetTimerMinutes),
+    SStrRaw(L"MainSettings.UtilityWidgetSetting.utilityWidgetFile", &ModSettings::utilityWidgetFile),
+    SInt(L"MainSettings.UtilityWidgetSetting.utilityWidgetFileSeconds", 2, 3600, &ModSettings::utilityWidgetFileSeconds),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizPlacement", L"player"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedPosition", L"taskbar_left_edge"),
     SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizDetachedMonitor"),
@@ -4315,6 +4877,19 @@ static const wchar_t* const CONTEXT_MENU_KEYWORDS[] = {
 // The mod's own items. Before they were items they were always last, under their
 // own switches, so a list saved then names none of them: they're shown.
 static const wchar_t* const CONTEXT_MENU_MOD_ITEMS[] = { L"open_windhawk", L"move_monitor" };
+
+// What the text widgets' reader needs, copied at every load: it runs on its own
+// thread, and a live change rewrites g_settings under it.
+enum { TEXT_PART_STATS, TEXT_PART_BATTERY, TEXT_PART_VOLUME, TEXT_PART_UTILITY, TEXT_PART_COUNT };
+struct ReadoutConfig {
+    std::wstring formats[TEXT_PART_COUNT];   // empty: that part is off
+    int statsMs = 2000, lowBattery = 20, timerMinutes = 25, fileSeconds = 30;
+    std::wstring file;
+    bool hideFullscreen = false;
+};
+static std::mutex g_readoutConfigMtx;
+[[clang::no_destroy]] static ReadoutConfig g_readoutConfig;
+static HANDLE g_readoutsWake = nullptr;   // set: read again now
 
 COLD_UNOPTIMIZED static void LoadSettings() {
     // One lock for the whole load: every getter below reads this copy of the
@@ -4653,6 +5228,30 @@ COLD_UNOPTIMIZED static void LoadSettings() {
     g_settings.lyricsMonitor  = NormalizeMonitor(Int(L"MainSettings.LyricsSetting.lyricsMonitor", MONITOR_OFF, 64, 1));
     g_settings.lyricsBg = LoadDetachedBg(L"MainSettings.LyricsSetting.lyricsBackground");
     g_settings.clockWidgetBg = LoadDetachedBg(L"MainSettings.ClockWidgetSetting.clockWidgetBackground");
+    auto LoadTextPart = [&](const std::wstring& base, PlayerPosition& position, int& monitor, DetachedBackgroundSettings& bg) {
+        position = ParseSettingChoice(Str((base + L"Position").c_str(), L"tray_left"), PLAYER_POSITIONS, PlayerPosition::TrayLeft);
+        monitor  = NormalizeMonitor(Int((base + L"Monitor").c_str(), MONITOR_OFF, 64, 1));
+        bg       = LoadDetachedBg(base + L"Background");
+    };
+    LoadTextPart(L"MainSettings.StatsWidgetSetting.statsWidget", g_settings.statsWidgetPosition, g_settings.statsWidgetMonitor, g_settings.statsWidgetBg);
+    LoadTextPart(L"MainSettings.BatteryWidgetSetting.batteryWidget", g_settings.batteryWidgetPosition, g_settings.batteryWidgetMonitor, g_settings.batteryWidgetBg);
+    LoadTextPart(L"MainSettings.VolumeWidgetSetting.volumeWidget", g_settings.volumeWidgetPosition, g_settings.volumeWidgetMonitor, g_settings.volumeWidgetBg);
+    LoadTextPart(L"MainSettings.UtilityWidgetSetting.utilityWidget", g_settings.utilityWidgetPosition, g_settings.utilityWidgetMonitor, g_settings.utilityWidgetBg);
+    {
+        std::lock_guard<std::mutex> lk(g_readoutConfigMtx);
+        auto& c = g_readoutConfig;
+        c.formats[TEXT_PART_STATS]   = g_settings.statsWidgetEnabled ? g_settings.statsWidgetFormat : L"";
+        c.formats[TEXT_PART_BATTERY] = g_settings.batteryWidgetEnabled ? g_settings.batteryWidgetFormat : L"";
+        c.formats[TEXT_PART_VOLUME]  = g_settings.volumeWidgetEnabled ? g_settings.volumeWidgetFormat : L"";
+        c.formats[TEXT_PART_UTILITY] = g_settings.utilityWidgetEnabled ? g_settings.utilityWidgetFormat : L"";
+        c.statsMs        = g_settings.statsWidgetInterval * 1000;
+        c.lowBattery     = g_settings.batteryWidgetLow;
+        c.timerMinutes   = g_settings.utilityWidgetTimerMinutes;
+        c.file           = g_settings.utilityWidgetFile;
+        c.fileSeconds    = g_settings.utilityWidgetFileSeconds;
+        c.hideFullscreen = g_settings.hideFullscreen;
+    }
+    if (g_readoutsWake) SetEvent(g_readoutsWake);
     g_settings.vizBandSensitivity[0] = Int(L"MainSettings.VisualizerFunctionsSettings.vizBand1Sensitivity", 0, 300, 100);
     g_settings.vizBandSensitivity[1] = Int(L"MainSettings.VisualizerFunctionsSettings.vizBand2Sensitivity", 0, 300, 100);
     g_settings.vizBandSensitivity[2] = Int(L"MainSettings.VisualizerFunctionsSettings.vizBand3Sensitivity", 0, 300, 100);
@@ -9062,6 +9661,17 @@ static VizEQMul GetVizEQMultipliers(VizEQ eq) {
 static constexpr PROPERTYKEY VIZ_PKEY_DEVICE_FRIENDLY_NAME = {
     {0xa45c254e, 0xdf1c, 0x4efd, {0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}}, 14};
 
+static std::wstring AudioDeviceName(IMMDevice* dev) {
+    std::wstring name;
+    winrt::com_ptr<IPropertyStore> props;
+    if (!dev || FAILED(dev->OpenPropertyStore(STGM_READ, props.put()))) return name;
+    PROPVARIANT v;
+    PropVariantInit(&v);
+    if (SUCCEEDED(props->GetValue(VIZ_PKEY_DEVICE_FRIENDLY_NAME, &v)) && v.vt == VT_LPWSTR) name = v.pwszVal;
+    PropVariantClear(&v);
+    return name;
+}
+
 // "Audio device" (GitHub #17, #50): the first active device whose name contains
 // `wanted`. Playback devices are captured as loopback, recording ones directly.
 static winrt::com_ptr<IMMDevice> VizFindDevice(IMMDeviceEnumerator* pEnum, std::wstring wanted,
@@ -9074,19 +9684,10 @@ static winrt::com_ptr<IMMDevice> VizFindDevice(IMMDeviceEnumerator* pEnum, std::
         devices->GetCount(&count);
         for (UINT i = 0; i < count; ++i) {
             winrt::com_ptr<IMMDevice> dev;
-            winrt::com_ptr<IPropertyStore> props;
-            if (FAILED(devices->Item(i, dev.put())) ||
-                FAILED(dev->OpenPropertyStore(STGM_READ, props.put()))) continue;
-            PROPVARIANT v;
-            PropVariantInit(&v);
-            bool match = false;
-            if (SUCCEEDED(props->GetValue(VIZ_PKEY_DEVICE_FRIENDLY_NAME, &v)) && v.vt == VT_LPWSTR) {
-                std::wstring name = v.pwszVal;
-                std::transform(name.begin(), name.end(), name.begin(), ::towlower);
-                match = name.find(wanted) != std::wstring::npos;
-            }
-            PropVariantClear(&v);
-            if (match) {
+            if (FAILED(devices->Item(i, dev.put()))) continue;
+            std::wstring name = AudioDeviceName(dev.get());
+            std::transform(name.begin(), name.end(), name.begin(), ::towlower);
+            if (!name.empty() && name.find(wanted) != std::wstring::npos) {
                 isRecording = flow == eCapture;
                 return dev;
             }
@@ -12521,6 +13122,27 @@ static void SetVizSource(bool onlyMediaApp) {
     });
 }
 
+// Opens a menu above a part of the taskbar.
+static void ShowMenuOver(MenuFlyout const& menu, FrameworkElement const& target) {
+    // An open mini player on this taskbar holds the one flyout XAML allows
+    // there, and with "Keep menu open" it refuses to close, so the menu
+    // never opened. As its child it may, at the same spot.
+    try {
+        menu.Placement(Controls::Primitives::FlyoutPlacementMode::Top);
+        if (g_miniPlayerFlyoutOpen && g_miniPlayerFlyout) {
+            auto inner = g_miniPlayerFlyout.Content().try_as<FrameworkElement>();
+            if (inner && inner.XamlRoot() == target.XamlRoot()) {
+                Controls::Primitives::FlyoutShowOptions opts;
+                opts.Position(target.TransformToVisual(inner).TransformPoint({ (float)(target.ActualWidth() / 2), 0.f }));
+                opts.Placement(Controls::Primitives::FlyoutPlacementMode::Top);
+                menu.ShowAt(inner, opts);
+                return;
+            }
+        }
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    menu.ShowAt(target);
+}
+
 // `withVizSource` adds the visualizer's source, for a mini player with no room
 // for that button.
 static void ShowMediaContextMenu(FrameworkElement const& target, bool withVizSource) {
@@ -12540,9 +13162,6 @@ static void ShowMediaContextMenu(FrameworkElement const& target, bool withVizSou
         }
 
         MenuFlyout menu;
-        try {
-            menu.Placement(Controls::Primitives::FlyoutPlacementMode::Top);
-        } catch (...) { LOG_IGNORED_EXCEPTION(); }
 
         RepeatMode curRepeat = g_repeatMode.load();
 
@@ -12670,22 +13289,7 @@ static void ShowMediaContextMenu(FrameworkElement const& target, bool withVizSou
             ShowXamlSettingsWindow();
         }));
 
-        // An open mini player on this taskbar holds the one flyout XAML allows
-        // there, and with "Keep menu open" it refuses to close, so the menu
-        // never opened. As its child it may, at the same spot.
-        try {
-            if (g_miniPlayerFlyoutOpen && g_miniPlayerFlyout) {
-                auto inner = g_miniPlayerFlyout.Content().try_as<FrameworkElement>();
-                if (inner && inner.XamlRoot() == target.XamlRoot()) {
-                    Controls::Primitives::FlyoutShowOptions opts;
-                    opts.Position(target.TransformToVisual(inner).TransformPoint({ (float)(target.ActualWidth() / 2), 0.f }));
-                    opts.Placement(Controls::Primitives::FlyoutPlacementMode::Top);
-                    menu.ShowAt(inner, opts);
-                    return;
-                }
-            }
-        } catch (...) { LOG_IGNORED_EXCEPTION(); }
-        menu.ShowAt(target);
+        ShowMenuOver(menu, target);
     } catch (...) {
         Wh_Log(L"ShowMediaContextMenu: exception");
     }
@@ -13558,9 +14162,10 @@ COLD_UNOPTIMIZED static StackPanel BuildButtonsContainer() {
         try {
             double btnNearMargin = (double)g_settings.mediaButtonsLeftMargin;
             double btnFarMargin  = (double)g_settings.mediaButtonsRightMargin;
+            const double down = (double)g_settings.mediaButtonsOffsetY;   // taken back below: moved, not taller
             // Stacked, these separate the row from what's above and below it.
-            if (stackButtons) ctrlPanel.Margin({0, btnNearMargin, 0, btnFarMargin});
-            else              ctrlPanel.Margin({btnNearMargin, 0, btnFarMargin, 0});
+            if (stackButtons) ctrlPanel.Margin({0, btnNearMargin + down, 0, btnFarMargin - down});
+            else              ctrlPanel.Margin({btnNearMargin, down, btnFarMargin, -down});
         } catch (...) {
             Wh_Log(L"CreatePlayerGrid: Exception setting control panel margin");
         }
@@ -19763,6 +20368,10 @@ static bool WeatherIdleNow() {
     return false;
 }
 
+static bool IsTextPart(const DetachedWidgetState* dw) {
+    return dw == &g_detachedStats || dw == &g_detachedBattery || dw == &g_detachedVolume || dw == &g_detachedUtility;
+}
+
 static void UpdateVisibility() {
     if (!HasAnyPlayerUi() || g_unloading || g_applyingSettings) return;
 
@@ -19929,6 +20538,7 @@ static void UpdateVisibility() {
                 (g_settings.clockWidgetOnlyWhenIdle || g_settings.clockWidgetReplacesPlayer) && !weatherIdle;
             const bool hideThis = dw == &g_detachedWeather ? (fullscreenHide || !WeatherAvailable() || playingForWeather)
                                 : dw == &g_detachedClock   ? (fullscreenHide || playingForClock)
+                                : IsTextPart(dw)           ? (fullscreenHide || TextPartIsEmpty(dw))
                                 : dw == &g_detachedLyrics  ? (hide || LyricsPartHidden())
                                                            : (hide || (dw == &g_detachedInfo && !g_infoContainerShown));
             try {
@@ -23284,6 +23894,774 @@ static FrameworkElement BuildClockContainer() {
 }
 
 
+// ---- Text widgets: PC stats, battery, volume, and time and text -------------
+// Four parts that are one thing: a text whose %words% become live values ("|"
+// starts a second line), drawn like the clock. Every word works in all four. A
+// worker of its own (ReadoutsLoop) reads the values and writes the texts; the
+// taskbar's thread only paints them. A new one is a row in TEXT_PARTS, its
+// fields and settings (TEXT_PART_FIELDS, TEXT_PART_SETTINGS) and a row in
+// DETACHED_PART_TABLE.
+struct BtBattery { std::wstring name; int percent = 0; };
+struct Readouts {
+    int cpu = -1, ram = -1, gpu = -1;    // percent; -1: not known
+    double ramUsedGb = 0, ramGb = 0;
+    double down = -1, up = -1;           // bytes a second
+    int battery = -1;                    // -1: this PC has none
+    bool charging = false;
+    std::vector<BtBattery> bluetooth;
+    int volume = -1;                     // -1: no output device
+    bool muted = false;
+    std::wstring device;
+    std::wstring file;
+};
+struct TextPartView {
+    std::wstring text, icon, tip;
+    bool alert = false;
+    bool operator==(const TextPartView&) const = default;
+};
+static std::mutex g_textPartsMtx;
+[[clang::no_destroy]] static TextPartView g_textPartViews[TEXT_PART_COUNT];
+static std::atomic<bool> g_readoutsRunning{false};
+static std::atomic<ULONGLONG> g_countdownEnd{0};   // the timer's end in ticks; 0 while it isn't running
+static std::atomic<bool> g_countdownRang{false};
+
+// Replaces %name% and %name:argument% with what `value(name, argument)` gives;
+// nothing given, or a lone %, stays as typed. "|" is a new line, "%%" a percent
+// sign. Lines left empty by missing values go away.
+template <typename F>
+static std::wstring ExpandWords(const std::wstring& format, F const& value) {
+    std::wstring out;
+    for (size_t i = 0; i < format.size(); i++) {
+        if (format[i] == L'|') { out += L'\n'; continue; }
+        if (format[i] != L'%') { out += format[i]; continue; }
+        const size_t end = format.find(L'%', i + 1);
+        if (end == std::wstring::npos) { out += format[i]; continue; }
+        if (end == i + 1) { out += L'%'; i = end; continue; }
+        const std::wstring word = format.substr(i + 1, end - i - 1);
+        const size_t colon = word.find(L':');
+        const std::optional<std::wstring> v = value(ToLowerCopy(word.substr(0, colon)),
+                                                    colon == std::wstring::npos ? L"" : word.substr(colon + 1));
+        if (!v) { out += L'%'; continue; }   // not a word of ours
+        out += *v;
+        i = end;
+    }
+    std::wstring lines;
+    for (size_t at = 0; at <= out.size();) {
+        const size_t end = std::min(out.find(L'\n', at), out.size());
+        const std::wstring line = TrimCopy(out.substr(at, end - at));
+        if (!line.empty()) lines += (lines.empty() ? L"" : L"\n") + line;
+        at = end + 1;
+    }
+    return lines;
+}
+
+// ISO 8601: weeks start on Monday, and week 1 has the year's first Thursday.
+static int IsoWeek(int year, int month, int day) {
+    using namespace std::chrono;
+    const sys_days date = std::chrono::year{ year } / month / day;
+    const sys_days thursday = date - (weekday{ date } - Monday) + days{ 3 };
+    const sys_days jan1 = year_month_day{ thursday }.year() / January / 1;
+    return (int)((thursday - jan1).count() / 7) + 1;
+}
+
+// "%.1f MB/s" and the like, from bytes a second.
+static std::wstring SpeedText(double bytes) {
+    if (bytes < 0) return L"\u2013";
+    wchar_t buf[32];
+    const double kb = bytes / 1024.0;
+    if (kb < 1000) swprintf_s(buf, L"%.0f KB/s", kb);
+    else if (kb < 1024.0 * 100) swprintf_s(buf, L"%.1f MB/s", kb / 1024.0);
+    else swprintf_s(buf, L"%.0f MB/s", kb / 1024.0);
+    return buf;
+}
+
+static std::wstring CountdownText(ULONGLONG ms) {
+    const ULONGLONG s = (ms + 999) / 1000;
+    wchar_t buf[32];
+    if (s >= 3600) swprintf_s(buf, L"%d:%02d:%02d", (int)(s / 3600), (int)(s / 60 % 60), (int)(s % 60));
+    else swprintf_s(buf, L"%d:%02d", (int)(s / 60), (int)(s % 60));
+    return buf;
+}
+
+// The busiest engine's use, like Task Manager's GPU number, from "GPU Engine"
+// counters: one per process and engine ("pid_4_luid_0x0_0x1_phys_0_eng_0_...").
+static int GpuPercent(const std::vector<std::pair<std::wstring, double>>& counters) {
+    std::map<std::wstring, double> engines;
+    for (const auto& [name, use] : counters)
+        if (const size_t at = name.find(L"luid_"); at != std::wstring::npos) engines[name.substr(at)] += use;
+    double top = -1;
+    for (const auto& [engine, use] : engines) top = std::max(top, use);
+    return top < 0 ? -1 : (int)std::lround(std::min(top, 100.0));
+}
+
+// The 12 hex digits of a Bluetooth address in a device's instance ID; empty: none.
+// Not the ones that end a service's {GUID}: those are the same for every device.
+static std::wstring BluetoothAddressIn(const std::wstring& id) {
+    for (size_t i = 0; i < id.size();) {
+        if (id[i] == L'{') { i = std::min(id.find(L'}', i), id.size()); continue; }
+        size_t n = 0;
+        while (i + n < id.size() && iswxdigit(id[i + n])) n++;
+        const bool whole = i == 0 || !iswalnum(id[i - 1]);
+        if (n == 12 && whole && (i + n == id.size() || !iswalnum(id[i + n]))) {
+            const std::wstring address = ToLowerCopy(id.substr(i, n));
+            if (address != L"000000000000") return address;
+        }
+        i += n + 1;
+    }
+    return {};
+}
+
+// What a click may open: a web address, one of Windows' settings pages, or a file
+// on one of this PC's drives (not on the network).
+static bool IsOpenableTarget(const std::wstring& target) {
+    const std::wstring t = ToLowerCopy(target);
+    if (t.starts_with(L"https://") || t.starts_with(L"http://") || t.starts_with(L"ms-settings:")) return true;
+    return t.size() > 3 && iswalpha(t[0]) && t[1] == L':' && (t[2] == L'\\' || t[2] == L'/');
+}
+// A path that can't keep a reader waiting on the network.
+static bool IsOnLocalDrive(const std::wstring& path) {
+    if (path.size() < 4 || !iswalpha(path[0]) || path[1] != L':' || (path[2] != L'\\' && path[2] != L'/')) return false;
+    const wchar_t root[] = { path[0], L':', L'\\', 0 };
+    const UINT type = GetDriveTypeW(root);
+    return type == DRIVE_FIXED || type == DRIVE_REMOVABLE || type == DRIVE_RAMDISK;
+}
+
+// The start of a small text file (UTF-8, or UTF-16 with a mark); empty: can't be
+// read. Files still in the cloud are left there: reading one would download it.
+static std::wstring ReadLocalText(const std::wstring& path, DWORD most) {
+    if (!IsOnLocalDrive(path)) return {};
+    const DWORD attrs = GetFileAttributesW(path.c_str());
+    if (attrs == INVALID_FILE_ATTRIBUTES ||
+        (attrs & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS | FILE_ATTRIBUTE_RECALL_ON_OPEN)))
+        return {};
+    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return {};
+    std::string bytes(most, '\0');
+    DWORD got = 0;
+    OVERLAPPED o{};
+    o.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (o.hEvent) {
+        const bool pending = !ReadFile(f, bytes.data(), most, nullptr, &o) && GetLastError() == ERROR_IO_PENDING;
+        if (pending && WaitForSingleObject(o.hEvent, 3000) != WAIT_OBJECT_0) CancelIoEx(f, &o);
+        if (!GetOverlappedResult(f, &o, &got, TRUE)) got = 0;   // returns at once: it finished or was canceled
+        CloseHandle(o.hEvent);
+    }
+    CloseHandle(f);
+    bytes.resize(got);
+    if (bytes.size() >= 2 && (BYTE)bytes[0] == 0xFF && (BYTE)bytes[1] == 0xFE)
+        return std::wstring(reinterpret_cast<const wchar_t*>(bytes.data() + 2), (bytes.size() - 2) / 2);
+    if (bytes.starts_with("\xEF\xBB\xBF")) bytes.erase(0, 3);
+    return FromUtf8(bytes);
+}
+
+// ---- The readers. Only ReadoutsLoop calls these.
+struct CpuReader {
+    ULONGLONG idle = 0, total = 0;
+    int Read() {
+        FILETIME i{}, k{}, u{};
+        if (!GetSystemTimes(&i, &k, &u)) return -1;
+        auto n = [](const FILETIME& f) { return ((ULONGLONG)f.dwHighDateTime << 32) | f.dwLowDateTime; };
+        const ULONGLONG nowIdle = n(i), nowTotal = n(k) + n(u);   // kernel time has the idle time in it
+        const ULONGLONG spent = nowTotal - total, rested = nowIdle - idle;
+        const bool first = total == 0;
+        idle = nowIdle;
+        total = nowTotal;
+        return first || !spent ? -1 : (int)std::lround(100.0 * (double)(spent - std::min(rested, spent)) / (double)spent);
+    }
+};
+
+struct GpuReader {
+    PDH_HQUERY query = nullptr;
+    PDH_HCOUNTER counter = nullptr;
+    bool failed = false;
+    ~GpuReader() { if (query) PdhCloseQuery(query); }
+    int Read() {
+        if (failed) return -1;
+        if (!query && (PdhOpenQueryW(nullptr, 0, &query) != ERROR_SUCCESS ||
+                       PdhAddEnglishCounterW(query, L"\\GPU Engine(*)\\Utilization Percentage", 0, &counter) != ERROR_SUCCESS)) {
+            Wh_Log(L"PC stats: no GPU counters on this PC");
+            failed = true;
+            return -1;
+        }
+        if (PdhCollectQueryData(query) != ERROR_SUCCESS) return -1;
+        DWORD size = 0, count = 0;
+        if (PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &size, &count, nullptr) != (PDH_STATUS)PDH_MORE_DATA) return -1;
+        std::vector<BYTE> buf(size);
+        auto* items = reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_W*>(buf.data());
+        if (PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &size, &count, items) != ERROR_SUCCESS) return -1;
+        std::vector<std::pair<std::wstring, double>> all;
+        for (DWORD i = 0; i < count; i++)
+            if (items[i].FmtValue.CStatus == PDH_CSTATUS_VALID_DATA || items[i].FmtValue.CStatus == PDH_CSTATUS_NEW_DATA)
+                all.push_back({ items[i].szName, items[i].FmtValue.doubleValue });
+        return GpuPercent(all);
+    }
+};
+
+struct NetReader {
+    ULONG64 in = 0, out = 0;
+    ULONGLONG at = 0;
+    void Read(Readouts& r) {
+        MIB_IF_TABLE2* table = nullptr;
+        if (GetIfTable2(&table) != NO_ERROR || !table) return;
+        ULONG64 nowIn = 0, nowOut = 0;
+        for (ULONG i = 0; i < table->NumEntries; i++) {
+            const MIB_IF_ROW2& row = table->Table[i];
+            // The real adapters: a VPN's or a virtual machine's bytes go through them too.
+            if (!row.InterfaceAndOperStatusFlags.HardwareInterface || row.InterfaceAndOperStatusFlags.FilterInterface) continue;
+            nowIn += row.InOctets;
+            nowOut += row.OutOctets;
+        }
+        FreeMibTable(table);
+        const ULONGLONG now = GetTickCount64();
+        if (at && now > at) {   // an adapter that went away takes its count with it
+            const double s = (double)(now - at) / 1000.0;
+            r.down = nowIn >= in ? (double)(nowIn - in) / s : 0;
+            r.up = nowOut >= out ? (double)(nowOut - out) / s : 0;
+        }
+        in = nowIn;
+        out = nowOut;
+        at = now;
+    }
+};
+
+// The batteries Windows knows of connected Bluetooth devices: the number its own
+// settings page shows, kept as a device property (headsets on their hands-free
+// service, others on the device itself).
+static std::vector<BtBattery> ReadBluetoothBatteries() {
+    static constexpr DEVPROPKEY BATTERY = { { 0x104EA319, 0x6EE2, 0x4701, { 0xBD, 0x47, 0x8D, 0xDB, 0xF4, 0x25, 0xBB, 0xE5 } }, 2 };
+    static constexpr DEVPROPKEY CONNECTED = { { 0x83DA6326, 0x97A6, 0x4088, { 0x94, 0x53, 0xA1, 0x92, 0x3F, 0x57, 0x3B, 0x29 } }, 15 };
+    static constexpr DEVPROPKEY NAME = { { 0xA45C254E, 0xDF1C, 0x4EFD, { 0x80, 0x20, 0x67, 0xD1, 0x46, 0xA8, 0x50, 0xE0 } }, 14 };
+    struct Device { std::wstring name; int percent = -1; bool connected = true; };
+    std::map<std::wstring, Device> devices;   // by address
+    for (const wchar_t* bus : { L"BTHENUM", L"BTHLE", L"BTHLEDEVICE" }) {
+        constexpr ULONG FLAGS = CM_GETIDLIST_FILTER_ENUMERATOR | CM_GETIDLIST_FILTER_PRESENT;
+        ULONG len = 0;
+        if (CM_Get_Device_ID_List_SizeW(&len, bus, FLAGS) != CR_SUCCESS || len < 2) continue;
+        std::vector<wchar_t> ids(len + 1);
+        if (CM_Get_Device_ID_ListW(bus, ids.data(), len, FLAGS) != CR_SUCCESS) continue;
+        for (const wchar_t* id = ids.data(); *id; id += wcslen(id) + 1) {
+            const std::wstring address = BluetoothAddressIn(id);
+            DEVINST node = 0;
+            if (address.empty() || CM_Locate_DevNodeW(&node, const_cast<DEVINSTID_W>(id), CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS) continue;
+            Device& d = devices[address];
+            DEVPROPTYPE type = 0;
+            BYTE byte = 0;
+            ULONG size = sizeof(byte);
+            if (CM_Get_DevNode_PropertyW(node, &BATTERY, &type, &byte, &size, 0) == CR_SUCCESS && type == DEVPROP_TYPE_BYTE && byte <= 100)
+                d.percent = byte;
+            size = sizeof(byte);
+            if (CM_Get_DevNode_PropertyW(node, &CONNECTED, &type, &byte, &size, 0) == CR_SUCCESS && type == DEVPROP_TYPE_BOOLEAN)
+                d.connected = byte != 0;
+            wchar_t name[128] = {};
+            size = sizeof(name) - sizeof(wchar_t);
+            // The device itself ("...\DEV_<address>\..."), not one of its services, has its name.
+            if (ToLowerCopy(id).find(L"\\dev_") != std::wstring::npos &&
+                CM_Get_DevNode_PropertyW(node, &NAME, &type, reinterpret_cast<BYTE*>(name), &size, 0) == CR_SUCCESS && type == DEVPROP_TYPE_STRING)
+                d.name = name;
+        }
+    }
+    std::vector<BtBattery> out;
+    for (auto& [address, d] : devices)
+        if (d.percent >= 0 && d.connected) out.push_back({ d.name.empty() ? L"Bluetooth" : d.name, d.percent });
+    std::stable_sort(out.begin(), out.end(), [](const BtBattery& a, const BtBattery& b) { return a.percent < b.percent; });
+    return out;
+}
+
+static winrt::com_ptr<IMMDevice> DefaultOutputDevice() {
+    InitAudioDeviceEnumerator();
+    winrt::com_ptr<IMMDevice> dev;
+    if (g_pDeviceEnumerator) g_pDeviceEnumerator->GetDefaultAudioEndpoint(eRender, eConsole, dev.put());
+    return dev;
+}
+
+static void ReadVolume(Readouts& r) {
+    r.volume = -1;
+    r.device.clear();
+    auto dev = DefaultOutputDevice();
+    winrt::com_ptr<IAudioEndpointVolume> volume;
+    float level = 0;
+    BOOL muted = FALSE;
+    if (!dev || FAILED(dev->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, volume.put_void())) ||
+        FAILED(volume->GetMasterVolumeLevelScalar(&level)) || FAILED(volume->GetMute(&muted))) return;
+    r.volume = (int)std::lround(level * 100.0f);
+    r.muted = muted != FALSE;
+    r.device = AudioDeviceName(dev.get());
+}
+
+// Windows' time zone for a city ("new york"), from the list in Windows' own ICU.
+static std::wstring CityTimeZone(const std::wstring& city) {
+    HMODULE icu = LoadLibraryExW(L"icu.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!icu) return {};
+    auto open  = reinterpret_cast<void* (*)(int*)>(GetProcAddress(icu, "ucal_openTimeZones"));
+    auto next  = reinterpret_cast<const wchar_t* (*)(void*, int*, int*)>(GetProcAddress(icu, "uenum_unext"));
+    auto close = reinterpret_cast<void (*)(void*)>(GetProcAddress(icu, "uenum_close"));
+    auto toWin = reinterpret_cast<int (*)(const wchar_t*, int, wchar_t*, int, int*)>(GetProcAddress(icu, "ucal_getWindowsTimeZoneID"));
+    std::wstring found;
+    int err = 0;
+    if (void* zones = open && next && close && toWin ? open(&err) : nullptr) {
+        int len = 0;
+        while (const wchar_t* id = next(zones, &len, &err)) {   // "America/New_York"
+            std::wstring name = ToLowerCopy(std::wstring(id, len));
+            name.erase(0, name.rfind(L'/') + 1);
+            std::replace(name.begin(), name.end(), L'_', L' ');
+            if (name != city) continue;
+            wchar_t win[128] = {};
+            const int n = toWin(id, len, win, ARRAYSIZE(win) - 1, &err);
+            if (err <= 0 && n > 0) found = win;
+            break;
+        }
+        close(zones);
+    }
+    FreeLibrary(icu);
+    return found;
+}
+
+// The time now in a city, or in a zone named in Windows' time zone list ("UTC",
+// "Pacific"). False: no such place.
+static bool TimeInZone(const std::wstring& place, SYSTEMTIME& out) {
+    [[clang::no_destroy]] static std::map<std::wstring, std::optional<DYNAMIC_TIME_ZONE_INFORMATION>> s_found;   // ReadoutsLoop's only
+    const std::wstring wanted = ToLowerCopy(TrimCopy(place));
+    if (wanted.empty()) return false;
+    auto it = s_found.find(wanted);
+    if (it == s_found.end()) {
+        std::optional<DYNAMIC_TIME_ZONE_INFORMATION> hit;
+        const std::wstring ofCity = ToLowerCopy(CityTimeZone(wanted));
+        DYNAMIC_TIME_ZONE_INFORMATION zone{};
+        for (DWORD i = 0; !hit && EnumDynamicTimeZoneInformation(i, &zone) == ERROR_SUCCESS; i++) {
+            wchar_t cities[256] = {};
+            DWORD size = sizeof(cities) - sizeof(wchar_t);
+            RegGetValueW(HKEY_LOCAL_MACHINE, (std::wstring(L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Time Zones\\") + zone.TimeZoneKeyName).c_str(),
+                         L"Display", RRF_RT_REG_SZ, nullptr, cities, &size);
+            const std::wstring key = ToLowerCopy(zone.TimeZoneKeyName);
+            if (!ofCity.empty()) {
+                if (key == ofCity) hit = zone;
+                continue;
+            }
+            // "UTC" is a zone of its own and in every other one's "(UTC+01:00)".
+            if (key == wanted || (wanted != L"utc" && (key.find(wanted) != std::wstring::npos ||
+                                                       ToLowerCopy(cities).find(wanted) != std::wstring::npos)))
+                hit = zone;
+        }
+        if (s_found.size() > 50) s_found.clear();
+        it = s_found.emplace(wanted, hit).first;
+    }
+    SYSTEMTIME utc{};
+    GetSystemTime(&utc);
+    return it->second && SystemTimeToTzSpecificLocalTimeEx(&*it->second, &utc, &out);
+}
+
+// A %word%'s value; nothing for one that isn't ours.
+static std::optional<std::wstring> ReadoutWord(const std::wstring& name, const std::wstring& arg, const Readouts& r, int timerMinutes) {
+    auto percent = [](int v) {   // two digits wide, so the taskbar doesn't shift at 9 and 10
+        return v < 0 ? std::wstring(L"\u2013") : (v < 10 ? L"\u2007" : L"") + std::to_wstring(v) + L"%";
+    };
+    if (name == L"cpu") return percent(r.cpu);
+    if (name == L"ram") return percent(r.ram);
+    if (name == L"gpu") return percent(r.gpu);
+    if (name == L"down") return SpeedText(r.down);
+    if (name == L"up") return SpeedText(r.up);
+    if (name == L"battery") return r.battery < 0 ? L"" : std::to_wstring(r.battery) + L"%";
+    if (name == L"bluetooth") {
+        std::wstring all;
+        for (const auto& b : r.bluetooth) all += (all.empty() ? L"" : L", ") + b.name + L" " + std::to_wstring(b.percent) + L"%";
+        return all;
+    }
+    if (name == L"volume") return r.volume < 0 ? L"\u2013" : std::to_wstring(r.volume) + L"%";
+    if (name == L"device") return r.device;
+    if (name == L"file") return r.file;
+    if (name == L"timer") {
+        const ULONGLONG end = g_countdownEnd, now = GetTickCount64();
+        return CountdownText(g_countdownRang ? 0 : end ? (end > now ? end - now : 0) : timerMinutes * 60000ull);
+    }
+    SYSTEMTIME st{};
+    GetLocalTime(&st);
+    wchar_t buf[128] = {};
+    if (name == L"week") return std::to_wstring(IsoWeek(st.wYear, st.wMonth, st.wDay));
+    if (name == L"time") {
+        if (arg.empty()) return ClockWidgetText(true, true);
+        return GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &st, arg.c_str(), buf, ARRAYSIZE(buf)) ? std::optional<std::wstring>(buf) : std::nullopt;
+    }
+    if (name == L"date") {
+        if (arg.empty()) return ClockWidgetText(false, true);
+        return GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &st, arg.c_str(), buf, ARRAYSIZE(buf), nullptr) ? std::optional<std::wstring>(buf) : std::nullopt;
+    }
+    if (name == L"zone" && TimeInZone(arg, st) && GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &st, nullptr, buf, ARRAYSIZE(buf)))
+        return buf;
+    return std::nullopt;
+}
+
+// A part's icon, tooltip and warning; its text is the same work for all.
+static TextPartView TextPartLook(int part, const Readouts& r, const ReadoutConfig& c) {
+    TextPartView v;
+    if (part == TEXT_PART_STATS && r.ramGb > 0) {
+        wchar_t buf[64];
+        swprintf_s(buf, L"RAM %.1f / %.0f GB", r.ramUsedGb, r.ramGb);
+        v.tip = buf;
+    } else if (part == TEXT_PART_BATTERY) {
+        if (r.battery >= 0) {   // Battery0-10, then the same charging
+            static constexpr wchar_t CHARGE[] = { 0xE850, 0xE851, 0xE852, 0xE853, 0xE854, 0xE855, 0xE856, 0xE857, 0xE858, 0xE859, 0xE83F };
+            static constexpr wchar_t CHARGING[] = { 0xE85A, 0xE85B, 0xE85C, 0xE85D, 0xE85E, 0xE85F, 0xE860, 0xE861, 0xE862, 0xE83E, 0xEA93 };
+            v.icon = (r.charging ? CHARGING : CHARGE)[std::clamp((r.battery + 5) / 10, 0, 10)];
+            v.alert = !r.charging && r.battery <= c.lowBattery;
+        } else if (!r.bluetooth.empty()) {
+            v.icon = L"\uE702";
+        }
+        for (const auto& b : r.bluetooth) {
+            v.tip += (v.tip.empty() ? L"" : L"\n") + b.name + L" " + std::to_wstring(b.percent) + L"%";
+            v.alert = v.alert || b.percent <= c.lowBattery;
+        }
+    } else if (part == TEXT_PART_VOLUME) {
+        v.icon = r.muted || r.volume < 0 ? L"\uE74F" : r.volume == 0 ? L"\uE992" : r.volume < 34 ? L"\uE993" : r.volume < 67 ? L"\uE994" : L"\uE995";
+        v.tip = r.device;
+    } else if (part == TEXT_PART_UTILITY) {
+        v.alert = g_countdownRang;
+        v.tip = r.file;
+    }
+    return v;
+}
+
+struct TextPart {
+    DetachedWidgetState* state;
+    std::wstring ModSettings::* color;
+    int ModSettings::* colorOpacity;
+    int ModSettings::* fontSize;
+    bool steady;   // keeps the widest width it had: its numbers change all the time
+};
+static const TextPart TEXT_PARTS[] = {   // in TEXT_PART_... order
+    { &g_detachedStats, &ModSettings::statsWidgetColor, &ModSettings::statsWidgetColorOpacity, &ModSettings::statsWidgetFontSize, true },
+    { &g_detachedBattery, &ModSettings::batteryWidgetColor, &ModSettings::batteryWidgetColorOpacity, &ModSettings::batteryWidgetFontSize, false },
+    { &g_detachedVolume, &ModSettings::volumeWidgetColor, &ModSettings::volumeWidgetColorOpacity, &ModSettings::volumeWidgetFontSize, false },
+    { &g_detachedUtility, &ModSettings::utilityWidgetColor, &ModSettings::utilityWidgetColorOpacity, &ModSettings::utilityWidgetFontSize, false },
+};
+static_assert(ARRAYSIZE(TEXT_PARTS) == TEXT_PART_COUNT);
+
+// Nothing to show (no battery, an empty file): the part goes away.
+static bool TextPartIsEmpty(const DetachedWidgetState* state) {
+    for (int i = 0; i < TEXT_PART_COUNT; i++)
+        if (TEXT_PARTS[i].state == state) {
+            std::lock_guard<std::mutex> lk(g_textPartsMtx);
+            return g_textPartViews[i].text.empty();
+        }
+    return false;
+}
+
+static void PaintTextPart(int part, FrameworkElement const& host) {
+    if (!host) return;
+    TextPartView v;
+    { std::lock_guard<std::mutex> lk(g_textPartsMtx); v = g_textPartViews[part]; }
+    try {
+        const TextPart& p = TEXT_PARTS[part];
+        const Brush brush = v.alert ? Brush(MakeBrush(IsSystemLightTheme() ? winrt::Windows::UI::Color{ 0xFF, 0xC4, 0x2B, 0x1C }
+                                                                           : winrt::Windows::UI::Color{ 0xFF, 0xFF, 0x99, 0xA4 }))
+                                    : ColorSettingBrush(g_settings.*p.color, OpacityByte(g_settings.*p.colorOpacity));
+        if (auto t = FindChildByName(host, L"FluentMedia_WidgetText").try_as<TextBlock>()) {
+            t.Text(winrt::hstring{ v.text });
+            t.Foreground(brush);
+        }
+        if (auto t = FindChildByName(host, L"FluentMedia_WidgetIcon").try_as<TextBlock>()) {
+            t.Text(winrt::hstring{ v.icon });
+            t.Foreground(brush);
+            t.Visibility(v.icon.empty() ? Visibility::Collapsed : Visibility::Visible);
+        }
+        ToolTipService::SetToolTip(host, v.tip.empty() ? nullptr : winrt::box_value(winrt::hstring{ v.tip }));
+        // The icon says the state only by its look; a screen reader gets it in words.
+        winrt::Windows::UI::Xaml::Automation::AutomationProperties::SetName(host, winrt::hstring{ v.text });
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+}
+static void PaintTextPartOnThread(void* part) {
+    const int i = (int)reinterpret_cast<intptr_t>(part);
+    if (!g_unloading && TEXT_PARTS[i].state->grid) PaintTextPart(i, TEXT_PARTS[i].state->grid);
+}
+
+static void WakeReadouts() { if (g_readoutsWake) SetEvent(g_readoutsWake); }
+
+// Reads what the widgets' texts ask for and repaints the ones that changed.
+// Ends when no such part is on, or at unload. Nothing is read while nobody can
+// see it (screen off, hidden for a fullscreen app); on battery saver it reads
+// a quarter as often.
+static void ReadoutsLoop() {
+    bool comReady = false;
+    try { winrt::init_apartment(winrt::apartment_type::multi_threaded); comReady = true; } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    Readouts r;
+    CpuReader cpu;
+    NetReader net;
+    auto gpu = std::make_unique<GpuReader>();
+    ULONGLONG nextStats = 0, nextBattery = 0, nextFile = 0;
+    std::wstring fileRead;
+    while (!g_unloading) {
+        ReadoutConfig c;
+        { std::lock_guard<std::mutex> lk(g_readoutConfigMtx); c = g_readoutConfig; }
+        c.file = TrimCopy(c.file);
+        if (std::all_of(std::begin(c.formats), std::end(c.formats), [](auto& f) { return f.empty(); })) break;
+        const ULONGLONG now = GetTickCount64();
+        if (const ULONGLONG end = g_countdownEnd; end && now >= end) {
+            g_countdownEnd = 0;
+            g_countdownRang = true;
+            PlaySoundW(L"Notification.Reminder", nullptr, SND_ALIAS | SND_ASYNC | SND_NODEFAULT);
+        }
+        SYSTEM_POWER_STATUS power{};
+        const bool powerKnown = GetSystemPowerStatus(&power);
+        const int slower = powerKnown && (power.SystemStatusFlag & 1) ? 4 : 1;
+        if (!g_displayOff && !(c.hideFullscreen && IsFullscreenActive())) {
+            auto uses = [&](const wchar_t* word) {
+                return std::any_of(std::begin(c.formats), std::end(c.formats),
+                                   [&](const std::wstring& f) { return ToLowerCopy(f).find(word) != std::wstring::npos; });
+            };
+            if (now >= nextStats) {
+                nextStats = now + (ULONGLONG)c.statsMs * slower - 50;
+                if (uses(L"%cpu")) r.cpu = cpu.Read();
+                if (uses(L"%gpu")) r.gpu = gpu->Read();
+                if (uses(L"%down") || uses(L"%up")) net.Read(r);
+                MEMORYSTATUSEX mem{ sizeof(mem) };
+                if (uses(L"%ram") && GlobalMemoryStatusEx(&mem)) {
+                    r.ram = (int)mem.dwMemoryLoad;
+                    r.ramGb = (double)mem.ullTotalPhys / (1 << 30);
+                    r.ramUsedGb = r.ramGb - (double)mem.ullAvailPhys / (1 << 30);
+                }
+            }
+            r.battery = powerKnown && !(power.BatteryFlag & 128) && power.BatteryLifePercent <= 100 ? power.BatteryLifePercent : -1;
+            r.charging = powerKnown && power.ACLineStatus == 1;
+            if (uses(L"%bluetooth") && now >= nextBattery) {
+                nextBattery = now + 60000ull * slower;
+                r.bluetooth = ReadBluetoothBatteries();
+            }
+            if (!uses(L"%bluetooth")) { r.bluetooth.clear(); nextBattery = 0; }
+            if (!c.formats[TEXT_PART_VOLUME].empty() || uses(L"%volume") || uses(L"%device")) ReadVolume(r);
+            if (uses(L"%file") && (now >= nextFile || c.file != fileRead)) {
+                nextFile = now + 1000ull * c.fileSeconds * slower;
+                fileRead = c.file;
+                std::wstring text = ReadLocalText(c.file, 2048);
+                std::erase(text, L'\r');
+                size_t end = text.find(L'\n');   // two lines are all a taskbar has room for
+                if (end != std::wstring::npos) end = text.find(L'\n', end + 1);
+                r.file = TrimCopy(text.substr(0, std::min<size_t>(end, 300)));
+            }
+            for (int i = 0; i < TEXT_PART_COUNT; i++) {
+                TextPartView v = TextPartLook(i, r, c);
+                if (!c.formats[i].empty())
+                    v.text = ExpandWords(c.formats[i], [&](const std::wstring& name, const std::wstring& arg) {
+                        return ReadoutWord(name, arg, r, c.timerMinutes);
+                    });
+                bool changed, shown;
+                {
+                    std::lock_guard<std::mutex> lk(g_textPartsMtx);
+                    changed = !(v == g_textPartViews[i]);
+                    shown = v.text.empty() != g_textPartViews[i].text.empty();
+                    if (changed) g_textPartViews[i] = v;
+                }
+                if (HWND w = TEXT_PARTS[i].state->injectedOnWnd; changed && w && IsWindow(w))
+                    RunFromWindowThread(w, PaintTextPartOnThread, reinterpret_cast<void*>((intptr_t)i));
+                if (shown) {   // it comes or goes
+                    g_needsUiUpdate = true;
+                    if (g_timerUpdateEvent) SetEvent(g_timerUpdateEvent);
+                }
+            }
+        }
+        // Half a second: the volume, and seconds in a time or the timer.
+        WaitForSingleObject(g_readoutsWake, 500 * slower);
+    }
+    gpu.reset();
+    if (comReady) winrt::uninit_apartment();
+    g_readoutsRunning = false;
+}
+
+// From the update loop: the reader runs while one of the parts is on.
+static void KeepReadoutsRunning() {
+    if (!g_settings.statsWidgetEnabled && !g_settings.batteryWidgetEnabled &&
+        !g_settings.volumeWidgetEnabled && !g_settings.utilityWidgetEnabled) return;
+    if (!g_readoutsWake) g_readoutsWake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (!g_readoutsWake || g_readoutsRunning.exchange(true)) return;
+    if (!SpawnTrackedWorker(ReadoutsLoop)) g_readoutsRunning = false;
+}
+
+// ---- What clicking them does
+static void OpenOnWorker(const std::wstring& target) {
+    SpawnTrackedWorker([target]() {
+        if (!ShellOpenNoUi(target.c_str())) Wh_Log(L"Widget: couldn't open \"%s\" (%lu)", target.c_str(), GetLastError());
+    });
+}
+
+// IPolicyConfig: how Windows' own sound settings pick the default device.
+// Undocumented, the same since Windows 7; without it nothing happens.
+struct AudioPolicyConfig : ::IUnknown {
+    virtual HRESULT STDMETHODCALLTYPE GetMixFormat() = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetDeviceFormat() = 0;
+    virtual HRESULT STDMETHODCALLTYPE ResetDeviceFormat() = 0;
+    virtual HRESULT STDMETHODCALLTYPE SetDeviceFormat() = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetProcessingPeriod() = 0;
+    virtual HRESULT STDMETHODCALLTYPE SetProcessingPeriod() = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetShareMode() = 0;
+    virtual HRESULT STDMETHODCALLTYPE SetShareMode() = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetPropertyValue() = 0;
+    virtual HRESULT STDMETHODCALLTYPE SetPropertyValue() = 0;
+    virtual HRESULT STDMETHODCALLTYPE SetDefaultEndpoint(PCWSTR id, ERole role) = 0;
+};
+static constexpr GUID XCLSID_PolicyConfigClient = { 0x870AF99C, 0x171D, 0x4F9E, { 0xAF, 0x0D, 0xE6, 0x3D, 0xF4, 0x0C, 0x2B, 0xC9 } };
+static constexpr GUID XIID_PolicyConfig = { 0xF8679F50, 0x850A, 0x41CF, { 0x9C, 0x72, 0x43, 0x0F, 0x29, 0x02, 0x90, 0xC8 } };
+
+struct OutputDevice { std::wstring id, name; bool current = false; };
+static std::vector<OutputDevice> OutputDevices() {
+    auto idOf = [](IMMDevice* dev) {
+        LPWSTR id = nullptr;
+        if (!dev || FAILED(dev->GetId(&id)) || !id) return std::wstring();
+        std::wstring s = id;
+        CoTaskMemFree(id);
+        return s;
+    };
+    const std::wstring now = idOf(DefaultOutputDevice().get());
+    std::vector<OutputDevice> out;
+    for (auto& dev : VizRenderDevices(g_pDeviceEnumerator.get()))
+        if (const std::wstring id = idOf(dev.get()); !id.empty()) out.push_back({ id, AudioDeviceName(dev.get()), id == now });
+    return out;
+}
+static void SetOutputDevice(const std::wstring& id) {
+    winrt::com_ptr<AudioPolicyConfig> policy;
+    HRESULT hr = CoCreateInstance(XCLSID_PolicyConfigClient, nullptr, CLSCTX_ALL, XIID_PolicyConfig, policy.put_void());
+    if (SUCCEEDED(hr)) hr = policy->SetDefaultEndpoint(id.c_str(), eConsole);
+    if (SUCCEEDED(hr)) hr = policy->SetDefaultEndpoint(id.c_str(), eMultimedia);   // calls keep their own device
+    if (FAILED(hr)) Wh_Log(L"Volume: couldn't switch the output device (0x%08X)", (unsigned)hr);
+    WakeReadouts();
+}
+// Audio work off the taskbar's thread, with COM up.
+template <typename F>
+static void OnAudioWorker(F&& fn) {
+    SpawnTrackedWorker([fn = std::forward<F>(fn)]() {
+        bool comReady = false;
+        try { winrt::init_apartment(winrt::apartment_type::multi_threaded); comReady = true; } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        try { fn(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        if (comReady) winrt::uninit_apartment();
+    });
+}
+static void ToggleMute() {
+    if (HWND tray = FindWindowW(L"Shell_TrayWnd", nullptr))
+        PostMessageW(tray, WM_APPCOMMAND, (WPARAM)tray, MAKELPARAM(0, APPCOMMAND_VOLUME_MUTE));
+    WakeReadouts();
+}
+
+// The output devices as a menu over the part, the current one checked.
+static void ShowOutputDevicesOnThread(void* param) {
+    const auto& devices = *static_cast<const std::vector<OutputDevice>*>(param);
+    if (g_unloading || !g_detachedVolume.grid) return;
+    try {
+        MenuFlyout menu;
+        for (const auto& d : devices) {
+            Controls::ToggleMenuFlyoutItem item;
+            item.Text(winrt::hstring{ d.name });
+            item.IsChecked(d.current);
+            item.Click([id = d.id](winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&) {
+                if (!g_unloading) OnAudioWorker([id]() { SetOutputDevice(id); });
+            });
+            menu.Items().Append(item);
+        }
+        menu.Items().Append(Controls::MenuFlyoutSeparator());
+        Controls::ToggleMenuFlyoutItem mute;
+        mute.Text(winrt::hstring{ SettingsUI::Loc(L"Mute") });
+        { std::lock_guard<std::mutex> lk(g_textPartsMtx); mute.IsChecked(g_textPartViews[TEXT_PART_VOLUME].icon == L"\uE74F"); }
+        mute.Click([](winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&) { if (!g_unloading) ToggleMute(); });
+        menu.Items().Append(mute);
+        ShowMenuOver(menu, g_detachedVolume.grid);
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+}
+
+static void ClickTextPart(int part) {
+    switch (part) {
+        case TEXT_PART_STATS: {
+            wchar_t path[MAX_PATH] = {};
+            if (ExpandEnvironmentStringsW(L"%SystemRoot%\\System32\\Taskmgr.exe", path, MAX_PATH)) OpenOnWorker(path);
+            break;
+        }
+        case TEXT_PART_BATTERY: {
+            SYSTEM_POWER_STATUS ps{};
+            const bool hasBattery = GetSystemPowerStatus(&ps) && !(ps.BatteryFlag & 128);
+            OpenOnWorker(hasBattery ? L"ms-settings:batterysaver" : L"ms-settings:bluetooth");
+            break;
+        }
+        case TEXT_PART_VOLUME:
+            if (g_settings.volumeWidgetClick == L"mute") { ToggleMute(); break; }
+            OnAudioWorker([next = g_settings.volumeWidgetClick == L"next"]() {
+                auto devices = OutputDevices();
+                if (devices.empty()) return;
+                if (next) {
+                    size_t at = 0;
+                    for (size_t i = 0; i < devices.size(); i++) if (devices[i].current) at = i + 1;
+                    SetOutputDevice(devices[at % devices.size()].id);
+                } else if (HWND w = g_detachedVolume.injectedOnWnd; w && IsWindow(w)) {
+                    RunFromWindowThread(w, ShowOutputDevicesOnThread, &devices);
+                }
+            });
+            break;
+        default:
+            if (g_settings.utilityWidgetClick == L"none") break;
+            if (g_settings.utilityWidgetClick == L"open") {
+                const std::wstring target = TrimCopy(g_settings.utilityWidgetOpen);
+                if (IsOpenableTarget(target)) OpenOnWorker(target);
+                else Wh_Log(L"Widget: \"%s\" isn't a web address or a full path", target.c_str());
+            } else if (ToLowerCopy(g_settings.utilityWidgetFormat).find(L"%timer") != std::wstring::npos) {
+                if (g_countdownRang.exchange(false) || g_countdownEnd) g_countdownEnd = 0;   // running or done: back to its length
+                else g_countdownEnd = GetTickCount64() + g_settings.utilityWidgetTimerMinutes * 60000ull;
+                WakeReadouts();
+            } else {
+                PressWinKey('N');   // the calendar
+            }
+    }
+}
+
+static FrameworkElement BuildTextPart(int part) {
+    const TextPart& p = TEXT_PARTS[part];
+    const double size = (double)(g_settings.*p.fontSize);
+    const bool sidebar = IsSidebarMode();
+    Grid host;
+    host.Name(L"FluentMedia_TextPartHost");
+    host.Background(MakeBrush({ 0x00, 0, 0, 0 }));   // the whole part takes the click
+    host.VerticalAlignment(VerticalAlignment::Center);
+    StackPanel row;
+    row.Orientation(sidebar ? Orientation::Vertical : Orientation::Horizontal);
+    row.HorizontalAlignment(HorizontalAlignment::Center);
+    TextBlock icon;
+    icon.Name(L"FluentMedia_WidgetIcon");
+    icon.FontFamily(Media::FontFamily(L"Segoe Fluent Icons, Segoe MDL2 Assets"));
+    icon.FontSize(size + 4);
+    icon.VerticalAlignment(VerticalAlignment::Center);
+    icon.HorizontalAlignment(HorizontalAlignment::Center);
+    icon.Margin(sidebar ? Thickness{ 0, 0, 0, 2 } : Thickness{ 0, 0, 6, 0 });
+    TextBlock text;
+    text.Name(L"FluentMedia_WidgetText");
+    text.FontSize(size);
+    text.VerticalAlignment(VerticalAlignment::Center);
+    text.TextTrimming(TextTrimming::CharacterEllipsis);
+    text.MaxWidth(sidebar ? 200 : 320);
+    text.TextAlignment(sidebar ? TextAlignment::Center : TextAlignment::Left);
+    winrt::Windows::UI::Xaml::Documents::Typography::SetNumeralAlignment(text, FontNumeralAlignment::Tabular);
+    if (p.steady)
+        text.SizeChanged([](auto const& sender, SizeChangedEventArgs const& e) {
+            if (auto t = sender.template try_as<TextBlock>(); t && e.NewSize().Width > t.MinWidth()) t.MinWidth(e.NewSize().Width);
+        });
+    row.Children().Append(icon);
+    row.Children().Append(text);
+    host.Children().Append(row);
+    host.Tapped([part](auto const&, Input::TappedRoutedEventArgs const& e) {
+        e.Handled(true);
+        if (!g_unloading) ClickTextPart(part);
+    });
+    if (part == TEXT_PART_VOLUME) {
+        host.PointerWheelChanged([](auto const&, PointerRoutedEventArgs const& e) {
+            const int delta = e.GetCurrentPoint(nullptr).Properties().MouseWheelDelta();
+            e.Handled(true);
+            if (delta == 0 || g_unloading) return;
+            ChangeSystemVolume(delta > 0);
+            WakeReadouts();
+        });
+        host.PointerPressed([](auto const&, PointerRoutedEventArgs const& e) {
+            if (g_unloading || e.GetCurrentPoint(nullptr).Properties().PointerUpdateKind() != winrt::Windows::UI::Input::PointerUpdateKind::MiddleButtonPressed) return;
+            e.Handled(true);
+            ToggleMute();
+        });
+    }
+    PaintTextPart(part, host);
+    return host;
+}
+
 // ---- Lyrics: the line being sung, big, in a box that rolls to the next
 // one: the old line slides up and out, the new one comes up from below. The box
 // is as wide as the song's widest line, up to "Lyrics width", sized once a
@@ -23557,6 +24935,14 @@ static const DetachedPart DETACHED_PART_TABLE[] = {
       [] { return g_settings.lyricsEnabled && g_settings.lyricsDetached && !IsSidebarMode(); },
       []() -> FrameworkElement { return BuildLyricsContainer(); },
       &ModSettings::lyricsBg, &ModSettings::lyricsPosition, &ModSettings::lyricsMonitor },
+    { L"stats", &g_detachedStats, [] { return g_settings.statsWidgetEnabled; }, [] { return BuildTextPart(TEXT_PART_STATS); },
+      &ModSettings::statsWidgetBg, &ModSettings::statsWidgetPosition, &ModSettings::statsWidgetMonitor },
+    { L"battery", &g_detachedBattery, [] { return g_settings.batteryWidgetEnabled; }, [] { return BuildTextPart(TEXT_PART_BATTERY); },
+      &ModSettings::batteryWidgetBg, &ModSettings::batteryWidgetPosition, &ModSettings::batteryWidgetMonitor },
+    { L"volume", &g_detachedVolume, [] { return g_settings.volumeWidgetEnabled; }, [] { return BuildTextPart(TEXT_PART_VOLUME); },
+      &ModSettings::volumeWidgetBg, &ModSettings::volumeWidgetPosition, &ModSettings::volumeWidgetMonitor },
+    { L"text", &g_detachedUtility, [] { return g_settings.utilityWidgetEnabled; }, [] { return BuildTextPart(TEXT_PART_UTILITY); },
+      &ModSettings::utilityWidgetBg, &ModSettings::utilityWidgetPosition, &ModSettings::utilityWidgetMonitor },
 };
 static_assert(ARRAYSIZE(DETACHED_PART_TABLE) == ARRAYSIZE(DETACHED_PARTS), "a part missing from one of the lists");
 
@@ -24914,6 +26300,7 @@ static DWORD WINAPI TimerThreadProc(void*) {
         }
 
         UpdateLyricsSong();
+        KeepReadoutsRunning();
 
         // The loaded notice, once the taskbar is there to show it on.
         if (!g_successShown && g_settings.showSuccessNotification) {
@@ -26333,6 +27720,11 @@ static void FoldLegacyGradients() {
         { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundColor2", L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundGradientColor2" },
         { L"MainSettings.WeatherSetting.weatherBackgroundColor2", L"MainSettings.WeatherSetting.weatherBackgroundGradientColor2" },
         { L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundColor2", L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundGradientColor2" },
+        { L"MainSettings.LyricsSetting.lyricsBackgroundColor2", L"MainSettings.LyricsSetting.lyricsBackgroundGradientColor2" },
+        { L"MainSettings.StatsWidgetSetting.statsWidgetBackgroundColor2", L"MainSettings.StatsWidgetSetting.statsWidgetBackgroundGradientColor2" },
+        { L"MainSettings.BatteryWidgetSetting.batteryWidgetBackgroundColor2", L"MainSettings.BatteryWidgetSetting.batteryWidgetBackgroundGradientColor2" },
+        { L"MainSettings.VolumeWidgetSetting.volumeWidgetBackgroundColor2", L"MainSettings.VolumeWidgetSetting.volumeWidgetBackgroundGradientColor2" },
+        { L"MainSettings.UtilityWidgetSetting.utilityWidgetBackgroundColor2", L"MainSettings.UtilityWidgetSetting.utilityWidgetBackgroundGradientColor2" },
     };
     for (auto& pair : GRADIENT_BACKGROUNDS) {
         const std::wstring first = str(pair[0], L"35 35 35");
@@ -26583,6 +27975,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
     {
         SettingCard buttons;
         buttons.rows.push_back(RowPair(L"Margin", L"MainSettings.MediaButtonsSettings.mediaButtonsMargin", L"2 2"));
+        buttons.rows.push_back(WithDesc(RowSlider(L"Vertical offset (px)", L"MainSettings.MediaButtonsSettings.mediaButtonsOffsetY", L"0", -50, 50),
+                                        L"Moves the buttons down, or up below 0."));
         buttons.rows.push_back(RowSlider(L"Button size", L"MainSettings.MediaButtonsSettings.buttonSize", L"28", 16, 48));
         buttons.rows.push_back(WithDesc(RowBool(L"Hide unsupported buttons", L"MainSettings.MediaButtonsSettings.hideUnsupportedButtons"),
                                         L"Buttons the app can't use right now go away instead of graying out. Buttons picked under \"Buttons shown when unsupported are hidden\" show instead while that lasts."));
@@ -27046,9 +28440,11 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             SettingCard c = all;
             c.rows = { sw };
             c.rows.insert(c.rows.end(), look.begin(), look.end());
-            c.rows.push_back(WithDesc(RowBool(L"Take the player's place when nothing plays", base + L"ReplacesPlayer"), swapDesc));
-            c.rows.push_back(WithDesc(RowBool(L"Only when nothing plays", base + L"OnlyWhenIdle"),
-                                      L"Hides while music plays, so it and the player take turns."));
+            if (swapDesc) {
+                c.rows.push_back(WithDesc(RowBool(L"Take the player's place when nothing plays", base + L"ReplacesPlayer"), swapDesc));
+                c.rows.push_back(WithDesc(RowBool(L"Only when nothing plays", base + L"OnlyWhenIdle"),
+                                          L"Hides while music plays, so it and the player take turns."));
+            }
             c.rows.insert(c.rows.end(), all.rows.begin() + 1, all.rows.end());   // rows[0] is the detach switch
             return c;
         };
@@ -27084,6 +28480,40 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                 RowColorAlpha(L"Date color", L"MainSettings.ClockWidgetSetting.clockWidgetDateColor", L"0 0 0$255 255 255",
                               L"Color opacity", L"MainSettings.ClockWidgetSetting.clockWidgetDateColorOpacity"),
             });
+        // The text widgets: their switch, text and look are the same rows for each.
+        auto textCard = [&](const wchar_t* title, const std::wstring& base, const wchar_t* sw, const wchar_t* desc,
+                            const wchar_t* text, std::vector<SettingRow> own) {
+            std::vector<SettingRow> rows = {
+                WithDesc(RowText(L"Text", base + L"Format", text),
+                         L"Words between % signs are filled in, and | starts a second line: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. Your own formats work too: %time:HH:mm:ss%, %date:ddd d MMM%."),
+            };
+            rows.insert(rows.end(), own.begin(), own.end());
+            rows.push_back(RowSlider(L"Font size", base + L"FontSize", L"12", 8, 40));
+            rows.push_back(RowColorAlpha(L"Color", base + L"Color", L"0 0 0$255 255 255", L"Color opacity", base + L"ColorOpacity"));
+            return widgetCard(title, base, WithDesc(RowBool(sw, base + L"Enabled"), desc), nullptr, rows);
+        };
+        SettingCard statsCard = textCard(L"PC stats", L"MainSettings.StatsWidgetSetting.statsWidget", L"Show PC stats",
+            L"CPU, memory, graphics and network use, live. Click it for Task Manager.", L"CPU %cpu%|RAM %ram%",
+            { RowSlider(L"Refresh every (seconds)", L"MainSettings.StatsWidgetSetting.statsWidgetInterval", L"2", 1, 60) });
+        SettingCard batteryCard = textCard(L"Battery", L"MainSettings.BatteryWidgetSetting.batteryWidget", L"Show battery",
+            L"This PC's battery and those of connected Bluetooth devices. Hides when there are none. Click it for Windows' settings.",
+            L"%battery%|%bluetooth%",
+            { WithDesc(RowSlider(L"Low battery (%)", L"MainSettings.BatteryWidgetSetting.batteryWidgetLow", L"20", 0, 100),
+                       L"The text turns red from this charge down.") });
+        SettingCard volumeCard = textCard(L"Volume", L"MainSettings.VolumeWidgetSetting.volumeWidget", L"Show volume",
+            L"The volume you're listening at. Scroll over it to change it, middle-click to mute.", L"%volume%",
+            { RowCombo(L"When clicked", L"MainSettings.VolumeWidgetSetting.volumeWidgetClick", L"devices",
+                       { {L"devices", L"List of output devices"}, {L"next", L"Next output device"}, {L"mute", L"Mute"} }) });
+        SettingCard utilityCard = textCard(L"Time and text", L"MainSettings.UtilityWidgetSetting.utilityWidget", L"Show time and text",
+            L"A week number, a timer, another city's time, a text file or your own words.", L"Week %week%|%timer%",
+            { RowCombo(L"When clicked", L"MainSettings.UtilityWidgetSetting.utilityWidgetClick", L"auto",
+                       { {L"auto", L"Timer, or the calendar"}, {L"open", L"Open a program or link"}, {L"none", L"Nothing"} }),
+              WithDesc(RowTextAllowEmpty(L"Program or link", L"MainSettings.UtilityWidgetSetting.utilityWidgetOpen"),
+                       L"A web address, or the full path of a program or file on this PC."),
+              RowSlider(L"Timer length (minutes)", L"MainSettings.UtilityWidgetSetting.utilityWidgetTimerMinutes", L"25", 1, 600),
+              WithDesc(RowTextAllowEmpty(L"Text file", L"MainSettings.UtilityWidgetSetting.utilityWidgetFile"),
+                       L"The full path of a text file on this PC. %file% shows its first two lines."),
+              RowSlider(L"Read the file every (seconds)", L"MainSettings.UtilityWidgetSetting.utilityWidgetFileSeconds", L"30", 2, 3600) });
         // Lyrics: a container of the player like the visualizer, with a page of its own (and its
         // Placement first, from the loop below).
         SettingCard lyricsPlacement = BuildDetachedContainerCard(L"Lyrics", L"MainSettings.LyricsSetting.lyricsDetached",
@@ -27164,7 +28594,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             widgetCards.push_back(notice);
         }
         widgetCards.push_back(weatherCard);
-        widgetCards.push_back(clockCard);
+        for (const auto& card : { clockCard, statsCard, batteryCard, volumeCard, utilityCard }) widgetCards.push_back(card);
         cats.push_back(SettingCategory{ L"Custom widgets", L"\uECA5", widgetCards });
     }
 
@@ -27345,8 +28775,9 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                 for (const auto& card : w->cards)
                     if (card.expander && !card.rows.empty())
                         around.rows.push_back(tile(card.rows[0], L"Custom widgets",
-                            card.title == L"Clock" ? L"The time and date, anywhere on the taskbar."
-                                                   : L"The weather from Windows' Widgets button."));
+                            card.title == L"Clock"   ? L"The time and date, anywhere on the taskbar."
+                          : card.title == L"Weather" ? L"The weather from Windows' Widgets button."
+                                                     : card.rows[0].description.c_str()));
             cats.push_back(SettingCategory{ L"Overview", L"\uE80F", { parts, around } });
         }
 
@@ -28733,6 +30164,38 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"The thin strip at the far right.", L"Тонка смужка справа з краю.", L"Тонкая полоска справа с краю.", L"Der schmale Streifen ganz rechts.", L"सबसे दाईं ओर की पतली पट्टी।", L"最右侧的细条。", L"最右側的細條。", L"La franja fina del extremo derecho.", L"La fine bande tout à droite.", L"A faixa fina na ponta direita.", L"La sottile striscia all'estrema destra.", L"Wąski pasek po prawej stronie.", L"En sağdaki ince şerit.", L"右端の細い部分。", L"맨 오른쪽의 얇은 막대." },
     { L"Hidden icons arrow", L"Стрілка прихованих значків", L"Стрелка скрытых значков", L"Pfeil für ausgeblendete Symbole", L"छिपे आइकन का तीर", L"隐藏图标箭头", L"隱藏圖示箭頭", L"Flecha de iconos ocultos", L"Flèche des icônes cachées", L"Seta de ícones ocultos", L"Freccia icone nascoste", L"Strzałka ukrytych ikon", L"Gizli simgeler oku", L"隠れたアイコンの矢印", L"숨겨진 아이콘 화살표" },
     { L"Network and volume", L"Мережа й гучність", L"Сеть и громкость", L"Netzwerk und Lautstärke", L"नेटवर्क और वॉल्यूम", L"网络和音量", L"網路和音量", L"Red y volumen", L"Réseau et volume", L"Rede e volume", L"Rete e volume", L"Sieć i głośność", L"Ağ ve ses", L"ネットワークと音量", L"네트워크 및 볼륨" },
+    { L"New", L"Нове", L"Новое", L"Neu", L"नया", L"新", L"新", L"Nuevo", L"Nouveau", L"Novo", L"Nuovo", L"Nowe", L"Yeni", L"新規", L"신규" },
+    { L"PC stats", L"Стан ПК", L"Состояние ПК", L"PC-Auslastung", L"पीसी आँकड़े", L"电脑状态", L"電腦狀態", L"Estado del PC", L"État du PC", L"Estado do PC", L"Stato del PC", L"Stan komputera", L"Bilgisayar durumu", L"PCの状態", L"PC 상태" },
+    { L"Battery", L"Батарея", L"Батарея", L"Akku", L"बैटरी", L"电池", L"電池", L"Batería", L"Batterie", L"Bateria", L"Batteria", L"Bateria", L"Pil", L"バッテリー", L"배터리" },
+    { L"Volume", L"Гучність", L"Громкость", L"Lautstärke", L"वॉल्यूम", L"音量", L"音量", L"Volumen", L"Volume", L"Volume", L"Volume", L"Głośność", L"Ses düzeyi", L"音量", L"볼륨" },
+    { L"Time and text", L"Час і текст", L"Время и текст", L"Zeit und Text", L"समय और पाठ", L"时间和文本", L"時間和文字", L"Hora y texto", L"Heure et texte", L"Hora e texto", L"Ora e testo", L"Czas i tekst", L"Saat ve metin", L"時刻とテキスト", L"시간 및 텍스트" },
+    { L"Show PC stats", L"Показувати стан ПК", L"Показывать состояние ПК", L"PC-Auslastung anzeigen", L"पीसी आँकड़े दिखाएँ", L"显示电脑状态", L"顯示電腦狀態", L"Mostrar estado del PC", L"Afficher l'état du PC", L"Mostrar estado do PC", L"Mostra stato del PC", L"Pokaż stan komputera", L"Bilgisayar durumunu göster", L"PCの状態を表示", L"PC 상태 표시" },
+    { L"CPU, memory, graphics and network use, live. Click it for Task Manager.", L"Процесор, пам'ять, відеокарта й мережа наживо. Клацніть, щоб відкрити Диспетчер завдань.", L"Процессор, память, видеокарта и сеть в реальном времени. Нажмите, чтобы открыть Диспетчер задач.", L"CPU, Arbeitsspeicher, Grafik und Netzwerk, live. Ein Klick öffnet den Task-Manager.", L"सीपीयू, मेमोरी, ग्राफ़िक्स और नेटवर्क का लाइव उपयोग। टास्क मैनेजर के लिए क्लिक करें।", L"实时显示 CPU、内存、显卡和网络的使用情况。点击可打开任务管理器。", L"即時顯示 CPU、記憶體、顯示卡和網路的使用情況。按一下可開啟工作管理員。", L"Uso de CPU, memoria, gráficos y red en directo. Haz clic para abrir el Administrador de tareas.", L"Processeur, mémoire, carte graphique et réseau en direct. Cliquez pour ouvrir le Gestionnaire des tâches.", L"Uso de CPU, memória, vídeo e rede ao vivo. Clique para abrir o Gerenciador de Tarefas.", L"Uso di CPU, memoria, grafica e rete in tempo reale. Un clic apre Gestione attività.", L"Użycie procesora, pamięci, grafiki i sieci na żywo. Kliknięcie otwiera Menedżera zadań.", L"İşlemci, bellek, grafik ve ağ kullanımı, canlı. Görev Yöneticisi için tıklayın.", L"CPU、メモリ、グラフィックス、ネットワークの使用状況をリアルタイムで表示します。クリックするとタスク マネージャーが開きます。", L"CPU, 메모리, 그래픽, 네트워크 사용량을 실시간으로 표시합니다. 클릭하면 작업 관리자가 열립니다." },
+    { L"Show battery", L"Показувати батарею", L"Показывать батарею", L"Akku anzeigen", L"बैटरी दिखाएँ", L"显示电池", L"顯示電池", L"Mostrar batería", L"Afficher la batterie", L"Mostrar bateria", L"Mostra batteria", L"Pokaż baterię", L"Pili göster", L"バッテリーを表示", L"배터리 표시" },
+    { L"This PC's battery and those of connected Bluetooth devices. Hides when there are none. Click it for Windows' settings.", L"Батарея цього ПК і підключених пристроїв Bluetooth. Зникає, якщо їх немає. Клацніть, щоб відкрити параметри Windows.", L"Батарея этого ПК и подключённых устройств Bluetooth. Исчезает, если их нет. Нажмите, чтобы открыть параметры Windows.", L"Der Akku dieses PCs und die verbundener Bluetooth-Geräte. Ohne Akku ausgeblendet. Ein Klick öffnet die Windows-Einstellungen.", L"इस पीसी और कनेक्ट किए गए ब्लूटूथ डिवाइसों की बैटरी। कोई न होने पर छिप जाती है। विंडोज़ सेटिंग्स के लिए क्लिक करें।", L"这台电脑和已连接蓝牙设备的电池。没有电池时隐藏。点击可打开 Windows 设置。", L"這部電腦和已連線藍牙裝置的電池。沒有電池時隱藏。按一下可開啟 Windows 設定。", L"La batería de este PC y las de los dispositivos Bluetooth conectados. Se oculta si no hay ninguna. Haz clic para abrir la Configuración de Windows.", L"La batterie de ce PC et celles des appareils Bluetooth connectés. Masqué s'il n'y en a pas. Cliquez pour ouvrir les paramètres de Windows.", L"A bateria deste PC e as dos dispositivos Bluetooth conectados. Some quando não há nenhuma. Clique para abrir as configurações do Windows.", L"La batteria di questo PC e quelle dei dispositivi Bluetooth connessi. Scompare se non ce ne sono. Un clic apre le impostazioni di Windows.", L"Bateria tego komputera i podłączonych urządzeń Bluetooth. Znika, gdy żadnej nie ma. Kliknięcie otwiera ustawienia Windows.", L"Bu bilgisayarın ve bağlı Bluetooth cihazlarının pili. Pil yoksa gizlenir. Windows ayarları için tıklayın.", L"このPCと接続中のBluetoothデバイスのバッテリー。ないときは非表示になります。クリックするとWindowsの設定が開きます。", L"이 PC와 연결된 Bluetooth 장치의 배터리입니다. 없으면 숨겨집니다. 클릭하면 Windows 설정이 열립니다." },
+    { L"Show volume", L"Показувати гучність", L"Показывать громкость", L"Lautstärke anzeigen", L"वॉल्यूम दिखाएँ", L"显示音量", L"顯示音量", L"Mostrar volumen", L"Afficher le volume", L"Mostrar volume", L"Mostra volume", L"Pokaż głośność", L"Ses düzeyini göster", L"音量を表示", L"볼륨 표시" },
+    { L"The volume you're listening at. Scroll over it to change it, middle-click to mute.", L"Поточна гучність. Прокрутіть над нею, щоб змінити, клацніть середньою кнопкою, щоб вимкнути звук.", L"Текущая громкость. Прокрутите над ней, чтобы изменить, нажмите среднюю кнопку, чтобы выключить звук.", L"Die aktuelle Lautstärke. Mausrad darüber ändert sie, Mittelklick schaltet stumm.", L"आपका मौजूदा वॉल्यूम। बदलने के लिए उस पर स्क्रॉल करें, म्यूट के लिए मिडिल-क्लिक करें।", L"当前音量。在上面滚动滚轮可调节，中键点击可静音。", L"目前音量。在上面捲動滾輪可調整，按中鍵可靜音。", L"El volumen actual. Usa la rueda encima para cambiarlo y el clic central para silenciar.", L"Le volume actuel. Molette pour le changer, clic du milieu pour couper le son.", L"O volume atual. Role sobre ele para mudar, clique com o botão do meio para silenciar.", L"Il volume attuale. La rotellina sopra lo cambia, il clic centrale disattiva l'audio.", L"Aktualna głośność. Kółko myszy nad nią ją zmienia, środkowy przycisk wycisza.", L"Geçerli ses düzeyi. Değiştirmek için üzerinde kaydırın, sessize almak için orta tuşla tıklayın.", L"現在の音量。上でホイールを回すと変わり、中クリックでミュートします。", L"현재 볼륨입니다. 위에서 스크롤하면 바뀌고 가운데 클릭하면 음소거됩니다." },
+    { L"Show time and text", L"Показувати час і текст", L"Показывать время и текст", L"Zeit und Text anzeigen", L"समय और पाठ दिखाएँ", L"显示时间和文本", L"顯示時間和文字", L"Mostrar hora y texto", L"Afficher l'heure et le texte", L"Mostrar hora e texto", L"Mostra ora e testo", L"Pokaż czas i tekst", L"Saat ve metni göster", L"時刻とテキストを表示", L"시간 및 텍스트 표시" },
+    { L"A week number, a timer, another city's time, a text file or your own words.", L"Номер тижня, таймер, час в іншому місті, текстовий файл або власні слова.", L"Номер недели, таймер, время в другом городе, текстовый файл или свои слова.", L"Kalenderwoche, Timer, die Zeit einer anderen Stadt, eine Textdatei oder eigene Worte.", L"सप्ताह संख्या, टाइमर, किसी दूसरे शहर का समय, टेक्स्ट फ़ाइल या आपके अपने शब्द।", L"周数、计时器、其他城市的时间、文本文件或自定义文字。", L"週數、計時器、其他城市的時間、文字檔或自訂文字。", L"El número de semana, un temporizador, la hora de otra ciudad, un archivo de texto o tus propias palabras.", L"Le numéro de semaine, un minuteur, l'heure d'une autre ville, un fichier texte ou vos propres mots.", L"O número da semana, um timer, a hora de outra cidade, um arquivo de texto ou suas próprias palavras.", L"Il numero della settimana, un timer, l'ora di un'altra città, un file di testo o parole tue.", L"Numer tygodnia, minutnik, czas w innym mieście, plik tekstowy albo własne słowa.", L"Hafta numarası, zamanlayıcı, başka bir şehrin saati, bir metin dosyası veya kendi sözleriniz.", L"週番号、タイマー、別の都市の時刻、テキストファイル、または好きな言葉。", L"주 번호, 타이머, 다른 도시의 시간, 텍스트 파일 또는 직접 쓴 문구." },
+    { L"Text", L"Текст", L"Текст", L"Text", L"पाठ", L"文本", L"文字", L"Texto", L"Texte", L"Texto", L"Testo", L"Tekst", L"Metin", L"テキスト", L"텍스트" },
+    { L"Words between % signs are filled in, and | starts a second line: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. Your own formats work too: %time:HH:mm:ss%, %date:ddd d MMM%.", L"Слова між знаками % підставляються, а | починає другий рядок: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. Працюють і власні формати: %time:HH:mm:ss%, %date:ddd d MMM%.", L"Слова между знаками % подставляются, а | начинает вторую строку: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. Работают и свои форматы: %time:HH:mm:ss%, %date:ddd d MMM%.", L"Wörter zwischen %-Zeichen werden ausgefüllt, | beginnt eine zweite Zeile: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. Eigene Formate gehen auch: %time:HH:mm:ss%, %date:ddd d MMM%.", L"% चिह्नों के बीच के शब्द भरे जाते हैं, और | दूसरी पंक्ति शुरू करता है: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo। आपके अपने प्रारूप भी चलते हैं: %time:HH:mm:ss%, %date:ddd d MMM%।", L"% 之间的词会替换为实际内容，| 表示换到第二行：cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo。也可以使用自定义格式：%time:HH:mm:ss%, %date:ddd d MMM%。", L"% 之間的字會換成實際內容，| 表示換到第二行：cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo。也可以使用自訂格式：%time:HH:mm:ss%, %date:ddd d MMM%。", L"Las palabras entre signos % se rellenan y | empieza una segunda línea: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. También valen tus propios formatos: %time:HH:mm:ss%, %date:ddd d MMM%.", L"Les mots entre signes % sont remplacés et | commence une deuxième ligne : cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. Vos propres formats marchent aussi : %time:HH:mm:ss%, %date:ddd d MMM%.", L"As palavras entre sinais de % são preenchidas e | começa uma segunda linha: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. Seus próprios formatos também funcionam: %time:HH:mm:ss%, %date:ddd d MMM%.", L"Le parole tra i segni % vengono sostituite e | inizia una seconda riga: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. Funzionano anche formati tuoi: %time:HH:mm:ss%, %date:ddd d MMM%.", L"Słowa między znakami % są podstawiane, a | zaczyna drugi wiersz: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. Działają też własne formaty: %time:HH:mm:ss%, %date:ddd d MMM%.", L"% işaretleri arasındaki sözcükler doldurulur, | ikinci satırı başlatır: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. Kendi biçimleriniz de olur: %time:HH:mm:ss%, %date:ddd d MMM%.", L"% で囲んだ語が実際の値になり、| で2行目に移ります: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo。独自の書式も使えます: %time:HH:mm:ss%, %date:ddd d MMM%。", L"% 사이의 단어가 실제 값으로 바뀌고 | 는 둘째 줄을 시작합니다: cpu, ram, gpu, down, up, battery, bluetooth, volume, device, time, date, week, timer, file, zone:Tokyo. 직접 정한 형식도 됩니다: %time:HH:mm:ss%, %date:ddd d MMM%." },
+    { L"Refresh every (seconds)", L"Оновлювати кожні (секунд)", L"Обновлять каждые (секунд)", L"Aktualisieren alle (Sekunden)", L"हर (सेकंड) में रीफ़्रेश करें", L"刷新间隔（秒）", L"重新整理間隔（秒）", L"Actualizar cada (segundos)", L"Actualiser toutes les (secondes)", L"Atualizar a cada (segundos)", L"Aggiorna ogni (secondi)", L"Odświeżaj co (sekundy)", L"Yenileme aralığı (saniye)", L"更新間隔（秒）", L"새로 고침 간격(초)" },
+    { L"Low battery (%)", L"Низький заряд (%)", L"Низкий заряд (%)", L"Akku schwach (%)", L"कम बैटरी (%)", L"低电量 (%)", L"電量不足 (%)", L"Batería baja (%)", L"Batterie faible (%)", L"Bateria fraca (%)", L"Batteria scarica (%)", L"Niski poziom baterii (%)", L"Düşük pil (%)", L"バッテリー残量低下 (%)", L"배터리 부족(%)" },
+    { L"The text turns red from this charge down.", L"Від цього заряду й нижче текст стає червоним.", L"При таком заряде и ниже текст становится красным.", L"Ab diesem Ladestand wird der Text rot.", L"इस चार्ज से नीचे पाठ लाल हो जाता है।", L"电量降到此值及以下时文本变红。", L"電量降到此值以下時文字變紅。", L"El texto se pone rojo a partir de esta carga hacia abajo.", L"Le texte devient rouge à partir de cette charge.", L"O texto fica vermelho a partir desta carga para baixo.", L"Il testo diventa rosso da questa carica in giù.", L"Od tego poziomu w dół tekst robi się czerwony.", L"Bu düzeyden itibaren metin kırmızı olur.", L"残量がこの値以下になると文字が赤くなります。", L"충전량이 이 값 이하가 되면 글자가 빨갛게 바뀝니다." },
+    { L"When clicked", L"Після клацання", L"При нажатии", L"Beim Klicken", L"क्लिक करने पर", L"点击时", L"按一下時", L"Al hacer clic", L"Au clic", L"Ao clicar", L"Al clic", L"Po kliknięciu", L"Tıklanınca", L"クリックしたとき", L"클릭하면" },
+    { L"List of output devices", L"Список пристроїв виведення", L"Список устройств вывода", L"Liste der Ausgabegeräte", L"आउटपुट डिवाइसों की सूची", L"输出设备列表", L"輸出裝置清單", L"Lista de dispositivos de salida", L"Liste des périphériques de sortie", L"Lista de dispositivos de saída", L"Elenco dei dispositivi di uscita", L"Lista urządzeń wyjściowych", L"Çıkış cihazları listesi", L"出力デバイスの一覧", L"출력 장치 목록" },
+    { L"Next output device", L"Наступний пристрій виведення", L"Следующее устройство вывода", L"Nächstes Ausgabegerät", L"अगला आउटपुट डिवाइस", L"下一个输出设备", L"下一個輸出裝置", L"Siguiente dispositivo de salida", L"Périphérique de sortie suivant", L"Próximo dispositivo de saída", L"Dispositivo di uscita successivo", L"Następne urządzenie wyjściowe", L"Sonraki çıkış cihazı", L"次の出力デバイス", L"다음 출력 장치" },
+    { L"Mute", L"Вимкнути звук", L"Выключить звук", L"Stumm", L"म्यूट", L"静音", L"靜音", L"Silenciar", L"Muet", L"Silenciar", L"Disattiva audio", L"Wycisz", L"Sessiz", L"ミュート", L"음소거" },
+    { L"Timer, or the calendar", L"Таймер або календар", L"Таймер или календарь", L"Timer oder Kalender", L"टाइमर या कैलेंडर", L"计时器或日历", L"計時器或行事曆", L"Temporizador o calendario", L"Minuteur ou calendrier", L"Timer ou calendário", L"Timer o calendario", L"Minutnik albo kalendarz", L"Zamanlayıcı veya takvim", L"タイマーまたはカレンダー", L"타이머 또는 달력" },
+    { L"Open a program or link", L"Відкрити програму або посилання", L"Открыть программу или ссылку", L"Programm oder Link öffnen", L"प्रोग्राम या लिंक खोलें", L"打开程序或链接", L"開啟程式或連結", L"Abrir un programa o enlace", L"Ouvrir un programme ou un lien", L"Abrir um programa ou link", L"Apri un programma o un link", L"Otwórz program lub link", L"Program veya bağlantı aç", L"プログラムまたはリンクを開く", L"프로그램 또는 링크 열기" },
+    { L"Program or link", L"Програма або посилання", L"Программа или ссылка", L"Programm oder Link", L"प्रोग्राम या लिंक", L"程序或链接", L"程式或連結", L"Programa o enlace", L"Programme ou lien", L"Programa ou link", L"Programma o link", L"Program lub link", L"Program veya bağlantı", L"プログラムまたはリンク", L"프로그램 또는 링크" },
+    { L"A web address, or the full path of a program or file on this PC.", L"Вебадреса або повний шлях до програми чи файлу на цьому ПК.", L"Веб-адрес или полный путь к программе или файлу на этом ПК.", L"Eine Webadresse oder der vollständige Pfad eines Programms oder einer Datei auf diesem PC.", L"वेब पता, या इस पीसी पर किसी प्रोग्राम या फ़ाइल का पूरा पथ।", L"网址，或这台电脑上程序或文件的完整路径。", L"網址，或這部電腦上程式或檔案的完整路徑。", L"Una dirección web o la ruta completa de un programa o archivo de este PC.", L"Une adresse web, ou le chemin complet d'un programme ou d'un fichier de ce PC.", L"Um endereço web ou o caminho completo de um programa ou arquivo deste PC.", L"Un indirizzo web o il percorso completo di un programma o file su questo PC.", L"Adres internetowy albo pełna ścieżka programu lub pliku na tym komputerze.", L"Bir web adresi veya bu bilgisayardaki bir programın ya da dosyanın tam yolu.", L"Webアドレス、またはこのPCのプログラムやファイルのフルパス。", L"웹 주소 또는 이 PC에 있는 프로그램이나 파일의 전체 경로입니다." },
+    { L"Timer length (minutes)", L"Тривалість таймера (хвилин)", L"Длительность таймера (минут)", L"Timerlänge (Minuten)", L"टाइमर की अवधि (मिनट)", L"计时时长（分钟）", L"計時長度（分鐘）", L"Duración del temporizador (minutos)", L"Durée du minuteur (minutes)", L"Duração do timer (minutos)", L"Durata del timer (minuti)", L"Długość minutnika (minuty)", L"Zamanlayıcı süresi (dakika)", L"タイマーの長さ（分）", L"타이머 길이(분)" },
+    { L"Text file", L"Текстовий файл", L"Текстовый файл", L"Textdatei", L"टेक्स्ट फ़ाइल", L"文本文件", L"文字檔", L"Archivo de texto", L"Fichier texte", L"Arquivo de texto", L"File di testo", L"Plik tekstowy", L"Metin dosyası", L"テキストファイル", L"텍스트 파일" },
+    { L"The full path of a text file on this PC. %file% shows its first two lines.", L"Повний шлях до текстового файлу на цьому ПК. %file% показує його перші два рядки.", L"Полный путь к текстовому файлу на этом ПК. %file% показывает его первые две строки.", L"Der vollständige Pfad einer Textdatei auf diesem PC. %file% zeigt ihre ersten zwei Zeilen.", L"इस पीसी पर टेक्स्ट फ़ाइल का पूरा पथ। %file% उसकी पहली दो पंक्तियाँ दिखाता है।", L"这台电脑上文本文件的完整路径。%file% 显示其前两行。", L"這部電腦上文字檔的完整路徑。%file% 顯示其前兩行。", L"La ruta completa de un archivo de texto de este PC. %file% muestra sus dos primeras líneas.", L"Le chemin complet d'un fichier texte de ce PC. %file% affiche ses deux premières lignes.", L"O caminho completo de um arquivo de texto deste PC. %file% mostra as duas primeiras linhas.", L"Il percorso completo di un file di testo su questo PC. %file% ne mostra le prime due righe.", L"Pełna ścieżka pliku tekstowego na tym komputerze. %file% pokazuje jego dwa pierwsze wiersze.", L"Bu bilgisayardaki bir metin dosyasının tam yolu. %file% ilk iki satırını gösterir.", L"このPCのテキストファイルのフルパス。%file% は最初の2行を表示します。", L"이 PC에 있는 텍스트 파일의 전체 경로입니다. %file% 은 처음 두 줄을 표시합니다." },
+    { L"Read the file every (seconds)", L"Читати файл кожні (секунд)", L"Читать файл каждые (секунд)", L"Datei lesen alle (Sekunden)", L"फ़ाइल हर (सेकंड) में पढ़ें", L"读取文件间隔（秒）", L"讀取檔案間隔（秒）", L"Leer el archivo cada (segundos)", L"Lire le fichier toutes les (secondes)", L"Ler o arquivo a cada (segundos)", L"Leggi il file ogni (secondi)", L"Czytaj plik co (sekundy)", L"Dosyayı okuma aralığı (saniye)", L"ファイルを読む間隔（秒）", L"파일 읽기 간격(초)" },
+    { L"Vertical offset (px)", L"Вертикальний зсув (px)", L"Вертикальный сдвиг (px)", L"Vertikaler Versatz (px)", L"लंबवत ऑफ़सेट (px)", L"垂直偏移 (px)", L"垂直位移 (px)", L"Desplazamiento vertical (px)", L"Décalage vertical (px)", L"Deslocamento vertical (px)", L"Scostamento verticale (px)", L"Przesunięcie w pionie (px)", L"Dikey kaydırma (px)", L"垂直方向のオフセット (px)", L"세로 오프셋(px)" },
+    { L"Moves the buttons down, or up below 0.", L"Зсуває кнопки вниз, а нижче 0 вгору.", L"Сдвигает кнопки вниз, а при значении ниже 0 вверх.", L"Schiebt die Tasten nach unten, unter 0 nach oben.", L"बटनों को नीचे ले जाता है, 0 से कम होने पर ऊपर।", L"将按钮下移，小于 0 时上移。", L"將按鈕下移，小於 0 時上移。", L"Baja los botones; por debajo de 0, los sube.", L"Descend les boutons, ou les remonte en dessous de 0.", L"Move os botões para baixo ou, abaixo de 0, para cima.", L"Sposta i pulsanti in basso, sotto 0 in alto.", L"Przesuwa przyciski w dół, a poniżej 0 w górę.", L"Düğmeleri aşağı, 0'ın altında yukarı kaydırır.", L"ボタンを下に動かします。0より小さいと上に動きます。", L"버튼을 아래로, 0보다 작으면 위로 옮깁니다." },
     { L"Clock", L"Годинник", L"Часы", L"Uhr", L"घड़ी", L"时钟", L"時鐘", L"Reloj", L"Horloge", L"Relógio", L"Orologio", L"Zegar", L"Saat", L"時計", L"시계" },
     { L"Show desktop", L"Показати робочий стіл", L"Свернуть все окна", L"Desktop anzeigen", L"डेस्कटॉप दिखाएँ", L"显示桌面", L"顯示桌面", L"Mostrar escritorio", L"Afficher le bureau", L"Mostrar área de trabalho", L"Mostra desktop", L"Pokaż pulpit", L"Masaüstünü göster", L"デスクトップの表示", L"바탕 화면 보기" },
     { L"Double-click to hide it from the taskbar", L"Двічі клацніть, щоб сховати з панелі завдань", L"Дважды щёлкните, чтобы скрыть с панели задач", L"Doppelklick blendet sie auf der Taskleiste aus", L"टास्कबार से छिपाने के लिए डबल-क्लिक करें", L"双击可从任务栏隐藏", L"按兩下可從工作列隱藏", L"Doble clic para ocultarlo de la barra de tareas", L"Double-cliquez pour le masquer de la barre des tâches", L"Clique duas vezes para ocultar da barra de tarefas", L"Doppio clic per nasconderlo dalla barra delle applicazioni", L"Kliknij dwukrotnie, aby ukryć na pasku zadań", L"Görev çubuğundan gizlemek için çift tıklayın", L"ダブルクリックでタスク バーから隠す", L"두 번 클릭하면 작업 표시줄에서 숨깁니다" },
@@ -29356,6 +30819,14 @@ static std::wstring BrushFadeXaml() {
 // group must all hold; values are "|"-separated, toggles as true/false. A key
 // ending in "." covers a whole group of settings.
 struct RowRule { const wchar_t* key; int group; bool hide; const wchar_t* cond; const wchar_t* values; };
+// The rows every text widget has: with its switch on. `n`: six group numbers from there.
+#define TEXT_PART_RULES(base, n)                                   \
+    { base L"Format", n, false, base L"Enabled", L"true" },           \
+    { base L"FontSize", n + 1, false, base L"Enabled", L"true" },     \
+    { base L"Color", n + 2, false, base L"Enabled", L"true" },        \
+    { base L"ColorOpacity", n + 3, false, base L"Enabled", L"true" }, \
+    { base L"Position", n + 4, false, base L"Enabled", L"true" },     \
+    { base L"Monitor", n + 5, false, base L"Enabled", L"true" }
 static const RowRule ROW_RULES[] = {
     { L"MainSettings.PlayerSetting.sidebarTextLength", 0, false, L"MainSettings.PlayerSetting.sidebarEnabled", L"true" },
     { L"MainSettings.PlayerSetting.sidebarFlipTextDirection", 1, false, L"MainSettings.PlayerSetting.sidebarEnabled", L"true" },
@@ -29426,6 +30897,7 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.MediaButtonsSettings.mediaButtons", 68, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
     { L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden", 6754, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
     { L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden", 6754, false, L"MainSettings.MediaButtonsSettings.hideUnsupportedButtons", L"true" },
+    { L"MainSettings.MediaButtonsSettings.mediaButtonsOffsetY", 6758, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
     { L"MainSettings.MediaButtonsSettings.mediaButtonsMargin", 69, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
     { L"MainSettings.MediaButtonsSettings.buttonSize", 70, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
     { L"MainSettings.MediaButtonsSettings.hideUnsupportedButtons", 71, false, L"MainSettings.MediaButtonsSettings.showMediaButtons", L"true" },
@@ -29499,6 +30971,19 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.ClockWidgetSetting.clockWidgetTimeFontWeight", 6710, false, L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both|time" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetDateFontWeight", 6711, false, L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", L"true" },
     { L"MainSettings.ClockWidgetSetting.clockWidgetDateFontWeight", 6711, false, L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both|date" },
+    TEXT_PART_RULES(L"MainSettings.StatsWidgetSetting.statsWidget", 6760),
+    { L"MainSettings.StatsWidgetSetting.statsWidgetInterval", 6766, false, L"MainSettings.StatsWidgetSetting.statsWidgetEnabled", L"true" },
+    TEXT_PART_RULES(L"MainSettings.BatteryWidgetSetting.batteryWidget", 6770),
+    { L"MainSettings.BatteryWidgetSetting.batteryWidgetLow", 6776, false, L"MainSettings.BatteryWidgetSetting.batteryWidgetEnabled", L"true" },
+    TEXT_PART_RULES(L"MainSettings.VolumeWidgetSetting.volumeWidget", 6780),
+    { L"MainSettings.VolumeWidgetSetting.volumeWidgetClick", 6786, false, L"MainSettings.VolumeWidgetSetting.volumeWidgetEnabled", L"true" },
+    TEXT_PART_RULES(L"MainSettings.UtilityWidgetSetting.utilityWidget", 6790),
+    { L"MainSettings.UtilityWidgetSetting.utilityWidgetClick", 6800, false, L"MainSettings.UtilityWidgetSetting.utilityWidgetEnabled", L"true" },
+    { L"MainSettings.UtilityWidgetSetting.utilityWidgetTimerMinutes", 6801, false, L"MainSettings.UtilityWidgetSetting.utilityWidgetEnabled", L"true" },
+    { L"MainSettings.UtilityWidgetSetting.utilityWidgetFile", 6802, false, L"MainSettings.UtilityWidgetSetting.utilityWidgetEnabled", L"true" },
+    { L"MainSettings.UtilityWidgetSetting.utilityWidgetFileSeconds", 6803, false, L"MainSettings.UtilityWidgetSetting.utilityWidgetEnabled", L"true" },
+    { L"MainSettings.UtilityWidgetSetting.utilityWidgetOpen", 6810, false, L"MainSettings.UtilityWidgetSetting.utilityWidgetEnabled", L"true" },
+    { L"MainSettings.UtilityWidgetSetting.utilityWidgetOpen", 6810, false, L"MainSettings.UtilityWidgetSetting.utilityWidgetClick", L"open" },
     { L"MainSettings.VisualizerFunctionsSettings.vizStyle", 93, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
     { L"MainSettings.VisualizerFunctionsSettings.vizShape", 94, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
     { L"MainSettings.VisualizerFunctionsSettings.vizEQ", 95, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
@@ -29525,21 +31010,7 @@ static const RowRule ROW_RULES[] = {
     { L"AppearanceSettings.BackgroundStyleSettings.gradientAngle", 115, false, L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"gradient" },
     { L"AppearanceSettings.BackgroundStyleSettings.gradientBalance", 116, false, L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"gradient" },
     { L"AppearanceSettings.BackgroundStyleSettings.acrylicTintOpacity", 117, false, L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"acrylic" },
-    { L"AppearanceSettings.BackgroundStyleSettings.acrylicStrength", 6503, true, L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"inherit|none|solid|gradient|mica|mica_alt|album_art_blur|glass" },
-    { L"AppearanceSettings.BackgroundStyleSettings.acrylicStrength", 6503, true, L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundType", L"inherit|none|solid|gradient|mica|mica_alt|album_art_blur|glass" },
-    { L"AppearanceSettings.BackgroundStyleSettings.acrylicStrength", 6503, true, L"MainSettings.TextAreaSetting.infoDetachedBackgroundType", L"inherit|none|solid|gradient|mica|mica_alt|album_art_blur|glass" },
-    { L"AppearanceSettings.BackgroundStyleSettings.acrylicStrength", 6503, true, L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundType", L"inherit|none|solid|gradient|mica|mica_alt|album_art_blur|glass" },
-    { L"AppearanceSettings.BackgroundStyleSettings.acrylicStrength", 6503, true, L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundType", L"inherit|none|solid|gradient|mica|mica_alt|album_art_blur|glass" },
-    { L"AppearanceSettings.BackgroundStyleSettings.acrylicStrength", 6503, true, L"MainSettings.WeatherSetting.weatherBackgroundType", L"inherit|none|solid|gradient|mica|mica_alt|album_art_blur|glass" },
-    { L"AppearanceSettings.BackgroundStyleSettings.acrylicStrength", 6503, true, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"inherit|none|solid|gradient|mica|mica_alt|album_art_blur|glass" },
     { L"AppearanceSettings.BackgroundStyleSettings.micaOpacity", 118, false, L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"mica|mica_alt" },
-    { L"AppearanceSettings.BackgroundStyleSettings.materialOpacity", 6501, true, L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"inherit|none|solid|gradient|album_art_blur" },
-    { L"AppearanceSettings.BackgroundStyleSettings.materialOpacity", 6501, true, L"MainSettings.AlbumArtSetting.albumArtDetachedBackgroundType", L"inherit|none|solid|gradient|album_art_blur" },
-    { L"AppearanceSettings.BackgroundStyleSettings.materialOpacity", 6501, true, L"MainSettings.TextAreaSetting.infoDetachedBackgroundType", L"inherit|none|solid|gradient|album_art_blur" },
-    { L"AppearanceSettings.BackgroundStyleSettings.materialOpacity", 6501, true, L"MainSettings.MediaButtonsSettings.buttonsDetachedBackgroundType", L"inherit|none|solid|gradient|album_art_blur" },
-    { L"AppearanceSettings.BackgroundStyleSettings.materialOpacity", 6501, true, L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackgroundType", L"inherit|none|solid|gradient|album_art_blur" },
-    { L"AppearanceSettings.BackgroundStyleSettings.materialOpacity", 6501, true, L"MainSettings.WeatherSetting.weatherBackgroundType", L"inherit|none|solid|gradient|album_art_blur" },
-    { L"AppearanceSettings.BackgroundStyleSettings.materialOpacity", 6501, true, L"MainSettings.ClockWidgetSetting.clockWidgetBackgroundType", L"inherit|none|solid|gradient|album_art_blur" },
     { L"AppearanceSettings.BackgroundStyleSettings.blurOpacity", 119, false, L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"album_art_blur" },
     { L"AppearanceSettings.BackgroundStyleSettings.blurOverlay", 6433, false, L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"album_art_blur" },
     { L"AppearanceSettings.BackgroundStyleSettings.blurOverlayStrength", 6434, false, L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"album_art_blur" },
@@ -29587,6 +31058,10 @@ static const PartBackground PART_BACKGROUNDS[] = {
     { L"MainSettings.WeatherSetting.weatherBackground", L"MainSettings.WeatherSetting.weatherEnabled", nullptr },
     { L"MainSettings.ClockWidgetSetting.clockWidgetBackground", L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", nullptr },
     { L"MainSettings.LyricsSetting.lyricsBackground", L"MainSettings.LyricsSetting.lyricsEnabled", L"MainSettings.LyricsSetting.lyricsDetached" },
+    { L"MainSettings.StatsWidgetSetting.statsWidgetBackground", L"MainSettings.StatsWidgetSetting.statsWidgetEnabled", nullptr },
+    { L"MainSettings.BatteryWidgetSetting.batteryWidgetBackground", L"MainSettings.BatteryWidgetSetting.batteryWidgetEnabled", nullptr },
+    { L"MainSettings.VolumeWidgetSetting.volumeWidgetBackground", L"MainSettings.VolumeWidgetSetting.volumeWidgetEnabled", nullptr },
+    { L"MainSettings.UtilityWidgetSetting.utilityWidgetBackground", L"MainSettings.UtilityWidgetSetting.utilityWidgetEnabled", nullptr },
 };
 // Which background types a row is for; without them, any.
 struct PartBackgroundRow { const wchar_t* name; const wchar_t* types; bool hide = false; };
@@ -29668,12 +31143,22 @@ static bool IsPartBackgroundRowShown(const std::wstring& key, const std::wstring
     return true;
 }
 
+// A material's own settings show while the player or any part uses it.
+static bool AnyBackgroundIs(const wchar_t* types) {
+    if (RuleClauseHolds(L"AppearanceSettings.BackgroundStyleSettings.backgroundType", types, {}, {})) return true;
+    return std::any_of(std::begin(PART_BACKGROUNDS), std::end(PART_BACKGROUNDS), [&](const PartBackground& p) {
+        return RuleClauseHolds((std::wstring(p.base) + L"Type").c_str(), types, {}, {});
+    });
+}
+
 // Whether a row applies with the current values. `pageToggle` is the page's
 // main switch and `cardToggle` its expander card's: they dim instead of hiding.
 static bool IsRowShown(const std::wstring& rowKey, const std::wstring& pageToggle, const std::wstring& cardToggle = {}) {
     std::wstring key = rowKey, real;
     if (SplitPositionSubKey(rowKey, real) >= 0) key = real;
     if (!IsPartBackgroundRowShown(key, pageToggle, cardToggle)) return false;
+    if (key == L"AppearanceSettings.BackgroundStyleSettings.acrylicStrength" && !AnyBackgroundIs(L"acrylic")) return false;
+    if (key == L"AppearanceSettings.BackgroundStyleSettings.materialOpacity" && !AnyBackgroundIs(L"acrylic|mica|mica_alt|glass")) return false;
     for (size_t i = 0; i < ARRAYSIZE(ROW_RULES);) {
         size_t j = i;
         while (j < ARRAYSIZE(ROW_RULES) && ROW_RULES[j].group == ROW_RULES[i].group) j++;
@@ -32030,6 +33515,63 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
     return outer;
 }
 
+// ---- "New" badges ----
+// What this release added: each shows a badge until the window was opened once
+// more after its page was seen. A release replaces the list with its own.
+static const wchar_t* const NEW_SETTINGS[] = {
+    L"MainSettings.StatsWidgetSetting.statsWidgetEnabled",
+    L"MainSettings.BatteryWidgetSetting.batteryWidgetEnabled",
+    L"MainSettings.VolumeWidgetSetting.volumeWidgetEnabled",
+    L"MainSettings.UtilityWidgetSetting.utilityWidgetEnabled",
+    L"MainSettings.MediaButtonsSettings.mediaButtonsOffsetY",
+};
+static constexpr wchar_t SEEN_NEW_VALUE[] = L"SeenNewSettings";
+[[clang::no_destroy]] static std::set<std::wstring> s_seenNew;       // when this window opened: what has no badge in it
+[[clang::no_destroy]] static std::set<std::wstring> s_seenNewNow;    // with the pages looked at since
+
+static void LoadSeenNew() {
+    wchar_t buf[4096] = {};
+    Wh_GetStringValue(SEEN_NEW_VALUE, buf, ARRAYSIZE(buf));
+    const auto keys = SplitCommaList(buf);
+    s_seenNew = s_seenNewNow = std::set<std::wstring>(keys.begin(), keys.end());
+}
+static bool IsNewSetting(const std::wstring& key, const std::set<std::wstring>& seen) {
+    return !seen.contains(key) && std::find(std::begin(NEW_SETTINGS), std::end(NEW_SETTINGS), key) != std::end(NEW_SETTINGS);
+}
+static bool HasNewSetting(const SettingCategory& cat, const std::set<std::wstring>& seen) {
+    if (cat.label == L"Overview") return false;   // links to the other pages
+    if (IsNewSetting(cat.enabledRow.key, seen)) return true;
+    for (const auto& card : cat.cards)
+        for (const auto& row : card.rows)
+            if (IsNewSetting(row.key, seen)) return true;
+    return false;
+}
+// The page is on screen: no badges on it the next time.
+static void MarkNewSeen(const SettingCategory& cat) {
+    if (!HasNewSetting(cat, s_seenNewNow)) return;
+    std::vector<std::wstring> keep;   // only this release's: the stored list can't grow
+    for (const auto& card : cat.cards)
+        for (const auto& row : card.rows) s_seenNewNow.insert(row.key);
+    s_seenNewNow.insert(cat.enabledRow.key);
+    for (const wchar_t* key : NEW_SETTINGS)
+        if (s_seenNewNow.contains(key)) keep.push_back(key);
+    Wh_SetStringValue(SEEN_NEW_VALUE, JoinCommaList(keep).c_str());
+}
+static wuxc::Border NewBadge() {
+    wuxc::TextBlock t;
+    t.Text(winrt::hstring{ Loc(L"New") });
+    t.FontSize(11);
+    t.FontWeight(wut::FontWeights::SemiBold());
+    t.Foreground(AccentForegroundBrush());
+    wuxc::Border b;
+    b.Background(AccentBrush());
+    b.CornerRadius(wux::CornerRadius{ 8, 8, 8, 8 });
+    b.Padding(wux::Thickness{ 7, 0, 7, 1 });
+    b.VerticalAlignment(wux::VerticalAlignment::Center);
+    b.Child(t);
+    return b;
+}
+
 static wuxc::Grid MakeRow(const SettingRow& row) {
     using winrt::hstring;
     wuxc::Grid g;
@@ -32039,8 +33581,29 @@ static wuxc::Grid MakeRow(const SettingRow& row) {
     g.MinHeight(44); g.Padding(wux::Thickness{ 4, 6, 4, 6 });
 
     wuxc::StackPanel left; left.VerticalAlignment(wux::VerticalAlignment::Center);
+    left.Margin(wux::Thickness{ 0, 0, 12, 0 });
     wuxc::TextBlock lbl; lbl.Text(hstring{ Loc(row.label) }); lbl.TextWrapping(wux::TextWrapping::Wrap);
-    left.Children().Append(lbl);
+    if (IsNewSetting(row.key, s_seenNew)) {   // after the label's last word, on whichever line that is
+        wuxc::RichTextBlock withBadge;
+        withBadge.IsTextSelectionEnabled(false);
+        withBadge.TextWrapping(wux::TextWrapping::Wrap);
+        withBadge.Margin(wux::Thickness{ 0, 0, 0, 3 });   // for a badge alone on the last line
+        wux::Documents::Paragraph words;
+        wux::Documents::Run name;
+        name.Text(hstring{ Loc(row.label) + L"  " });
+        wux::Documents::InlineUIContainer holder;
+        wuxc::Border badge = NewBadge();
+        wuxm::TranslateTransform down;   // it sits on the letters' baseline: to their middle
+        down.Y(4);
+        badge.RenderTransform(down);
+        holder.Child(badge);
+        words.Inlines().Append(name);
+        words.Inlines().Append(holder);
+        withBadge.Blocks().Append(words);
+        left.Children().Append(withBadge);
+    } else {
+        left.Children().Append(lbl);
+    }
     if (!row.description.empty()) {
         wuxc::TextBlock d; d.Text(hstring{ Loc(row.description) }); d.FontSize(12); d.Opacity(0.6);
         d.TextWrapping(wux::TextWrapping::Wrap);
@@ -32179,10 +33742,19 @@ static const LpPart LP_PARTS[] = {
       L"MainSettings.ClockWidgetSetting.clockWidgetPosition", L"MainSettings.ClockWidgetSetting.clockWidgetMonitor", L"tray_left" },
     { L"Lyrics", L"MainSettings.LyricsSetting.lyricsEnabled", nullptr, L"MainSettings.LyricsSetting.lyricsDetached",
       L"MainSettings.LyricsSetting.lyricsPosition", L"MainSettings.LyricsSetting.lyricsMonitor", L"tray_left" },
+    { L"PC stats", L"MainSettings.StatsWidgetSetting.statsWidgetEnabled", nullptr, nullptr,
+      L"MainSettings.StatsWidgetSetting.statsWidgetPosition", L"MainSettings.StatsWidgetSetting.statsWidgetMonitor", L"tray_left" },
+    { L"Battery", L"MainSettings.BatteryWidgetSetting.batteryWidgetEnabled", nullptr, nullptr,
+      L"MainSettings.BatteryWidgetSetting.batteryWidgetPosition", L"MainSettings.BatteryWidgetSetting.batteryWidgetMonitor", L"tray_left" },
+    { L"Volume", L"MainSettings.VolumeWidgetSetting.volumeWidgetEnabled", nullptr, nullptr,
+      L"MainSettings.VolumeWidgetSetting.volumeWidgetPosition", L"MainSettings.VolumeWidgetSetting.volumeWidgetMonitor", L"tray_left" },
+    { L"Time and text", L"MainSettings.UtilityWidgetSetting.utilityWidgetEnabled", nullptr, nullptr,
+      L"MainSettings.UtilityWidgetSetting.utilityWidgetPosition", L"MainSettings.UtilityWidgetSetting.utilityWidgetMonitor", L"tray_left" },
 };
 static constexpr int LP_WEATHER = 5;
 static constexpr int LP_CLOCK = 6;
 static constexpr int LP_LYRICS = 7;
+static constexpr const wchar_t* LP_TEXT_GLYPHS[] = { L"\uE9D9", L"\uE83F", L"\uE767", L"\uE823" };   // the text widgets, last in LP_PARTS
 
 static bool LpOn(const wchar_t* key) {
     if (!key) return false;
@@ -32573,7 +34145,7 @@ static int LpStackDir(PlayerPosition p) {
     }
 }
 
-static const wchar_t* const LP_PART_KEYWORDS[] = { L"", L"art", L"info", L"buttons", L"viz", L"weather", L"clock", L"lyrics" };
+static const wchar_t* const LP_PART_KEYWORDS[] = { L"", L"art", L"info", L"buttons", L"viz", L"weather", L"clock", L"lyrics", L"stats", L"battery", L"volume", L"text" };
 static_assert(ARRAYSIZE(LP_PART_KEYWORDS) == ARRAYSIZE(LP_PARTS));
 
 // The order that puts `moved` on `right ? the right : the left` of `besidePart`.
@@ -32864,7 +34436,8 @@ static wuxc::Border MakeLpPlaceholder(int part, double w, double h, bool live) {
             break;
         }
         case LP_LYRICS: row.Children().Append(LpGlyph(L"\uEC4F", ih * 0.5)); break;   // one note, not the words
-        default: row.Children().Append(viz()); break;
+        case 4: row.Children().Append(viz()); break;
+        default: row.Children().Append(LpGlyph(LP_TEXT_GLYPHS[part - LP_LYRICS - 1], ih * 0.5)); break;
     }
     // Only the box takes the pointer: the art, text and icons inside are decoration.
     row.IsHitTestVisible(false);
@@ -32894,7 +34467,8 @@ static double LpDefaultWidth(int part, double h) {
         case 3: return ih * 2.3 + 20;  // three buttons
         case LP_LYRICS: return h;      // one note
         case LP_WEATHER: return RuleCurrentValue(L"MainSettings.WeatherSetting.weatherLook") == L"icon" ? h : h * 2.0;
-        default: return h * 1.7;       // clock, bars
+        case 4: case LP_CLOCK: return h * 1.7;
+        default: return h;             // a text widget: its icon
     }
 }
 
@@ -34397,6 +35971,10 @@ static void RelabelNavItems() {
         if (content && content.Children().Size() > 1)
             if (auto t = content.Children().GetAt(1).try_as<wuxc::TextBlock>())
                 t.Text(winrt::hstring{ Loc(s_cats[i].label) });
+        if (content && content.Children().Size() > 2) {
+            content.Children().RemoveAt(2);
+            if (HasNewSetting(s_cats[i], s_seenNewNow)) content.Children().Append(NewBadge());
+        }
     }
 }
 
@@ -34866,6 +36444,10 @@ static void BuildPage(const SettingCategory& cat, bool animate = false) {
     using winrt::hstring;
     if (!s_pagePanel) return;
     s_layoutPreviewShown = false;   // set again if this page has it
+    if (HasNewSetting(cat, s_seenNewNow)) {
+        MarkNewSeen(cat);
+        RelabelNavItems();   // its badge in the sidebar goes
+    }
     s_pagePanel.ChildrenTransitions(animate ? EntranceTransitions(16) : nullptr);
     s_pagePanel.Children().Clear();
 
@@ -35393,6 +36975,7 @@ static wuxc::Button MakeNavItem(int i) {
     label.TextTrimming(wux::TextTrimming::CharacterEllipsis);
     content.Children().Append(icon);
     content.Children().Append(label);
+    if (HasNewSetting(s_cats[i], s_seenNewNow)) content.Children().Append(NewBadge());
 
     wuxc::Button b;
     StyleButton(b, ButtonLook::Subtle);
@@ -35668,6 +37251,7 @@ static void ShowUnsavedChangesDialog(HWND h) {
 }
 
 COLD_UNOPTIMIZED static void BuildUi() {
+    LoadSeenNew();
     using winrt::box_value;
     using winrt::hstring;
     g_settingsDraftDirty = false;
@@ -36649,6 +38233,7 @@ void Wh_ModBeforeUninit() {
 
 void Wh_ModUninit() {
     g_unloading = true;
+    if (g_readoutsWake) SetEvent(g_readoutsWake);   // its reader ends now, not at its next look
     g_hookInjectionInProgress = false;
     g_hookFailCount = 0;
 
@@ -36756,6 +38341,7 @@ void Wh_ModUninit() {
         }, h);
     if (g_trackingGroups->empty()) g_trackingGroups.reset();  // nothing XAML left in it
     if (g_timerUpdateEvent) { CloseHandle(g_timerUpdateEvent); g_timerUpdateEvent = nullptr; }
+    if (g_readoutsWake) { CloseHandle(g_readoutsWake); g_readoutsWake = nullptr; }
     { std::lock_guard<std::mutex> lk(g_materialMtx); g_materialBrushes.clear(); }
     { std::lock_guard<std::mutex> lk(g_lyricsMtx); g_lyrics = {}; g_lyricsCache.clear(); }
     xs::ClearLpPics();
