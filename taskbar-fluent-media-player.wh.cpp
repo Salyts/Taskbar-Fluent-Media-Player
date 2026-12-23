@@ -12554,7 +12554,7 @@ COLD_UNOPTIMIZED static FrameworkElement BuildVisualizerElement(bool hasLeftNeig
 // asks for no room, and the fit is a render transform or the line's own points,
 // so none of it feeds back into layout: stretching the line with a Viewbox ended
 // in a layout cycle, which XAML answers by ending Explorer.
-static Canvas BuildVisualizerBehindPlayer(Thickness const& margin) {
+static Canvas BuildVisualizerBehindPlayer() {
     FrameworkElement viz = BuildVisualizerElement(false, false);
     if (!viz) return nullptr;
     viz.Margin({0, 0, 0, 0});
@@ -12562,7 +12562,6 @@ static Canvas BuildVisualizerBehindPlayer(Thickness const& margin) {
     Canvas host;
     host.HorizontalAlignment(HorizontalAlignment::Stretch);
     host.VerticalAlignment(VerticalAlignment::Stretch);
-    host.Margin(margin);
     host.Opacity(std::clamp(g_settings.vizBehindOpacity, 0, 100) / 100.0);
     host.IsHitTestVisible(false);
     host.Children().Append(viz);
@@ -18592,29 +18591,22 @@ COLD_UNOPTIMIZED static Grid BuildPlayerGrid() {
         playerButton.IsHitTestVisible(false);
         playerButton.HorizontalAlignment(HorizontalAlignment::Stretch);
         playerButton.VerticalAlignment(VerticalAlignment::Stretch);
-        // Same size limits on both visible layers, or the blurred cover stuck out past
-        // the hover box with the full-height hit area.
-        for (FrameworkElement layer : { backgroundBorder.as<FrameworkElement>(), playerButton.as<FrameworkElement>() }) {
+        // Every layer you can see gets the player's size limits and margins, or it
+        // sticks out of the player: the wrapper they're in is the hit area, which can
+        // be as tall as the taskbar. On a vertical taskbar they're widths, left and right.
+        auto fitToPlayer = [&](FrameworkElement const& layer) {
             if (phMin > 0) {
                 if (sidebar) layer.MinWidth(phMin); else layer.MinHeight(phMin);
             }
             if (phMax > 0) {
                 if (sidebar) layer.MaxWidth(phMax); else layer.MaxHeight(phMax);
             }
-        }
-
-        // Inset the two visible layers, not the wrapper: the wrapper is the hit
-        // area. On a vertical taskbar these are a left/right inset.
-        {
-            double mNear = (double)g_settings.playerMarginTop;
-            double mFar  = (double)g_settings.playerMarginBottom;
-            if (mNear != 0.0 || mFar != 0.0) {
-                Thickness pillMargin = sidebar ? Thickness{mNear, 0, mFar, 0}
-                                               : Thickness{0, mNear, 0, mFar};
-                backgroundBorder.Margin(pillMargin);
-                playerButton.Margin(pillMargin);
-            }
-        }
+            const double mNear = (double)g_settings.playerMarginTop;
+            const double mFar  = (double)g_settings.playerMarginBottom;
+            layer.Margin(sidebar ? Thickness{mNear, 0, mFar, 0} : Thickness{0, mNear, 0, mFar});
+        };
+        fitToPlayer(backgroundBorder);
+        fitToPlayer(playerButton);
 
         Grid chromeFill;
         if (phMin > 0) {
@@ -18893,7 +18885,7 @@ COLD_UNOPTIMIZED static Grid BuildPlayerGrid() {
             Border edge;
             edge.Name(L"FluentMedia_GlassEdge");
             RoundCorners(edge, g_settings.cornerRadiusTL, g_settings.cornerRadiusTR, g_settings.cornerRadiusBR, g_settings.cornerRadiusBL);
-            edge.Margin(backgroundBorder.Margin());
+            fitToPlayer(edge);
             edge.BorderThickness({1, 1, 1, 1});
             edge.IsHitTestVisible(false);
             const bool light = IsSystemLightTheme();
@@ -18919,7 +18911,7 @@ COLD_UNOPTIMIZED static Grid BuildPlayerGrid() {
             Border glow;
             glow.Name(L"FluentMedia_Glow");
             RoundCorners(glow, g_settings.cornerRadiusTL, g_settings.cornerRadiusTR, g_settings.cornerRadiusBR, g_settings.cornerRadiusBL);
-            glow.Margin(backgroundBorder.Margin());
+            fitToPlayer(glow);
             glow.BorderThickness({1.5, 1.5, 1.5, 1.5});
             glow.IsHitTestVisible(false);
             glow.Visibility(Visibility::Collapsed);
@@ -18944,7 +18936,8 @@ COLD_UNOPTIMIZED static Grid BuildPlayerGrid() {
         wrapper.Children().Append(playerButton);
         if (vizBehind) {
             try {
-                if (Canvas vizFill = BuildVisualizerBehindPlayer(backgroundBorder.Margin())) {
+                if (Canvas vizFill = BuildVisualizerBehindPlayer()) {
+                    fitToPlayer(vizFill);
                     // Above the button, whose background would hide it.
                     Canvas::SetZIndex(vizFill, 1);
                     wrapper.Children().Append(vizFill);
