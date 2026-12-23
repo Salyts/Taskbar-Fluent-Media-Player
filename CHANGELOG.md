@@ -20,6 +20,7 @@
 ### Fixed
 
 - **The title over the buttons.** In a player with a fixed width, turning the visualizer on (or picking a preset that has one, like Neon) could leave the title no room, and a scrolling title then ran over the buttons. The visualizer shows fewer bars there now, and the title stays in its place.
+- **The last song's width.** With "Smooth track changes" on, the title and artist kept the width they had for the song before, so a longer title ran into the buttons and a shorter one left a gap.
 - A scrolling title gets the right width when the parts of the player are in another order or the cover is off.
 
 ### Buttons

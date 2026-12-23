@@ -19459,7 +19459,8 @@ static void AnimateTrackChange(FrameworkElement const& box, double fromW, bool f
         Storyboard sb;
         const auto ease = [] { CubicEase c; c.EasingMode(EasingMode::EaseOut); return c; };
         if (fromW > 1 && toW > 1 && std::abs(toW - fromW) > 2) {
-            box.Width(fromW);
+            // Not box.Width(fromW) as well: Stop() puts that back after the glide,
+            // and the area stayed as wide as the last song's.
             DoubleAnimation grow;
             grow.From(fromW);
             grow.To(toW);
