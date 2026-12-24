@@ -103,7 +103,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
             if (kind < 2) Check("never in twice, not even for a moment", least > 981, least);
             const double end = span(n.tray, n.root, false).second; auto o = state(h);
             if (kind < 2) Check(kind ? "a list that ignores it: the tray is pulled in" : "the tray in the list comes along", near1(end, 982) && !o->leaveContent, end);
-            else Check("a tray that can't be moved is left alone", near1(end, 1000) && o->leaveContent && o->moved.empty(), end);
+            else { Pump(1000); ApplyBarStyle(h, n.root); Pump(100); const double left = span(n.tray, n.root, false).second; Check("a tray that can't be moved is left alone", near1(left, 1000) && o->leaveContent && o->moved.empty(), left); }
             if (kind < 2) {   // each side on its own, and a narrower bar
                 auto ends = [&](const wchar_t* k, const wchar_t* v, double want) { set(k, v); rev(); ApplyBarStyle(h, n.root); Pump(200); const double at = span(n.tray, n.root, false).second; Check(ToUtf8(std::wstring(k) + L" " + v + L": the tray's end").c_str(), near1(at, want), at); };
                 ends(L"barPadLeft", L"50", 982); ends(L"barPadRight", L"30", 962); ends(L"barPadRight", L"0", 992); ends(L"barWidth", L"80", 892); ends(L"barPadLeft", L"10", 892); ends(L"barPadRight", L"10", 882); ends(L"barWidth", L"100", 982);
@@ -119,6 +119,27 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
             g_unloading = true; ApplyBarStyle(h, nullptr); g_unloading = false; Pump(50); Check("given back", list.ReadLocalValue(FrameworkElement::MarginProperty()) == DependencyProperty::UnsetValue() && near1(span(n.tray, n.root, false).second, 1000));
             page.Children().RemoveAtEnd(); DestroyWindow(h);
         }
+
+        // Windows 26300: the tray ends as far from the screen's edge as the list is wide, so what the list
+        // starts further in comes off the tray's end too. Late or at once.
+        for (const bool late : { false, true }) {
+            Bar n(false, 1000); n.root.Children().Clear(); n.root.Children().Append(n.control); page.Children().Append(n.root);
+            Grid list, holder; list.Name(L"TaskbarFrameRepeater"); holder.HorizontalAlignment(HorizontalAlignment::Right); holder.Children().Append(n.tray); list.Children().Append(holder);
+            list.Children().Append(n.list); n.list.Name(L""); n.root.Children().Append(list); Pump(100);
+            auto windows = [&] { const double by = list.ActualOffset().x; if (std::abs(holder.Margin().Right - by) > 0.5) holder.Margin({ 0, 0, by, 0 }); };
+            auto token = n.root.LayoutUpdated([&](auto&&, auto&&) { if (!late) windows(); });
+            HWND h = CreateWindowExW(0, L"lookt", L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, inst, nullptr);
+            struct { const wchar_t *left, *right, *width; double end, middle; } cases[] = { { L"10", L"10", L"100", 982, 500 }, { L"60", L"0", L"100", 992, 530 }, { L"0", L"60", L"100", 932, 470 }, { L"10", L"10", L"80", 882, 500 }, { L"60", L"0", L"80", 892, 530 }, { L"0", L"0", L"100", 992, 500 } };
+            for (auto& c : cases) {
+                set(L"barPadLeft", c.left); set(L"barPadRight", c.right); set(L"barWidth", c.width); rev(); ApplyBarStyle(h, n.root); Pump(60); windows(); Pump(200);
+                const double end = span(n.tray, n.root, false).second, middle = (span(n.list, n.root, false).first + span(n.list, n.root, false).second) / 2;
+                const std::string name = "26300: left " + ToUtf8(c.left) + ", right " + ToUtf8(c.right) + ", " + ToUtf8(c.width) + "%" + (late ? ", late" : "");
+                Check((name + ": the tray's end").c_str(), near1(end, c.end) && !state(h)->leaveContent, end); Check((name + ": the icons' middle").c_str(), near1(middle, c.middle), middle);
+            }
+            g_unloading = true; ApplyBarStyle(h, nullptr); g_unloading = false; Pump(50); windows(); Pump(50); Check("26300: given back", near1(span(n.tray, n.root, false).second, 1000) && n.tray.ReadLocalValue(FrameworkElement::MarginProperty()) == DependencyProperty::UnsetValue());
+            n.root.LayoutUpdated(token); page.Children().RemoveAtEnd(); DestroyWindow(h);
+        }
+        set(L"barPadLeft", L"10"); set(L"barPadRight", L"10"); rev();
 
         // Islands
         set(L"barShape", L"islands"); set(L"barButtons", L"rounded"); rev(); ApplyBarStyle(wnd, b.root); Pump(100);

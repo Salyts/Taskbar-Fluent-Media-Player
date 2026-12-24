@@ -66,7 +66,7 @@ A look at what it does. There are many more layouts, modes and settings than we 
 - **Clock:** the time over the date as a part of its own, in your Windows format, with or without the year, in your colors.
 - **PC stats, battery, volume, and time and text:** four more parts for the taskbar. CPU, memory, graphics and network; this PC's and Bluetooth devices' batteries; the volume with a list of output devices; and a timer, week number, another city's time, a text file or your own words.
 - **"New" badges:** in the settings window, on what a release added, until you've seen its page once.
-- **Taskbar style:** Windows' taskbar as a floating bar or islands behind each group of icons, with nine looks to start from and your own width, padding, icon size, colors, corners and edge line. Off by default.
+- **Taskbar style:** Windows' taskbar as a floating bar or islands behind each group of icons, with eight looks to start from and your own width, padding, icon size, colors, corners and edge line. Off by default.
 - **Hide Windows' own buttons:** Start, Search, Task View, Widgets, and in the tray the hidden icons arrow, network and volume, language, the clock and Show desktop. You can also hide the year on the clock.
 - **Smooth song changes:** the text fades in and the player glides to its new width.
 - **Lighter on power:** a frame rate setting for the visualizer, pausing on battery saver, and nothing animates with the screen off or a game fullscreen.
@@ -27235,7 +27235,8 @@ struct BarStyleOn {
     std::vector<Icon> icons;        // and their own size
     struct Moved { FrameworkElement el; winrt::Windows::Foundation::IInspectable was; Thickness own; bool used = false; };
     std::vector<Moved> moved;       // the icons and the tray, with their own margin
-    double trayPull = 0;            // see InsetBarContent
+    double trayPull = 0;            // how far the tray is pulled in, or let out when under 0: see InsetBarContent
+    ULONGLONG trayOffSince = 0;     // all the pull there is, and still not in place
     int moves = 0;
     ULONGLONG movesSince = 0;
     bool leaveContent = false;      // it didn't settle: Windows' own places
@@ -27273,13 +27274,15 @@ static void GiveBackBarContent(BarStyleOn& on) {
     for (auto& m : on.moved) GiveBack(m.el, FrameworkElement::MarginProperty(), m.was);
     on.moved.clear();
     on.trayPull = 0;
+    on.trayOffSince = 0;
 }
 
 // Windows' icons and tray start and stop where the background does, padding
 // included. On newer builds the tray is one of the icon list's items and comes
-// along with the list; `trayPull` is what's missing when the list doesn't mind its
-// margin, looked at once the list's margin has been laid out: before that the tray is
-// still in its old place, and pulled from there it ended up in twice. Runs after each layout pass and changes only what's off. If that never
+// along with the list, but not to the list's end: Windows 26300 ends it as far from
+// the screen's edge as the list is wide, so what the list starts further in came off
+// the tray's end as well. A list that keeps its width takes the tray past the end
+// instead. `trayPull` makes up for both, never by more than the insets explain. It's looked at once the last move has been laid out. Runs after each layout pass and changes only what's off. If that never
 // settles, everything goes back to where Windows had it: a layout that loops
 // takes Explorer down.
 static void InsetBarContent(BarStyleOn& on, bool vertical) {
@@ -27316,16 +27319,19 @@ static void InsetBarContent(BarStyleOn& on, bool vertical) {
             double x = 0, y = 0;
             if (!listMoved && LayoutOffsetWithin(on.tray, on.rootGrid, x, y) && on.tray.ActualWidth() > 1) {
                 const double over = (vertical ? y + on.tray.ActualHeight() : x + on.tray.ActualWidth()) - (length - in.end);
-                if (over > 1 || (over < -1 && on.trayPull > 0)) on.trayPull = std::max(0.0, on.trayPull + over);
+                const double pull = std::abs(over) > 1 ? std::clamp(on.trayPull + over, -in.start, in.start + in.end) : on.trayPull;
+                if (std::abs(over) <= 1 || pull != on.trayPull) on.trayOffSince = 0;
+                else if (!on.trayOffSince) on.trayOffSince = GetTickCount64();
+                on.trayPull = pull;
             }
-            if (on.trayPull > 0) move(tray, 0, on.trayPull);
+            if (on.trayPull != 0) move(tray, 0, on.trayPull);
         }
     }
     std::erase_if(on.moved, [&](auto const& m) {   // what isn't moved any more, a tray that's in the list now
         if (!m.used) GiveBack(m.el, FrameworkElement::MarginProperty(), m.was);
         return !m.used;
     });
-    if (on.moves > 12) {
+    if (on.moves > 12 || (on.trayOffSince && GetTickCount64() - on.trayOffSince > 1000)) {
         Wh_Log(L"Taskbar style: the icons didn't settle on taskbar %p, leaving them where Windows has them", on.wnd);
         GiveBackBarContent(on);
         on.leaveContent = true;
@@ -29828,8 +29834,6 @@ static constexpr wchar_t BAR_LOOK_BASE[] =
     L"barLine=1; barLineColor=0 0 0$255 255 255; barLineOpacity=20; barIconSize=24; barButtons=windows";
 static constexpr SettingsPreset BAR_LOOKS[] = {
     { L"Windows", L"barStyle=0" },
-    { L"Mac", L"barShape=islands; barGap=2; barBackgroundColor=246 246 248$74 74 80; barBackgroundAcrylicOpacity=35; "
-              L"barBackgroundCornerRadius=18; barLineColor=255 255 255; barLineOpacity=30; barIconSize=30; barButtons=rounded" },
     { L"Islands", L"barShape=islands; barGap=3; barPadLeft=6; barPadRight=6; barBackgroundCornerRadius=14; barBackgroundAcrylicOpacity=60; barButtons=rounded" },
     { L"Glass", L"barBackgroundType=glass; barBackgroundCornerRadius=16; barLineColor=255 255 255; barLineOpacity=35; barButtons=rounded" },
     { L"Now playing", L"barBackgroundType=gradient; barLineColor=-2 -2 -2; barLineOpacity=70; barButtons=rounded" },
@@ -32628,7 +32632,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Padding, right", L"Внутрішній відступ праворуч", L"Внутренний отступ справа", L"Innenabstand rechts", L"पैडिंग, दायाँ", L"右侧内边距", L"右側內邊距", L"Relleno derecho", L"Marge intérieure droite", L"Preenchimento direito", L"Spaziatura interna destra", L"Dopełnienie z prawej", L"Sağ iç boşluk", L"内側の余白 (右)", L"오른쪽 안쪽 여백" },
     { L"The top when the taskbar is on the side.", L"Верх, коли панель завдань збоку.", L"Верх, когда панель задач сбоку.", L"Oben, wenn die Taskleiste an der Seite ist.", L"टास्कबार किनारे पर हो तो ऊपर।", L"任务栏在侧边时为顶部。", L"工作列在側邊時為頂部。", L"La parte superior cuando la barra está en el lateral.", L"Le haut quand la barre est sur le côté.", L"A parte de cima quando a barra está na lateral.", L"La parte alta quando la barra è di lato.", L"Góra, gdy pasek jest z boku.", L"Görev çubuğu yandayken üst.", L"タスクバーが横にあるときは上。", L"작업 표시줄이 옆에 있을 때는 위쪽입니다." },
     { L"The bottom when the taskbar is on the side.", L"Низ, коли панель завдань збоку.", L"Низ, когда панель задач сбоку.", L"Unten, wenn die Taskleiste an der Seite ist.", L"टास्कबार किनारे पर हो तो नीचे।", L"任务栏在侧边时为底部。", L"工作列在側邊時為底部。", L"La parte inferior cuando la barra está en el lateral.", L"Le bas quand la barre est sur le côté.", L"A parte de baixo quando a barra está na lateral.", L"La parte bassa quando la barra è di lato.", L"Dół, gdy pasek jest z boku.", L"Görev çubuğu yandayken alt.", L"タスクバーが横にあるときは下。", L"작업 표시줄이 옆에 있을 때는 아래쪽입니다." },
-    { L"Mac", L"Mac", L"Mac", L"Mac", L"Mac", L"Mac", L"Mac", L"Mac", L"Mac", L"Mac", L"Mac", L"Mac", L"Mac", L"Mac", L"Mac" },
     { L"Icon size", L"Розмір значків", L"Размер значков", L"Symbolgröße", L"आइकन का आकार", L"图标大小", L"圖示大小", L"Tamaño de los iconos", L"Taille des icônes", L"Tamanho dos ícones", L"Dimensione delle icone", L"Rozmiar ikon", L"Simge boyutu", L"アイコンのサイズ", L"아이콘 크기" },
     { L"App buttons", L"Кнопки програм", L"Кнопки приложений", L"App-Schaltflächen", L"ऐप बटन", L"应用按钮", L"應用程式按鈕", L"Botones de aplicaciones", L"Boutons d'application", L"Botões de apps", L"Pulsanti delle app", L"Przyciski aplikacji", L"Uygulama düğmeleri", L"アプリのボタン", L"앱 버튼" },
     { L"24 is Windows' own size.", L"24 — розмір самої Windows.", L"24 — размер самой Windows.", L"24 ist die Größe von Windows.", L"24 Windows का अपना आकार है।", L"24 是 Windows 自带的大小。", L"24 是 Windows 原本的大小。", L"24 es el tamaño de Windows.", L"24 est la taille de Windows.", L"24 é o tamanho do Windows.", L"24 è la dimensione di Windows.", L"24 to rozmiar systemu Windows.", L"24, Windows'un kendi boyutudur.", L"24 は Windows 標準のサイズです。", L"24는 Windows 기본 크기입니다." },

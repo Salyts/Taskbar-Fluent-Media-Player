@@ -5,7 +5,7 @@
 ### New: Taskbar style
 
 - **Your own look for Windows' taskbar** (Taskbar style page, off by default): the whole taskbar, a floating bar, or islands behind each group of icons. Islands grow and shrink with a glide as apps open and close.
-- **Nine looks to start from:** Windows, Mac (a frosted dock with bigger icons), Islands, Glass, Now playing (the album cover's colors), Aurora, Outline, Ink and See-through. Each is drawn as a small taskbar, and one click takes you back.
+- **Eight looks to start from:** Windows, Islands, Glass, Now playing (the album cover's colors), Aurora, Outline, Ink and See-through. Each is drawn as a small taskbar, and one click takes you back.
 - **Or make your own:** solid, gradient, Acrylic, Mica or Glass, corners, an edge line, app icons from 16 to 32 pixels, and square, rounded or round app buttons.
 - **Width and padding.** Make the bar shorter than the screen, and set the padding on the left and right (top and bottom when the taskbar is on the side). Windows' icons, the tray, the player and the widgets all move in with it, so nothing sits past the bar's ends.
 - It's made for the bottom, top, left and right edges and for several monitors. Turning it off gives Windows' look back.
