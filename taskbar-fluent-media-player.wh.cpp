@@ -10686,7 +10686,7 @@ static void VizCaptureThreadProc(VizCaptureRun* run) {
                 0.30f, 0.22f, 0.12f, 0.06f, 0.030f, 0.018f, 0.010f};
             static constexpr int BAND_EQ_ZONE[VIZ_NUM_BANDS] = {0, 0, 1, 1, 2, 2, 2};
 
-            if (g_settings.vizEvenVolume) sliderGain *= quiet.Gain(peak, (float)(VIZ_FFT_SIZE / 2) / (float)sampleRate);
+            if (g_settings.vizEvenVolume) sliderGain *= quiet.Gain(peak, VIZ_FFT_SIZE / 2.0f / (float)sampleRate);
             peak = 0.f;
 
             for (int b = 0; b < VIZ_NUM_BANDS; b++) {
@@ -13518,7 +13518,8 @@ static bool PointerIsOver(UIElement const& el, PointerRoutedEventArgs const& e) 
     } catch (...) { LOG_IGNORED_EXCEPTION(); return false; }
 }
 // Ends a press: lets go of the pointer and says whether it's still over the element.
-static bool ReleasePointerOver(winrt::Windows::Foundation::IInspectable const& sender, PointerRoutedEventArgs const& e) {
+// (maybe_unused, here and below: the editor misses calls from lambdas with auto parameters.)
+[[maybe_unused]] static bool ReleasePointerOver(winrt::Windows::Foundation::IInspectable const& sender, PointerRoutedEventArgs const& e) {
     auto el = sender.try_as<UIElement>();
     if (!el) return false;
     el.ReleasePointerCapture(e.Pointer());
@@ -24706,7 +24707,7 @@ static void CloseWeatherFlyoutOnThread() {
 
 // Like the mini player: its card (material, border, shadow, corners), 13 px
 // from the widget, sliding out of the taskbar and back into it.
-static void ShowWeatherFlyout(FrameworkElement const& anchor) {
+[[maybe_unused]] static void ShowWeatherFlyout(FrameworkElement const& anchor) {
     if (!anchor || g_unloading) return;
     if (t_weatherFlyout && t_weatherFlyout.IsOpen()) { t_weatherFlyout.Hide(); return; }   // a second click closes it
     WeatherForecast f;
@@ -25930,7 +25931,7 @@ static void ShowOutputDevicesOnThread(void* param) {
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
 }
 
-static void ClickTextPart(int part) {
+[[maybe_unused]] static void ClickTextPart(int part) {
     switch (part) {
         case TEXT_PART_STATS: {
             wchar_t path[MAX_PATH] = {};
@@ -33483,7 +33484,7 @@ static void AttachBugReportForm(wuxc::Button const& openBtn) {
         auto ticked = [](wuxc::CheckBox const& c) { auto v = c.IsChecked(); return v && v.Value(); };
         CopyTextToClipboard(s_hostWnd, BuildBugReportText(text, ticked(withErrors), ticked(withSettings)));
         ShellOpenNoUi(BUG_REPORT_URL, s_hostWnd);
-        FlashButtonLabel(sender.as<wuxc::Button>(), L"\u2713  " + Loc(L"Copied"), Loc(L"Copy and open Discord"));
+        FlashButtonLabel(sender.as<wuxc::Button>(), Loc(L"Copied"), Loc(L"Copy and open Discord"));
     });
 }
 
@@ -38445,7 +38446,7 @@ static wuxc::StackPanel BuildPresetTiles(LookGallery& gallery = PLAYER_GALLERY) 
         label.Children().Append(name);
         if (inUse) {
             wuxc::TextBlock used;
-            used.Text(hstring{ L"\u2713  " + Loc(L"In use") });
+            used.Text(hstring{ Loc(L"In use") });
             used.FontSize(12);
             used.Foreground(AccentBrush());
             used.HorizontalAlignment(wux::HorizontalAlignment::Right);
@@ -39398,7 +39399,7 @@ COLD_UNOPTIMIZED static void BuildUi() {
             const bool ok = SaveSettingsNow();
             if (ok) g_settingsDraftDirty = false;
             FlashButtonLabel(sender.as<wuxc::Button>(),
-                             ok ? L"\u2713  " + Loc(L"Saved") : Loc(L"Couldn't save"), Loc(L"Save"));
+                             ok ? Loc(L"Saved") : Loc(L"Couldn't save"), Loc(L"Save"));
         });
         // Everything else, as icons: names in their tooltips.
         wuxc::Grid iconRow;
