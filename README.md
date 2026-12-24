@@ -58,7 +58,7 @@ Updating from an older version? Your settings are copied over the first time it 
 
 - **Synced lyrics:** the line being sung, on your taskbar, plus a lyrics button in the mini player.
 - **Taskbar style:** Windows' taskbar as a floating bar or islands, with eight looks to start from. Off by default.
-- **Karaoke:** words light up as they're sung. Also new: a sleep timer, Find song, pausing when headphones disconnect, a wavy seek bar and a flipping cover.
+- **Karaoke:** words light up as they're sung. Also new: a progress bar that runs around the player as its outline, a sleep timer, Find song, pausing when headphones disconnect, a wavy seek bar and a flipping cover.
 - **A new color picker:** gradients with up to three colors, five colors from the album cover, and RGB and HEX boxes.
 - **Weather and clock:** as parts of their own, anywhere on the taskbar, the clock in Windows' format or yours.
 - **PC stats, battery, volume, and time and text:** four more parts, each showing the text you write, with live values in it: the graphics card's temperature and memory, disk and network speed, power use, the song and more.

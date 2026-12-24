@@ -12,6 +12,7 @@
 
 ### New: karaoke, sleep timer and more
 
+- **The progress bar as the player's outline.** Progress bar page, Position: "Around the player, as its outline". The outline fills clockwise from the top as the song plays, in the bar's color, gradient and thickness (up to 6 px), with any look. It takes the place of the glow, and is for looking at: it can't be dragged.
 - **Karaoke lyrics.** "Light up the words as they're sung" (Lyrics page) lights the line letter by letter, on the taskbar and in the mini player. LRCLIB knows the time of each word for many songs; for the others it's estimated from the syllables. Based on the karaoke in [Dynamic Island for Windows](https://github.com/devcode90) by Himanshu (devcode90) and youraverageguy-123 (MIT license).
 - **Lyrics kept on this PC** (on by default). Lyrics found once show at once the next time, also without internet. Up to 25 MB in the mod's own folder, only on this PC, looked up again after 90 days. "Keep lyrics on this PC" off deletes them.
 - **Extra timing on Bluetooth.** Its own timing for the lyrics while the sound plays on a Bluetooth device (Lyrics page).

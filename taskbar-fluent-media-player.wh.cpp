@@ -291,6 +291,7 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       - "under_buttons": "Below buttons"
       - "under_viz": "Below visualizer"
       - "under_text": "Below info and buttons"
+      - "outline": "Around the player, as its outline"
     - progressBarDisplayMode: "inline"
       #! $showIf: {showProgressBar: true, settingsView: full}
       $name: Progress bar display mode
@@ -3144,6 +3145,7 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
 #include <memory>
 #include <utility>
 #include <mutex>
+#include <numbers>
 #include <string>
 #include <vector>
 #include <set>
@@ -3967,7 +3969,7 @@ static constexpr SettingChoice<ProgressBarDisplay> PROGRESS_BAR_DISPLAYS[] = {
     {L"text_line", ProgressBarDisplay::TextLine},
 };
 
-enum class ProgressBarPosition { AboveBoth, UnderBoth, UnderAlbumArt, UnderInfo, UnderButtons, UnderViz, UnderText };
+enum class ProgressBarPosition { AboveBoth, UnderBoth, UnderAlbumArt, UnderInfo, UnderButtons, UnderViz, UnderText, Outline };
 static constexpr SettingChoice<ProgressBarPosition> PROGRESS_BAR_POSITIONS[] = {
     {L"above_both",      ProgressBarPosition::AboveBoth},
     {L"under_both",      ProgressBarPosition::UnderBoth},
@@ -3976,6 +3978,7 @@ static constexpr SettingChoice<ProgressBarPosition> PROGRESS_BAR_POSITIONS[] = {
     {L"under_buttons",   ProgressBarPosition::UnderButtons},
     {L"under_viz",       ProgressBarPosition::UnderViz},
     {L"under_text",      ProgressBarPosition::UnderText},
+    {L"outline",         ProgressBarPosition::Outline},
 };
 
 enum class AlbumArtQuality { Low, Medium, High };
@@ -5217,6 +5220,7 @@ COLD_UNOPTIMIZED static void LoadSettings() {
         PROGRESS_BAR_POSITIONS, ProgressBarPosition::UnderBoth);
     g_settings.progressBarDisplayMode = ParseSettingChoice(Str(L"MainSettings.ProgressBarSettings.progressBarDisplayMode", L"inline"),
         PROGRESS_BAR_DISPLAYS, ProgressBarDisplay::Inline);
+    if (g_settings.progressBarPosition == ProgressBarPosition::Outline) g_settings.progressBarDisplayMode = ProgressBarDisplay::Inline;   // not in the text
     g_settings.albumArtQuality = ParseSettingChoice(Str(L"AppearanceSettings.AlbumArtDisplaySettings.albumArtQuality", L"medium"),
         ALBUM_ART_QUALITIES, AlbumArtQuality::Medium);
     g_settings.albumArtEmptyBehavior = ParseSettingChoice(Str(L"AppearanceSettings.AlbumArtDisplaySettings.albumArtEmptyBehavior", L"show"),
@@ -15328,6 +15332,14 @@ static void ResetMiniSeekPaint() {
 
 // The player's own display-only progress bar; the fill scales instead of resizing.
 [[clang::no_destroy]] static Border g_mainProgressFillRef{nullptr};
+// The progress bar as the player's outline (BuildProgressOutline).
+struct ProgressOutline {
+    Canvas host{ nullptr };
+    winrt::Windows::UI::Xaml::Shapes::Path played{ nullptr };
+    double length = 0;    // once around, in px
+    double ratio = 0;
+};
+[[clang::no_destroy]] static ProgressOutline g_progressOutline;
 
 // Artist line cached for "show time instead of artist", ticked once a second.
 [[clang::no_destroy]] static TextBlock g_artistTimeTextRef{nullptr};
@@ -19125,7 +19137,7 @@ static void AnimateHeight(FrameworkElement const& el, double to) {
         sb.Begin();
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
 }
-static void WireProgressBarHover(Border const& track) {
+static void WireProgressBarHover(FrameworkElement const& track) {
     // "Only on hover" fades it in and out; "Height on hover" grows it.
     const bool fade = g_settings.progressBarOnHover;
     const double restH = std::max(1.0, (double)g_settings.progressBarHeight);
@@ -19134,7 +19146,7 @@ static void WireProgressBarHover(Border const& track) {
     auto wired = std::make_shared<bool>(false);
     track.Loaded([wired, fade, restH, hoverH](winrt::Windows::Foundation::IInspectable const& sender, RoutedEventArgs const&) {
         if (*wired) return;
-        auto bar = sender.try_as<Border>();
+        auto bar = sender.try_as<FrameworkElement>();
         if (!bar) return;
         // The player, or the detached part, the bar sits in: hovering any of it shows the bar.
         FrameworkElement host{nullptr};
@@ -19148,7 +19160,7 @@ static void WireProgressBarHover(Border const& track) {
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
         if (!host) host = bar;
         *wired = true;
-        winrt::weak_ref<Border> weakBar = bar;
+        winrt::weak_ref<FrameworkElement> weakBar = bar;
         host.AddHandler(UIElement::PointerEnteredEvent(), winrt::box_value(PointerEventHandler(
             [weakBar, fade, hoverH](winrt::Windows::Foundation::IInspectable const&, PointerRoutedEventArgs const&) {
                 auto b = weakBar.get();
@@ -19324,14 +19336,10 @@ static void MainProgressColors(winrt::Windows::UI::Color& left, winrt::Windows::
 // The bar's color, again whenever the album's colors change. The gradient
 // spans the whole bar, not just the played part, so the part's end color
 // shows how far the song is.
-static void PaintMainProgressFill() {
-    if (!g_mainProgressFillRef) return;
+static Brush MainProgressBrush() {
     winrt::Windows::UI::Color left, right, mid;
     MainProgressColors(left, right, mid);
-    if (left == right && mid == left) {
-        g_mainProgressFillRef.Background(MakeBrush(left));
-        return;
-    }
+    if (left == right && mid == left) return MakeBrush(left);
     LinearGradientBrush g;
     g.StartPoint({ 0, 0 });
     g.EndPoint({ 1, 0 });
@@ -19341,7 +19349,11 @@ static void PaintMainProgressFill() {
         s.Color(c);
         g.GradientStops().Append(s);
     }
-    g_mainProgressFillRef.Background(g);
+    return g;
+}
+static void PaintMainProgressFill() {
+    if (g_progressOutline.played) g_progressOutline.played.Stroke(MainProgressBrush());
+    if (g_mainProgressFillRef) g_mainProgressFillRef.Background(MainProgressBrush());
 }
 
 static void SetMainProgressFill(Border const& fill, double ratio) {
@@ -19517,23 +19529,108 @@ static Border BuildMainProgressBar() {
     return track;
 }
 
+// ---- The progress bar around the player: its outline fills clockwise from the
+// middle of the top. One dash as long as the way around, slid along by how much
+// is still to play, so a tick of the clock moves one number.
+static void ShowProgressOutline(ProgressOutline& o, double ratio) {
+    o.ratio = ratio;
+    const double t = o.played.StrokeThickness();
+    o.played.StrokeDashOffset(o.length * (1.0 - ratio) / t);
+    // The round end would leave a dot at the very start.
+    const auto vis = o.length * ratio > 0.5 ? Visibility::Visible : Visibility::Collapsed;
+    if (o.played.Visibility() != vis) o.played.Visibility(vis);
+}
+
+// The way around a w x h player, in the middle of a line t thick, and its length.
+static PathGeometry OutlineShape(double w, double h, double t, double& length) {
+    const double in = t / 2, r = std::max(in, w - in), b = std::max(in, h - in), most = std::min(r - in, b - in) / 2;
+    auto corner = [&](double v) { return std::clamp(CornerPx(v, w, h) - in, 0.0, most); };
+    const double tl = corner(g_settings.cornerRadiusTL), tr = corner(g_settings.cornerRadiusTR),
+                 br = corner(g_settings.cornerRadiusBR), bl = corner(g_settings.cornerRadiusBL);
+    PathFigure f;
+    auto at = [](double x, double y) { return winrt::Windows::Foundation::Point{ (float)x, (float)y }; };
+    auto line = [&](double x, double y) { LineSegment s; s.Point(at(x, y)); f.Segments().Append(s); };
+    auto arc = [&](double x, double y, double radius) {
+        if (radius <= 0) return;
+        ArcSegment s;
+        s.Point(at(x, y));
+        s.Size({ (float)radius, (float)radius });
+        s.SweepDirection(SweepDirection::Clockwise);
+        f.Segments().Append(s);
+    };
+    const double middle = (in + r) / 2;
+    f.StartPoint(at(middle, in));
+    f.IsFilled(false);
+    line(r - tr, in);      arc(r, in + tr, tr);
+    line(r, b - br);       arc(r - br, b, br);
+    line(in + bl, b);      arc(in, b - bl, bl);
+    line(in, in + tl);     arc(in + tl, in, tl);
+    line(middle, in);
+    PathGeometry g;
+    g.Figures().Append(f);
+    length = 2 * (r - in) + 2 * (b - in) - (2 - std::numbers::pi / 2) * (tl + tr + br + bl);
+    return g;
+}
+
+static Canvas BuildProgressOutline() {
+    using winrt::Windows::UI::Xaml::Shapes::Path;
+    g_mainProgressDragging = false;
+    const double t = std::clamp((double)g_settings.progressBarHeight, 1.0, 6.0);   // thicker covers the buttons
+    Canvas host;   // takes no room, so the player's size stays its own
+    host.Name(L"FluentMedia_ProgressOutline");
+    host.IsHitTestVisible(false);
+    Path rest, played;
+    for (auto const& p : { rest, played }) {
+        p.StrokeThickness(t);
+        host.Children().Append(p);
+    }
+    rest.Stroke(ColorSettingBrush(g_settings.progressBarTrackColor, OpacityToAlpha(g_settings.progressBarTrackOpacity)));
+    played.StrokeDashCap(PenLineCap::Round);
+    played.StrokeStartLineCap(PenLineCap::Round);
+    host.SizeChanged([t](winrt::Windows::Foundation::IInspectable const& sender, SizeChangedEventArgs const& e) {
+        try {
+            auto& o = g_progressOutline;
+            auto self = sender.as<Canvas>();
+            if (o.host != self) return;   // an older player's
+            const double w = e.NewSize().Width, h = e.NewSize().Height;
+            self.Children().GetAt(0).as<Path>().Data(OutlineShape(w, h, t, o.length));
+            o.played.Data(OutlineShape(w, h, t, o.length));
+            DoubleCollection dash;
+            dash.Append(o.length / t);
+            dash.Append(o.length / t);
+            o.played.StrokeDashArray(dash);
+            ShowProgressOutline(o, o.ratio);
+        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    });
+    if (g_settings.progressBarOnHover) WireProgressBarHover(host);
+    g_progressOutline = { host, played };
+    PaintMainProgressFill();
+    return host;
+}
+
 // Live position like the mini player's seek bar; the fill scales.
 static void RefreshMainProgressBar() {
-    if (!g_settings.showProgressBar || !g_mainProgressFillRef || g_mainProgressDragging) return;
+    if (!g_settings.showProgressBar || g_mainProgressDragging || (!g_mainProgressFillRef && !g_progressOutline.host)) return;
 
     const SongClock clock = SongClockNow();
     const double ratio = clock.Ratio();
 
     // "Hide when nothing is playing": no bar without a song with a length.
     try {
-        if (auto inner = VisualTreeHelper::GetParent(g_mainProgressFillRef))
-            if (auto track = VisualTreeHelper::GetParent(inner).try_as<FrameworkElement>()) {
+        FrameworkElement track = g_progressOutline.host;
+        if (!track)
+            if (auto inner = VisualTreeHelper::GetParent(g_mainProgressFillRef)) track = VisualTreeHelper::GetParent(inner).try_as<FrameworkElement>();
+        if (track) {
                 bool hasMedia = false;
                 { std::lock_guard<std::mutex> lk(g_mediaMtx); hasMedia = g_media.hasMedia; }
                 const bool show = !g_settings.progressBarHideIdle || (hasMedia && clock.duration > 0);
                 const auto vis = show ? Visibility::Visible : Visibility::Collapsed;
                 if (track.Visibility() != vis) track.Visibility(vis);
-            }
+        }
+        if (g_progressOutline.host) {
+            if (std::abs(g_progressOutline.ratio - ratio) > 0.0005) ShowProgressOutline(g_progressOutline, ratio);
+            return;
+        }
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
 
     try {
@@ -19921,8 +20018,10 @@ COLD_UNOPTIMIZED static Grid BuildPlayerGrid() {
             Canvas::SetZIndex(edge, 0);
             wrapper.Children().Append(edge);
         }
+        const bool progressOutline = g_settings.showProgressBar && g_settings.progressBarPosition == ProgressBarPosition::Outline;
         // "Glow while playing": an album-colored outline that breathes while music plays.
-        if (g_settings.playerGlow) {
+        // Not with the progress as the outline: it would hide how far the song is.
+        if (g_settings.playerGlow && !progressOutline) {
             Border glow;
             glow.Name(L"FluentMedia_Glow");
             RoundCorners(glow, g_settings.cornerRadiusTL, g_settings.cornerRadiusTR, g_settings.cornerRadiusBR, g_settings.cornerRadiusBL);
@@ -19963,7 +20062,12 @@ COLD_UNOPTIMIZED static Grid BuildPlayerGrid() {
         }
         wrapper.Children().Append(panel);
 
-        if (g_settings.showProgressBar && !barInText) {
+        if (progressOutline) {
+            Canvas outline = BuildProgressOutline();
+            fitToPlayer(outline);
+            Canvas::SetZIndex(outline, 3);
+            wrapper.Children().Append(outline);
+        } else if (g_settings.showProgressBar && !barInText) {
             try {
                 ProgressBarPosition pos = g_settings.progressBarPosition;
                 // Under a part that's hidden: the bar spans the whole player instead of
@@ -23437,6 +23541,7 @@ static void ForgetPlayerHandles() {
     g_injectionParent        = nullptr;
     g_playerColumn           = -1;
     g_mainProgressFillRef    = nullptr;
+    g_progressOutline        = {};
     g_artistTimeTextRef      = nullptr;
     g_playerInjectedOnWnd    = nullptr;
     g_playerInjectedPosition = -1;
@@ -29702,7 +29807,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             {L"above_both", L"Above main container"}, {L"under_both", L"Below main container"},
             {L"under_album_art", L"Below album art"}, {L"under_info", L"Below info text"},
             {L"under_buttons", L"Below buttons"}, {L"under_viz", L"Below visualizer"},
-            {L"under_text", L"Below info and buttons"}
+            {L"under_text", L"Below info and buttons"}, {L"outline", L"Around the player, as its outline"}
         };
         const std::vector<ComboOption> progressBarDisplayModeOptions = {
             {L"inline", L"Inline (own space, pushes content)"},
@@ -29715,7 +29820,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         progressBar.rows = {
             RowBool(L"Show progress bar", L"MainSettings.ProgressBarSettings.showProgressBar"),
             RowBool(L"Click or drag to seek", L"MainSettings.ProgressBarSettings.progressBarSeekable"),
-            RowCombo(L"Position", L"MainSettings.ProgressBarSettings.progressBarPosition", L"under_both", progressBarPositionOptions),
+            WithDesc(RowCombo(L"Position", L"MainSettings.ProgressBarSettings.progressBarPosition", L"under_both", progressBarPositionOptions),
+                     L"Around the player, the outline fills as the song plays. It takes the place of the glow."),
             RowCombo(L"Display mode", L"MainSettings.ProgressBarSettings.progressBarDisplayMode", L"inline", progressBarDisplayModeOptions),
             WithDesc(RowSlider(L"Overlay vertical offset (px)", L"MainSettings.ProgressBarSettings.progressBarOverlayOffsetY", L"0", -100, 100),
                      L"Only used when display mode is Overlay. Positive = lower."),
@@ -32246,6 +32352,8 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Outline", L"Контур", L"Контур", L"Umriss", L"रूपरेखा", L"轮廓", L"輪廓", L"Contorno", L"Contour", L"Contorno", L"Contorno", L"Kontur", L"Kontur", L"アウトライン", L"윤곽선" },
     { L"Ink", L"Чорнило", L"Чернила", L"Tinte", L"स्याही", L"墨色", L"墨色", L"Tinta", L"Encre", L"Tinta", L"Inchiostro", L"Atrament", L"Mürekkep", L"インク", L"잉크" },
     { L"See-through", L"Прозора", L"Прозрачная", L"Durchsichtig", L"पारदर्शी", L"透明", L"透明", L"Transparente", L"Transparente", L"Transparente", L"Trasparente", L"Przezroczysty", L"Saydam", L"透明", L"투명" },
+    { L"Around the player, as its outline", L"Навколо програвача, як його контур", L"Вокруг плеера, как его контур", L"Rund um den Player, als sein Umriss", L"प्लेयर के चारों ओर, उसकी रूपरेखा के रूप में", L"环绕播放器，作为其轮廓", L"環繞播放器，作為其輪廓", L"Alrededor del reproductor, como su contorno", L"Autour du lecteur, comme son contour", L"Ao redor do player, como seu contorno", L"Intorno al lettore, come suo contorno", L"Dookoła odtwarzacza, jako jego kontur", L"Oynatıcının çevresinde, kenar çizgisi olarak", L"プレーヤーの周り（輪郭として）", L"플레이어 둘레, 윤곽선으로" },
+    { L"Around the player, the outline fills as the song plays. It takes the place of the glow.", L"Навколо програвача контур заповнюється, поки грає пісня. Він замінює сяйво.", L"Вокруг плеера контур заполняется, пока играет песня. Он заменяет свечение.", L"Rund um den Player füllt sich der Umriss, während der Song läuft. Er ersetzt das Leuchten.", L"प्लेयर के चारों ओर, गाना बजने के साथ रूपरेखा भरती जाती है। यह चमक की जगह लेती है।", L"环绕播放器时，轮廓会随歌曲播放逐渐填满，并取代光晕。", L"環繞播放器時，輪廓會隨歌曲播放逐漸填滿，並取代光暈。", L"Alrededor del reproductor, el contorno se llena mientras suena la canción. Sustituye al resplandor.", L"Autour du lecteur, le contour se remplit au fil du morceau. Il remplace la lueur.", L"Ao redor do player, o contorno se preenche enquanto a música toca. Ele substitui o brilho.", L"Intorno al lettore, il contorno si riempie mentre il brano suona. Prende il posto del bagliore.", L"Dookoła odtwarzacza kontur wypełnia się w trakcie utworu. Zastępuje poświatę.", L"Oynatıcının çevresinde, şarkı çaldıkça kenar çizgisi dolar. Parlamanın yerini alır.", L"プレーヤーの周りでは、曲の再生に合わせて輪郭が埋まります。光の代わりになります。", L"플레이어 둘레에서는 노래가 재생되는 동안 윤곽선이 채워집니다. 빛 효과를 대신합니다." },
     { L"Corner radius", L"Радіус заокруглення", L"Радиус скругления", L"Eckenradius", L"कोना त्रिज्या", L"圆角半径", L"圓角半徑", L"Radio de esquina", L"Rayon d'angle", L"Raio do canto", L"Raggio degli angoli", L"Promień narożników", L"Köşe yarıçapı", L"角の半径", L"모서리 반경" },
     { L"Position", L"Розташування", L"Расположение", L"Position", L"स्थिति", L"位置", L"位置", L"Posición", L"Position", L"Posição", L"Posizione", L"Położenie", L"Konum", L"位置", L"위치" },
     { L"Position style", L"Тип розташування", L"Тип расположения", L"Positionsart", L"स्थिति शैली", L"位置方式", L"位置方式", L"Estilo de posición", L"Style de position", L"Estilo da posição", L"Stile della posizione", L"Styl położenia", L"Konum stili", L"位置のスタイル", L"위치 스타일" },
@@ -32759,7 +32867,21 @@ struct RowRule { const wchar_t* key; int group; bool hide; const wchar_t* cond; 
     { base L"ColorOpacity", n + 3, false, base L"Enabled", L"true" }, \
     { base L"Position", n + 4, false, base L"Enabled", L"true" },     \
     { base L"Monitor", n + 5, false, base L"Enabled", L"true" }
+// What the progress bar's outline form has no use for.
+#define BAR_IS_STRAIGHT L"above_both|under_both|under_album_art|under_info|under_buttons|under_viz|under_text"
 static const RowRule ROW_RULES[] = {
+    { L"MainSettings.ProgressBarSettings.progressBarSeekable", 140, false, L"MainSettings.ProgressBarSettings.progressBarPosition", BAR_IS_STRAIGHT },
+    { L"MainSettings.ProgressBarSettings.progressBarDisplayMode", 6, false, L"MainSettings.ProgressBarSettings.progressBarPosition", BAR_IS_STRAIGHT },
+    { L"MainSettings.ProgressBarSettings.progressBarOverlayOffsetY", 7, false, L"MainSettings.ProgressBarSettings.progressBarPosition", BAR_IS_STRAIGHT },
+    { L"MainSettings.ProgressBarSettings.progressBarWidth", 8, false, L"MainSettings.ProgressBarSettings.progressBarPosition", BAR_IS_STRAIGHT },
+    { L"MainSettings.ProgressBarSettings.progressBarHoverHeight", 6406, false, L"MainSettings.ProgressBarSettings.progressBarPosition", BAR_IS_STRAIGHT },
+    { L"MainSettings.ProgressBarSettings.progressBarViz", 6421, false, L"MainSettings.ProgressBarSettings.progressBarPosition", BAR_IS_STRAIGHT },
+    { L"MainSettings.ProgressBarSettings.progressBarVizHeight", 6422, false, L"MainSettings.ProgressBarSettings.progressBarPosition", BAR_IS_STRAIGHT },
+    { L"MainSettings.ProgressBarSettings.progressBarVizBarWidth", 6440, false, L"MainSettings.ProgressBarSettings.progressBarPosition", BAR_IS_STRAIGHT },
+    { L"MainSettings.ProgressBarSettings.progressBarVizGap", 6441, false, L"MainSettings.ProgressBarSettings.progressBarPosition", BAR_IS_STRAIGHT },
+    { L"MainSettings.ProgressBarSettings.progressBarVizRound", 6442, false, L"MainSettings.ProgressBarSettings.progressBarPosition", BAR_IS_STRAIGHT },
+    { L"MainSettings.ProgressBarSettings.progressBarVizAnchor", 6443, false, L"MainSettings.ProgressBarSettings.progressBarPosition", BAR_IS_STRAIGHT },
+    { L"MainSettings.ProgressBarSettings.progressBarVizSensitivity", 6444, false, L"MainSettings.ProgressBarSettings.progressBarPosition", BAR_IS_STRAIGHT },
     { L"MainSettings.PlayerSetting.sidebarTextLength", 0, false, L"MainSettings.PlayerSetting.sidebarEnabled", L"true" },
     { L"MainSettings.PlayerSetting.sidebarFlipTextDirection", 1, false, L"MainSettings.PlayerSetting.sidebarEnabled", L"true" },
     { L"MainSettings.PlayerSetting.sidebarRotateAlbumArt", 2, false, L"MainSettings.PlayerSetting.sidebarEnabled", L"true" },
@@ -35504,6 +35626,7 @@ static const wchar_t* const NEW_SETTINGS[] = {
     L"MainSettings.LyricsSetting.lyricsOffsetBluetooth",
     L"MainSettings.VisualizerFunctionsSettings.vizEvenVolume",
     L"TaskbarStyleSettings.barStyle",
+    L"MainSettings.ProgressBarSettings.progressBarPosition",
     L"PlayerMenuSettings.miniPlayerSeekBarWave",
     L"AnimationSettings.coverFlip",
     L"BehaviorSettings.pauseOnHeadphonesOff",
