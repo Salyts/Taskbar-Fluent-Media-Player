@@ -11,7 +11,7 @@ struct Bar {
     static SolidColorBrush Paint(BYTE a, BYTE r, BYTE g, BYTE b) { return SolidColorBrush(winrt::Windows::UI::Color{ a, r, g, b }); }
     Button App(BYTE r, BYTE g, BYTE b) {
         Button x; x.Width(44); x.Height(44); x.Padding({ 0, 0, 0, 0 }); x.MinWidth(0); x.Background(Paint(30, 128, 128, 128));
-        Border icon; icon.Width(24); icon.Height(24); icon.CornerRadius({ 5, 5, 5, 5 }); icon.Background(Paint(255, r, g, b)); x.Content(icon);
+        Border icon; icon.Name(L"Icon"); icon.Width(24); icon.Height(24); icon.CornerRadius({ 5, 5, 5, 5 }); icon.Background(Paint(255, r, g, b)); x.Content(icon);
         return x;
     }
     Bar(bool vertical, double length) {
@@ -67,26 +67,64 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         auto on = state(wnd); Check("on", (bool)on && on->pills.size() == 1);
         auto s = on->pills[0].spot; Check("floating spot", near1(s.X, 8) && near1(s.Y, 4) && near1(s.Width, 984) && near1(s.Height, 40), s.Width);
         Check("Windows' shapes see-through", b.fill.Opacity() == 0 && b.stroke.Opacity() == 0);
-        const Thickness em = EdgeMargin(PlayerPosition::TaskbarLeftEdge, b.root, nullptr, false); Check("the player keeps inside the bar", near1(em.Left, 8 + g_settings.playerMarginLeft), em.Left);
+        const Thickness em = EdgeMargin(PlayerPosition::TaskbarLeftEdge, b.root, nullptr, false); Check("the player keeps inside the bar", near1(em.Left, 8 + 10 + g_settings.playerMarginLeft), em.Left);
+        const Thickness er = EdgeMargin(PlayerPosition::TaskbarRightEdge, b.root, b.tray, false); Check("left of the tray, wherever that went", near1(er.Right, 8 + 10 + 120 + 4 + g_settings.playerMarginRight), er.Right);
+
+        // Windows' icons and tray stay on the background, and the parts at the start too
+        auto span = [](FrameworkElement const& el, Grid const& root, bool vertical) { double x = 0, y = 0; LayoutOffsetWithin(el, root, x, y); return vertical ? std::pair{ y, y + el.ActualHeight() } : std::pair{ x, x + el.ActualWidth() }; };
+        Check("the tray ends inside the bar", near1(span(b.tray, b.root, false).second, 1000 - 18), span(b.tray, b.root, false).second);
+        Check("the icons stay in the middle", near1(span(b.list, b.root, false).first, 412), span(b.list, b.root, false).first);
+        Grid part; part.Width(150); part.Height(40); part.HorizontalAlignment(HorizontalAlignment::Left); b.root.Children().Append(part);
+        AttachTrackingMember(wnd, PlayerPosition::TaskbarAfterWidgetsLeft, part, b.root, b.root, b.list); Pump(200);
+        Check("a part at the start is on the bar", near1(span(part, b.root, false).first, 18 + g_settings.playerMarginLeft), span(part, b.root, false).first);
+        set(L"barPadLeft", L"30"); set(L"barPadRight", L"0"); rev(); ApplyBarStyle(wnd, b.root); Pump(200);
+        Check("padding, left", near1(span(part, b.root, false).first, 38 + g_settings.playerMarginLeft), span(part, b.root, false).first);
+        Check("padding, right", near1(span(b.tray, b.root, false).second, 992), span(b.tray, b.root, false).second);
+        set(L"barPadLeft", L"10"); set(L"barPadRight", L"10"); set(L"barWidth", L"70"); rev(); ApplyBarStyle(wnd, b.root); Pump(100); s = on->pills[0].spot;
+        Check("70% wide, in the middle", near1(s.X, 158) && near1(s.Width, 684), s.Width);
+        Check("the tray came in at once", near1(span(b.tray, b.root, false).second, 1000 - 168), span(b.tray, b.root, false).second);
+        Check("and the part", near1(span(part, b.root, false).first, 168 + g_settings.playerMarginLeft), span(part, b.root, false).first);
+        set(L"barStyle", L"0"); rev(); ApplyBarStyle(wnd, b.root); Pump(100);
+        Check("off: the tray is back at the end", near1(span(b.tray, b.root, false).second, 1000) && b.tray.ReadLocalValue(FrameworkElement::MarginProperty()) == DependencyProperty::UnsetValue(), span(b.tray, b.root, false).second);
+        Check("off: the part is back at the start", near1(span(part, b.root, false).first, g_settings.playerMarginLeft), span(part, b.root, false).first);
+        DetachTrackingMember(part); uint32_t at = 0; b.root.Children().IndexOf(part, at); b.root.Children().RemoveAt(at);
+        set(L"barWidth", L"100"); set(L"barStyle", L"1"); set(L"barIconSize", L"32"); rev(); ApplyBarStyle(wnd, b.root); Pump(100); on = state(wnd);
+        auto icon0 = b.list.Children().GetAt(0).as<Button>().Content().as<Border>(); Check("bigger icons", icon0.ActualWidth() == 32 && icon0.ActualHeight() == 32, icon0.ActualWidth());
+        b.list.Children().Append(b.App(9, 9, 9)); Pump(100); Check("a new app's too", b.list.Children().GetAt(4).as<Button>().Content().as<Border>().ActualWidth() == 32); b.list.Children().RemoveAtEnd();
+        set(L"barIconSize", L"24"); rev(); ApplyBarStyle(wnd, b.root); Pump(100); Check("and their own size again", icon0.Width() == 24, icon0.Width());
+
+        // Newer Windows has the tray in the icon list: a list that minds its margin, one that doesn't, and one that can't be helped
+        for (int kind = 0; kind < 3; kind++) {
+            Bar n(false, 1000); n.root.Children().Clear(); n.root.Children().Append(n.control); page.Children().Append(n.root);
+            Grid list; list.Name(L"TaskbarFrameRepeater"); if (kind) { list.Width(1000); list.HorizontalAlignment(HorizontalAlignment::Left); }
+            Grid holder; holder.HorizontalAlignment(kind == 2 ? HorizontalAlignment::Left : HorizontalAlignment::Right); if (kind == 2) { Canvas c; Canvas::SetLeft(holder, 880); c.Children().Append(holder); list.Children().Append(c); } else list.Children().Append(holder);
+            holder.Children().Append(n.tray); if (kind == 2) n.tray.HorizontalAlignment(HorizontalAlignment::Left); n.root.Children().Append(list); Pump(100);
+            HWND h = CreateWindowExW(0, L"lookt", L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, inst, nullptr); ApplyBarStyle(h, n.root); Pump(300);
+            const double end = span(n.tray, n.root, false).second; auto o = state(h);
+            if (kind < 2) Check(kind ? "a list that ignores it: the tray is pulled in" : "the tray in the list comes along", near1(end, 982) && !o->leaveContent, end);
+            else Check("a tray that can't be moved is left alone", near1(end, 1000) && o->leaveContent && o->moved.empty(), end);
+            g_unloading = true; ApplyBarStyle(h, nullptr); g_unloading = false; Pump(50); Check("given back", list.ReadLocalValue(FrameworkElement::MarginProperty()) == DependencyProperty::UnsetValue() && near1(span(n.tray, n.root, false).second, 1000));
+            page.Children().RemoveAtEnd(); DestroyWindow(h);
+        }
 
         // Islands
         set(L"barShape", L"islands"); set(L"barButtons", L"rounded"); rev(); ApplyBarStyle(wnd, b.root); Pump(100);
         Check("apps and tray: two islands", on->shown == 2, (double)on->shown);
-        s = on->pills[0].spot; Check("apps island", near1(s.X, 412 - 6) && near1(s.Width, 176 + 12), s.X);
-        s = on->pills[1].spot; Check("tray island stays on the taskbar", near1(s.X, 880 - 6) && near1(s.X + s.Width, 1000), s.X + s.Width);
+        s = on->pills[0].spot; Check("apps island", near1(s.X, 412 - 10) && near1(s.Width, 176 + 20), s.X);
+        s = on->pills[1].spot; Check("tray island ends before the wall, padding and all", near1(s.X, 862 - 10) && near1(s.X + s.Width, 992), s.X + s.Width);
         auto app0 = b.list.Children().GetAt(0).as<Button>(); Check("button corners", app0.CornerRadius().TopLeft == 8, app0.CornerRadius().TopLeft);
         auto parked = b.App(1, 2, 3); parked.Margin({ -10000, 0, 9956, 0 }); b.list.Children().InsertAt(0, parked); Pump(400);
         Check("a parked button is left out", on->shown == 2, (double)on->shown); b.list.Children().RemoveAt(0); Pump(400);
         int passes = 0; auto token = b.root.LayoutUpdated([&](auto&&, auto&&) { passes++; }); Pump(600); Check("layout settles", passes < 5, passes);
         b.list.Children().Append(b.App(150, 124, 226)); Pump(60);
-        const double mid = on->pills[0].box.ActualWidth(); Check("an opened app glides", mid > 188.5 && mid < 231.5, mid);
-        Pump(500); Check("and gets there", near1(on->pills[0].box.ActualWidth(), 220 + 12), on->pills[0].box.ActualWidth());
+        const double mid = on->pills[0].box.ActualWidth(); Check("an opened app glides", mid > 196.5 && mid < 239.5, mid);
+        Pump(500); Check("and gets there", near1(on->pills[0].box.ActualWidth(), 220 + 20), on->pills[0].box.ActualWidth());
         Check("the new button has the corners too", b.list.Children().GetAt(4).as<Button>().CornerRadius().TopLeft == 8);
         passes = 0; Pump(600); Check("layout settles again", passes < 5, passes); b.root.LayoutUpdated(token);
         // A player without a background gets an island of its own, one with a background brings it
         Grid player; player.Width(200); player.Height(40); player.HorizontalAlignment(HorizontalAlignment::Left); player.Margin({ 20, 0, 0, 0 }); b.root.Children().Append(player);
         g_playerGrid = player; g_playerInjectedOnWnd = wnd; g_injectionParent = b.root; Pump(300);
-        Check("a bare player has an island", on->shown == 3 && near1(on->pills[0].spot.X, 14), (double)on->shown);
+        Check("a bare player has an island", on->shown == 3 && near1(on->pills[0].spot.X, 10), (double)on->shown);
         g_settings.backgroundType = BackgroundType::Acrylic; b.root.InvalidateArrange(); player.Width(201); Pump(300); Check("a player with a background doesn't", on->shown == 2, (double)on->shown);
         g_playerGrid = nullptr; g_injectionParent = nullptr; b.root.Children().RemoveAtEnd(); Pump(200);
 
@@ -104,7 +142,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         // Standing taskbar
         page.Children().Clear(); Bar v(true, 700); page.Children().Append(v.root); Pump(200); rev(); ApplyBarStyle(wnd, v.root); Pump(100); on = state(wnd);
         Check("standing: two islands", on && on->shown == 2, on ? (double)on->shown : -1);
-        s = on->pills[0].spot; Check("standing apps island", near1(s.X, 4) && near1(s.Width, 40) && near1(s.Y, 262 - 6) && near1(s.Height, 188), s.Y);
+        s = on->pills[0].spot; Check("standing apps island", near1(s.X, 4) && near1(s.Width, 40) && near1(s.Y, 262 - 10) && near1(s.Height, 196), s.Y);
+        s = on->pills[1].spot; Check("standing tray island ends before the wall", near1(s.Y + s.Height, 692), s.Y + s.Height);
+        const Thickness ev = EdgeMargin(PlayerPosition::TaskbarLeftEdge, v.root, nullptr, true); Check("standing: padding is at the top", near1(ev.Top, 18 + g_settings.playerMarginLeft) && ev.Left == 0, ev.Top);
         g_unloading = true; ApplyBarStyle(wnd, nullptr); g_unloading = false; on = nullptr;
 
         // Every look, lying and standing, for the pictures
@@ -134,11 +174,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         xs::s_light = g_testLight; SetSettingOverrideRaw(xs::ACCENT_KEY, L"57 193 253"); page.Width(700); page.HorizontalAlignment(HorizontalAlignment::Left);
         for (const auto& [k, val] : LookValues(BAR_LOOKS[1], BAR_LOOK_BASE)) set(k.c_str(), val);
         page.Children().Append(xs::BuildPresetTiles(TASKBAR_GALLERY)); Pump(500); Shot(page, g_testLight ? L"barlooks_light.bmp" : L"barlooks_dark.bmp"); Pump(5000, true);
-        page.Children().Clear(); xs::s_pagePanel = page;
+        page.Children().Clear(); xs::s_pagePanel = page; set(L"barShape", L"floating");
         const auto cats = CollectSettingsForDisplay();
         const auto cat = std::find_if(cats.begin(), cats.end(), [](auto const& c) { return c.label == L"Taskbar style"; });
         Check("the page is there, under Windows taskbar", cat != cats.end() && cat->group == L"Windows taskbar" && cats.back().group == L"App");
-        if (cat != cats.end()) { xs::BuildPage(*cat); Pump(600); Shot(page, g_testLight ? L"barpage_light.bmp" : L"barpage_dark.bmp"); Pump(5000, true); }
+        if (cat != cats.end()) { xs::BuildPage(*cat); Pump(600); Shot(page, g_testLight ? L"barpage_light.bmp" : L"barpage_dark.bmp"); Pump(5000, true);
+            page.Children().Clear(); set(L"barStyle", L"0"); xs::BuildPage(*cat); Pump(600); Shot(page, L"barpage_off.bmp"); Pump(5000, true); }
         fprintf(g_out, "%d checks, %d failed\n", g_checks, g_bad);
     } catch (winrt::hresult_error const& e) { fprintf(g_out, "threw %ls\n", e.message().c_str()); }
     fclose(g_out); TerminateProcess(GetCurrentProcess(), 0);

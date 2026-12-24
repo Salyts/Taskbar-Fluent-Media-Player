@@ -57,7 +57,7 @@ Updating from an older version? Your settings are copied over the first time it 
 ## What's new in 1.7.1
 
 - **Synced lyrics:** the line being sung, on your taskbar, plus a lyrics button in the mini player.
-- **Taskbar style:** Windows' taskbar as a floating bar or islands, with eight looks to start from. Off by default.
+- **Taskbar style:** Windows' taskbar as a floating bar or islands, with nine looks to start from, and your own width, padding and icon size. Off by default.
 - **Karaoke:** words light up as they're sung. Also new: a progress bar that runs around the player as its outline, a sleep timer, Find song, pausing when headphones disconnect, a wavy seek bar and a flipping cover.
 - **A new color picker:** gradients with up to three colors, five colors from the album cover, and RGB and HEX boxes.
 - **Weather and clock:** as parts of their own, anywhere on the taskbar, the clock in Windows' format or yours.
