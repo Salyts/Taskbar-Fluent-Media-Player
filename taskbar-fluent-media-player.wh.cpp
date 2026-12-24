@@ -66,6 +66,7 @@ A look at what it does. There are many more layouts, modes and settings than we 
 - **Clock:** the time over the date as a part of its own, in your Windows format, with or without the year, in your colors.
 - **PC stats, battery, volume, and time and text:** four more parts for the taskbar. CPU, memory, graphics and network; this PC's and Bluetooth devices' batteries; the volume with a list of output devices; and a timer, week number, another city's time, a text file or your own words.
 - **"New" badges:** in the settings window, on what a release added, until you've seen its page once.
+- **Taskbar style:** Windows' taskbar as a floating bar or islands behind each group of icons, with eight looks to start from and your own colors, corners and edge line. Off by default.
 - **Hide Windows' own buttons:** Start, Search, Task View, Widgets, and in the tray the hidden icons arrow, network and volume, language, the clock and Show desktop. You can also hide the year on the clock.
 - **Smooth song changes:** the text fades in and the player glides to its new width.
 - **Lighter on power:** a frame rate setting for the visualizer, pausing on battery saver, and nothing animates with the screen off or a game fullscreen.
@@ -2964,6 +2965,87 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
   #! $hideIf: {settingsView: window}
   $name: Mini Player Menu Settings
 
+- TaskbarStyleSettings:
+  - barStyle: false
+    $name: Style the taskbar
+    $description: A background of the mod's own behind the taskbar, on every monitor and at any edge of the screen. Off gives Windows' own back. Waits while Windows 11 Taskbar Styler is on.
+  - barShape: "floating"
+    #! $showIf: {barStyle: true}
+    $name: Shape
+    $options:
+    - "full": "Whole taskbar"
+    - "floating": "Floating bar"
+    - "islands": "Islands (one behind each group of icons)"
+  - barGap: 4
+    #! $showIf: {barStyle: true, barShape: [floating, islands]}
+    $name: Space around it (0-12)
+  - barEnds: 8
+    #! $showIf: {barStyle: true, barShape: floating}
+    $name: Space at the ends (0-60)
+  - barPadding: 6
+    #! $showIf: {barStyle: true, barShape: islands}
+    $name: Room around the icons (0-20)
+  - barBackgroundType: "acrylic"
+    #! $showIf: {barStyle: true}
+    $name: Taskbar background type
+    $options:
+    - "inherit": "Same as the player"
+    - "none": "None (transparent)"
+    - "solid": "Solid color"
+    - "gradient": "Gradient"
+    - "acrylic": "Acrylic"
+    - "mica": "Mica"
+    - "mica_alt": "Mica Alt"
+    - "glass": "Glass"
+  - barBackgroundColor: "255 255 255$32 32 32"
+    #! $showIf: {barStyle: true, barBackgroundType: [solid, acrylic, mica, mica_alt]}
+    $name: Taskbar background color (RGB)
+    $description: -2 -2 -2 is the album's color. Two colors with a $ between are for the light and the dark theme.
+  - barBackgroundColor2: "-2 -2 -2>-5 -5 -5"
+    #! $showIf: {barStyle: true, barBackgroundType: gradient}
+    $name: Taskbar gradient (RGB)
+    $description: Two or three colors with a > between. -2 -2 -2 and -5 -5 -5 are the album's colors.
+  - barBackgroundOpacity: 100
+    #! $showIf: {barStyle: true, barBackgroundType: [solid, gradient]}
+    $name: Taskbar background opacity (0-100)
+  - barBackgroundGradientAngle: 0
+    #! $showIf: {barStyle: true, barBackgroundType: gradient}
+    $name: Taskbar gradient angle (0-360)
+    $description: 0 runs along the taskbar, also when it's at the left or right.
+  - barBackgroundGradientBalance: 50
+    #! $showIf: {barStyle: true, barBackgroundType: gradient}
+    $name: Taskbar gradient balance (0-100)
+  - barBackgroundAcrylicOpacity: 50
+    #! $showIf: {barStyle: true, barBackgroundType: acrylic}
+    $name: Taskbar acrylic tint opacity (0-100)
+  - barBackgroundMicaOpacity: 50
+    #! $showIf: {barStyle: true, barBackgroundType: [mica, mica_alt]}
+    $name: Taskbar Mica opacity (0-100)
+  - barBackgroundCornerRadius: "12"
+    #! $showIf: {barStyle: true, barShape: [floating, islands]}
+    $name: Taskbar corner radius
+  - barLine: 1
+    #! $showIf: {barStyle: true}
+    $name: Edge line width (0-3)
+  - barLineColor: "0 0 0$255 255 255"
+    #! $showIf: {barStyle: true}
+    #! $hideIf: {barLine: 0}
+    $name: Edge line color (RGB)
+  - barLineOpacity: 20
+    #! $showIf: {barStyle: true}
+    #! $hideIf: {barLine: 0}
+    $name: Edge line opacity (0-100)
+  - barButtons: "windows"
+    #! $showIf: {barStyle: true}
+    $name: App button corners
+    $options:
+    - "windows": "As in Windows"
+    - "square": "Square"
+    - "rounded": "Rounded"
+    - "round": "Round"
+  $name: Taskbar style
+  #! $hideIf: {settingsView: window}
+
 - DebugSettings:
   - allowedProcesses: ""
     $name: Only show media from these processes (separate with ; )
@@ -3447,6 +3529,8 @@ namespace Taskbar {
     static HWND FindCurrentProcessTaskbarWnd();
     static XamlRoot GetTaskbarXamlRoot(HWND hTaskbarWnd);
     static void EnsureWidgetsHideStateApplied();
+    static void EnsureBarStyle();
+    static std::atomic<int> g_barStyleRevision{0};   // settings, theme or album colors changed: paint it again
     static void ForgetHiddenWidgetsBookkeeping();
     static FrameworkElement WidgetsInnerPanelOf(FrameworkElement const& outer);
     static void RemovePlayerGrid();
@@ -3858,6 +3942,21 @@ static constexpr SettingChoice<VizBarOrientation> VIZ_BAR_ORIENTATIONS[] = {
     {L"auto",       VizBarOrientation::Auto},
     {L"horizontal", VizBarOrientation::Horizontal},
     {L"vertical",   VizBarOrientation::Vertical},
+};
+
+// The taskbar's own look (TaskbarStyleSettings).
+enum class BarShape { Full, Floating, Islands };
+static constexpr SettingChoice<BarShape> BAR_SHAPES[] = {
+    {L"full",     BarShape::Full},
+    {L"floating", BarShape::Floating},
+    {L"islands",  BarShape::Islands},
+};
+enum class BarButtons { Windows, Square, Rounded, Round };
+static constexpr SettingChoice<BarButtons> BAR_BUTTONS[] = {
+    {L"windows", BarButtons::Windows},
+    {L"square",  BarButtons::Square},
+    {L"rounded", BarButtons::Rounded},
+    {L"round",   BarButtons::Round},
 };
 
 // Inline gives the bar a row of its own; overlay draws it over the content.
@@ -4281,6 +4380,15 @@ struct ModSettings {
     bool         vizOnlyMediaApp      = true;  // capture only the player's app (GitHub #93)
     bool         vizBehindPlayer      = false; // the bars fill the player's background
     int          vizBehindOpacity     = 35;
+    bool         barStyle             = false;
+    BarShape     barShape             = BarShape::Floating;
+    int          barGap = 4, barEnds = 8, barPadding = 6;
+    DetachedBackgroundSettings barBg;
+    int          barLine              = 1;
+    std::wstring barLineColor         = L"0 0 0$255 255 255";
+    int          barLineOpacity       = 20;
+    BarButtons   barButtons           = BarButtons::Windows;
+
     bool         enableTreeDump       = false;
     bool         showDebugBorders     = false;
     bool         showLayoutAnchors    = false;
@@ -4923,6 +5031,24 @@ static constexpr SettingSpec SETTINGS[] = {
     SInt(L"ContextMenuSettings.contextMenuIconOpacity", 0, 100, &ModSettings::contextMenuIconOpacity),
     SStrRaw(L"DebugSettings.allowedProcesses", &ModSettings::allowedProcesses),
     SStrRaw(L"DebugSettings.ignoredProcesses", &ModSettings::ignoredProcesses),
+    SBool(L"TaskbarStyleSettings.barStyle", &ModSettings::barStyle),
+    SStr(L"TaskbarStyleSettings.barShape", L"floating"),
+    SInt(L"TaskbarStyleSettings.barGap", 0, 12, &ModSettings::barGap),
+    SInt(L"TaskbarStyleSettings.barEnds", 0, 60, &ModSettings::barEnds),
+    SInt(L"TaskbarStyleSettings.barPadding", 0, 20, &ModSettings::barPadding),
+    SStr(L"TaskbarStyleSettings.barBackgroundType", L"acrylic"),
+    SStr(L"TaskbarStyleSettings.barBackgroundColor", L"255 255 255$32 32 32"),
+    SStr(L"TaskbarStyleSettings.barBackgroundColor2", L"-2 -2 -2>-5 -5 -5"),
+    SIntRaw(L"TaskbarStyleSettings.barBackgroundOpacity"),
+    SIntRaw(L"TaskbarStyleSettings.barBackgroundGradientAngle"),
+    SIntRaw(L"TaskbarStyleSettings.barBackgroundGradientBalance"),
+    SIntRaw(L"TaskbarStyleSettings.barBackgroundAcrylicOpacity"),
+    SIntRaw(L"TaskbarStyleSettings.barBackgroundMicaOpacity"),
+    SStr(L"TaskbarStyleSettings.barBackgroundCornerRadius", L"12"),
+    SInt(L"TaskbarStyleSettings.barLine", 0, 3, &ModSettings::barLine),
+    SStr(L"TaskbarStyleSettings.barLineColor", L"0 0 0$255 255 255", &ModSettings::barLineColor),
+    SInt(L"TaskbarStyleSettings.barLineOpacity", 0, 100, &ModSettings::barLineOpacity),
+    SStr(L"TaskbarStyleSettings.barButtons", L"windows"),
     SBool(L"DebugSettings.enableTreeDump", &ModSettings::enableTreeDump),
     SBool(L"DebugSettings.showDebugBorders", &ModSettings::showDebugBorders),
     SBool(L"DebugSettings.showMiniPlayerBorder", &ModSettings::showMiniPlayerBorder),
@@ -5084,6 +5210,9 @@ COLD_UNOPTIMIZED static void LoadSettings() {
     };
 
     // Choice settings the table only exports (see "Typed choice settings").
+    g_settings.barShape = ParseSettingChoice(Str(L"TaskbarStyleSettings.barShape", L"floating"), BAR_SHAPES, BarShape::Floating);
+    g_settings.barButtons = ParseSettingChoice(Str(L"TaskbarStyleSettings.barButtons", L"windows"), BAR_BUTTONS, BarButtons::Windows);
+    g_settings.barBg = LoadDetachedBg(L"TaskbarStyleSettings.barBackground");
     g_settings.progressBarPosition = ParseSettingChoice(Str(L"MainSettings.ProgressBarSettings.progressBarPosition", L"under_both"),
         PROGRESS_BAR_POSITIONS, ProgressBarPosition::UnderBoth);
     g_settings.progressBarDisplayMode = ParseSettingChoice(Str(L"MainSettings.ProgressBarSettings.progressBarDisplayMode", L"inline"),
@@ -21210,7 +21339,10 @@ static void RefreshPlayerContents() {
     RefreshMediaButtons(m);
     RefreshPauseOverlay(m);
     UpdatePlayingAnimations(m.isPlaying);
-    if (RefreshAlbumArt(m)) ApplyPaletteColors();
+    if (RefreshAlbumArt(m)) {
+        ApplyPaletteColors();
+        if (g_settings.barStyle) { g_barStyleRevision++; EnsureBarStyle(); }
+    }
     RefreshDetachedBlurs();
     RefreshAppIcon(m.appIconBytes);
 }
@@ -22969,26 +23101,38 @@ static void InsertGridColumn(Grid const& grid, int col) {
     }
 }
 
+// What Windows draws the taskbar's background in: the first element inside its
+// background control. Null while that's hidden.
+static FrameworkElement TaskbarBackdropShape(Grid const& rootGrid) {
+    if (!rootGrid) return nullptr;
+    for (auto const& child : rootGrid.Children()) {
+        auto backdrop = child.try_as<FrameworkElement>();
+        if (!backdrop || !IsWinPart(backdrop, WinPart::Backdrop) || VisualTreeHelper::GetChildrenCount(backdrop) == 0) continue;
+        if (backdrop.Visibility() != Visibility::Visible) return nullptr;
+        return VisualTreeHelper::GetChild(backdrop, 0).try_as<FrameworkElement>();
+    }
+    return nullptr;
+}
+
+// Windows 11 Taskbar Styler draws the same background: the mod's own style
+// waits while it's loaded. Looked up in EnsureBarStyle.
+static std::atomic<bool> g_taskbarStylerOn{false};
+static bool BarStyleActive() { return g_settings.barStyle && !g_unloading && !g_taskbarStylerOn; }
+
 // How far the taskbar's visible background starts and ends inside its grid.
 // "Dock" themes of Windows 11 Taskbar Styler make only that shorter on 26H2, and
 // a player at the edge then sat outside the dock (GitHub #134).
 static void TaskbarEdgeInsets(Grid const& targetGrid, bool vertical, double& nearInset, double& farInset) {
     nearInset = farInset = 0;
     try {
-        for (auto const& child : targetGrid.Children()) {
-            auto backdrop = child.try_as<FrameworkElement>();
-            if (!IsWinPart(backdrop, WinPart::Backdrop) || VisualTreeHelper::GetChildrenCount(backdrop) == 0) continue;
-            auto shape = VisualTreeHelper::GetChild(backdrop, 0).try_as<FrameworkElement>();
-            double x = 0, y = 0;
-            if (!shape || shape.Visibility() != Visibility::Visible || backdrop.Visibility() != Visibility::Visible ||
-                !LayoutOffsetWithin(shape, targetGrid, x, y)) return;
-            const double whole = vertical ? targetGrid.ActualHeight() : targetGrid.ActualWidth();
-            const double at = vertical ? y : x, size = vertical ? shape.ActualHeight() : shape.ActualWidth();
-            if (size < whole * 0.2) return;   // not laid out, or hidden
-            nearInset = std::max(0.0, at);
-            farInset = std::max(0.0, whole - at - size);
-            return;
-        }
+        auto shape = TaskbarBackdropShape(targetGrid);
+        double x = 0, y = 0;
+        if (!shape || shape.Visibility() != Visibility::Visible || !LayoutOffsetWithin(shape, targetGrid, x, y)) return;
+        const double whole = vertical ? targetGrid.ActualHeight() : targetGrid.ActualWidth();
+        const double at = vertical ? y : x, size = vertical ? shape.ActualHeight() : shape.ActualWidth();
+        if (size < whole * 0.2) return;   // not laid out, or hidden
+        nearInset = std::max(0.0, at);
+        farInset = std::max(0.0, whole - at - size);
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
 }
 
@@ -22996,11 +23140,16 @@ static void TaskbarEdgeInsets(Grid const& targetGrid, bool vertical, double& nea
 static Thickness EdgeMargin(PlayerPosition position, Grid const& targetGrid, FrameworkElement const& trayFrame, bool vertical) {
     double nearM = 0, farM = 0;
     TaskbarEdgeInsets(targetGrid, vertical, nearM, farM);
+    const bool pastTray = position == PlayerPosition::TaskbarRightEdge && !vertical && trayFrame;
+    if (BarStyleActive() && g_settings.barShape == BarShape::Floating) {   // the tray stays put, past the bar's end
+        nearM += g_settings.barEnds;
+        if (!pastTray) farM += g_settings.barEnds;
+    }
     nearM += g_settings.playerMarginLeft;
     farM += g_settings.playerMarginRight;
     // A horizontal taskbar keeps its tray at the far end, so this position has to
     // clear it. A sidebar has no tray in this tree at all, so there is nothing to clear.
-    if (position == PlayerPosition::TaskbarRightEdge && !vertical && trayFrame) farM += trayFrame.ActualWidth() + 4;
+    if (pastTray) farM += trayFrame.ActualWidth() + 4;
     return vertical ? Thickness{ 0, nearM, 0, farM } : Thickness{ nearM, 0, farM, 0 };
 }
 
@@ -26844,6 +26993,371 @@ static void EnsureNativeButtonsHidden() {
     for (HWND h : ProcessTaskbarWnds()) RunFromWindowThread(h, ApplyNativeButtonHidingOnThread, reinterpret_cast<void*>(h));
 }
 
+// ---- Taskbar style -----------------------------------------------------------
+// A background of the mod's own on Windows' taskbar: the whole bar, a floating
+// one, or an island behind each group of icons, measured from where Windows laid
+// its buttons out, so every edge of the screen works. It sits in a Canvas of its
+// own inside Windows' background, which only turns see-through: no button moves,
+// and taking the Canvas out and giving the opacity back undoes all of it.
+using BarSpot = winrt::Windows::Foundation::Rect;
+struct BarPill {
+    Border box{ nullptr };
+    TranslateTransform at{ nullptr };
+    Storyboard glide{ nullptr };
+    BarSpot spot{};
+};
+struct BarStyleOn {
+    HWND wnd = nullptr;
+    DWORD thread = GetCurrentThreadId();   // its XAML's
+    Grid rootGrid{ nullptr };
+    Panel host{ nullptr };          // Windows' background grid
+    FrameworkElement buttonList{ nullptr }, tray{ nullptr };   // looked up again every few seconds
+    Canvas canvas{ nullptr };
+    winrt::event_token layoutToken{};
+    std::vector<BarPill> pills;
+    std::vector<std::pair<UIElement, winrt::Windows::Foundation::IInspectable>> seeThrough;   // Windows' shapes and their own opacity
+    std::vector<std::pair<winrt::weak_ref<Control>, winrt::Windows::Foundation::IInspectable>> buttons;   // and their own corners
+    int painted = -1;               // the g_barStyleRevision it was painted for
+    size_t shown = 0;
+};
+static std::mutex g_barStylesMtx;   // the map; each entry belongs to its taskbar's thread
+[[clang::no_destroy]] static std::optional<std::map<HWND, std::shared_ptr<BarStyleOn>>> g_barStyles{ std::in_place };
+
+static void GiveBack(DependencyObject const& el, DependencyProperty const& prop, winrt::Windows::Foundation::IInspectable const& was) {
+    try {
+        if (was && was != DependencyProperty::UnsetValue()) el.SetValue(prop, was);
+        else el.ClearValue(prop);
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+}
+
+static void GiveBackBarButtons(BarStyleOn& on) {
+    for (auto& [weak, was] : on.buttons)
+        if (auto c = weak.get()) GiveBack(c, Control::CornerRadiusProperty(), was);
+    on.buttons.clear();
+}
+
+static void TakeBarStyleOff(BarStyleOn& on) {
+    try { if (on.rootGrid) on.rootGrid.LayoutUpdated(on.layoutToken); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    for (auto& p : on.pills) try { if (p.glide) p.glide.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    try {
+        uint32_t at = 0;
+        if (on.host && on.canvas && on.host.Children().IndexOf(on.canvas, at)) on.host.Children().RemoveAt(at);
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    for (auto& [el, was] : on.seeThrough) GiveBack(el, UIElement::OpacityProperty(), was);
+    on.seeThrough.clear();
+    GiveBackBarButtons(on);
+    on.pills.clear();
+}
+
+// The album's colors can be any brightness, and Windows' icons are white or black
+// by theme: a shade over them keeps the icons readable.
+static bool BarNeedsShade(BackgroundType type, const std::wstring& color, const std::wstring& gradient) {
+    const std::wstring& used = type == BackgroundType::Gradient ? gradient : color;
+    return type != BackgroundType::None && type != BackgroundType::Glass &&
+           (used.find(L"-2 -2 -2") != std::wstring::npos || used.find(L"-5 -5 -5") != std::wstring::npos);
+}
+static winrt::Windows::UI::Color BarShadeColor() {
+    return IsSystemLightTheme() ? winrt::Windows::UI::Color{ 0x80, 0xFF, 0xFF, 0xFF } : winrt::Windows::UI::Color{ 0x73, 0, 0, 0 };
+}
+
+static void PaintBarStyle(BarStyleOn& on, bool vertical) {
+    DetachedBackgroundSettings bg = g_settings.barBg;
+    if (bg.backgroundType == BackgroundType::Inherit) {
+        bg.backgroundType = g_settings.backgroundType;
+        bg.solidColor = g_settings.solidColor;
+        bg.solidColor2 = g_settings.solidColor2;
+        bg.gradientColor2 = g_settings.gradientColor2;
+        bg.solidOpacity = g_settings.solidOpacity;
+        bg.gradientAngle = g_settings.gradientAngle;
+        bg.gradientBalance = g_settings.gradientBalance;
+        bg.acrylicTintOpacity = g_settings.acrylicTintOpacity;
+        bg.micaOpacity = g_settings.micaOpacity;
+        if (bg.backgroundType == BackgroundType::AlbumArtBlur) {   // a cover stretched over a whole taskbar is mush: its colors
+            bg.backgroundType = BackgroundType::Gradient;
+            bg.solidColor2 = ALBUM_GRADIENT;
+            bg.solidOpacity = 100;
+        }
+    }
+    if (vertical) bg.gradientAngle += 90;   // 0 runs along the bar at any edge
+    const Brush fill = ResolveDetachedBackgroundBrush(bg);
+    const Brush line = g_settings.barLine > 0 ? ColorSettingBrush(g_settings.barLineColor, OpacityByte(g_settings.barLineOpacity)) : nullptr;
+    const bool shade = BarNeedsShade(bg.backgroundType, bg.solidColor, bg.solidColor2);
+
+    // Over the whole taskbar only the edge towards the screen has the line.
+    const double t = g_settings.barLine;
+    Thickness edges{ t, t, t, t };
+    if (g_settings.barShape == BarShape::Full) {
+        const TaskbarEdge edge = GetTaskbarEdgeForWnd(on.wnd);
+        edges = edge == TaskbarEdge::Top ? Thickness{ 0, 0, 0, t } : edge == TaskbarEdge::Left ? Thickness{ 0, 0, t, 0 }
+              : edge == TaskbarEdge::Right ? Thickness{ t, 0, 0, 0 } : Thickness{ 0, t, 0, 0 };
+    }
+    for (auto& p : on.pills) {
+        p.box.Background(fill);
+        p.box.BorderBrush(line);
+        p.box.BorderThickness(edges);
+        auto over = p.box.Child().try_as<Border>();
+        over.Background(shade ? MakeBrush(BarShadeColor()) : nullptr);
+    }
+}
+
+// Where the background goes now, in the canvas' coordinates.
+static std::vector<BarSpot> BarSpots(BarStyleOn const& on, bool vertical) {
+    const double W = on.canvas.ActualWidth(), H = on.canvas.ActualHeight(), gap = g_settings.barGap;
+    const double length = vertical ? H : W, thick = vertical ? W : H;
+    auto spot = [&](double from, double to) {
+        from = std::max(0.0, from);
+        to = std::min(length, to);
+        const float along = (float)std::max(1.0, to - from), across = (float)std::max(1.0, thick - 2 * gap);
+        return vertical ? BarSpot{ (float)gap, (float)from, across, along } : BarSpot{ (float)from, (float)gap, along, across };
+    };
+    if (g_settings.barShape == BarShape::Full) return { BarSpot{ 0, 0, (float)W, (float)H } };
+    if (g_settings.barShape == BarShape::Floating) return { spot(g_settings.barEnds, length - g_settings.barEnds) };
+
+    // Islands: whatever sits close together shares one.
+    auto top = on.rootGrid.XamlRoot() ? on.rootGrid.XamlRoot().Content().try_as<FrameworkElement>() : nullptr;
+    double x0 = 0, y0 = 0;
+    if (!top || !LayoutOffsetWithin(on.canvas, top, x0, y0)) return {};
+    std::vector<std::pair<double, double>> items;
+    auto add = [&](FrameworkElement const& el) {
+        double x = 0, y = 0;
+        if (!el || el.Visibility() != Visibility::Visible || el.ActualWidth() < 2 || el.ActualHeight() < 2 ||
+            !LayoutOffsetWithin(el, top, x, y)) return;
+        const double from = vertical ? y - y0 : x - x0, to = from + (vertical ? el.ActualHeight() : el.ActualWidth());
+        if (to <= 0 || from >= length) return;   // Windows parks unused buttons outside
+        items.push_back({ from, to });
+    };
+    if (on.buttonList)
+        for (int i = 0, n = VisualTreeHelper::GetChildrenCount(on.buttonList); i < n; i++)
+            if (auto el = VisualTreeHelper::GetChild(on.buttonList, i).try_as<FrameworkElement>(); el && !IsTrayExtensionElement(el)) add(el);
+    add(on.tray);
+    // The player and the parts, when they have no background to stand on.
+    const bool barePlayer = g_settings.backgroundType == BackgroundType::None;
+    auto addOurs = [&](Grid const& grid, HWND wnd, FrameworkElement const& parent, bool bare) {
+        if (bare && grid && wnd == on.wnd && parent == on.rootGrid) add(grid);
+    };
+    addOurs(g_playerGrid, g_playerInjectedOnWnd, g_injectionParent, barePlayer);
+    for (const DetachedPart& p : DETACHED_PART_TABLE) {
+        const BackgroundType type = (g_settings.*p.bg).backgroundType;
+        addOurs(p.state->grid, p.state->injectedOnWnd, p.state->injectionParent,
+                type == BackgroundType::None || (type == BackgroundType::Inherit && barePlayer));
+    }
+    std::sort(items.begin(), items.end());
+    constexpr double APART = 24;   // more than Windows leaves between two buttons
+    std::vector<std::pair<double, double>> groups;
+    for (auto const& it : items) {
+        if (!groups.empty() && it.first - groups.back().second < APART) groups.back().second = std::max(groups.back().second, it.second);
+        else groups.push_back(it);
+    }
+    std::vector<BarSpot> out;
+    for (auto const& g : groups) out.push_back(spot(g.first - g_settings.barPadding, g.second + g_settings.barPadding));
+    return out;
+}
+
+static void MoveBarPill(BarPill& p, BarSpot const& to, bool glide) {
+    const BarSpot was = p.spot;
+    if (std::abs(was.X - to.X) < 0.5f && std::abs(was.Y - to.Y) < 0.5f && std::abs(was.Width - to.Width) < 0.5f && std::abs(was.Height - to.Height) < 0.5f) return;
+    // From where it is now, also in the middle of a glide.
+    const double x = p.at.X(), y = p.at.Y(), w = p.box.Width(), h = p.box.Height();
+    if (p.glide) { p.glide.Stop(); p.glide = nullptr; }
+    p.spot = to;
+    p.at.X(to.X);
+    p.at.Y(to.Y);
+    p.box.Width(to.Width);
+    p.box.Height(to.Height);
+    const auto& bg = g_settings.barBg;
+    const bool square = g_settings.barShape == BarShape::Full;
+    auto corner = [&](double v) { return square ? 0.0 : CornerPx(v, to.Width, to.Height); };
+    const CornerRadius round{ corner(bg.cornerRadiusTL), corner(bg.cornerRadiusTR), corner(bg.cornerRadiusBR), corner(bg.cornerRadiusBL) };
+    p.box.CornerRadius(round);
+    p.box.Child().as<Border>().CornerRadius(round);
+    // Opening an app glides, like Windows' own buttons. Small steps come every frame
+    // (the player changing width) and are already a movement.
+    if (!glide || std::max({ std::abs(to.X - x), std::abs(to.Y - y), std::abs(to.Width - w), std::abs(to.Height - h) }) < 12) return;
+    Storyboard sb;
+    auto move = [&](DependencyObject const& target, const wchar_t* prop, double from, double end) {
+        if (std::abs(from - end) < 0.5) return;
+        DoubleAnimation a;
+        a.From(from);
+        a.To(end);
+        a.Duration(DurationHelper::FromTimeSpan(std::chrono::milliseconds(220)));
+        a.EnableDependentAnimation(true);
+        a.FillBehavior(FillBehavior::Stop);
+        CubicEase ease;
+        ease.EasingMode(EasingMode::EaseOut);
+        a.EasingFunction(ease);
+        Storyboard::SetTarget(a, target);
+        Storyboard::SetTargetProperty(a, prop);
+        sb.Children().Append(a);
+    };
+    move(p.at, L"X", x, to.X);
+    move(p.at, L"Y", y, to.Y);
+    move(p.box, L"Width", w, to.Width);
+    move(p.box, L"Height", h, to.Height);
+    p.glide = sb;
+    sb.Begin();
+}
+
+static BarPill MakeBarPill() {
+    BarPill p;
+    p.box = Border();
+    p.box.Name(L"FluentMedia_BarPill");
+    p.box.IsHitTestVisible(false);
+    p.box.Width(1);
+    p.box.Height(1);
+    p.box.Child(Border());   // the shade
+    p.at = TranslateTransform();
+    p.box.RenderTransform(p.at);
+    BrushTransition fade;    // a new song's color comes in softly
+    fade.Duration(std::chrono::milliseconds(400));
+    p.box.BackgroundTransition(fade);
+    return p;
+}
+
+static void RoundBarButtons(BarStyleOn& on) {
+    const BarButtons look = g_settings.barButtons;
+    if (look == BarButtons::Windows) { if (!on.buttons.empty()) GiveBackBarButtons(on); return; }
+    const double r = look == BarButtons::Square ? 0 : look == BarButtons::Rounded ? 8 : 20;
+    if (!on.buttonList) return;
+    std::erase_if(on.buttons, [](auto const& b) { return !b.first.get(); });
+    for (int i = 0, n = VisualTreeHelper::GetChildrenCount(on.buttonList); i < n; i++) {
+        auto c = VisualTreeHelper::GetChild(on.buttonList, i).try_as<Control>();
+        if (!c || c.CornerRadius().TopLeft == r) continue;
+        if (std::wstring_view{ winrt::get_class_name(c) }.find(L"Button") == std::wstring_view::npos) continue;   // not the tray or the search box
+        if (std::none_of(on.buttons.begin(), on.buttons.end(), [&](auto const& b) { return b.first.get() == c; }))
+            on.buttons.push_back({ winrt::make_weak(c), c.ReadLocalValue(Control::CornerRadiusProperty()) });
+        c.CornerRadius({ r, r, r, r });
+    }
+}
+
+// After every layout pass of the taskbar, so an opened app gets its place at once.
+// Changes only what's off: the Canvas takes no room, so it can't loop.
+static void FitBarStyle(BarStyleOn& on, bool glide) {
+    if (!on.canvas || on.canvas.ActualWidth() < 1 || on.canvas.ActualHeight() < 1) return;
+    const bool vertical = on.canvas.ActualHeight() > on.canvas.ActualWidth();
+    const auto spots = BarSpots(on, vertical);
+    if (spots.size() != on.shown) glide = false;   // islands joined or split: nothing to glide between
+    bool made = false;
+    while (on.pills.size() < spots.size()) {
+        on.pills.push_back(MakeBarPill());
+        on.canvas.Children().Append(on.pills.back().box);
+        made = true;
+    }
+    if (made || on.painted != g_barStyleRevision) {
+        on.painted = g_barStyleRevision;
+        PaintBarStyle(on, vertical);
+        for (auto& p : on.pills) p.spot = {};   // the corners may have changed too
+        glide = false;
+    }
+    for (size_t i = 0; i < on.pills.size(); i++) {
+        const auto want = i < spots.size() ? Visibility::Visible : Visibility::Collapsed;
+        if (on.pills[i].box.Visibility() != want) on.pills[i].box.Visibility(want);
+        if (i < spots.size()) MoveBarPill(on.pills[i], spots[i], glide);
+    }
+    on.shown = spots.size();
+    RoundBarButtons(on);
+}
+
+// A monitor went away and its taskbar with it: nothing of ours may stay hooked up
+// there, or its layout handler would outlive the mod. Any taskbar on that thread does it.
+static void DropGoneBarStyles() {
+    std::vector<std::shared_ptr<BarStyleOn>> gone;
+    {
+        std::lock_guard<std::mutex> lk(g_barStylesMtx);
+        std::erase_if(*g_barStyles, [&](auto const& entry) {
+            if (IsWindow(entry.first) || entry.second->thread != GetCurrentThreadId()) return false;
+            gone.push_back(entry.second);
+            return true;
+        });
+    }
+    for (auto& on : gone) TakeBarStyleOff(*on);
+}
+
+// On the taskbar's thread: puts the style on, brings it up to date, or takes it
+// off. `root` is that taskbar's XAML content.
+static void ApplyBarStyle(HWND wnd, FrameworkElement const& root) {
+    DropGoneBarStyles();
+    std::shared_ptr<BarStyleOn> on;
+    {
+        std::lock_guard<std::mutex> lk(g_barStylesMtx);
+        if (auto it = g_barStyles->find(wnd); it != g_barStyles->end()) on = it->second;
+    }
+    try {
+        auto rootGrid = root ? FindTaskbarRootGrid(root) : nullptr;
+        auto host = TaskbarBackdropShape(rootGrid).try_as<Panel>();
+        const bool wanted = BarStyleActive() && host;
+        if (on && (!wanted || on->host != host)) {   // off, or Windows rebuilt its taskbar
+            TakeBarStyleOff(*on);
+            on = nullptr;
+            std::lock_guard<std::mutex> lk(g_barStylesMtx);
+            g_barStyles->erase(wnd);
+        }
+        if (!wanted) return;
+        if (!on) {
+            on = std::make_shared<BarStyleOn>();
+            on->wnd = wnd;
+            on->rootGrid = rootGrid;
+            on->host = host;
+            on->canvas = Canvas();
+            on->canvas.Name(L"FluentMedia_BarStyle");
+            on->canvas.IsHitTestVisible(false);
+            Grid::SetRowSpan(on->canvas, 99);
+            Grid::SetColumnSpan(on->canvas, 99);
+            host.Children().Append(on->canvas);
+            {
+                std::lock_guard<std::mutex> lk(g_barStylesMtx);
+                (*g_barStyles)[wnd] = on;
+            }
+            on->layoutToken = rootGrid.LayoutUpdated([weak = std::weak_ptr<BarStyleOn>(on)](auto const&, auto const&) {
+                if (g_unloading) return;
+                try { if (auto self = weak.lock()) FitBarStyle(*self, true); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+            });
+            Wh_Log(L"Taskbar style: on for taskbar %p", wnd);
+        }
+        on->buttonList = FindWinPart(rootGrid, WinPart::ButtonList);
+        on->tray = FindTrayFrameGrid(root);
+        for (auto const& child : host.Children()) {
+            auto shape = child.try_as<Shapes::Shape>();
+            if (!shape) continue;
+            if (std::none_of(on->seeThrough.begin(), on->seeThrough.end(), [&](auto const& s) { return s.first == shape; }))
+                on->seeThrough.push_back({ shape, shape.ReadLocalValue(UIElement::OpacityProperty()) });
+            if (shape.Opacity() != 0.0) shape.Opacity(0.0);   // again each pass: Windows can reset it
+        }
+        FitBarStyle(*on, false);
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+}
+
+static void ApplyBarStyleOnThread(void* param) {
+    HWND wnd = reinterpret_cast<HWND>(param);
+    FrameworkElement root{ nullptr };
+    try {
+        if (auto xr = GetTaskbarXamlRoot(wnd)) root = xr.Content().try_as<FrameworkElement>();
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    ApplyBarStyle(wnd, root);
+}
+
+static bool FindTaskbarStyler() {
+    // By address: Windhawk's compiler has no import library for it.
+    static const auto enumModules = reinterpret_cast<BOOL(WINAPI*)(HANDLE, HMODULE*, DWORD, LPDWORD)>(
+        reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "K32EnumProcessModules")));
+    std::vector<HMODULE> mods(1024);
+    DWORD needed = 0;
+    if (!enumModules || !enumModules(GetCurrentProcess(), mods.data(), (DWORD)(mods.size() * sizeof(HMODULE)), &needed)) return false;
+    mods.resize(std::min(mods.size(), needed / sizeof(HMODULE)));
+    return std::any_of(mods.begin(), mods.end(), [](HMODULE m) {
+        wchar_t path[MAX_PATH] = {};
+        return GetModuleFileNameW(m, path, MAX_PATH) && wcsstr(path, L"taskbar-styler");
+    });
+}
+
+static void EnsureBarStyle() {
+    {
+        std::lock_guard<std::mutex> lk(g_barStylesMtx);
+        if (g_barStyles->empty() && (g_unloading || !g_settings.barStyle)) return;
+    }
+    if (!g_unloading) g_taskbarStylerOn = FindTaskbarStyler();
+    for (HWND h : ProcessTaskbarWnds()) RunFromWindowThread(h, ApplyBarStyleOnThread, reinterpret_cast<void*>(h));
+}
+
 static void EnsureWidgetsHideStateApplied() {
     if (HWND primaryWnd = FindPrimaryTaskbarWnd()) {
         RunFromWindowThread(primaryWnd, ApplyWidgetsHideStateNow, reinterpret_cast<void*>(primaryWnd));
@@ -26854,6 +27368,7 @@ static void EnsureWidgetsHideStateApplied() {
         }
     }
     EnsureNativeButtonsHidden();
+    EnsureBarStyle();
 }
 
 static void QueueNativeWidgetsHideUpdate(FrameworkElement const& widgetsButton) {
@@ -27505,6 +28020,8 @@ static DWORD WINAPI TimerThreadProc(void*) {
                     if (HasAnyDetachedPart()) RebuildPlayerOnThread();
                     else if (g_playerGrid) RefreshThemeColors();
                 }, nullptr);
+                g_barStyleRevision++;
+                EnsureBarStyle();
             }
         }
 
@@ -27515,6 +28032,13 @@ static DWORD WINAPI TimerThreadProc(void*) {
             if (const ULONGLONG nowMs = GetTickCount64(); nowMs >= s_nextButtons) {
                 s_nextButtons = nowMs + 5000;
                 EnsureNativeButtonsHidden();
+            }
+        }
+        if (g_settings.barStyle) {   // new taskbars, a rebuilt one, or the Styler switched on or off
+            static ULONGLONG s_nextBar = 0;
+            if (const ULONGLONG nowMs = GetTickCount64(); nowMs >= s_nextBar) {
+                s_nextBar = nowMs + 5000;
+                EnsureBarStyle();
             }
         }
 
@@ -27718,6 +28242,7 @@ namespace Runtime {
 
 static void ApplySettings() {
     Wh_Log(L"ApplySettings: Called");
+    g_barStyleRevision++;
     g_lastPlayingTime = std::chrono::steady_clock::now();
     g_hiddenByIdle = false;
     try { RemovePlayerGrid(); } catch (...) { Wh_Log(L"ApplySettings: Exception in RemovePlayerGrid"); }
@@ -28220,7 +28745,7 @@ struct SettingCard {
     // Overview tiles: each row is a part's on/off switch, its actionId the page
     // a chevron beside it opens.
     bool overview = false;
-    bool looks = false;          // the presets, each drawn as a small player (BuildPresetTiles)
+    struct LookGallery* looks = nullptr;   // whole looks, each drawn small (BuildPresetTiles)
     // Chips: each Bool row an icon tile that's lit while on, off dims it.
     bool chips = false;
     // Folded: the card is its title and a chevron until opened (advanced groups).
@@ -28904,6 +29429,15 @@ static constexpr wchar_t LOOK_BASE[] =
     L"showProgressBar=0; progressBarPosition=under_both; progressBarDisplayMode=inline; progressBarHeight=2; "
     L"progressBarColor=-1 -1 -1; progressBarViz=0; progressBarVizHeight=12; progressBarVizBarWidth=3; progressBarVizGap=2";
 struct SettingsPreset { const wchar_t* name; const wchar_t* values; };
+// Looks to pick from: what they all start from, and the values from before the
+// first one picked in this window, by whole keys.
+struct LookGallery {
+    std::span<const SettingsPreset> looks;
+    const wchar_t* base;
+    const wchar_t* about;
+    bool taskbar;     // drawn as a taskbar, not as a player
+    std::map<std::wstring, std::wstring> before{};
+};
 static constexpr SettingsPreset SETTINGS_PRESETS[] = {
     { L"Default", L"" },
     { L"Minimal", L"showMediaButtons=0; titleFontWeight=SemiBold; artistColorOpacity=60" },
@@ -28933,10 +29467,33 @@ static constexpr SettingsPreset SETTINGS_PRESETS[] = {
                    L"vizEnabled=1; vizStyle=blocks; vizColor=255 176 0; vizBarCornerRadius=0" },
 };
 
+// Looks for Windows' taskbar. "Windows" is its own, untouched.
+static constexpr wchar_t BAR_LOOK_BASE[] =
+    L"barStyle=1; barShape=floating; barGap=4; barEnds=8; barPadding=6; barBackgroundType=acrylic; "
+    L"barBackgroundColor=255 255 255$32 32 32; barBackgroundColor2=-2 -2 -2>-5 -5 -5; barBackgroundOpacity=100; "
+    L"barBackgroundGradientAngle=0; barBackgroundAcrylicOpacity=50; barBackgroundCornerRadius=12; "
+    L"barLine=1; barLineColor=0 0 0$255 255 255; barLineOpacity=20; barButtons=windows";
+static constexpr SettingsPreset BAR_LOOKS[] = {
+    { L"Windows", L"barStyle=0" },
+    { L"Islands", L"barShape=islands; barGap=3; barBackgroundCornerRadius=14; barBackgroundAcrylicOpacity=60; barButtons=rounded" },
+    { L"Glass", L"barBackgroundType=glass; barBackgroundCornerRadius=16; barLineColor=255 255 255; barLineOpacity=35; barButtons=rounded" },
+    { L"Now playing", L"barBackgroundType=gradient; barLineColor=-2 -2 -2; barLineOpacity=70; barButtons=rounded" },
+    { L"Aurora", L"barBackgroundType=gradient; barLineOpacity=12; barButtons=rounded; "
+                 L"barBackgroundColor2=188 236 224>204 214 250>238 206 238$8 62 62>40 38 98>98 30 86" },
+    { L"Outline", L"barBackgroundType=none; barLineOpacity=60; barButtons=rounded" },
+    { L"Ink", L"barShape=full; barBackgroundType=solid; barBackgroundColor=246 246 246$0 0 0; barLine=0; barButtons=square" },
+    { L"See-through", L"barShape=full; barBackgroundType=none; barLine=0" },
+};
+
+[[clang::no_destroy]] static LookGallery PLAYER_GALLERY{ SETTINGS_PRESETS, LOOK_BASE,
+    L"Colors, fonts and what the player shows change. Where it sits, clicks and lyrics stay as they are. Save keeps it.", false };
+[[clang::no_destroy]] static LookGallery TASKBAR_GALLERY{ BAR_LOOKS, BAR_LOOK_BASE,
+    L"Only the taskbar's own look changes. Save keeps it.", true };
+
 // A look's settings by their last names, over the base.
-static std::map<std::wstring, std::wstring> LookValues(const SettingsPreset& look) {
+static std::map<std::wstring, std::wstring> LookValues(const SettingsPreset& look, const wchar_t* base = LOOK_BASE) {
     std::map<std::wstring, std::wstring> out;
-    for (std::wstring_view text : { std::wstring_view(LOOK_BASE), std::wstring_view(look.values) }) {
+    for (std::wstring_view text : { std::wstring_view(base), std::wstring_view(look.values) }) {
         while (!text.empty()) {
             const size_t end = std::min(text.find(L"; "), text.size()), eq = text.find(L'=');
             if (eq < end) out[std::wstring(text.substr(0, eq))] = text.substr(eq + 1, end - eq - 1);
@@ -29341,6 +29898,42 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                      L"The player hides when nothing is playing and the Widgets button (with the weather) shows in its place."),
         };
         cats.push_back(SettingCategory{ L"Windows buttons", L"\uE8CC", { shown, clockCard, weatherWidget } });
+    }
+
+    {
+        const std::wstring bg = L"TaskbarStyleSettings.barBackground";
+        SettingCard looks;
+        looks.title = L"Looks";
+        looks.looks = &TASKBAR_GALLERY;
+        SettingCard bar;
+        bar.title = L"Your own";
+        bar.rows = {
+            WithDesc(RowBool(L"Style the taskbar", L"TaskbarStyleSettings.barStyle"),
+                     g_taskbarStylerOn ? L"Windows 11 Taskbar Styler is on, so this waits until it's off: two mods can't both draw the taskbar."
+                                       : L"Works at any edge of the screen, on every monitor. Off gives Windows' own look back."),
+            WithDesc(RowCombo(L"Shape", L"TaskbarStyleSettings.barShape", L"floating",
+                              { { L"full", L"Whole taskbar" }, { L"floating", L"Floating bar" }, { L"islands", L"Islands" } }),
+                     L"Islands: one behind each group of icons."),
+            RowSlider(L"Space around it", L"TaskbarStyleSettings.barGap", L"4", 0, 12),
+            RowSlider(L"Space at the ends", L"TaskbarStyleSettings.barEnds", L"8", 0, 60),
+            RowSlider(L"Room around the icons", L"TaskbarStyleSettings.barPadding", L"6", 0, 20),
+            RowCombo(L"Background type", bg + L"Type", L"acrylic",
+                     { { L"inherit", L"Inherit (same as main player)" }, { L"none", L"None (transparent)" }, { L"solid", L"Solid color" },
+                       { L"gradient", L"Gradient" }, { L"acrylic", L"Acrylic" }, { L"mica", L"Mica" }, { L"mica_alt", L"Mica Alt" }, { L"glass", L"Glass" } }),
+            RowColorAlpha(L"Background color", bg + L"Color", L"255 255 255$32 32 32", L"Background opacity", bg + L"Opacity"),
+            RowColorAlpha(L"Gradient", bg + L"Color2", L"-2 -2 -2>-5 -5 -5", L"Background opacity", bg + L"Opacity"),
+            RowSlider(L"Gradient angle", bg + L"GradientAngle", L"0", 0, 360),
+            RowSlider(L"Gradient balance", bg + L"GradientBalance", L"50", 0, 100),
+            RowSlider(L"Acrylic tint opacity", bg + L"AcrylicOpacity", L"50", 0, 100),
+            RowSlider(L"Mica opacity", bg + L"MicaOpacity", L"50", 0, 100),
+            RowCornerRadius(L"Corner radius", bg + L"CornerRadius"),
+            RowSlider(L"Edge line", L"TaskbarStyleSettings.barLine", L"1", 0, 3),
+            RowColorAlpha(L"Edge line color", L"TaskbarStyleSettings.barLineColor", L"0 0 0$255 255 255",
+                          L"Edge line opacity", L"TaskbarStyleSettings.barLineOpacity"),
+            RowCombo(L"App button corners", L"TaskbarStyleSettings.barButtons", L"windows",
+                     { { L"windows", L"As in Windows" }, { L"square", L"Square" }, { L"rounded", L"Rounded" }, { L"round", L"Round" } }),
+        };
+        cats.push_back(SettingCategory{ L"Taskbar style", L"\uE771", { looks, bar } });
     }
 
     {
@@ -29933,7 +30526,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
     {
         SettingCard presets;
         presets.title = L"Presets";
-        presets.looks = true;
+        presets.looks = &PLAYER_GALLERY;
         SettingCard tools;
         tools.title = L"Tools";
         tools.rows = {
@@ -30067,7 +30660,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             L"Overview",
             L"Layout", L"Appearance", L"Album art", L"Info", L"Buttons", L"Visualizer", L"Lyrics", L"Progress bar", L"Behaviour & clicks",
             L"Mini player menu", L"Context menu", L"Custom widgets",
-            L"Windows buttons",
+            L"Taskbar style", L"Windows buttons",
             L"Other",
         };
         auto rank = [](const std::wstring& label) {
@@ -30081,7 +30674,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         // The sidebar's headings: where the player's own pages end and the rest begins.
         for (auto& c : cats) {
             const int r = rank(c.label);
-            c.group = r == 0 ? L"" : r <= 9 ? L"Player" : r <= 12 ? L"Around the player" : r == 13 ? L"Windows taskbar" : L"App";
+            c.group = r == 0 ? L"" : r <= 9 ? L"Player" : r <= 12 ? L"Around the player" : r <= 14 ? L"Windows taskbar" : L"App";
         }
     }
 
@@ -31625,6 +32218,33 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Show track artist", L"Показувати виконавця", L"Отображать исполнителя", L"Interpret anzeigen", L"कलाकार दिखाएँ", L"显示艺术家", L"顯示藝人", L"Mostrar artista de la pista", L"Afficher l'artiste du morceau", L"Mostrar artista da faixa", L"Mostra artista del brano", L"Pokazuj wykonawcę utworu", L"Parça sanatçısını göster", L"曲のアーティストを表示", L"곡 아티스트 표시" },
     { L"Show progress bar", L"Показувати смугу прогресу", L"Показывать полосу прогресса", L"Fortschrittsleiste anzeigen", L"प्रगति पट्टी दिखाएँ", L"显示进度条", L"顯示進度列", L"Mostrar barra de progreso", L"Afficher la barre de progression", L"Mostrar barra de progresso", L"Mostra barra di avanzamento", L"Pokazuj pasek postępu", L"İlerleme çubuğunu göster", L"進行状況バーを表示", L"진행률 표시줄 표시" },
     { L"Background type", L"Тип фону", L"Тип фона", L"Hintergrundtyp", L"पृष्ठभूमि प्रकार", L"背景类型", L"背景類型", L"Tipo de fondo", L"Type d'arrière-plan", L"Tipo de fundo", L"Tipo di sfondo", L"Typ tła", L"Arka plan türü", L"背景の種類", L"배경 유형" },
+    { L"Taskbar style", L"Стиль панелі завдань", L"Стиль панели задач", L"Taskleistenstil", L"टास्कबार शैली", L"任务栏样式", L"工作列樣式", L"Estilo de la barra de tareas", L"Style de la barre des tâches", L"Estilo da barra de tarefas", L"Stile della barra delle applicazioni", L"Styl paska zadań", L"Görev çubuğu stili", L"タスクバーのスタイル", L"작업 표시줄 스타일" },
+    { L"Looks", L"Вигляди", L"Варианты вида", L"Looks", L"लुक", L"外观", L"外觀", L"Aspectos", L"Apparences", L"Visuais", L"Aspetti", L"Wyglądy", L"Görünümler", L"外観", L"모양새" },
+    { L"Your own", L"Власний", L"Свой вариант", L"Eigener Stil", L"आपका अपना", L"自定义", L"自訂", L"A tu manera", L"Le vôtre", L"Do seu jeito", L"Il tuo", L"Własny", L"Kendi stiliniz", L"自分好み", L"나만의 스타일" },
+    { L"Style the taskbar", L"Оформити панель завдань", L"Оформить панель задач", L"Taskleiste gestalten", L"टास्कबार को सजाएँ", L"美化任务栏", L"美化工作列", L"Dar estilo a la barra de tareas", L"Styliser la barre des tâches", L"Estilizar a barra de tarefas", L"Personalizza la barra delle applicazioni", L"Zmień wygląd paska zadań", L"Görev çubuğunu biçimlendir", L"タスクバーを装飾する", L"작업 표시줄 꾸미기" },
+    { L"Windows 11 Taskbar Styler is on, so this waits until it's off: two mods can't both draw the taskbar.", L"Увімкнено Windows 11 Taskbar Styler, тож це чекає, доки його не вимкнуть: два моди не можуть малювати панель разом.", L"Включён Windows 11 Taskbar Styler, поэтому это ждёт его отключения: два мода не могут рисовать панель вместе.", L"Windows 11 Taskbar Styler ist an, daher wartet dies, bis er aus ist: Zwei Mods können die Taskleiste nicht zugleich zeichnen.", L"Windows 11 Taskbar Styler चालू है, इसलिए यह उसके बंद होने तक रुकता है: दो मॉड एक साथ टास्कबार नहीं बना सकते।", L"Windows 11 Taskbar Styler 已开启，因此这里会等它关闭：两个模组不能同时绘制任务栏。", L"Windows 11 Taskbar Styler 已開啟，因此這裡會等它關閉：兩個模組不能同時繪製工作列。", L"Windows 11 Taskbar Styler está activado, así que esto espera a que se apague: dos mods no pueden dibujar la barra a la vez.", L"Windows 11 Taskbar Styler est activé, ceci attend donc qu'il soit désactivé : deux mods ne peuvent pas dessiner la barre à la fois.", L"O Windows 11 Taskbar Styler está ligado, então isto espera ele ser desligado: dois mods não podem desenhar a barra ao mesmo tempo.", L"Windows 11 Taskbar Styler è attivo, quindi questo aspetta che sia spento: due mod non possono disegnare la barra insieme.", L"Windows 11 Taskbar Styler jest włączony, więc to czeka na jego wyłączenie: dwa mody nie mogą naraz rysować paska.", L"Windows 11 Taskbar Styler açık, bu yüzden kapanmasını bekliyor: iki mod görev çubuğunu birlikte çizemez.", L"Windows 11 Taskbar Styler がオンのため、オフになるまで待機します。2つのModが同時にタスクバーを描くことはできません。", L"Windows 11 Taskbar Styler가 켜져 있어 꺼질 때까지 기다립니다. 두 모드가 작업 표시줄을 함께 그릴 수 없습니다." },
+    { L"Works at any edge of the screen, on every monitor. Off gives Windows' own look back.", L"Працює біля будь-якого краю екрана, на кожному моніторі. Вимкнення повертає вигляд Windows.", L"Работает у любого края экрана, на каждом мониторе. Выключение возвращает вид Windows.", L"Funktioniert an jedem Bildschirmrand und auf jedem Monitor. Aus bringt das Aussehen von Windows zurück.", L"स्क्रीन के किसी भी किनारे और हर मॉनिटर पर काम करता है। बंद करने पर Windows का अपना रूप लौट आता है।", L"适用于屏幕任意边缘和每台显示器。关闭后恢复 Windows 自带的外观。", L"適用於螢幕任一邊緣和每部顯示器。關閉後恢復 Windows 原本的外觀。", L"Funciona en cualquier borde de la pantalla y en todos los monitores. Al apagarlo vuelve el aspecto de Windows.", L"Fonctionne sur tous les bords de l'écran et tous les écrans. Désactivé, l'apparence de Windows revient.", L"Funciona em qualquer borda da tela e em todos os monitores. Desligado, volta o visual do Windows.", L"Funziona su ogni bordo dello schermo e su ogni monitor. Da spento torna l'aspetto di Windows.", L"Działa przy każdej krawędzi ekranu i na każdym monitorze. Wyłączenie przywraca wygląd Windows.", L"Ekranın her kenarında ve her monitörde çalışır. Kapatınca Windows'un görünümü geri gelir.", L"画面のどの端でも、すべてのモニターで使えます。オフにすると Windows 本来の外観に戻ります。", L"화면의 모든 가장자리와 모든 모니터에서 작동합니다. 끄면 Windows 본래 모양으로 돌아갑니다." },
+    { L"Whole taskbar", L"Уся панель", L"Вся панель", L"Ganze Taskleiste", L"पूरी टास्कबार", L"整个任务栏", L"整個工作列", L"Toda la barra", L"Toute la barre", L"Barra inteira", L"Tutta la barra", L"Cały pasek", L"Tüm görev çubuğu", L"タスクバー全体", L"전체 작업 표시줄" },
+    { L"Floating bar", L"Плаваюча панель", L"Парящая панель", L"Schwebende Leiste", L"तैरती पट्टी", L"悬浮栏", L"懸浮列", L"Barra flotante", L"Barre flottante", L"Barra flutuante", L"Barra fluttuante", L"Pływający pasek", L"Yüzen çubuk", L"フローティングバー", L"떠 있는 막대" },
+    { L"Islands", L"Острівці", L"Островки", L"Inseln", L"द्वीप", L"岛屿", L"島嶼", L"Islas", L"Îlots", L"Ilhas", L"Isole", L"Wyspy", L"Adalar", L"アイランド", L"섬" },
+    { L"Islands: one behind each group of icons.", L"Острівці: по одному за кожною групою значків.", L"Островки: по одному за каждой группой значков.", L"Inseln: eine hinter jeder Symbolgruppe.", L"द्वीप: आइकन के हर समूह के पीछे एक।", L"岛屿：每组图标后面各一个。", L"島嶼：每組圖示後面各一個。", L"Islas: una detrás de cada grupo de iconos.", L"Îlots : un derrière chaque groupe d'icônes.", L"Ilhas: uma atrás de cada grupo de ícones.", L"Isole: una dietro ogni gruppo di icone.", L"Wyspy: po jednej za każdą grupą ikon.", L"Adalar: her simge grubunun arkasında bir tane.", L"アイランド: アイコンのまとまりごとに1つ。", L"섬: 아이콘 묶음마다 하나씩." },
+    { L"Space around it", L"Відступ навколо", L"Отступ вокруг", L"Abstand ringsum", L"इसके चारों ओर जगह", L"四周间距", L"四周間距", L"Espacio alrededor", L"Espace autour", L"Espaço em volta", L"Spazio intorno", L"Odstęp dookoła", L"Çevresindeki boşluk", L"周囲の余白", L"주변 여백" },
+    { L"Space at the ends", L"Відступ на кінцях", L"Отступ по краям", L"Abstand an den Enden", L"सिरों पर जगह", L"两端间距", L"兩端間距", L"Espacio en los extremos", L"Espace aux extrémités", L"Espaço nas pontas", L"Spazio alle estremità", L"Odstęp na końcach", L"Uçlardaki boşluk", L"両端の余白", L"양 끝 여백" },
+    { L"Room around the icons", L"Місце навколо значків", L"Место вокруг значков", L"Platz um die Symbole", L"आइकन के चारों ओर जगह", L"图标周围的空间", L"圖示周圍的空間", L"Espacio alrededor de los iconos", L"Espace autour des icônes", L"Espaço em volta dos ícones", L"Spazio intorno alle icone", L"Miejsce wokół ikon", L"Simgelerin çevresindeki alan", L"アイコンの周りの余白", L"아이콘 주변 공간" },
+    { L"Edge line", L"Лінія краю", L"Линия края", L"Randlinie", L"किनारे की रेखा", L"边缘线", L"邊緣線", L"Línea del borde", L"Ligne de bord", L"Linha da borda", L"Linea del bordo", L"Linia krawędzi", L"Kenar çizgisi", L"縁の線", L"가장자리 선" },
+    { L"Edge line color", L"Колір лінії краю", L"Цвет линии края", L"Farbe der Randlinie", L"किनारे की रेखा का रंग", L"边缘线颜色", L"邊緣線色彩", L"Color de la línea del borde", L"Couleur de la ligne de bord", L"Cor da linha da borda", L"Colore della linea del bordo", L"Kolor linii krawędzi", L"Kenar çizgisi rengi", L"縁の線の色", L"가장자리 선 색" },
+    { L"Edge line opacity", L"Непрозорість лінії краю", L"Непрозрачность линии края", L"Deckkraft der Randlinie", L"किनारे की रेखा की अपारदर्शिता", L"边缘线不透明度", L"邊緣線不透明度", L"Opacidad de la línea del borde", L"Opacité de la ligne de bord", L"Opacidade da linha da borda", L"Opacità della linea del bordo", L"Krycie linii krawędzi", L"Kenar çizgisi opaklığı", L"縁の線の不透明度", L"가장자리 선 불투명도" },
+    { L"App button corners", L"Кути кнопок програм", L"Углы кнопок приложений", L"Ecken der App-Schaltflächen", L"ऐप बटन के कोने", L"应用按钮圆角", L"應用程式按鈕邊角", L"Esquinas de los botones de apps", L"Coins des boutons d'application", L"Cantos dos botões de apps", L"Angoli dei pulsanti delle app", L"Rogi przycisków aplikacji", L"Uygulama düğmesi köşeleri", L"アプリボタンの角", L"앱 단추 모서리" },
+    { L"As in Windows", L"Як у Windows", L"Как в Windows", L"Wie in Windows", L"Windows जैसा", L"与 Windows 相同", L"與 Windows 相同", L"Como en Windows", L"Comme dans Windows", L"Como no Windows", L"Come in Windows", L"Jak w Windows", L"Windows'taki gibi", L"Windows と同じ", L"Windows와 같게" },
+    { L"Square", L"Прямі", L"Прямые", L"Eckig", L"चौकोर", L"直角", L"直角", L"Rectas", L"Carrés", L"Retos", L"Squadrati", L"Proste", L"Köşeli", L"四角", L"각지게" },
+    { L"Rounded", L"Заокруглені", L"Скруглённые", L"Abgerundet", L"गोलाईदार", L"圆角", L"圓角", L"Redondeadas", L"Arrondis", L"Arredondados", L"Arrotondati", L"Zaokrąglone", L"Yuvarlatılmış", L"角丸", L"둥글게" },
+    { L"Round", L"Круглі", L"Круглые", L"Rund", L"गोल", L"圆形", L"圓形", L"Redondas", L"Ronds", L"Redondos", L"Tondi", L"Okrągłe", L"Yuvarlak", L"円形", L"완전히 둥글게" },
+    { L"Only the taskbar's own look changes. Save keeps it.", L"Змінюється лише вигляд самої панелі завдань. «Зберегти» залишає його.", L"Меняется только вид самой панели задач. «Сохранить» оставляет его.", L"Nur das Aussehen der Taskleiste ändert sich. Mit Speichern bleibt es.", L"केवल टास्कबार का रूप बदलता है। सहेजने पर वह बना रहता है।", L"只改变任务栏本身的外观。保存后保留。", L"只改變工作列本身的外觀。儲存後保留。", L"Solo cambia el aspecto de la barra de tareas. Guardar lo conserva.", L"Seule l'apparence de la barre des tâches change. Enregistrer la conserve.", L"Só o visual da barra de tarefas muda. Salvar mantém.", L"Cambia solo l'aspetto della barra. Salva lo mantiene.", L"Zmienia się tylko wygląd paska zadań. Zapisz go zachowuje.", L"Yalnızca görev çubuğunun görünümü değişir. Kaydet, onu korur.", L"変わるのはタスクバーの外観だけです。保存すると残ります。", L"작업 표시줄의 모양만 바뀝니다. 저장하면 유지됩니다." },
+    { L"Windows", L"Windows", L"Windows", L"Windows", L"Windows", L"Windows", L"Windows", L"Windows", L"Windows", L"Windows", L"Windows", L"Windows", L"Windows", L"Windows", L"Windows" },
+    { L"Aurora", L"Сяйво", L"Сияние", L"Polarlicht", L"ऑरोरा", L"极光", L"極光", L"Aurora", L"Aurore", L"Aurora", L"Aurora", L"Zorza", L"Kutup ışığı", L"オーロラ", L"오로라" },
+    { L"Outline", L"Контур", L"Контур", L"Umriss", L"रूपरेखा", L"轮廓", L"輪廓", L"Contorno", L"Contour", L"Contorno", L"Contorno", L"Kontur", L"Kontur", L"アウトライン", L"윤곽선" },
+    { L"Ink", L"Чорнило", L"Чернила", L"Tinte", L"स्याही", L"墨色", L"墨色", L"Tinta", L"Encre", L"Tinta", L"Inchiostro", L"Atrament", L"Mürekkep", L"インク", L"잉크" },
+    { L"See-through", L"Прозора", L"Прозрачная", L"Durchsichtig", L"पारदर्शी", L"透明", L"透明", L"Transparente", L"Transparente", L"Transparente", L"Trasparente", L"Przezroczysty", L"Saydam", L"透明", L"투명" },
     { L"Corner radius", L"Радіус заокруглення", L"Радиус скругления", L"Eckenradius", L"कोना त्रिज्या", L"圆角半径", L"圓角半徑", L"Radio de esquina", L"Rayon d'angle", L"Raio do canto", L"Raggio degli angoli", L"Promień narożników", L"Köşe yarıçapı", L"角の半径", L"모서리 반경" },
     { L"Position", L"Розташування", L"Расположение", L"Position", L"स्थिति", L"位置", L"位置", L"Posición", L"Position", L"Posição", L"Posizione", L"Położenie", L"Konum", L"位置", L"위치" },
     { L"Position style", L"Тип розташування", L"Тип расположения", L"Positionsart", L"स्थिति शैली", L"位置方式", L"位置方式", L"Estilo de posición", L"Style de position", L"Estilo da posição", L"Stile della posizione", L"Styl położenia", L"Konum stili", L"位置のスタイル", L"위치 스타일" },
@@ -32356,6 +32976,36 @@ static const RowRule ROW_RULES[] = {
     { L"PlayerMenuSettings.miniPlayerBackgroundColor", 137, false, L"PlayerMenuSettings.miniPlayerBackground", L"solid" },
     { L"PlayerMenuSettings.miniPlayerBackgroundOpacity", 138, false, L"PlayerMenuSettings.miniPlayerBackground", L"solid|album_gradient" },
     { L"PlayerMenuSettings.miniPlayerMaterialTransparency", 6430, false, L"PlayerMenuSettings.miniPlayerBackground", L"acrylic|mica|mica_alt" },
+    { L"TaskbarStyleSettings.barShape", 6500, false, L"TaskbarStyleSettings.barStyle", L"true" },
+    { L"TaskbarStyleSettings.barGap", 6501, false, L"TaskbarStyleSettings.barStyle", L"true" },
+    { L"TaskbarStyleSettings.barGap", 6501, false, L"TaskbarStyleSettings.barShape", L"floating|islands" },
+    { L"TaskbarStyleSettings.barEnds", 6502, false, L"TaskbarStyleSettings.barStyle", L"true" },
+    { L"TaskbarStyleSettings.barEnds", 6502, false, L"TaskbarStyleSettings.barShape", L"floating" },
+    { L"TaskbarStyleSettings.barPadding", 6503, false, L"TaskbarStyleSettings.barStyle", L"true" },
+    { L"TaskbarStyleSettings.barPadding", 6503, false, L"TaskbarStyleSettings.barShape", L"islands" },
+    { L"TaskbarStyleSettings.barBackgroundType", 6504, false, L"TaskbarStyleSettings.barStyle", L"true" },
+    { L"TaskbarStyleSettings.barBackgroundColor", 6505, false, L"TaskbarStyleSettings.barStyle", L"true" },
+    { L"TaskbarStyleSettings.barBackgroundColor", 6505, false, L"TaskbarStyleSettings.barBackgroundType", L"solid|acrylic|mica|mica_alt" },
+    { L"TaskbarStyleSettings.barBackgroundColor2", 6506, false, L"TaskbarStyleSettings.barStyle", L"true" },
+    { L"TaskbarStyleSettings.barBackgroundColor2", 6506, false, L"TaskbarStyleSettings.barBackgroundType", L"gradient" },
+    { L"TaskbarStyleSettings.barBackgroundOpacity", 6507, false, L"TaskbarStyleSettings.barStyle", L"true" },
+    { L"TaskbarStyleSettings.barBackgroundOpacity", 6507, false, L"TaskbarStyleSettings.barBackgroundType", L"solid|gradient" },
+    { L"TaskbarStyleSettings.barBackgroundGradientAngle", 6508, false, L"TaskbarStyleSettings.barStyle", L"true" },
+    { L"TaskbarStyleSettings.barBackgroundGradientAngle", 6508, false, L"TaskbarStyleSettings.barBackgroundType", L"gradient" },
+    { L"TaskbarStyleSettings.barBackgroundGradientBalance", 6509, false, L"TaskbarStyleSettings.barStyle", L"true" },
+    { L"TaskbarStyleSettings.barBackgroundGradientBalance", 6509, false, L"TaskbarStyleSettings.barBackgroundType", L"gradient" },
+    { L"TaskbarStyleSettings.barBackgroundAcrylicOpacity", 6510, false, L"TaskbarStyleSettings.barStyle", L"true" },
+    { L"TaskbarStyleSettings.barBackgroundAcrylicOpacity", 6510, false, L"TaskbarStyleSettings.barBackgroundType", L"acrylic" },
+    { L"TaskbarStyleSettings.barBackgroundMicaOpacity", 6511, false, L"TaskbarStyleSettings.barStyle", L"true" },
+    { L"TaskbarStyleSettings.barBackgroundMicaOpacity", 6511, false, L"TaskbarStyleSettings.barBackgroundType", L"mica|mica_alt" },
+    { L"TaskbarStyleSettings.barBackgroundCornerRadius", 6512, false, L"TaskbarStyleSettings.barStyle", L"true" },
+    { L"TaskbarStyleSettings.barBackgroundCornerRadius", 6512, false, L"TaskbarStyleSettings.barShape", L"floating|islands" },
+    { L"TaskbarStyleSettings.barLine", 6513, false, L"TaskbarStyleSettings.barStyle", L"true" },
+    { L"TaskbarStyleSettings.barLineColor", 6514, false, L"TaskbarStyleSettings.barStyle", L"true" },
+    { L"TaskbarStyleSettings.barLineColor", 6514, false, L"TaskbarStyleSettings.barLine", L"true" },
+    { L"TaskbarStyleSettings.barLineOpacity", 6515, false, L"TaskbarStyleSettings.barStyle", L"true" },
+    { L"TaskbarStyleSettings.barLineOpacity", 6515, false, L"TaskbarStyleSettings.barLine", L"true" },
+    { L"TaskbarStyleSettings.barButtons", 6516, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"NotificationSettings.successSound", 6431, false, L"NotificationSettings.showSuccessNotification", L"true" },
     { L"NotificationSettings.successSoundFile", 6432, false, L"NotificationSettings.showSuccessNotification", L"true" },
     { L"NotificationSettings.successSoundFile", 6432, false, L"NotificationSettings.successSound", L"custom" },
@@ -34852,6 +35502,7 @@ static const wchar_t* const NEW_SETTINGS[] = {
     L"MainSettings.LyricsSetting.lyricsKeep",
     L"MainSettings.LyricsSetting.lyricsOffsetBluetooth",
     L"MainSettings.VisualizerFunctionsSettings.vizEvenVolume",
+    L"TaskbarStyleSettings.barStyle",
     L"PlayerMenuSettings.miniPlayerSeekBarWave",
     L"AnimationSettings.coverFlip",
     L"BehaviorSettings.pauseOnHeadphonesOff",
@@ -37333,7 +37984,100 @@ static wuxm::Brush BlurredCoverBrush(const std::vector<BYTE>& bytes) {
     return brush;
 }
 
-// ---- Presets: whole looks, each drawn as a small player ----
+// ---- Presets: whole looks, each drawn as a small player or taskbar ----
+// A background in those pictures. Acrylic and Glass blur what's behind the
+// taskbar; here they're the tint they leave.
+static wuxm::Brush PictureFill(const std::wstring& type, const std::wstring& color, const std::wstring& gradient, int opacity, int angle, bool light) {
+    if (type == L"solid") return ColorSettingBrush(color, OpacityByte(opacity));
+    if (type == L"gradient")
+        return MakeBackgroundBrushFromParams({ BackgroundType::Gradient, color, gradient, L"0 0 0", opacity, angle, 50, 50, 50 });
+    if (type == L"acrylic") return light ? Brush(0x99, 255, 255, 255) : Brush(0x99, 35, 35, 35);
+    if (type == L"glass") return light ? Brush(0x66, 255, 255, 255) : Brush(0x1F, 255, 255, 255);
+    return nullptr;
+}
+
+// A look's taskbar: Start and some apps in the middle, the tray at the end.
+static wux::FrameworkElement PresetTaskbar(const std::map<std::wstring, std::wstring>& look) {
+    namespace wsh = winrt::Windows::UI::Xaml::Shapes;
+    auto str = [&](const wchar_t* k) { auto it = look.find(k); return it == look.end() ? std::wstring() : it->second; };
+    auto num = [&](const wchar_t* k) { return _wtof(str(k).c_str()); };
+    const bool light = IsSystemLightTheme(), on = str(L"barStyle") == L"1";
+    constexpr double W = 300, H = 44, ICON = 20, STEP = 32;
+    const std::wstring shape = on ? str(L"barShape") : L"full", type = str(L"barBackgroundType");
+    const double gap = num(L"barGap"), pad = num(L"barPadding"), line = num(L"barLine");
+    const auto ink = [&](BYTE a) { return light ? Brush(a, 0, 0, 0) : Brush(a, 255, 255, 255); };
+
+    wuxc::Canvas bar;
+    bar.Width(W);
+    bar.Height(H);
+    auto put = [&](wux::FrameworkElement const& el, double x, double y, double w, double h) {
+        el.Width(w);
+        el.Height(h);
+        wuxc::Canvas::SetLeft(el, x);
+        wuxc::Canvas::SetTop(el, y);
+        bar.Children().Append(el);
+    };
+    constexpr int APPS = 4;
+    const double appsX = (W - APPS * STEP) / 2, trayX = W - 58;
+    auto back = [&](double x, double w) {
+        wuxc::Border b;
+        const bool full = shape == L"full";
+        if (!on) {
+            b.Background(light ? Brush(0xFF, 238, 238, 240) : Brush(0xFF, 28, 28, 30));
+            b.BorderBrush(ink(0x22));
+            b.BorderThickness(wux::Thickness{ 0, 1, 0, 0 });
+        } else {
+            const std::wstring color = str(L"barBackgroundColor"), gradient = str(L"barBackgroundColor2");
+            b.Background(PictureFill(type, color, gradient, (int)num(L"barBackgroundOpacity"), (int)num(L"barBackgroundGradientAngle"), light));
+            b.BorderBrush(ColorSettingBrush(str(L"barLineColor"), OpacityByte((int)num(L"barLineOpacity"))));
+            b.BorderThickness(full ? wux::Thickness{ 0, line, 0, 0 } : wux::Thickness{ line, line, line, line });
+            const double r = full ? 0 : num(L"barBackgroundCornerRadius");
+            b.CornerRadius(wux::CornerRadius{ r, r, r, r });
+            if (BarNeedsShade(ParseSettingChoice(type, BACKGROUND_TYPES, BackgroundType::None), color, gradient)) {
+                wuxc::Border shade;
+                shade.CornerRadius(b.CornerRadius());
+                shade.Background(MakeBrush(BarShadeColor()));
+                b.Child(shade);
+            }
+        }
+        put(b, x, full ? 0 : gap, w, full ? H : H - 2 * gap);
+    };
+    if (shape == L"islands") {
+        back(appsX - pad, APPS * STEP + 2 * pad);
+        back(trayX - pad, W - trayX + pad - 2);
+    } else if (shape == L"floating") back(num(L"barEnds"), W - 2 * num(L"barEnds"));
+    else back(0, W);
+
+    const std::wstring corners = on ? str(L"barButtons") : L"windows";
+    const double round = corners == L"square" ? 0 : corners == L"rounded" ? 8 : corners == L"round" ? 14 : 4;
+    static constexpr BYTE APP_COLORS[APPS][3] = { { 76, 150, 240 }, { 242, 180, 70 }, { 90, 190, 140 }, { 226, 104, 120 } };
+    for (int i = 0; i < APPS; i++) {
+        const double x = appsX + i * STEP;
+        if (i == 2) {   // the app in front: its button is lit
+            wuxc::Border lit;
+            lit.Background(ink(0x22));
+            lit.CornerRadius(wux::CornerRadius{ round, round, round, round });
+            put(lit, x + 1, 7, STEP - 2, H - 14);
+        }
+        wsh::Rectangle icon;
+        icon.RadiusX(5);
+        icon.RadiusY(5);
+        icon.Fill(Brush(0xFF, APP_COLORS[i][0], APP_COLORS[i][1], APP_COLORS[i][2]));
+        put(icon, x + (STEP - ICON) / 2, (H - ICON) / 2, ICON, ICON);
+    }
+    for (int i = 0; i < 2; i++) {   // time and date
+        wsh::Rectangle text;
+        text.RadiusX(2);
+        text.RadiusY(2);
+        text.Fill(ink(i == 0 ? 0xD0 : 0x90));
+        put(text, trayX + 18 + (i == 0 ? 6 : 0), 16 + i * 8, i == 0 ? 20 : 26, 4);
+    }
+    wsh::Ellipse dot;
+    dot.Fill(ink(0xB0));
+    put(dot, trayX + 4, (H - 7) / 2, 7, 7);
+    return bar;
+}
+
 // With the song that's playing, its cover and its colors, from the same values
 // Apply sets: the picture can't promise something else.
 struct PresetSong {
@@ -37419,18 +38163,12 @@ static wux::FrameworkElement PresetPlayer(const std::map<std::wstring, std::wstr
     const auto corners = radius(L"cornerRadius", H);
     const bool light = IsSystemLightTheme();
 
-    // Acrylic and Glass blur what's behind the taskbar; here they're the tint they leave.
     const std::wstring back = str(L"backgroundType");
     wuxc::Border fill;
     fill.CornerRadius(corners);
-    if (back == L"solid") fill.Background(paint(L"solidColor", (int)num(L"solidOpacity")));
-    else if (back == L"gradient")
-        fill.Background(MakeBackgroundBrushFromParams({ BackgroundType::Gradient, str(L"solidColor"), str(L"solidColor2"), L"0 0 0",
-                                                        (int)num(L"solidOpacity"), (int)num(L"gradientAngle"), 50, 50, 50 }));
-    else if (back == L"album_art_blur") fill.Background(song.blurred);
-    else if (back == L"acrylic") fill.Background(light ? Brush(0x99, 255, 255, 255) : Brush(0x99, 35, 35, 35));
-    else if (back == L"glass") {
-        fill.Background(light ? Brush(0x66, 255, 255, 255) : Brush(0x1F, 255, 255, 255));
+    if (back == L"album_art_blur") fill.Background(song.blurred);
+    else fill.Background(PictureFill(back, str(L"solidColor"), str(L"solidColor2"), (int)num(L"solidOpacity"), (int)num(L"gradientAngle"), light));
+    if (back == L"glass") {
         wuxm::LinearGradientBrush edge;   // light from above
         edge.StartPoint({ 0.5f, 0.0f });
         edge.EndPoint({ 0.5f, 1.0f });
@@ -37611,22 +38349,19 @@ static wux::FrameworkElement PresetPlayer(const std::map<std::wstring, std::wstr
     return player;
 }
 
-// The look from before the first preset of this window, by whole keys.
-static std::map<std::wstring, std::wstring> s_lookBefore;
-
 static void SetLook(const std::map<std::wstring, std::wstring>& wholeKeys) {
     for (const auto& [key, value] : wholeKeys) SetOverrideLive(key, value);
     ApplySettingsLiveNow();
     if (s_hostWnd) PostMessageW(s_hostWnd, WM_XS_REFRESH, 0, 0);
 }
 
-static wuxc::StackPanel BuildPresetTiles() {
+static wuxc::StackPanel BuildPresetTiles(LookGallery& gallery = PLAYER_GALLERY) {
     using winrt::hstring;
     using winrt::Windows::Foundation::IInspectable;
     wuxc::StackPanel all;
 
     wuxc::TextBlock about;
-    about.Text(hstring{ Loc(L"Colors, fonts and what the player shows change. Where it sits, clicks and lyrics stay as they are. Save keeps it.") });
+    about.Text(hstring{ Loc(gallery.about) });
     about.FontSize(12);
     about.Opacity(0.7);
     about.TextWrapping(wux::TextWrapping::Wrap);
@@ -37647,8 +38382,8 @@ static wuxc::StackPanel BuildPresetTiles() {
     auto mixed = [&](BYTE base, BYTE accent) { return (BYTE)std::lround(base * 0.78 + accent * 0.22); };
     const BYTE base = light ? 238 : 30;
 
-    for (size_t i = 0; i < std::size(SETTINGS_PRESETS); i++) {
-        const auto look = LookValues(SETTINGS_PRESETS[i]);
+    for (size_t i = 0; i < gallery.looks.size(); i++) {
+        const auto look = LookValues(gallery.looks[i], gallery.base);
         std::map<std::wstring, std::wstring> wholeKeys;
         bool inUse = true;
         for (const auto& [name, value] : look) {
@@ -37679,7 +38414,12 @@ static wuxc::StackPanel BuildPresetTiles() {
         bar.EndPoint({ 1.0f, 1.0f });
         for (int k = 0; k < 3; k++) {
             wuxm::GradientStop stop;
-            stop.Color(k == 1 ? winrt::Windows::UI::Color{ 255, mixed(base, ac.R), mixed(base, ac.G), mixed(base, ac.B) }
+            // Behind a taskbar is the wallpaper: an evening sky, or a morning one.
+            static constexpr winrt::Windows::UI::Color SKY[2][3] = {
+                { { 255, 28, 52, 84 }, { 255, 84, 70, 112 }, { 255, 158, 98, 92 } },
+                { { 255, 168, 204, 232 }, { 255, 206, 204, 232 }, { 255, 246, 214, 196 } } };
+            stop.Color(gallery.taskbar ? SKY[light][k]
+                     : k == 1 ? winrt::Windows::UI::Color{ 255, mixed(base, ac.R), mixed(base, ac.G), mixed(base, ac.B) }
                               : winrt::Windows::UI::Color{ 255, base, base, base });
             stop.Offset(k / 2.0);
             bar.GradientStops().Append(stop);
@@ -37691,13 +38431,13 @@ static wuxc::StackPanel BuildPresetTiles() {
         fit.StretchDirection(wuxc::StretchDirection::DownOnly);
         fit.Margin(wux::Thickness{ 10, 0, 10, 0 });
         fit.IsHitTestVisible(false);
-        try { fit.Child(PresetPlayer(look, song, moving, record)); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        try { fit.Child(gallery.taskbar ? PresetTaskbar(look) : PresetPlayer(look, song, moving, record)); } catch (...) { LOG_IGNORED_EXCEPTION(); }
         strip.Child(fit);
         content.Children().Append(strip);
 
         wuxc::Grid label;
         label.Padding(wux::Thickness{ 12, 7, 12, 8 });
-        const std::wstring title = Loc(SETTINGS_PRESETS[i].name);
+        const std::wstring title = Loc(gallery.looks[i].name);
         wuxc::TextBlock name;
         name.Text(hstring{ title });
         name.FontSize(13);
@@ -37743,9 +38483,9 @@ static wuxc::StackPanel BuildPresetTiles() {
             });
         }
 
-        tile.Click([wholeKeys](IInspectable const&, wux::RoutedEventArgs const&) {
-            if (s_lookBefore.empty())
-                for (const auto& [key, value] : wholeKeys) s_lookBefore[key] = RuleCurrentValue(key.c_str());
+        tile.Click([wholeKeys, &gallery](IInspectable const&, wux::RoutedEventArgs const&) {
+            if (gallery.before.empty())
+                for (const auto& [key, value] : wholeKeys) gallery.before[key] = RuleCurrentValue(key.c_str());
             SetLook(wholeKeys);
         });
         if (i % 2 == 0) {
@@ -37759,12 +38499,12 @@ static wuxc::StackPanel BuildPresetTiles() {
     }
     all.Children().Append(grid);
 
-    if (!s_lookBefore.empty()) {
+    if (!gallery.before.empty()) {
         wuxc::Button undo;
         StyleButton(undo);
         undo.Content(winrt::box_value(hstring{ Loc(L"Bring back my look") }));
         undo.Margin(wux::Thickness{ 0, 10, 0, 0 });
-        undo.Click([](IInspectable const&, wux::RoutedEventArgs const&) { SetLook(std::exchange(s_lookBefore, {})); });
+        undo.Click([&gallery](IInspectable const&, wux::RoutedEventArgs const&) { SetLook(std::exchange(gallery.before, {})); });
         all.Children().Append(undo);
     }
     return all;
@@ -37819,7 +38559,7 @@ static void BuildPage(const SettingCategory& cat, bool animate = false) {
             sec.FontWeight(wut::FontWeights::SemiBold()); sec.FontSize(14);
             sec.Margin(wux::Thickness{ 2, 24, 0, 4 });
             panel.Children().Append(sec);
-            panel.Children().Append(BuildPresetTiles());
+            panel.Children().Append(BuildPresetTiles(*card.looks));
             return;
         }
         if (card.overview) {
@@ -38238,7 +38978,7 @@ static SettingCategory BuildSearchResults(const std::wstring& query) {
         for (const auto& card : cat.cards) {
             if (card.looks) {
                 bool found = lower(Loc(card.title)).find(q) != std::wstring::npos;
-                for (const auto& look : SETTINGS_PRESETS) found = found || lower(Loc(look.name)).find(q) != std::wstring::npos;
+                for (const auto& look : card.looks->looks) found = found || lower(Loc(look.name)).find(q) != std::wstring::npos;
                 if (found) results.cards.push_back(card);
                 continue;
             }
@@ -39161,7 +39901,8 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             s_navTops.clear();
             s_searchBox = nullptr;
             s_searchActive = false;
-            s_lookBefore.clear();
+            PLAYER_GALLERY.before.clear();
+            TASKBAR_GALLERY.before.clear();
             s_navPill = nullptr;
             s_navPillAnim = nullptr;
             s_pageFade = nullptr;
@@ -39659,6 +40400,7 @@ void Wh_ModUninit() {
         }, nullptr);
     }
     EnsureNativeButtonsHidden();   // unloading: shows them all again
+    EnsureBarStyle();              // and Windows' own background
 
     // RunAsync work on any taskbar, and system callbacks still on their way out.
     WaitForDispatcherWork();

@@ -15,7 +15,7 @@ OUT = os.path.join(HERE, "out")
 MOD = os.path.join(HERE, "..", "..", "taskbar-fluent-media-player.wh.cpp")
 WINDHAWK = r"C:\Program Files\Windhawk"
 CLANG = os.path.join(WINDHAWK, "Compiler", "bin", "clang++.exe")
-UI = ["taskbar", "widgets", "glow", "narrow", "glide", "peek", "lyrics", "looks", "settings"]
+UI = ["taskbar", "barstyle", "widgets", "glow", "narrow", "glide", "peek", "lyrics", "looks", "settings"]
 UNITS = ["compat", "cover"]
 # script: the last line it should print
 CHECKS = {"check_rules": "issues: 0", "check_defaults": "mismatches: 0", "check_settings": "problems: 3"}
@@ -121,7 +121,7 @@ def main():
             if errors:
                 report(n, errors)
             else:   # one at a time: they time animations
-                for args in (("dark",), ("light",)) if n == "settings" else ((),):
+                for args in (("dark",), ("light",)) if n in ("settings", "barstyle") else ((),):
                     report(" ".join((n,) + args), *run(n, *args))
     sys.exit("failed: " + ", ".join(failed) if failed else None)
 

@@ -2,6 +2,14 @@
 
 ## 1.7.1
 
+### New: Taskbar style
+
+- **Your own look for Windows' taskbar** (Taskbar style page, off by default): the whole taskbar, a floating bar, or islands behind each group of icons. Islands grow and shrink with a glide as apps open and close.
+- **Eight looks to start from:** Windows, Islands, Glass, Now playing (the album cover's colors), Aurora, Outline, Ink and See-through. Each is drawn as a small taskbar, and one click takes you back.
+- **Or make your own:** solid, gradient, Acrylic, Mica or Glass, corners, spacing, an edge line, and square, rounded or round app buttons.
+- It's made for the bottom, top, left and right edges and for several monitors. Turning it off gives Windows' look back.
+- It waits while the Windows 11 Taskbar Styler mod is on, as two mods can't both draw the taskbar.
+
 ### New: karaoke, sleep timer and more
 
 - **Karaoke lyrics.** "Light up the words as they're sung" (Lyrics page) lights the line letter by letter, on the taskbar and in the mini player. LRCLIB knows the time of each word for many songs; for the others it's estimated from the syllables. Based on the karaoke in [Dynamic Island for Windows](https://github.com/devcode90) by Himanshu (devcode90) and youraverageguy-123 (MIT license).

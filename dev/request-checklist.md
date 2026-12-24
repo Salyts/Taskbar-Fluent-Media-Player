@@ -159,4 +159,5 @@ The published 1.6.0 on Windhawk has these and the 1.7 code doesn't. Worth adding
 - [ ] #135 bars that never move: needs a log
 - [x] #145, #136 lyrics with the mini player closed (e9ad902)
 - [x] #152, #131, #141, #142, #132, #138 fixed by earlier commits
+- [x] Taskbar style page: floating bar, islands, eight looks (tested on a stand-in taskbar only, not on a live one)
 - [ ] #151 looks like another mod, #100 needs Win + A check, #67 needs confirmation
