@@ -53,6 +53,31 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
     check(order == xs::RuleCurrentValue(L"PlayerMenuSettings.miniPlayerLayout"), "other settings untouched");
     click(v[N]); v = show(); check(values() == mine, "undo gives back the first look"); check(v.size() == N, "undo gone afterwards");
     click(v[7]); v = show(); Pump(500); Shot(page, L ? L"light.bmp" : L"dark.bmp"); Pump(5000, true);
+    {   // Rows: every switch ends where the others do, chevron or not, and its whole row takes the click
+        for (auto k : { L"albumArtDetached", L"lyricsEnabled" }) SetSettingOverrideRaw(WholeSettingKey(k), L"1");
+        StackPanel body; page.Child(body); page.Height(NAN); xs::s_pagePanel = body; int rows = 0, folded = 0;
+        for (const auto& cat : CollectSettingsForDisplay()) {
+            if (cat.label != L"Other" && cat.label != L"Album art" && cat.label != L"Lyrics") continue;
+            for (auto const& card : cat.cards) if (card.folded) xs::s_expanderOpen[L"__fold:" + card.title] = true;
+            body.Children().Clear(); xs::BuildPage(cat); Pump(300);
+            std::function<void(DependencyObject const&)> walk = [&](DependencyObject const& at) {
+                for (int i = 0, n = VisualTreeHelper::GetChildrenCount(at); i < n; i++) { auto c = VisualTreeHelper::GetChild(at, i); auto sw = c.try_as<Grid>();
+                    if (!sw || sw.Width() != 40 || sw.Height() != 20) { walk(c); continue; }
+                    auto row = VisualTreeHelper::GetParent(sw).try_as<Grid>(); if (!row || row.ActualWidth() < 300) continue;
+                    double x = 0, y = 0, rx = 0, ry = 0; LayoutOffsetWithin(sw, body, x, y); LayoutOffsetWithin(row, body, rx, ry); rows++;
+                    const double from = x + 40, edge = body.ActualWidth() - from;   // 19: the card's edge and padding; 59: a chevron after it
+                    const bool header = std::abs(edge - 55) < 1.5 || std::abs(edge - 59) < 1.5; folded += header;
+                    check(header || std::abs(edge - 19) < 1.5 || row.CornerRadius().TopLeft == 6, "switch at the card's end", (cat.label + L" " + std::to_wstring(edge)).c_str());
+                    const auto origin = body.TransformToVisual(nullptr).TransformPoint({ 0, 0 });
+                    if (origin.Y + ry + row.ActualHeight() > 740 || !row.IsHitTestVisible()) continue;   // off this small window
+                    for (const double px : { rx + 2, rx + 40, rx + row.ActualWidth() / 2, x + 20 }) { bool found = false;
+                        for (auto const& el : VisualTreeHelper::FindElementsInHostCoordinates(winrt::Windows::Foundation::Point{ (float)(origin.X + px), (float)(origin.Y + ry + row.ActualHeight() / 2) }, page)) found = found || el == row;
+                        check(found, "the row takes the click", (cat.label + L" at " + std::to_wstring(px)).c_str()); }
+                } };
+            walk(body); Shot(page, (cat.label == L"Other" ? std::wstring(L"rows_other") : cat.label == L"Lyrics" ? L"rows_lyrics" : L"rows_art").append(L ? L"_light.bmp" : L"_dark.bmp").c_str()); Pump(5000, true);
+        }
+        fprintf(g_out, "%d switches, %d with a chevron\n", rows, folded); check(rows > 15, "rows were looked at"); page.Child(nullptr);
+    }
     { std::lock_guard<std::mutex> lk(g_mediaMtx); g_media.hasMedia = false; g_media.thumbnailBytes.clear(); }
     page.Child(nullptr); page.Width(470); page.Child(xs::BuildPresetTiles()); Pump(500); Shot(page, L ? L"light_idle.bmp" : L"dark_idle.bmp"); Pump(5000, true);
     fprintf(g_out, "%d checks, %d failed\n", checks, bad);

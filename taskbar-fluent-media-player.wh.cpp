@@ -6143,21 +6143,20 @@ static std::chrono::steady_clock::time_point g_mediaPositionTimestamp{};
 
 // Where the track is now: Position() plus the time since LastUpdatedTime while
 // playing (browsers only push on play/pause/seek). Relative to StartTime.
-static int64_t LiveTimelinePosition(
-    GlobalSystemMediaTransportControlsSessionTimelineProperties const& timeline,
-    bool playing, int64_t& outRawPosition, int64_t& outLastUpdated) {
-    const int64_t start = timeline.StartTime().count();
-    const int64_t end = timeline.EndTime().count();
-    const int64_t duration = std::max<int64_t>(0, end - start);
-    outRawPosition = timeline.Position().count();
-    outLastUpdated = 0;
-    try { outLastUpdated = timeline.LastUpdatedTime().time_since_epoch().count(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    int64_t pos = outRawPosition - start;
-    if (playing && outLastUpdated > 0) {
-        const int64_t elapsed = winrt::clock::now().time_since_epoch().count() - outLastUpdated;
+struct TimelineReport { int64_t start = 0, duration = 0, position = 0, raw = 0, lastUpdated = 0; };
+static TimelineReport ReadTimeline(GlobalSystemMediaTransportControlsSessionTimelineProperties const& timeline, bool playing) {
+    TimelineReport r;
+    r.start = timeline.StartTime().count();
+    r.duration = std::max<int64_t>(0, timeline.EndTime().count() - r.start);
+    r.raw = timeline.Position().count();
+    try { r.lastUpdated = timeline.LastUpdatedTime().time_since_epoch().count(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    int64_t pos = r.raw - r.start;
+    if (playing && r.lastUpdated > 0) {
+        const int64_t elapsed = winrt::clock::now().time_since_epoch().count() - r.lastUpdated;
         if (elapsed > 0) pos += elapsed;
     }
-    return duration > 0 ? std::clamp<int64_t>(pos, 0, duration) : 0;
+    r.position = r.duration > 0 ? std::clamp<int64_t>(pos, 0, r.duration) : 0;
+    return r;
 }
 
 // Where the song is `elapsed` seconds after `position` was read, in ticks.
@@ -6181,6 +6180,49 @@ static SongClock SongClockNow() {
     const bool sampled = g_mediaPositionTimestamp.time_since_epoch().count() != 0;
     const double elapsed = sampled ? std::chrono::duration<double>(std::chrono::steady_clock::now() - g_mediaPositionTimestamp).count() : 0.0;
     return { SongPositionAfter(g_media.positionTicks, g_media.durationTicks, g_media.isPlaying, elapsed), g_media.durationTicks };
+}
+
+// Played or paused: the clock goes on from where it is. (With g_mediaMtx held.)
+static void SetPlaying(bool playing, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) {
+    if (g_mediaPositionTimestamp.time_since_epoch().count() != 0) {
+        g_media.positionTicks = SongPositionAfter(g_media.positionTicks, g_media.durationTicks, g_media.isPlaying,
+                                                  std::chrono::duration<double>(now - g_mediaPositionTimestamp).count());
+        g_mediaPositionTimestamp = now;
+    }
+    g_media.isPlaying = playing;
+}
+
+// Sets the clock by what the app says, for the lyrics to the word: any new report counts,
+// however small the difference. What isn't new doesn't: after a pause the old report,
+// plus the time since, has the pause in it. (With g_mediaMtx held.)
+static void TakeTimeline(const TimelineReport& r, bool playing, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) {
+    constexpr int64_t SECOND = 10000000LL;
+    const bool first = g_mediaPositionTimestamp.time_since_epoch().count() == 0;
+    SetPlaying(playing, now);
+    const int64_t predicted = g_media.positionTicks;
+    const bool newTime = r.lastUpdated != 0 && r.lastUpdated != g_media.timelineLastUpdatedTicks;
+    // Some browsers re-send the old position with a fresh time (YouTube stuck at 0:00).
+    const bool moved = std::abs(r.raw - g_media.timelineRawPositionTicks) >= SECOND / 2;
+    // On repeat, YouTube starts over by sending the 0:00 it always sends,
+    // just with a new time: at the end that is the start again.
+    const bool loopedBack = playing && newTime && g_media.durationTicks > 0 &&
+        predicted >= g_media.durationTicks - 2 * SECOND && r.position < 5 * SECOND;
+    const bool staleEndOfOldTrack = playing && r.duration > 0 && r.position >= r.duration && predicted < r.duration / 2;
+    const bool newLength = r.duration != g_media.durationTicks && (r.duration > 0 || newTime);   // 0: a live stream
+    if (first || ((newLength || loopedBack) && !staleEndOfOldTrack)) {
+        g_media.positionTicks = r.position;
+    } else if (moved && (newTime || r.lastUpdated == 0) && !staleEndOfOldTrack) {
+        // An app that counts whole seconds is up to one behind: only outside of that is it off.
+        const int64_t within = r.raw % SECOND == 0 && std::abs(predicted - r.position) < 2 * SECOND ? SECOND : 0;
+        g_media.positionTicks = std::clamp(predicted, r.position, r.position + within);
+    }
+    if (first || (newLength && !staleEndOfOldTrack)) {
+        g_media.timelineStartTicks = r.start;
+        g_media.durationTicks = r.duration;
+    }
+    g_mediaPositionTimestamp = now;
+    if (r.lastUpdated != 0) g_media.timelineLastUpdatedTicks = r.lastUpdated;
+    g_media.timelineRawPositionTicks = r.raw;
 }
 
 enum class RepeatMode {
@@ -7291,7 +7333,7 @@ static void FetchPlaybackInfoAsync() {
                     {
                         std::lock_guard<std::mutex> lk(g_mediaMtx);
                         wasPlaying = g_media.isPlaying;
-                        g_media.isPlaying = playing;
+                        SetPlaying(playing);
                     }
 
                     if (playing != wasPlaying) {
@@ -7356,18 +7398,9 @@ static void FetchPlaybackInfoAsync() {
                     try {
                         auto timeline = session.GetTimelineProperties();
                         if (timeline) {
-                            int64_t start    = timeline.StartTime().count();
-                            int64_t end      = timeline.EndTime().count();
-                            int64_t duration = end > start ? end - start : 0;
-                            int64_t rawPos = 0, lastUpdated = 0;
-                            int64_t pos = LiveTimelinePosition(timeline, playing, rawPos, lastUpdated);
+                            const TimelineReport report = ReadTimeline(timeline, playing);
                             std::lock_guard<std::mutex> lk(g_mediaMtx);
-                            g_media.timelineStartTicks = start;
-                            g_media.durationTicks      = duration;
-                            g_media.positionTicks      = pos;
-                            g_media.timelineLastUpdatedTicks = lastUpdated;
-                            g_media.timelineRawPositionTicks = rawPos;
-                            g_mediaPositionTimestamp   = std::chrono::steady_clock::now();
+                            TakeTimeline(report, playing);
                         }
                     } catch (...) { LOG_IGNORED_EXCEPTION(); }
                 } catch (...) {
@@ -7398,6 +7431,7 @@ static void DetachCurrentSession() {
         g_media.canRepeat       = true;
         g_media.canSeek         = true;
         g_media.hadSeekCapability = false;
+        g_mediaPositionTimestamp  = {};   // the next app has its own clock
     }
 }
 
@@ -12452,26 +12486,25 @@ static LyricsState PickLyrics(const std::vector<LrclibHit>& hits, double songSec
         if (timed && off > 20) continue;
         double score = off + (h.synced.empty() ? 30 : 0) + (h.instrumental ? 60 : 0);
         if (g_settings.lyricsScript != 0 && !h.instrumental && LyricsInLatin(h) != (g_settings.lyricsScript == 2)) score += 25;
-        if (g_settings.lyricsKaraoke && h.HasWords()) score -= 1.5;
+        if (h.HasWords()) score -= 0.5;   // not more: a version 3 s longer starts 1 s later
         if (score < bestScore) { bestScore = score; best = &h; }
     }
     if (!best) return st;
     if (!best->plain.empty()) st.plain = FromUtf8(best->plain);
     if (!best->synced.empty()) {
         st.lines = ParseLrc(FromUtf8(best->synced));
+        // Word times are matched to the sound, the lines' own are set by hand: those can
+        // be 2 s off all song long. So they count without karaoke too.
+        if (best->HasWords())
+            if (auto lines = LinesWithWords(FromUtf8(best->timed), st.lines); !lines.empty()) st.lines = std::move(lines);
         if (g_settings.lyricsKaraoke) {
-            std::vector<const LrclibHit*> timed;   // the versions with word times, this one first, then the nearest in length
-            for (const auto& h : hits) if (h.HasWords()) timed.push_back(&h);
+            std::vector<const LrclibHit*> timed;   // the other versions with word times, the nearest in length first
+            for (const auto& h : hits) if (&h != best && h.HasWords()) timed.push_back(&h);
             std::stable_sort(timed.begin(), timed.end(), [&](auto* a, auto* b) {
-                auto off = [&](auto* h) { return h == best ? -1.0 : std::fabs(h->duration - best->duration); };
-                return off(a) < off(b);
+                return std::fabs(a->duration - best->duration) < std::fabs(b->duration - best->duration);
             });
             if (timed.size() > 3) timed.resize(3);
-            for (const auto* h : timed) {
-                auto lines = LinesWithWords(FromUtf8(h->timed), h == best ? st.lines : ParseLrc(FromUtf8(h->synced)));
-                if (h == best && !lines.empty()) st.lines = std::move(lines);
-                else if (h != best) Karaoke::BorrowWords(st.lines, lines);
-            }
+            for (const auto* h : timed) Karaoke::BorrowWords(st.lines, LinesWithWords(FromUtf8(h->timed), ParseLrc(FromUtf8(h->synced))));
             Karaoke::MarkLines(st.lines);
         }
     }
@@ -12625,6 +12658,33 @@ static void KeepLyrics(const std::wstring& key, const std::vector<LrclibHit>& hi
     }
 }
 
+// Of the copies LRCLIB has of a song in one length: the first with word times, else
+// the one that starts neither early nor late, as one in ten or so is off.
+static std::vector<LrclibHit> OnePerLength(std::vector<LrclibHit> all) {
+    std::vector<std::vector<LrclibHit>> lengths;
+    for (auto& h : all) {
+        if (h.synced.empty() && h.plain.empty() && !h.instrumental) continue;
+        auto same = std::find_if(lengths.begin(), lengths.end(), [&](auto const& l) {
+            return std::fabs(l[0].duration - h.duration) < 0.5 && LyricsInLatin(l[0]) == LyricsInLatin(h); });
+        if (same == lengths.end()) same = lengths.insert(same, std::vector<LrclibHit>());
+        same->push_back(std::move(h));
+    }
+    std::vector<LrclibHit> out;
+    for (auto& copies : lengths) {
+        auto pick = std::find_if(copies.begin(), copies.end(), [](auto const& h) { return h.HasWords(); });
+        if (pick == copies.end()) {
+            std::vector<std::pair<int, size_t>> starts;   // when the first line is sung, whose
+            for (size_t i = 0; i < copies.size(); i++)
+                for (const auto& l : ParseLrc(FromUtf8(copies[i].synced)))
+                    if (!l.text.empty()) { starts.push_back({ l.ms, i }); break; }
+            std::sort(starts.begin(), starts.end());
+            pick = copies.begin() + (starts.empty() ? 0 : starts[(starts.size() - 1) / 2].second);
+        }
+        out.push_back(std::move(*pick));
+    }
+    return out;
+}
+
 static bool FetchLyrics(const std::wstring& title, const std::wstring& artistIn, double songSec, int gen, LyricsState& out) {
     std::wstring artist = artistIn;
     if (artist.size() > 8 && artist.compare(artist.size() - 8, 8, L" - Topic") == 0) artist.resize(artist.size() - 8);
@@ -12652,17 +12712,9 @@ static bool FetchLyrics(const std::wstring& title, const std::wstring& artistIn,
         std::string body;
         if (!HttpsGet(L"lrclib.net", path, body)) { failed = true; continue; }
         answered = true;
-        std::vector<LrclibHit> all = ParseLrclib(body), kept;
-        for (auto& h : all) {   // this song only, one per length: the rest are copies
-            if (!LyricsSameSong(h, track, mustBy)) continue;
-            bool seen = false;
-            for (auto& k : kept) {
-                if (std::fabs(k.duration - h.duration) >= 0.5 || LyricsInLatin(k) != LyricsInLatin(h)) continue;
-                seen = true;
-                if (h.HasWords() && !k.HasWords()) k = h;   // a copy that knows its words' times
-            }
-            if (!seen && (!h.synced.empty() || !h.plain.empty() || h.instrumental)) kept.push_back(std::move(h));
-        }
+        std::vector<LrclibHit> kept = ParseLrclib(body);
+        std::erase_if(kept, [&](auto const& h) { return !LyricsSameSong(h, track, mustBy); });
+        kept = OnePerLength(std::move(kept));
         out = PickLyrics(kept, songSec);
         out.hits = std::move(kept);
         out.pickedFor = songSec;
@@ -15536,51 +15588,9 @@ static void RefreshMiniPlayerTimeline() {
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
             auto timeline = session.GetTimelineProperties();
             if (timeline) {
-                const int64_t start = timeline.StartTime().count();
-                const int64_t end = timeline.EndTime().count();
-                const int64_t duration = std::max<int64_t>(0, end - start);
-                int64_t rawPosition = 0, lastUpdated = 0;
-                int64_t position = LiveTimelinePosition(timeline, actuallyPlaying, rawPosition, lastUpdated);
+                const TimelineReport report = ReadTimeline(timeline, actuallyPlaying);
                 std::lock_guard<std::mutex> lk(g_mediaMtx);
-                constexpr int64_t TICKS_PER_SECOND = 10000000LL;
-                const auto now = std::chrono::steady_clock::now();
-                int64_t predicted = g_media.positionTicks;
-                if (g_media.isPlaying &&
-                    g_mediaPositionTimestamp.time_since_epoch().count() != 0) {
-                    predicted += static_cast<int64_t>(
-                        std::chrono::duration<double>(now - g_mediaPositionTimestamp).count() *
-                        TICKS_PER_SECOND);
-                }
-                predicted = std::clamp<int64_t>(predicted, 0, g_media.durationTicks);
-                const bool durationChanged = duration > 0 && duration != g_media.durationTicks;
-                const int64_t positionAhead = position > predicted
-                    ? position - predicted : 0;
-                const int64_t positionBehind = predicted > position
-                    ? predicted - position : 0;
-                // Only snap back to a real push (new timestamp and new position): some browsers
-                // re-send the old position with a fresh time (YouTube stuck at 0:00).
-                const bool freshPush = lastUpdated != 0 &&
-                    lastUpdated != g_media.timelineLastUpdatedTicks &&
-                    std::abs(rawPosition - g_media.timelineRawPositionTicks) >= TICKS_PER_SECOND / 2;
-                // On repeat, YouTube starts over by sending the 0:00 it always sends,
-                // just with a new time: at the end that is the start again.
-                const bool loopedBack = actuallyPlaying && g_media.durationTicks > 0 && lastUpdated != 0 &&
-                    lastUpdated != g_media.timelineLastUpdatedTicks &&
-                    predicted >= g_media.durationTicks - 2 * TICKS_PER_SECOND && position < 5 * TICKS_PER_SECOND;
-                const bool positionChanged = positionAhead >= TICKS_PER_SECOND || loopedBack ||
-                    (freshPush && positionBehind >= 2 * TICKS_PER_SECOND);
-                const bool staleEndOfOldTrack = actuallyPlaying && duration > 0 &&
-                    position >= duration && predicted < duration / 2;
-                const bool willCommit = (durationChanged || positionChanged) && !staleEndOfOldTrack;
-                if (willCommit) {
-                    g_media.timelineStartTicks = start;
-                    g_media.durationTicks = duration;
-                    g_media.positionTicks = position;
-                    g_mediaPositionTimestamp = now;
-                }
-                if (lastUpdated != 0) g_media.timelineLastUpdatedTicks = lastUpdated;
-                g_media.timelineRawPositionTicks = rawPosition;
-                g_media.isPlaying = actuallyPlaying;
+                TakeTimeline(report, actuallyPlaying);
             }
         }
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -35109,7 +35119,8 @@ static void RefreshMonitorPickers() {
         if (auto host = picker.host.get()) FillMonitorPicker(host, picker.key);
 }
 
-COLD_UNOPTIMIZED static wux::FrameworkElement BuildControl(const SettingRow& row) {
+// hit: what flips a switch when clicked, the row it's in; without one, the switch alone.
+COLD_UNOPTIMIZED static wux::FrameworkElement BuildControl(const SettingRow& row, wuxc::Panel hit = nullptr) {
     using winrt::box_value;
     using winrt::hstring;
     std::wstring key = row.key;
@@ -35144,7 +35155,9 @@ COLD_UNOPTIMIZED static wux::FrameworkElement BuildControl(const SettingRow& row
         wuxc::Grid sw;
         sw.Width(40); sw.Height(20);
         sw.VerticalAlignment(wux::VerticalAlignment::Center);
-        sw.Background(Brush(0, 0, 0, 0));
+        if (!hit) hit = sw;
+        if (!hit.Background()) hit.Background(Brush(0, 0, 0, 0));   // without one, only its text takes clicks
+        hit.IsDoubleTapEnabled(false);   // two quick clicks are two
 
         wuxc::Border track;
         track.CornerRadius(wux::CornerRadius{ 10,10,10,10 });
@@ -35183,7 +35196,7 @@ COLD_UNOPTIMIZED static wux::FrameworkElement BuildControl(const SettingRow& row
         };
         applyVisual(on, false);
 
-        sw.Tapped([key, inverted, linked, state, applyVisual](auto const&, auto const& e) {
+        hit.Tapped([key, inverted, linked, state, applyVisual](auto const&, auto const& e) {
             e.Handled(true);  // not the expander header it may sit in
             *state = !*state;
             applyVisual(*state, true);
@@ -35194,17 +35207,17 @@ COLD_UNOPTIMIZED static wux::FrameworkElement BuildControl(const SettingRow& row
             if (IsWindowSetting(key) && s_hostWnd) PostMessageW(s_hostWnd, WM_XS_REFRESH, 0, 0);
         });
         // Off: a faint fill under the pointer, like Windows' own toggles.
-        sw.PointerEntered([track, state, sizeKnob](auto const&, auto const&) {
+        hit.PointerEntered([track, state, sizeKnob](auto const&, auto const&) {
             if (!*state) track.Background(s_light ? Brush(14, 0, 0, 0) : Brush(18, 255, 255, 255));
             sizeKnob(14.0 / 12.0, 14.0 / 12.0);
         });
-        sw.PointerExited([track, state, sizeKnob](auto const&, auto const&) {
+        hit.PointerExited([track, state, sizeKnob](auto const&, auto const&) {
             if (!*state) track.Background(Brush(0, 0, 0, 0));
             sizeKnob(1.0, 1.0);
         });
-        sw.PointerPressed([sizeKnob](auto const&, auto const&) { sizeKnob(17.0 / 12.0, 14.0 / 12.0); });
-        sw.PointerReleased([sizeKnob](auto const&, auto const&) { sizeKnob(14.0 / 12.0, 14.0 / 12.0); });
-        sw.PointerCaptureLost([sizeKnob](auto const&, auto const&) { sizeKnob(1.0, 1.0); });
+        hit.PointerPressed([sizeKnob](auto const&, auto const&) { sizeKnob(17.0 / 12.0, 14.0 / 12.0); });
+        hit.PointerReleased([sizeKnob](auto const&, auto const&) { sizeKnob(14.0 / 12.0, 14.0 / 12.0); });
+        hit.PointerCaptureLost([sizeKnob](auto const&, auto const&) { sizeKnob(1.0, 1.0); });
         return sw;
     }
     if (row.kind == RowKind::Slider) {
@@ -36129,13 +36142,17 @@ static wuxc::Border NewBadge() {
     return b;
 }
 
-static wuxc::Grid MakeRow(const SettingRow& row) {
+// A switch's row takes clicks from the card's left edge on, and to its right one with
+// toEdge (nothing after it in the card).
+static wuxc::Grid MakeRow(const SettingRow& row, bool toEdge = false) {
     using winrt::hstring;
     wuxc::Grid g;
     wuxc::ColumnDefinition c1; c1.Width(wux::GridLength{ 1, wux::GridUnitType::Star });
     wuxc::ColumnDefinition c2; c2.Width(wux::GridLength{ 1, wux::GridUnitType::Star });
     g.ColumnDefinitions().Append(c1); g.ColumnDefinitions().Append(c2);
-    g.MinHeight(44); g.Padding(wux::Thickness{ 4, 6, 4, 6 });
+    const double left0 = row.kind == RowKind::Bool ? 14 : 0, right0 = toEdge ? left0 : 0;   // the card's padding
+    g.MinHeight(44); g.Padding(wux::Thickness{ 4 + left0, 6, 4 + right0, 6 });
+    g.Margin(wux::Thickness{ -left0, 0, -right0, 0 });
 
     wuxc::StackPanel left; left.VerticalAlignment(wux::VerticalAlignment::Center);
     left.Margin(wux::Thickness{ 0, 0, 12, 0 });
@@ -36169,7 +36186,7 @@ static wuxc::Grid MakeRow(const SettingRow& row) {
     wuxc::Grid::SetColumn(left, 0);
     g.Children().Append(left);
 
-    wux::FrameworkElement ctrl = BuildControl(row);
+    wux::FrameworkElement ctrl = BuildControl(row, g);
     if (ctrl) {
         ctrl.VerticalAlignment(wux::VerticalAlignment::Center);
         bool fill = (row.kind == RowKind::Combo ||
@@ -36257,7 +36274,7 @@ static wuxc::Grid MakeReorderTile(const SettingRow& row, wuxc::Grid& handleOut) 
     wuxc::Grid::SetColumn(handle, 0);
     tile.Children().Append(handle);
 
-    if (wux::FrameworkElement ctrl = BuildControl(row)) {
+    if (wux::FrameworkElement ctrl = BuildControl(row, tile)) {
         ctrl.VerticalAlignment(wux::VerticalAlignment::Center);
         ctrl.HorizontalAlignment(wux::HorizontalAlignment::Right);
         wuxc::Grid::SetColumn(ctrl, 1);
@@ -38498,7 +38515,7 @@ static void AttachExpander(wuxc::StackPanel const& inner, wuxc::StackPanel const
         AnimateTo(slide, L"Y", 0.0, 220, -8.0);
     };
     chevron.Click([toggle](winrt::Windows::Foundation::IInspectable const&, wux::RoutedEventArgs const&) { toggle(); });
-    // The rest of the row works too, as in Windows' Settings; its switch keeps its own click.
+    // What's left around the row and the chevron; the row itself flips its switch.
     header.Tapped([toggle](winrt::Windows::Foundation::IInspectable const& sender, wux::Input::TappedRoutedEventArgs const& e) {
         for (auto d = e.OriginalSource().try_as<wux::DependencyObject>(); d && d != sender.as<wux::DependencyObject>();
              d = wuxm::VisualTreeHelper::GetParent(d))
@@ -39111,7 +39128,7 @@ static void BuildPage(const SettingCategory& cat, bool animate = false) {
 
     if (!cat.enabledRow.key.empty()) {
         wuxc::Border card = MakeCard();
-        card.Child(MakeRow(cat.enabledRow));
+        card.Child(MakeRow(cat.enabledRow, true));
         s_pagePanel.Children().Append(card);
     }
 
@@ -39370,8 +39387,7 @@ static void BuildPage(const SettingCategory& cat, bool animate = false) {
                 div.Background(s_light ? Brush(14, 0, 0, 0) : Brush(18, 255, 255, 255));
                 rowsPanel.Children().Append(div);
             }
-            auto rowGrid = MakeRow(row);
-            if (rowsPanel != inner) rowGrid.Margin(wux::Thickness{ 0, 0, 40, 0 });   // under the header's switch, past its chevron
+            auto rowGrid = MakeRow(row, ri > 0 || cardToggle.empty());   // the first of those has the chevron after it
             rowsPanel.Children().Append(rowGrid);
 
             // For colorPicker rows: append an inline expand panel below the row.

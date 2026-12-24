@@ -52,6 +52,7 @@ If you arranged the right-click menu yourself, tick Sleep timer and Find song un
 ### Settings window
 
 - **"New" badges.** What a release added has a badge, and so does its page in the sidebar, until you've seen that page once.
+- **Click anywhere on a switch's row** to flip it, not only the switch. In a card that folds, the arrow opens and closes it. The settings inside such a card use its whole width now.
 - "Acrylic strength" and "Material opacity" also show when only the lyrics use such a background.
 
 ### Fixed
@@ -63,6 +64,8 @@ If you arranged the right-click menu yourself, tick Sleep timer and Find song un
 - **The title over the buttons.** In a player with a fixed width, turning the visualizer on (or picking a preset that has one, like Neon) could leave the title no room, and a scrolling title then ran over the buttons. The visualizer shows fewer bars there now, and the title stays in its place.
 - **The last song's width.** With "Smooth track changes" on, the title and artist kept the width they had for the song before, so a longer title ran into the buttons and a shorter one left a gap.
 - A scrolling title gets the right width when the parts of the player are in another order or the cover is off.
+- **Lyrics a second early or late.** After a pause or a skip the lyrics could stay up to 2 seconds off until the next song, as small corrections from the media app were ignored. Every correction counts now, and a pause no longer moves them.
+- **The better version of the lyrics.** LRCLIB often has several copies of a song, and some are up to 2 seconds off all song long. Where it has word times, which are matched to the sound, the lines go by those now, also without karaoke. Otherwise the copy in the middle is used instead of the first.
 - **"No lyrics" for songs that have them.** After a failed or skipped lookup a song could stay without lyrics until Explorer restarted. It's looked up again now.
 - **No media after sign-in.** When Windows' media service wasn't up yet or restarted, the player stayed empty. The mod asks again.
 - **Turning the mod off or updating it** no longer waits for a slow web request.

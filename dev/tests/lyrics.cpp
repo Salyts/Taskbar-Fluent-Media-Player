@@ -56,6 +56,35 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
       auto v = LinesWithWords(L"lines:\n- text: a b\n  start_ms: 1000\n  end_ms: 1900\n  words:\n  - text: a\n    start_ms: 1000\n  - text: zzz\n    start_ms: 1500\n", lrc); Is(v.size(), (size_t)0, "a word that isn't there");
       v = LinesWithWords(L"lines:\n  - text: 'it''s b'\n    start_ms: 1000\n    end_ms: 2000\n    words:\n      - text: \"it's \"\n        start_ms: 1000\n      - text: b\n        start_ms: 1500\n  - text: next\n    start_ms: 9000\nother: 1\n", lrc); Is(v.size(), (size_t)3, "indented, with a gap"); if (v.size() == 3) { Is(v[0].words.size(), (size_t)2, "two words"); Is(v[0].words[1].at, (size_t)5, "where b is"); Is(v[1].text.empty(), true, "gap"); Is(v[1].ms, 2000, "gap at"); Is(v[2].text, std::wstring(L"next"), "next"); }
       LinesWithWords(L"\x01{[lines:\n- - -\n  words:\n", lrc); LinesWithWords(L"lines:\n- text: '\n  start_ms: 5\n", lrc); }
+    {   // The song's clock, with what Spotify reported around a short pause (2026-12-24): never off
+        using namespace std::chrono; const auto t0 = steady_clock::time_point(hours(1)); constexpr double S = 1e7; const int64_t DUR = (int64_t)(187.6 * S);
+        auto at = [&](double t) { return t0 + duration_cast<steady_clock::duration>(duration<double>(t)); };
+        auto fresh = [&] { g_media.positionTicks = g_media.durationTicks = g_media.timelineLastUpdatedTicks = g_media.timelineRawPositionTicks = 0; g_media.isPlaying = false; g_mediaPositionTimestamp = {}; };
+        // seen at t: the app said `raw` at `said`
+        auto report = [&](double t, double raw, double said, bool playing, int64_t dur) { TimelineReport r{ 0, dur, (int64_t)((raw + (playing ? t - said : 0)) * S), (int64_t)std::llround(raw * S), (int64_t)((1000 + said) * S) }; TakeTimeline(r, playing, at(t)); };
+        auto clock = [&](double t) { return SongPositionAfter(g_media.positionTicks, g_media.durationTicks, g_media.isPlaying, duration<double>(at(t) - g_mediaPositionTimestamp).count()) / S; };
+        auto Near = [&](double is, double want, const char* what) { checks++; if (std::fabs(is - want) > 0.08) { bad++; fprintf(g_out, "FAIL %s: %.3f, not %.3f\n", what, is, want); } };
+        std::lock_guard<std::mutex> lk(g_mediaMtx);
+        fresh(); report(0.02, 40.780, -2.74, true, DUR); Near(clock(1.0), 44.52, "playing");
+        SetPlaying(false, at(1.10)); report(1.10, 40.780, -2.74, false, DUR); Near(clock(1.5), 44.62, "paused, nothing new: it stops where it is");
+        report(1.14, 44.160, 1.10, false, DUR); Near(clock(1.9), 44.16, "where it stopped, says the app");
+        SetPlaying(true, at(2.05)); report(2.05, 44.160, 1.76, true, DUR); Near(clock(2.1), 44.21, "on again: the pause isn't added");
+        report(2.10, 44.429, 2.05, true, DUR); report(6.33, 48.641, 6.27, true, DUR); Near(clock(10), 52.37, "to the word");
+        SetPlaying(false, at(10)); SetPlaying(true, at(70)); report(70, 48.641, 6.27, true, DUR); Near(clock(71), 53.37, "a minute's pause, the old report still there");
+        for (const double off : { -0.9, 0.9, -1.5, 1.5 }) { fresh(); report(0, 10 + off, 0, true, DUR); report(4.5, 14.5, 4.5, true, DUR); Near(clock(5), 15, "a second off is put right by the next report"); }
+        fresh(); report(0, 30, 0, true, DUR); report(5, 100, 5, true, DUR); Near(clock(6), 101, "a jump forward"); report(8, 20, 8, true, DUR); Near(clock(9), 21, "and back");
+        fresh(); report(0, 10, 0, true, DUR); for (int i = 1; i < 40; i++) report(i * 1.13, std::floor(10.4 + i * 1.13), i * 1.13, true, DUR); Near(clock(45), 55.4, "an app that counts whole seconds"); { const double a = clock(45); report(45, 55, 45, true, DUR); Near(clock(45), a, "doesn't make it jump"); }
+        fresh(); report(0, 0, 0, true, DUR); report(30, 0, 30, true, DUR); Near(clock(31), 31, "YouTube's 0:00 again"); report(187.5, 0, 187.5, true, DUR); Near(clock(189), 1.5, "on repeat");
+        fresh(); report(0, 180, 0, true, DUR); report(8, 0.2, 8, true, (int64_t)(240 * S)); Near(clock(9), 1.2, "the next song"); report(20, 0, 20, true, 0); Near(g_media.durationTicks / S, 0, "a live stream has no length"); fresh(); g_media.isPlaying = true;
+    }
+    {   // Which of LRCLIB's copies: with word times those count, else the middle one
+        auto Copy = [](double len, const char* lrc, const char* timed = "") { LrclibHit h; h.duration = len; h.synced = lrc; h.timed = timed; return h; };
+        const char* words = "lines:\n- text: a b\n  start_ms: 3000\n  end_ms: 3900\n  words:\n  - text: a\n    start_ms: 3000\n  - text: b\n    start_ms: 3500\n";
+        auto one = OnePerLength({ Copy(200, "[00:04.80] a b"), Copy(200, "[00:03.00] a b"), Copy(200, "[00:03.10] a b"), Copy(203, "[00:04.00] a b") }); Is(one.size(), (size_t)2, "one a length"); Is(one[0].synced, std::string("[00:03.10] a b"), "the middle one");
+        Is(OnePerLength({ Copy(200, "[00:03.00] a b"), Copy(200, "[00:04.80] a b", words) })[0].HasWords(), true, "the one with words");
+        for (const bool karaoke : { false, true }) { g_settings.lyricsKaraoke = karaoke; auto st = PickLyrics({ Copy(200, "[00:04.80] a b", words) }, 200); Is(st.lines.size() == 1 && st.lines[0].ms == 3000, true, "matched to the sound"); }
+        Is(PickLyrics({ Copy(203, "[00:04.00] far", words), Copy(202, "[00:03.00] near") }, 202).lines[0].text == L"near", true, "the right length comes first");
+    }
     { SleepSong s{ L"a", 60000 }; DWORD n = 0; Is(s.Over(L"a", 30000, true, n), false, "playing"); Is(n, (DWORD)1000, "a look a second"); Is(s.Over(L"b", 200000, true, n), false, "skipped"); Is(s.Over(L"b", 900, true, n), false, "near"); Is(n, (DWORD)750, "sooner"); Is(s.Over(L"b", 200, true, n), true, "its end"); SleepSong t{ L"a", 4000 }; Is(t.Over(L"b", 200000, true, n), true, "the next one began"); SleepSong u{ L"a", -1 }; Is(u.Over(L"b", -1, true, n), true, "no length"); SleepSong p{ L"a", 200 }; Is(p.Over(L"a", 200, false, n), false, "paused at the end"); }
     { SetSleepTimer(15); Is(CheckSleepTimer() <= 60000, true, "timer runs"); g_sleepAt = GetTickCount64() - 1; Is(CheckSleepTimer(), (DWORD)INFINITE, "it's time"); Is(g_sleepMinutes.load(), 0, "off after"); }
     for (auto [t, what] : { std::pair{ 1704974220ll, "new" }, { 1706205240ll, "full" }, { 1741935300ll, "full" }, { 1705549980ll, "first quarter" } }) fprintf(g_out, "moon %s: %s\n", what, ToUtf8(MoonText(t)).c_str());
