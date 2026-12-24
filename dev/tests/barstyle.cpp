@@ -93,6 +93,41 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         b.list.Children().Append(b.App(9, 9, 9)); Pump(100); Check("a new app's too", b.list.Children().GetAt(4).as<Button>().Content().as<Border>().ActualWidth() == 32); b.list.Children().RemoveAtEnd();
         set(L"barIconSize", L"24"); rev(); ApplyBarStyle(wnd, b.root); Pump(100); Check("and their own size again", icon0.Width() == 24, icon0.Width());
 
+        // The lines under open apps
+        {
+            auto app = [&] { Button x; x.Width(44); x.Height(44); Grid panel; winrt::Windows::UI::Xaml::Shapes::Rectangle line; line.Name(L"RunningIndicator"); line.Width(6); line.Height(3); line.Fill(Bar::Paint(255, 200, 200, 200)); panel.Children().Append(line); x.Content(panel); return std::pair{ x, line }; };
+            auto [first, line] = app(); b.list.Children().Append(first); Pump(100); Check("a line under an app is left alone", line.Opacity() == 1, line.Opacity());
+            set(L"barHideIndicators", L"1"); rev(); ApplyBarStyle(wnd, b.root); Pump(100); Check("hidden", line.Opacity() == 0 && line.ActualWidth() == 6, line.Opacity());
+            auto [second, late] = app(); b.list.Children().Append(second); Pump(100); Check("an app opened later too", late.Opacity() == 0, late.Opacity());
+            set(L"barHideIndicators", L"0"); rev(); ApplyBarStyle(wnd, b.root); Pump(100); Check("shown again", line.Opacity() == 1 && late.Opacity() == 1 && line.ReadLocalValue(UIElement::OpacityProperty()) == DependencyProperty::UnsetValue(), line.Opacity());
+            set(L"barHideIndicators", L"1"); rev(); ApplyBarStyle(wnd, b.root); Pump(50); set(L"barStyle", L"0"); rev(); ApplyBarStyle(wnd, b.root); Pump(50); Check("style off: shown", line.Opacity() == 1, line.Opacity());
+            set(L"barHideIndicators", L"0"); set(L"barStyle", L"1"); b.list.Children().RemoveAtEnd(); b.list.Children().RemoveAtEnd(); rev(); ApplyBarStyle(wnd, b.root); Pump(100);
+        }
+
+        // Windows loads the apps' icons at that size too, or they'd be a stretched 24 px picture
+        {
+            static int s_loads, s_marker; static void* s_band[4] = { nullptr, nullptr, &s_marker, nullptr }; static bool s_rebuild;
+            WNDCLASSW wc{}; wc.lpfnWndProc = DefWindowProcW; wc.hInstance = GetModuleHandleW(nullptr); wc.lpszClassName = L"TestTaskBand"; wc.cbWndExtra = sizeof(void*); RegisterClassW(&wc);
+            HWND band = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
+            SetWindowLongPtrW(band, 0, (LONG_PTR)s_band); SetPropW(wnd, L"TaskbandHWND", band);
+            CTaskBand_ITaskListWndSite_vftable = &s_marker;
+            TaskbarHost_IconSizeInViewPixels_Original = [](const void*, SIZE* size) -> SIZE* { *size = { 24, 24 }; return size; };
+            IconContainer_IsStorageRecreationRequired_Original = [](void*, const void*, int) { return false; };
+            CTaskBand_UpdateAllIcons = [](void* p) { if (p == s_band) s_loads++; s_rebuild = IconContainer_IsStorageRecreationRequired_Hook(nullptr, nullptr, 0); };
+            auto asked = [] { SIZE s{}; return TaskbarHost_IconSizeInViewPixels_Hook(nullptr, &s) == &s && s.cx == s.cy ? (int)s.cx : -1; };
+            auto pass = [&](const wchar_t* key, const wchar_t* value) { s_loads = 0; set(key, value); rev(); ApplyBarStyle(wnd, b.root); ApplyBarStyle(wnd, b.root); };
+            pass(L"barGap", L"4"); Check("Windows' size: nothing loads again", s_loads == 0 && asked() == 24, s_loads);
+            pass(L"barIconSize", L"32"); Check("bigger icons load once, at that size", s_loads == 1 && asked() == 32 && s_rebuild, asked());
+            Check("only then does Windows make new room", !IconContainer_IsStorageRecreationRequired_Hook(nullptr, nullptr, 0));
+            pass(L"barGap", L"6"); Check("another setting loads nothing", s_loads == 0 && asked() == 32, s_loads);
+            pass(L"barIconSize", L"16"); Check("smaller ones too", s_loads == 1 && asked() == 16, asked());
+            pass(L"barStyle", L"0"); Check("off: Windows' own again", s_loads == 1 && asked() == 24, asked());
+            s_band[2] = nullptr; set(L"barStyle", L"1"); pass(L"barIconSize", L"32"); Check("an object that isn't the task band is left alone", s_loads == 0 && asked() == 24, asked());
+            CTaskBand_UpdateAllIcons = nullptr; s_band[2] = &s_marker; pass(L"barIconSize", L"28"); Check("a Windows without that function too", asked() == 24, asked());
+            RemovePropW(wnd, L"TaskbandHWND"); DestroyWindow(band); CTaskBand_ITaskListWndSite_vftable = nullptr; TaskbarHost_IconSizeInViewPixels_Original = nullptr;
+            set(L"barGap", L"4"); set(L"barIconSize", L"24"); rev(); ApplyBarStyle(wnd, b.root); Pump(100); on = state(wnd);
+        }
+
         // Newer Windows has the tray in the icon list: a list that minds its margin, one that doesn't, and one that can't be helped
         for (int kind = 0; kind < 3; kind++) {
             Bar n(false, 1000); n.root.Children().Clear(); n.root.Children().Append(n.control); page.Children().Append(n.root);

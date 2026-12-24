@@ -3055,6 +3055,10 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
     - "square": "Square"
     - "rounded": "Rounded"
     - "round": "Round"
+  - barHideIndicators: false
+    #! $showIf: {barStyle: true}
+    $name: Hide the lines under open apps
+    $description: The small lines Windows draws under the icons of running apps.
   $name: Taskbar style
   #! $hideIf: {settingsView: window}
 
@@ -4402,6 +4406,7 @@ struct ModSettings {
     std::wstring barLineColor         = L"0 0 0$255 255 255";
     int          barLineOpacity       = 20;
     BarButtons   barButtons           = BarButtons::Windows;
+    bool         barHideIndicators    = false;
 
     bool         enableTreeDump       = false;
     bool         showDebugBorders     = false;
@@ -5066,6 +5071,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SInt(L"TaskbarStyleSettings.barLineOpacity", 0, 100, &ModSettings::barLineOpacity),
     SInt(L"TaskbarStyleSettings.barIconSize", 16, 32, &ModSettings::barIconSize),
     SStr(L"TaskbarStyleSettings.barButtons", L"windows"),
+    SBool(L"TaskbarStyleSettings.barHideIndicators", &ModSettings::barHideIndicators),
     SBool(L"DebugSettings.enableTreeDump", &ModSettings::enableTreeDump),
     SBool(L"DebugSettings.showDebugBorders", &ModSettings::showDebugBorders),
     SBool(L"DebugSettings.showMiniPlayerBorder", &ModSettings::showMiniPlayerBorder),
@@ -5834,6 +5840,13 @@ using CTaskBand_GetTaskbarHost_t  = void*(WINAPI*)(void*, void*);
 using CSecondaryTaskBand_GetTaskbarHost_t = void*(WINAPI*)(void*, void*);
 using TaskbarHost_FrameHeight_t   = int  (WINAPI*)(void*);
 using Std_Ref_Decref_t            = void (WINAPI*)(void*);
+#if defined(__aarch64__)   // small structs come back in a register there, in memory on x64
+using TaskbarHost_IconSizeInViewPixels_t = SIZE (WINAPI*)(const void*);
+#else
+using TaskbarHost_IconSizeInViewPixels_t = SIZE*(WINAPI*)(const void*, SIZE*);
+#endif
+using IconContainer_IsStorageRecreationRequired_t = bool(WINAPI*)(void*, const void*, int);
+using CTaskBand_UpdateAllIcons_t = void(WINAPI*)(void*);
 
 static CTaskBand_GetTaskbarHost_t  CTaskBand_GetTaskbarHost_Original  = nullptr;
 static CSecondaryTaskBand_GetTaskbarHost_t CSecondaryTaskBand_GetTaskbarHost_Original = nullptr;
@@ -5841,6 +5854,11 @@ static TaskbarHost_FrameHeight_t   TaskbarHost_FrameHeight_Original   = nullptr;
 static Std_Ref_Decref_t            Std_Ref_Decref_Original            = nullptr;
 static void* CTaskBand_ITaskListWndSite_vftable = nullptr;
 static void* CSecondaryTaskBand_ITaskListWndSite_vftable = nullptr;
+static TaskbarHost_IconSizeInViewPixels_t TaskbarHost_IconSizeInViewPixels_Original = nullptr;
+static IconContainer_IsStorageRecreationRequired_t IconContainer_IsStorageRecreationRequired_Original = nullptr;
+static CTaskBand_UpdateAllIcons_t CTaskBand_UpdateAllIcons = nullptr;
+static std::atomic<int>  g_barIconLoad{0};         // the size Windows loads the apps' icons at, 0 its own: see LoadBarIconsAt
+static std::atomic<bool> g_barIconsLoading{false};
 
 // Whether memory is readable, for scanning CSecondaryTaskBand's vtable safely.
 static bool IsReadableMemoryRange(const void* address, size_t size) {
@@ -22050,6 +22068,15 @@ static void SayTaskbarMoved() {
     ShowNoticeOnce(L"NoticeTaskbar", Loc(L"The mod can't reach the taskbar on this version of Windows, so the player won't show. It needs an update. Your settings are kept."));
 }
 
+// The part of a task band object that starts with `vftable`; null when it has none.
+static void* FindVftable(void* object, void* vftable) {
+    for (int i = 0; object && vftable && i <= 20; i++, object = (void**)object + 1) {
+        if (!IsReadableMemoryRange(object, sizeof(void*))) break;
+        if (*(void**)object == vftable) return object;
+    }
+    return nullptr;
+}
+
 static XamlRoot GetTaskbarXamlRoot(HWND hTaskbarWnd) {
     // The primary and secondary taskbars use different classes (CTaskBand vs
     // CSecondaryTaskBand) with different vtables; using the primary's vtable
@@ -22078,14 +22105,8 @@ static XamlRoot GetTaskbarXamlRoot(HWND hTaskbarWnd) {
         return nullptr;
     }
 
-    void* taskBandForTaskListWndSite = taskBand;
-    for (int i = 0;; i++) {
-        if (!IsReadableMemoryRange(taskBandForTaskListWndSite, sizeof(void*)))
-            return nullptr;
-        if (*(void**)taskBandForTaskListWndSite == expectedVftable) break;
-        if (i == 20) return nullptr;
-        taskBandForTaskListWndSite = (void**)taskBandForTaskListWndSite + 1;
-    }
+    void* taskBandForTaskListWndSite = FindVftable(taskBand, expectedVftable);
+    if (!taskBandForTaskListWndSite) return nullptr;
 
     void* taskbarHostSharedPtr[2]{};
     getTaskbarHost(taskBandForTaskListWndSite, taskbarHostSharedPtr);
@@ -27233,6 +27254,7 @@ struct BarStyleOn {
     std::vector<std::pair<winrt::weak_ref<Control>, winrt::Windows::Foundation::IInspectable>> buttons;   // and their own corners
     struct Icon { winrt::weak_ref<FrameworkElement> el; winrt::Windows::Foundation::IInspectable width, height; };
     std::vector<Icon> icons;        // and their own size
+    std::vector<std::pair<winrt::weak_ref<UIElement>, winrt::Windows::Foundation::IInspectable>> lines;   // under open apps, and their own opacity
     struct Moved { FrameworkElement el; winrt::Windows::Foundation::IInspectable was; Thickness own; bool used = false; };
     std::vector<Moved> moved;       // the icons and the tray, with their own margin
     double trayPull = 0;            // how far the tray is pulled in, or let out when under 0: see InsetBarContent
@@ -27268,6 +27290,12 @@ static void GiveBackBarIcons(BarStyleOn& on) {
             GiveBack(el, FrameworkElement::HeightProperty(), i.height);
         }
     on.icons.clear();
+}
+
+static void GiveBackBarLines(BarStyleOn& on) {
+    for (auto& [weak, was] : on.lines)
+        if (auto el = weak.get()) GiveBack(el, UIElement::OpacityProperty(), was);
+    on.lines.clear();
 }
 
 static void GiveBackBarContent(BarStyleOn& on) {
@@ -27349,6 +27377,7 @@ static void TakeBarStyleOff(BarStyleOn& on) {
     on.seeThrough.clear();
     GiveBackBarButtons(on);
     GiveBackBarIcons(on);
+    GiveBackBarLines(on);
     GiveBackBarContent(on);
     on.pills.clear();
 }
@@ -27533,19 +27562,51 @@ static void RoundBarButtons(BarStyleOn& on) {
     }
 }
 
-// The picture on a taskbar button: an app's, Start's or Task View's.
-static FrameworkElement BarButtonIcon(DependencyObject const& button, int depth = 4) {
+// A named part of a taskbar button: "Icon" is the picture (an app's, Start's or Task
+// View's), "RunningIndicator" the line under an open app.
+static FrameworkElement BarButtonPart(DependencyObject const& button, const wchar_t* name, int depth = 4) {
     for (int i = 0, n = depth > 0 ? VisualTreeHelper::GetChildrenCount(button) : 0; i < n; i++) {
         auto child = VisualTreeHelper::GetChild(button, i).try_as<FrameworkElement>();
         if (!child) continue;
-        if (child.Name() == L"Icon") return child;
-        if (auto found = BarButtonIcon(child, depth - 1)) return found;
+        if (child.Name() == name) return child;
+        if (auto found = BarButtonPart(child, name, depth - 1)) return found;
     }
     return nullptr;
 }
 
-// shortcut: Windows draws the icon for its own size and XAML scales it, so 32 is a
-// little softer than an icon drawn at 32; sharper needs hooks into Explorer's icon loader.
+#if defined(__aarch64__)
+static SIZE WINAPI TaskbarHost_IconSizeInViewPixels_Hook(const void* pThis) {
+    if (const int size = g_barIconLoad) return { size, size };
+    return TaskbarHost_IconSizeInViewPixels_Original(pThis);
+}
+#else
+static SIZE* WINAPI TaskbarHost_IconSizeInViewPixels_Hook(const void* pThis, SIZE* result) {
+    if (const int size = g_barIconLoad) { *result = { size, size }; return result; }
+    return TaskbarHost_IconSizeInViewPixels_Original(pThis, result);
+}
+#endif
+// Windows keeps the icons in a store made for one size, and may only think of a new
+// one when the monitor's scaling changes.
+static bool WINAPI IconContainer_IsStorageRecreationRequired_Hook(void* pThis, const void* dpis, int flags) {
+    return g_barIconsLoading || IconContainer_IsStorageRecreationRequired_Original(pThis, dpis, flags);
+}
+
+// Windows loads each app's icon as a picture of 24 px (more with scaling), and one
+// stretched to 32 is blurry. So it's told the size to load, 0 for its own, and then
+// to load them all again. The main taskbar's task band does that for every taskbar.
+static void LoadBarIconsAt(HWND wnd, int size) {
+    if (g_barIconLoad == size || !TaskbarHost_IconSizeInViewPixels_Original || !CTaskBand_UpdateAllIcons) return;
+    HWND bandWnd = (HWND)GetPropW(wnd, L"TaskbandHWND");   // only the main taskbar has it
+    void* band = bandWnd ? (void*)GetWindowLongPtrW(bandWnd, 0) : nullptr;
+    if (!FindVftable(band, CTaskBand_ITaskListWndSite_vftable)) return;
+    Wh_Log(L"Taskbar style: loading the app icons at %d (0: Windows' size)", size);
+    g_barIconLoad = size;
+    g_barIconsLoading = true;
+    CTaskBand_UpdateAllIcons(band);
+    g_barIconsLoading = false;
+}
+
+// How big the icons are shown. Where LoadBarIconsAt can't work, XAML stretches Windows' picture.
 static void SizeBarIcons(BarStyleOn& on) {
     const double size = g_settings.barIconSize;
     if (size == WINDOWS_ICON_SIZE) { if (!on.icons.empty()) GiveBackBarIcons(on); return; }
@@ -27556,13 +27617,28 @@ static void SizeBarIcons(BarStyleOn& on) {
         if (!button) continue;
         const auto cls = winrt::get_class_name(button);
         if (std::wstring_view{ cls }.find(L"Button") == std::wstring_view::npos || HasClassOf(cls, WinPart::Widgets)) continue;   // the weather keeps its size
-        auto icon = BarButtonIcon(button);
+        auto icon = BarButtonPart(button, L"Icon");
         if (!icon || (icon.Width() == size && icon.Height() == size)) continue;
         if (std::none_of(on.icons.begin(), on.icons.end(), [&](auto const& o) { return o.el.get() == icon; }))
             on.icons.push_back({ winrt::make_weak(icon), icon.ReadLocalValue(FrameworkElement::WidthProperty()),
                                  icon.ReadLocalValue(FrameworkElement::HeightProperty()) });
         icon.Width(size);
         icon.Height(size);
+    }
+}
+
+// See-through rather than collapsed: Windows changes the line's color and width as
+// apps come to the front, and nothing in the button moves.
+static void HideBarLines(BarStyleOn& on) {
+    if (!g_settings.barHideIndicators) { if (!on.lines.empty()) GiveBackBarLines(on); return; }
+    if (!on.buttonList) return;
+    std::erase_if(on.lines, [](auto const& l) { return !l.first.get(); });
+    for (int i = 0, n = VisualTreeHelper::GetChildrenCount(on.buttonList); i < n; i++) {
+        auto line = BarButtonPart(VisualTreeHelper::GetChild(on.buttonList, i), L"RunningIndicator");
+        if (!line || line.Opacity() == 0) continue;
+        if (std::none_of(on.lines.begin(), on.lines.end(), [&](auto const& l) { return l.first.get() == line; }))
+            on.lines.push_back({ winrt::make_weak(line.as<UIElement>()), line.ReadLocalValue(UIElement::OpacityProperty()) });
+        line.Opacity(0);
     }
 }
 
@@ -27595,6 +27671,7 @@ static void FitBarStyle(BarStyleOn& on, bool glide) {
     on.shown = spots.size();
     RoundBarButtons(on);
     SizeBarIcons(on);
+    HideBarLines(on);
 }
 
 // The player and the parts go where the bar's ends are now, at once.
@@ -27639,6 +27716,7 @@ static void ApplyBarStyle(HWND wnd, FrameworkElement const& root) {
         auto rootGrid = root ? FindTaskbarRootGrid(root) : nullptr;
         auto host = TaskbarBackdropShape(rootGrid).try_as<Panel>();
         const bool wanted = BarStyleActive() && host;
+        LoadBarIconsAt(wnd, wanted && g_settings.barIconSize != WINDOWS_ICON_SIZE ? g_settings.barIconSize : 0);
         if (on && (!wanted || on->host != host)) {   // off, or Windows rebuilt its taskbar
             TakeBarStyleOff(*on);
             on = nullptr;
@@ -28876,6 +28954,13 @@ static bool HookTaskbarDllSymbols() {
          &CSecondaryTaskBand_GetTaskbarHost_Original, nullptr, true},
         {{LR"(public: int __cdecl TaskbarHost::FrameHeight(void)const )"},
          &TaskbarHost_FrameHeight_Original, nullptr, true},   // not in Windows 11 21H2 (GitHub #148): see TaskbarElementOffset
+        // Only for sharp icons at another size: see LoadBarIconsAt
+        {{LR"(public: struct tagSIZE __cdecl TaskbarHost::IconSizeInViewPixels(void)const )"},
+         &TaskbarHost_IconSizeInViewPixels_Original, TaskbarHost_IconSizeInViewPixels_Hook, true},
+        {{LR"(public: virtual bool __cdecl IconContainer::IsStorageRecreationRequired(class CCoSimpleArray<unsigned int,4294967294,class CSimpleArrayStandardCompareHelper<unsigned int> > const &,enum IconContainerFlags))"},
+         &IconContainer_IsStorageRecreationRequired_Original, IconContainer_IsStorageRecreationRequired_Hook, true},
+        {{LR"(protected: void __cdecl CTaskBand::_UpdateAllIcons(void))"},
+         &CTaskBand_UpdateAllIcons, nullptr, true},
         {{LR"(public: void __cdecl std::_Ref_count_base::_Decref(void))"},
          &Std_Ref_Decref_Original},
         {{LR"(public: virtual void __cdecl TrayUI::StartTaskbar(void))"},
@@ -30285,6 +30370,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             WithDesc(RowSlider(L"Icon size", L"TaskbarStyleSettings.barIconSize", L"24", 16, 32), L"24 is Windows' own size."),
             RowCombo(L"App button corners", L"TaskbarStyleSettings.barButtons", L"windows",
                      { { L"windows", L"As in Windows" }, { L"square", L"Square" }, { L"rounded", L"Rounded" }, { L"round", L"Round" } }),
+            WithDesc(RowBool(L"Hide the lines under open apps", L"TaskbarStyleSettings.barHideIndicators"),
+                     L"The small lines Windows draws under the icons of running apps."),
         };
         SettingCard size;
         size.title = L"Size & spacing";
@@ -32635,6 +32722,8 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Icon size", L"Розмір значків", L"Размер значков", L"Symbolgröße", L"आइकन का आकार", L"图标大小", L"圖示大小", L"Tamaño de los iconos", L"Taille des icônes", L"Tamanho dos ícones", L"Dimensione delle icone", L"Rozmiar ikon", L"Simge boyutu", L"アイコンのサイズ", L"아이콘 크기" },
     { L"App buttons", L"Кнопки програм", L"Кнопки приложений", L"App-Schaltflächen", L"ऐप बटन", L"应用按钮", L"應用程式按鈕", L"Botones de aplicaciones", L"Boutons d'application", L"Botões de apps", L"Pulsanti delle app", L"Przyciski aplikacji", L"Uygulama düğmeleri", L"アプリのボタン", L"앱 버튼" },
     { L"24 is Windows' own size.", L"24 — розмір самої Windows.", L"24 — размер самой Windows.", L"24 ist die Größe von Windows.", L"24 Windows का अपना आकार है।", L"24 是 Windows 自带的大小。", L"24 是 Windows 原本的大小。", L"24 es el tamaño de Windows.", L"24 est la taille de Windows.", L"24 é o tamanho do Windows.", L"24 è la dimensione di Windows.", L"24 to rozmiar systemu Windows.", L"24, Windows'un kendi boyutudur.", L"24 は Windows 標準のサイズです。", L"24는 Windows 기본 크기입니다." },
+    { L"Hide the lines under open apps", L"Ховати риски під відкритими застосунками", L"Скрывать полоски под открытыми приложениями", L"Striche unter offenen Apps ausblenden", L"खुले ऐप्स के नीचे की रेखाएँ छिपाएँ", L"隐藏已打开应用下方的短线", L"隱藏已開啟應用程式下方的短線", L"Ocultar las líneas bajo las apps abiertas", L"Masquer les traits sous les applis ouvertes", L"Ocultar as linhas sob os apps abertos", L"Nascondi le linee sotto le app aperte", L"Ukryj kreski pod otwartymi aplikacjami", L"Açık uygulamaların altındaki çizgileri gizle", L"開いているアプリの下の線を隠す", L"열린 앱 아래의 선 숨기기" },
+    { L"The small lines Windows draws under the icons of running apps.", L"Маленькі риски, які Windows малює під значками запущених застосунків.", L"Маленькие полоски, которые Windows рисует под значками запущенных приложений.", L"Die kleinen Striche, die Windows unter den Symbolen laufender Apps zeigt.", L"चल रहे ऐप्स के आइकन के नीचे Windows की छोटी रेखाएँ।", L"Windows 在正在运行的应用图标下方绘制的短线。", L"Windows 在執行中應用程式圖示下方繪製的短線。", L"Las pequeñas líneas que Windows dibuja bajo los iconos de las apps en ejecución.", L"Les petits traits que Windows affiche sous les icônes des applis en cours.", L"As pequenas linhas que o Windows desenha sob os ícones dos apps em execução.", L"Le piccole linee che Windows disegna sotto le icone delle app in esecuzione.", L"Małe kreski, które Windows rysuje pod ikonami uruchomionych aplikacji.", L"Windows'un çalışan uygulama simgelerinin altına çizdiği küçük çizgiler.", L"実行中のアプリのアイコンの下に Windows が表示する小さな線です。", L"실행 중인 앱 아이콘 아래에 Windows가 그리는 작은 선입니다." },
     { L"Corner radius", L"Радіус заокруглення", L"Радиус скругления", L"Eckenradius", L"कोना त्रिज्या", L"圆角半径", L"圓角半徑", L"Radio de esquina", L"Rayon d'angle", L"Raio do canto", L"Raggio degli angoli", L"Promień narożników", L"Köşe yarıçapı", L"角の半径", L"모서리 반경" },
     { L"Position", L"Розташування", L"Расположение", L"Position", L"स्थिति", L"位置", L"位置", L"Posición", L"Position", L"Posição", L"Posizione", L"Położenie", L"Konum", L"位置", L"위치" },
     { L"Position style", L"Тип розташування", L"Тип расположения", L"Positionsart", L"स्थिति शैली", L"位置方式", L"位置方式", L"Estilo de posición", L"Style de position", L"Estilo da posição", L"Stile della posizione", L"Styl położenia", L"Konum stili", L"位置のスタイル", L"위치 스타일" },
@@ -33413,6 +33502,7 @@ static const RowRule ROW_RULES[] = {
     { L"TaskbarStyleSettings.barLineOpacity", 6515, false, L"TaskbarStyleSettings.barLine", L"true" },
     { L"TaskbarStyleSettings.barIconSize", 6519, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"TaskbarStyleSettings.barButtons", 6516, false, L"TaskbarStyleSettings.barStyle", L"true" },
+    { L"TaskbarStyleSettings.barHideIndicators", 6520, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"NotificationSettings.successSound", 6431, false, L"NotificationSettings.showSuccessNotification", L"true" },
     { L"NotificationSettings.successSoundFile", 6432, false, L"NotificationSettings.showSuccessNotification", L"true" },
     { L"NotificationSettings.successSoundFile", 6432, false, L"NotificationSettings.successSound", L"custom" },
@@ -35914,6 +36004,7 @@ static const wchar_t* const NEW_SETTINGS[] = {
     L"TaskbarStyleSettings.barPadLeft",
     L"TaskbarStyleSettings.barPadRight",
     L"TaskbarStyleSettings.barIconSize",
+    L"TaskbarStyleSettings.barHideIndicators",
     L"MainSettings.ProgressBarSettings.progressBarPosition",
     L"PlayerMenuSettings.miniPlayerSeekBarWave",
     L"AnimationSettings.coverFlip",
