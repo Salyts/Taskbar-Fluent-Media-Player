@@ -3298,7 +3298,7 @@ static TextScrollState g_titleScroll;
 static TextScrollState g_artistScroll;
 
 // Things that stop the animations while nobody can see them.
-static std::atomic<bool> g_displayOff{false};           // the screen is off
+static std::atomic<bool> g_displayOff{false};           // the screen is off, or another Windows user has it
 static std::atomic<bool> g_vizPowerPaused{false};       // "On battery" pauses the visualizer
 static std::atomic<bool> g_animationsSuspended{false};  // the text is hidden or the screen is off
 static std::atomic<bool> g_refetchMediaProps{false};    // a setting changed what the cover shows
@@ -3432,6 +3432,7 @@ namespace SettingsUI {
 namespace Taskbar {
     static HWND FindTaskbarWndForMonitor(HMONITOR targetMonitor);
     static FrameworkElement BuildLyricsContainer();
+    static bool IsOnLocalDrive(const std::wstring& path);
 }
 namespace Runtime {
     static void RecoverMissingPlayer(HWND hWnd);
@@ -4901,7 +4902,9 @@ struct ReadoutConfig {
     int statsMs = 2000, lowBattery = 20, timerMinutes = 25, fileSeconds = 30;
     std::wstring file;
     bool hideFullscreen = false;
+    std::wstring weatherLocation;   // for the update loop
 };
+static std::atomic<bool> g_clockShowsSeconds{false};   // its formats, for the update loop
 static std::mutex g_readoutConfigMtx;
 [[clang::no_destroy]] static ReadoutConfig g_readoutConfig;
 static HANDLE g_readoutsWake = nullptr;   // set: read again now
@@ -5265,7 +5268,9 @@ COLD_UNOPTIMIZED static void LoadSettings() {
         c.file           = g_settings.utilityWidgetFile;
         c.fileSeconds    = g_settings.utilityWidgetFileSeconds;
         c.hideFullscreen = g_settings.hideFullscreen;
+        c.weatherLocation = g_settings.weatherLocation;
     }
+    g_clockShowsSeconds = (g_settings.clockWidgetTimeFormat + g_settings.clockWidgetDateFormat).find(L's') != std::wstring::npos;
     if (g_readoutsWake) SetEvent(g_readoutsWake);
     g_settings.vizBandSensitivity[0] = Int(L"MainSettings.VisualizerFunctionsSettings.vizBand1Sensitivity", 0, 300, 100);
     g_settings.vizBandSensitivity[1] = Int(L"MainSettings.VisualizerFunctionsSettings.vizBand2Sensitivity", 0, 300, 100);
@@ -6021,8 +6026,6 @@ static bool g_attachedHasPlayed = false;     // the player's session has played 
 static std::atomic<bool> g_forceSessionRefresh{false};
 static std::atomic<int> g_sessionCount{0};
 
-static winrt::event_token g_evSessionsChanged{};
-static winrt::event_token g_evCurrentChanged{};
 static winrt::event_token g_evMediaProps{};
 static winrt::event_token g_evPlayback{};
 
@@ -7188,10 +7191,17 @@ static void RememberPickedApp(const std::wstring& appId) {
     g_lastPlayingAumid = appId;
 }
 
+// The media thread replaces it when Windows' media service restarts.
+static GlobalSystemMediaTransportControlsSessionManager SessionManager() {
+    std::lock_guard<std::mutex> lk(g_sessionMtx);
+    return g_sessionMgr;
+}
+
 static GlobalSystemMediaTransportControlsSession PickBestSession() {
-    if (!g_sessionMgr) return nullptr;
+    const auto mgr = SessionManager();
+    if (!mgr) return nullptr;
     try {
-        auto sessions = g_sessionMgr.GetSessions();
+        auto sessions = mgr.GetSessions();
         int sessionCount = sessions.Size();
         Wh_Log(L"PickBestSession: Found %d media sessions", sessionCount);
 
@@ -7414,8 +7424,8 @@ static void OnSessionsChanged() {
     bool keepCurrent = userSwitched || !g_settings.autoSwitchSession;
 
     try {
-        if (g_sessionMgr) {
-            auto sessions = g_sessionMgr.GetSessions();
+        if (const auto mgr = SessionManager()) {
+            auto sessions = mgr.GetSessions();
             g_sessionCount.store(CountVisibleSessions(sessions));
         }
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -7443,8 +7453,9 @@ static void OnSessionsChanged() {
                 std::lock_guard<std::mutex> lk(g_sessionMtx);
                 if (g_currentSession) currentApp = std::wstring(g_currentSession.SourceAppUserModelId());
             }
-            if (!currentApp.empty()) {
-                for (auto const& s : g_sessionMgr.GetSessions()) {
+            const auto mgr = SessionManager();
+            if (mgr && !currentApp.empty()) {
+                for (auto const& s : mgr.GetSessions()) {
                     if (std::wstring(s.SourceAppUserModelId()) == currentApp) { kept = s; break; }
                 }
             }
@@ -7467,58 +7478,64 @@ static void OnSessionsChanged() {
     }
 }
 
-static DWORD WINAPI MediaThreadProc(void*) {
-    Wh_Log(L"MediaThreadProc: Starting media thread");
+// Windows' media manager, watched until the stop event (true) or until it fails
+// (false: ask for a new one). It fails when it isn't up yet right after sign-in,
+// or when its service restarts, which ends every session without an event.
+static bool WatchMediaSessions(bool& connected) {
+    GlobalSystemMediaTransportControlsSessionManager mgr{nullptr};
+    winrt::event_token sessionsChanged{}, currentChanged{};
+    bool stopped = false;
     try {
-        winrt::init_apartment(winrt::apartment_type::multi_threaded);
-        Wh_Log(L"MediaThreadProc: Requesting session manager");
         auto op = GlobalSystemMediaTransportControlsSessionManager::RequestAsync();
-        while (op.Status() == winrt::Windows::Foundation::AsyncStatus::Started) {
-            if (WaitForSingleObject(g_mediaStopEvent, 50) == WAIT_OBJECT_0) goto done;
-        }
-        g_sessionMgr = op.GetResults();
-        Wh_Log(L"MediaThreadProc: Session manager obtained");
-
-        g_evSessionsChanged = g_sessionMgr.SessionsChanged([](auto const&, auto const&) {
+        while (op.Status() == winrt::Windows::Foundation::AsyncStatus::Started)
+            if (WaitForSingleObject(g_mediaStopEvent, 50) == WAIT_OBJECT_0) return true;
+        mgr = op.GetResults();
+        if (!mgr) return false;
+        { std::lock_guard<std::mutex> lk(g_sessionMtx); g_sessionMgr = mgr; }
+        Wh_Log(L"Media thread: session manager obtained");
+        auto changed = [](auto const&, auto const&) {
             CallbackScope inFlight;
-            Wh_Log(L"MediaThreadProc: SessionsChanged event fired");
             OnSessionsChanged();
-        });
-        g_evCurrentChanged  = g_sessionMgr.CurrentSessionChanged([](auto const&, auto const&) {
-            CallbackScope inFlight;
-            Wh_Log(L"MediaThreadProc: CurrentSessionChanged event fired");
-            OnSessionsChanged();
-        });
-
-        Wh_Log(L"MediaThreadProc: Initial session check");
+        };
+        sessionsChanged = mgr.SessionsChanged(changed);
+        currentChanged  = mgr.CurrentSessionChanged(changed);
+        connected = true;
         OnSessionsChanged();
 
-        Wh_Log(L"MediaThreadProc: Waiting 2 seconds before retry check");
-        if (WaitForSingleObject(g_mediaStopEvent, 2000) == WAIT_TIMEOUT) {
-            if (!g_unloading) {
-                Wh_Log(L"MediaThreadProc: Performing retry session check");
-                g_forceSessionRefresh = true;
-                OnSessionsChanged();
-            }
+        stopped = WaitForSingleObject(g_mediaStopEvent, 2000) == WAIT_OBJECT_0;
+        if (!stopped && !g_unloading) {   // sessions that were slow to come up
+            g_forceSessionRefresh = true;
+            OnSessionsChanged();
         }
+        for (int failed = 0; !stopped && failed < 2;) {
+            stopped = WaitForSingleObject(g_mediaStopEvent, failed ? 1000 : 60000) == WAIT_OBJECT_0;
+            if (stopped) break;
+            try { mgr.GetSessions(); failed = 0; } catch (...) { failed++; }
+        }
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    try { if (sessionsChanged.value) mgr.SessionsChanged(sessionsChanged); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    try { if (currentChanged.value) mgr.CurrentSessionChanged(currentChanged); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    // A callback already running still reads the manager and the session.
+    while (g_callbacksInFlight.load() > 0) Sleep(5);
+    DetachCurrentSession();
+    while (g_callbacksInFlight.load() > 0) Sleep(5);
+    { std::lock_guard<std::mutex> lk(g_sessionMtx); g_sessionMgr = nullptr; }
+    return stopped;
+}
 
-        Wh_Log(L"MediaThreadProc: Entering wait loop");
-        WaitForSingleObject(g_mediaStopEvent, INFINITE);
-
-        Wh_Log(L"MediaThreadProc: Shutting down");
-        try { if (g_evSessionsChanged.value) g_sessionMgr.SessionsChanged(g_evSessionsChanged); } catch (...) { Wh_Log(L"MediaThreadProc: Failed to unregister SessionsChanged event"); }
-        try { if (g_evCurrentChanged.value)  g_sessionMgr.CurrentSessionChanged(g_evCurrentChanged); } catch (...) { Wh_Log(L"MediaThreadProc: Failed to unregister CurrentSessionChanged event"); }
-        // A callback already running still reads the manager and the session.
-        while (g_callbacksInFlight.load() > 0) Sleep(5);
-        DetachCurrentSession();
-        while (g_callbacksInFlight.load() > 0) Sleep(5);
-        g_sessionMgr = nullptr;
-    done:
-        winrt::uninit_apartment();
-        Wh_Log(L"MediaThreadProc: Media thread ended");
-    } catch (...) {
-        Wh_Log(L"MediaThreadProc: Exception in media thread");
+static DWORD WINAPI MediaThreadProc(void*) {
+    try { winrt::init_apartment(winrt::apartment_type::multi_threaded); }
+    catch (...) { Wh_Log(L"Media thread: no COM"); return 0; }
+    static constexpr DWORD WAITS[] = { 2000, 5000, 15000, 30000 };
+    for (size_t failures = 0;;) {
+        bool connected = false;
+        if (WatchMediaSessions(connected)) break;
+        if (connected) failures = 0;
+        const DWORD wait = WAITS[std::min(failures++, std::size(WAITS) - 1)];
+        Wh_Log(L"Media thread: Windows' media manager %s, asking again in %lu s", connected ? L"stopped answering" : L"isn't there", wait / 1000);
+        if (WaitForSingleObject(g_mediaStopEvent, wait) == WAIT_OBJECT_0) break;
     }
+    winrt::uninit_apartment();
     return 0;
 }
 
@@ -9498,6 +9515,14 @@ static void QueueAppVolumeStep(int wheelDelta) {
 }
 
 static void ChangeSystemVolume(bool increase) {
+    // The shell's step (2%) also shows the volume flyout; set it directly
+    // only when there's no taskbar to send it to.
+    if (HWND hShellTrayWnd = FindWindow(L"Shell_TrayWnd", nullptr)) {
+        SHORT appCommand = increase ? APPCOMMAND_VOLUME_UP : APPCOMMAND_VOLUME_DOWN;
+        PostMessage(hShellTrayWnd, WM_APPCOMMAND, (WPARAM)hShellTrayWnd,
+                    MAKELPARAM(0, appCommand));
+        return;
+    }
     InitAudioDeviceEnumerator();
     if (!g_pDeviceEnumerator) return;
 
@@ -9509,14 +9534,6 @@ static void ChangeSystemVolume(bool increase) {
     hr = defaultDevice->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, NULL, endpointVolume.put_void());
     if (FAILED(hr)) return;
 
-    // The shell's step (2%) also shows the volume flyout; set it directly
-    // only when there's no taskbar to send it to.
-    if (HWND hShellTrayWnd = FindWindow(L"Shell_TrayWnd", nullptr)) {
-        SHORT appCommand = increase ? APPCOMMAND_VOLUME_UP : APPCOMMAND_VOLUME_DOWN;
-        PostMessage(hShellTrayWnd, WM_APPCOMMAND, (WPARAM)hShellTrayWnd,
-                    MAKELPARAM(0, appCommand));
-        return;
-    }
     float currentVolume = 0.0f;
     if (SUCCEEDED(endpointVolume->GetMasterVolumeLevelScalar(&currentVolume))) {
         float newVolume = std::clamp(currentVolume + (increase ? 0.02f : -0.02f), 0.0f, 1.0f);
@@ -10357,8 +10374,7 @@ static void ClearVizBands() {
         g_vizBands[i].store(0.f);
 }
 
-// Waits for the thread to exit. Used where the caller has to know it's gone
-// (unload, settings rebuilds).
+// Waits for the thread to exit. For unload, which has to know it's gone.
 static void StopVizCaptureThread() {
     auto run = std::move(g_captureRun);
     if (!run) return;
@@ -10502,7 +10518,7 @@ static std::atomic<bool> g_successShown{false};   // once per load
 static void PlaySuccessSound() {
     const std::wstring& kind = g_settings.successSound;
     if (kind == L"none") return;
-    if (kind == L"custom" && !g_settings.successSoundFile.empty() &&
+    if (kind == L"custom" && IsOnLocalDrive(g_settings.successSoundFile) &&   // the network would hold the taskbar
         PlaySoundW(g_settings.successSoundFile.c_str(), nullptr, SND_FILENAME | SND_ASYNC | SND_NODEFAULT))
         return;
     PlaySoundW(L"Notification.Default", nullptr, SND_ALIAS | SND_ASYNC | SND_NODEFAULT);
@@ -11328,6 +11344,30 @@ static std::wstring UrlEncode(const std::wstring& w) {
     return out;
 }
 
+// The requests under way. Unloading waits for their workers, and a server that
+// doesn't answer keeps one for 8 seconds: closing its request ends it at once.
+static std::mutex g_webRequestsMtx;
+[[clang::no_destroy]] static std::vector<HINTERNET> g_webRequests;
+static void EndWebRequests() {   // g_unloading is set: no new ones
+    std::lock_guard<std::mutex> lk(g_webRequestsMtx);
+    for (HINTERNET req : g_webRequests) WinHttpCloseHandle(req);
+    g_webRequests.clear();
+}
+struct WebRequest {
+    HINTERNET handle;
+    explicit WebRequest(HINTERNET h) : handle(h) {
+        std::lock_guard<std::mutex> lk(g_webRequestsMtx);
+        if (handle && g_unloading) { WinHttpCloseHandle(handle); handle = nullptr; }
+        if (handle) g_webRequests.push_back(handle);
+    }
+    ~WebRequest() {
+        std::lock_guard<std::mutex> lk(g_webRequestsMtx);
+        if (std::erase(g_webRequests, handle)) WinHttpCloseHandle(handle);   // else EndWebRequests closed it
+    }
+    WebRequest(const WebRequest&) = delete;
+    WebRequest& operator=(const WebRequest&) = delete;
+};
+
 // GET https://<host><path>; false on any failure or a status other than 200.
 static bool HttpsGet(const wchar_t* host, const std::wstring& path, std::string& body) {
     body.clear();
@@ -11337,8 +11377,9 @@ static bool HttpsGet(const wchar_t* host, const std::wstring& path, std::string&
     WinHttpSetTimeouts(session, 4000, 4000, 5000, 5000);   // an unload waits on this worker
     bool ok = false;
     if (HINTERNET conn = WinHttpConnect(session, host, INTERNET_DEFAULT_HTTPS_PORT, 0)) {
-        if (HINTERNET req = WinHttpOpenRequest(conn, L"GET", path.c_str(), nullptr, WINHTTP_NO_REFERER,
-                                               WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE)) {
+        const WebRequest request(WinHttpOpenRequest(conn, L"GET", path.c_str(), nullptr, WINHTTP_NO_REFERER,
+                                                    WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE));
+        if (HINTERNET req = request.handle) {
             DWORD code = 0, len = sizeof(code);
             if (WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
                 WinHttpReceiveResponse(req, nullptr) &&
@@ -11356,7 +11397,6 @@ static bool HttpsGet(const wchar_t* host, const std::wstring& path, std::string&
                     if (body.size() > (4u << 20)) break;
                 }
             }
-            WinHttpCloseHandle(req);
         }
         WinHttpCloseHandle(conn);
     }
@@ -11819,14 +11859,14 @@ static bool FetchLyrics(const std::wstring& title, const std::wstring& artistIn,
         tries.push_back({ clean.substr(dash + 3), L"", clean.substr(0, dash) });   // the song alone, still by that artist
     else
         tries.push_back({ clean, L"", artist });   // the title alone, still by our artist
-    bool answered = false;
+    bool answered = false, failed = false;
     for (const auto& [track, by, mustBy] : tries) {
-        if (g_unloading || gen != g_lyricsGen || !LyricsWanted()) break;   // off, or another song, since the wait began
+        if (g_unloading || gen != g_lyricsGen || !LyricsWanted()) return false;   // off, or another song, since the wait began
         if (track.empty()) continue;
         std::wstring path = L"/api/search?track_name=" + UrlEncode(track);
         if (!by.empty()) path += L"&artist_name=" + UrlEncode(by);
         std::string body;
-        if (!HttpsGet(L"lrclib.net", path, body)) continue;
+        if (!HttpsGet(L"lrclib.net", path, body)) { failed = true; continue; }
         answered = true;
         std::vector<LrclibHit> all = ParseLrclib(body), kept;
         for (auto& h : all) {   // this song only, one per length: the rest are copies
@@ -11841,7 +11881,7 @@ static bool FetchLyrics(const std::wstring& title, const std::wstring& artistIn,
         if (out.status != LyricsStatus::NotFound) return true;
     }
     out.status = LyricsStatus::NotFound;
-    return answered;
+    return answered && !failed;   // one lookup without an answer: the song may still have lyrics
 }
 
 // From the update loop: looks the song up once it changes.
@@ -11900,6 +11940,7 @@ static void UpdateLyricsSong() {
         }
         LyricsState st;
         const bool answered = FetchLyrics(title, artist, songSec, gen, st);
+        if (!answered && gen != g_lyricsGen) return;   // dropped: a newer lookup has the say
         {
             std::lock_guard<std::mutex> lk(g_lyricsMtx);
             st.key = key;
@@ -23211,7 +23252,8 @@ static void FetchOnlineWeather(std::wstring query, bool fahrenheit, int gen) {
 // From the timer: fetches when it's time, or when the place or units changed.
 static void UpdateOnlineWeather() {
     static std::wstring s_key;
-    const std::wstring query = TrimCopy(g_settings.weatherLocation);
+    std::wstring query;
+    { std::lock_guard<std::mutex> lk(g_readoutConfigMtx); query = TrimCopy(g_readoutConfig.weatherLocation); }
     const bool fahrenheit = WeatherInFahrenheit();
     const std::wstring key = query + (fahrenheit ? L"|F" : L"|C");
     if (key != s_key) {
@@ -24647,8 +24689,9 @@ static void ReadoutsLoop() {
                 }
             }
         }
-        // Half a second: the volume, and seconds in a time or the timer.
-        WaitForSingleObject(g_readoutsWake, 500 * slower);
+        // Half a second: the volume, and seconds in a time or the timer. With the
+        // screen off only a countdown needs that: its end is heard.
+        WaitForSingleObject(g_readoutsWake, g_displayOff && !g_countdownEnd ? 5000 : 500 * slower);
     }
     counters.reset();
     if (comReady) winrt::uninit_apartment();
@@ -25884,14 +25927,21 @@ static void OpenWidgetsBoard() { PressWinKey('W'); }
 
 [[maybe_unused]]
 // Clicking the taskbar makes the taskbar the foreground window, so "is the
-// app in front" means: is it the first normal, visible, non-minimized top-level
-// window under the taskbar in z-order.
+// app in front" means: is there no other normal app window above it in z-order.
+// Overlays, always-on-top helpers and cloaked windows call themselves visible
+// and sit above everything, so they don't count (VitalityV1nT, GitHub PR 146).
 static bool IsFrontmostAppWindow(HWND target) {
     if (!target || IsIconic(target) || !IsWindowVisible(target)) return false;
+    const bool targetTopmost = GetWindowLongPtrW(target, GWL_EXSTYLE) & WS_EX_TOPMOST;
+    const HWND targetOwner = GetAncestor(target, GA_ROOTOWNER);
     for (HWND h = GetTopWindow(nullptr); h; h = GetWindow(h, GW_HWNDNEXT)) {
         if (!IsWindowVisible(h) || IsIconic(h)) continue;
+        if (h == target || GetAncestor(h, GA_ROOTOWNER) == targetOwner) return true;   // or its own dialog
         const LONG_PTR ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
-        if (ex & WS_EX_TOOLWINDOW) continue;
+        if (ex & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT)) continue;
+        if ((ex & WS_EX_TOPMOST) && !targetTopmost) continue;
+        DWORD cloaked = 0;
+        if (SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked) continue;
         wchar_t cls[64] = {};
         GetClassNameW(h, cls, ARRAYSIZE(cls));
         if (!_wcsicmp(cls, L"Shell_TrayWnd") || !_wcsicmp(cls, L"Shell_SecondaryTrayWnd") ||
@@ -25900,7 +25950,7 @@ static bool IsFrontmostAppWindow(HWND target) {
             continue;
         RECT r{};
         if (!GetWindowRect(h, &r) || r.right - r.left <= 1 || r.bottom - r.top <= 1) continue;
-        return h == target;
+        return false;
     }
     return false;
 }
@@ -26103,14 +26153,14 @@ static void ExecuteMediaAction(const std::wstring& action, FrameworkElement cons
             }
 
             if (exactWindow && (mode == 1 || (mode == 2 && IsFrontmostAppWindow(exactWindow)))) {
-                ShowWindow(exactWindow, SW_MINIMIZE);
+                ShowWindowAsync(exactWindow, SW_MINIMIZE);   // not ShowWindow: a hung app holds it, and unload with it
                 return;
             }
             if (mode == 1) return;  // nothing open to minimize
 
             if (targetWindow) {
                 if (IsIconic(targetWindow)) {
-                    ShowWindow(targetWindow, SW_RESTORE);
+                    ShowWindowAsync(targetWindow, SW_RESTORE);
                 }
                 
                 // The click on the player was the last input, so Explorer may
@@ -26203,6 +26253,31 @@ static std::atomic<bool> g_themeChangePending{false};
 // Windows' "the display is on/off/dimmed" setting.
 static const GUID DISPLAY_STATE_SETTING = { 0x6fe69556, 0x704a, 0x47a0, { 0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47 } };
 
+static std::atomic<bool> g_screenIsOff{false}, g_otherUserHasScreen{false};
+static void UpdateDisplayOff() {
+    const bool off = g_screenIsOff || g_otherUserHasScreen;
+    if (g_displayOff.exchange(off) == off) return;
+    Wh_Log(L"Display is %s", off ? L"off: animations stop" : L"on");
+    g_needsUiUpdate = true;
+    if (g_timerUpdateEvent) SetEvent(g_timerUpdateEvent);
+    if (!off) WakeReadouts();
+}
+
+// From the update loop: after "Switch user" this Explorer runs on, seen by nobody.
+static void CheckOtherUserHasScreen() {
+    static ULONGLONG s_next = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (now < s_next) return;
+    s_next = now + 3000;
+    WTS_CONNECTSTATE_CLASS* state = nullptr;
+    DWORD size = 0;
+    if (!WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTSConnectState,
+                                     reinterpret_cast<LPWSTR*>(&state), &size) || !state) return;
+    g_otherUserHasScreen = size >= sizeof(*state) && *state == WTSDisconnected;
+    WTSFreeMemory(state);
+    UpdateDisplayOff();
+}
+
 // From Windows, on a thread of its own, when the screen goes off or comes back.
 static ULONG CALLBACK DisplayStateChanged(PVOID, ULONG type, PVOID setting) {
     if (type != PBT_POWERSETTINGCHANGE || !setting || g_unloading) return 0;
@@ -26210,12 +26285,8 @@ static ULONG CALLBACK DisplayStateChanged(PVOID, ULONG type, PVOID setting) {
     if (s->DataLength < sizeof(DWORD) || !IsEqualGUID(s->PowerSetting, DISPLAY_STATE_SETTING)) return 0;
     DWORD state = 1;
     memcpy(&state, s->Data, sizeof(state));
-    const bool off = state == 0;
-    if (g_displayOff.exchange(off) != off) {
-        Wh_Log(L"Display is %s", off ? L"off: animations stop" : L"on");
-        g_needsUiUpdate = true;
-        if (g_timerUpdateEvent) SetEvent(g_timerUpdateEvent);
-    }
+    g_screenIsOff = state == 0;
+    UpdateDisplayOff();
     return 0;
 }
 
@@ -26364,15 +26435,19 @@ static DWORD WINAPI TimerThreadProc(void*) {
     // Registered again whenever the text changes, from Windhawk's page or the settings window.
     bool hotkeyOn = false;
     std::wstring hotkeyFor;
+    ULONGLONG hotkeyRetryAt = 0;   // taken by another app: asked again, that app may have closed
     auto applyHotkey = [&]() {
+        hotkeyRetryAt = 0;
         if (hotkeyOn) { UnregisterHotKey(nullptr, 1); hotkeyOn = false; }
         hotkeyFor = SettingNow(L"PlayerMenuSettings.miniPlayerHotkey", L"", true);   // not g_settings: a live apply rewrites it
         UINT mods = 0, vk = 0;
         if (!TrimCopy(hotkeyFor).empty()) {
             if (!ParseHotkey(hotkeyFor, mods, vk))
                 Wh_Log(L"Hotkey: can't read \"%s\" (needs Ctrl, Alt, Shift or Win with a key)", hotkeyFor.c_str());
-            else if (!(hotkeyOn = RegisterHotKey(nullptr, 1, mods | MOD_NOREPEAT, vk)))
+            else if (!(hotkeyOn = RegisterHotKey(nullptr, 1, mods | MOD_NOREPEAT, vk))) {
                 Wh_Log(L"Hotkey: \"%s\" is taken by Windows or another app (%lu)", hotkeyFor.c_str(), GetLastError());
+                hotkeyRetryAt = GetTickCount64() + 10000;
+            }
         }
     };
     applyHotkey();
@@ -26394,7 +26469,9 @@ static DWORD WINAPI TimerThreadProc(void*) {
         if (themeKeyChanged && hKey) RegNotifyChangeKeyValue(hKey, FALSE, REG_NOTIFY_CHANGE_LAST_SET, hEvent, TRUE);
         if (themeKeyChanged && g_applyingSettings) g_themeChangePending = true;
         if (g_applyingSettings) continue;
-        if (SettingNow(L"PlayerMenuSettings.miniPlayerHotkey", L"", true) != hotkeyFor) applyHotkey();
+        if (SettingNow(L"PlayerMenuSettings.miniPlayerHotkey", L"", true) != hotkeyFor ||
+            (hotkeyRetryAt && GetTickCount64() >= hotkeyRetryAt)) applyHotkey();
+        CheckOtherUserHasScreen();
 
         // Must run before the hWnd fallback below, which would otherwise replace
         // g_taskbarWnd and hide the very mismatch this check looks for.
@@ -26507,8 +26584,7 @@ static DWORD WINAPI TimerThreadProc(void*) {
             static int s_shownAt = -1;
             SYSTEMTIME st{};
             GetLocalTime(&st);
-            const bool seconds = (g_settings.clockWidgetTimeFormat + g_settings.clockWidgetDateFormat).find(L's') != std::wstring::npos;
-            const int at = ((st.wDay * 24 + st.wHour) * 60 + st.wMinute) * 60 + (seconds ? st.wSecond : 0);
+            const int at = ((st.wDay * 24 + st.wHour) * 60 + st.wMinute) * 60 + (g_clockShowsSeconds ? st.wSecond : 0);
             if (HWND w = g_detachedClock.injectedOnWnd; at != s_shownAt && w && IsWindow(w)) {
                 s_shownAt = at;
                 RunFromWindowThread(w, PaintClockOnThread, nullptr);
@@ -26786,7 +26862,7 @@ static void RebuildPlayerOnThread() {
     g_applyingSettings = true;
     g_vizCurrentlyVisible = false;
     StopVizTimer();
-    StopVizCaptureThread();
+    StopVizCaptureThreadAsync();
     try { ApplySettings(); } catch (...) { Wh_Log(L"RebuildPlayerOnThread: ApplySettings threw"); }
     g_applyingSettings = false;
     if (g_settings.enableTitleScrolling || g_settings.enableArtistScrolling) StartScrollTimer();
@@ -26878,7 +26954,7 @@ static void WINAPI TrayUI_StartTaskbar_Hook(void* pThis) {
     g_scrollDispatcherTimerHasToken = false;
 
     if (g_settings.vizEnabled) {
-        StopVizCaptureThread();
+        StopVizCaptureThreadAsync();
         StartVizCaptureThread();
         StartVizTimer();
     }
@@ -29125,7 +29201,8 @@ static void ApplySettingsLiveNow() {
     Wh_Log(L"[apply] enter");
     HWND hWnd = FindCurrentProcessTaskbarWnd();
     if (!hWnd) hWnd = g_taskbarWnd;
-    if (!hWnd || !IsWindow(hWnd) || g_applyingSettings.load()) { Wh_Log(L"[apply] early-out (no wnd / already applying)"); return; }
+    // A rebuild under way is no reason to drop the change: the call below waits its turn on that thread.
+    if (!hWnd || !IsWindow(hWnd)) { Wh_Log(L"[apply] early-out (no wnd)"); return; }
     g_svLiveApplied = true;
     RunFromWindowThread(hWnd, [](void*) {
         Wh_Log(L"[apply] on player thread: begin");
@@ -29133,7 +29210,7 @@ static void ApplySettingsLiveNow() {
         g_applyingSettings = true;
         g_vizCurrentlyVisible = false;
         StopVizTimer();
-        StopVizCaptureThread();
+        StopVizCaptureThreadAsync();
         Wh_Log(L"[apply] LoadSettings...");
         try { LoadSettings(); } catch (...) { Wh_Log(L"[apply] LoadSettings threw (C++ exception)"); }
         Wh_Log(L"[apply] ApplySettings...");
@@ -31791,9 +31868,14 @@ static int ImportSettingsText(const std::wstring& text) {
         }
     }
 
+    // What opens or plays a file stays this PC's: pasted settings can be anyone's.
+    static constexpr const wchar_t* OWN[] = {
+        L"BehaviorSettings.defaultMediaApp", L"NotificationSettings.successSoundFile",
+        L"MainSettings.UtilityWidgetSetting.utilityWidgetOpen" };
     int taken = 0;
     for (const auto& spec : SETTINGS) {
         if (spec.kind == SettingKind::List) continue;
+        if (std::any_of(std::begin(OWN), std::end(OWN), [&](const wchar_t* k) { return !wcscmp(k, spec.key); })) continue;
         if (auto it = values.find(spec.key); it != values.end()) {
             std::wstring v = it->second;
             // A switch is stored as 0 or 1; a pasted "false" must not read as on.
@@ -38441,6 +38523,7 @@ void Wh_ModBeforeUninit() {
 void Wh_ModUninit() {
     g_unloading = true;
     if (g_readoutsWake) SetEvent(g_readoutsWake);   // its reader ends now, not at its next look
+    EndWebRequests();
     g_hookInjectionInProgress = false;
     g_hookFailCount = 0;
 
@@ -38575,7 +38658,7 @@ void Wh_ModSettingsChanged() {
         g_vizBaseColorDirty = true;
         g_vizCurrentlyVisible = false;
         StopVizTimer();
-        StopVizCaptureThread();
+        StopVizCaptureThreadAsync();
         try { LoadSettings(); } catch (...) { Wh_Log(L"Wh_ModSettingsChanged: LoadSettings threw"); }
         g_cachedThumbnailBytes.clear();
         g_cachedPaletteHash = 0;
