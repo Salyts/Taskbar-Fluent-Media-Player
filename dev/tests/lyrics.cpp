@@ -1,0 +1,63 @@
+// Tests karaoke, kept lyrics, the sleep timer, the moon (asks lrclib.net).
+#include "common.h"
+int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
+    g_out = fopen("lyrics.txt", "w");
+    winrt::init_apartment(winrt::apartment_type::single_threaded);
+    try {
+    WNDCLASSW wc{}; wc.lpfnWndProc = DefWindowProcW; wc.hInstance = inst; wc.lpszClassName = L"lookt"; RegisterClassW(&wc);
+    HWND wnd = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, L"lookt", L"", WS_POPUP | WS_VISIBLE, 40, 40, 900, 900, nullptr, nullptr, inst, nullptr);
+    auto mgr = winrt::Windows::UI::Xaml::Hosting::WindowsXamlManager::InitializeForCurrentThread();
+    winrt::Windows::UI::Xaml::Hosting::DesktopWindowXamlSource src;
+    auto native = src.as<IDesktopWindowXamlSourceNative>(); native->AttachToWindow(wnd);
+    HWND island = nullptr; native->get_WindowHandle(&island); SetWindowPos(island, nullptr, 0, 0, 900, 900, SWP_SHOWWINDOW);
+    StackPanel page; page.Background(SolidColorBrush(winrt::Windows::UI::Color{ 255, 32, 32, 32 })); page.Padding({ 16, 16, 16, 16 }); page.Spacing(10); page.RequestedTheme(ElementTheme::Dark);
+    page.VerticalAlignment(VerticalAlignment::Top); page.HorizontalAlignment(HorizontalAlignment::Left); page.Width(700);
+    src.Content(page);
+
+    { TextBlock warm; warm.Text(L"warm"); page.Children().Append(warm); Pump(800); }
+    int checks = 0, bad = 0;
+    auto Is = [&](auto a, auto b, const char* what) { checks++; if (!(a == b)) { bad++; fprintf(g_out, "FAIL %s\n", what); } };
+    auto Set = [&](const wchar_t* k, const wchar_t* v) { auto key = WholeSettingKey(k); if (key.empty()) { fprintf(g_out, "NO KEY %ls\n", k); bad++; } SetSettingOverrideRaw(key, v); };
+    for (auto& d : DEFS) SetSettingOverrideRaw(d.k, d.v);
+    for (auto k : { L"lyricsKaraoke", L"lyricsEnabled", L"lyricsOnline" }) Set(k, L"1");
+    LoadSettings(); g_media.hasMedia = true; g_media.isPlaying = true; g_media.canSeek = true;
+    for (auto q : { L"/api/search?track_name=Blinding%20Lights&artist_name=The%20Weeknd", L"/api/search?track_name=Lemon&artist_name=Kenshi%20Yonezu" }) {
+        std::string body; const bool ok = HttpsGet(L"lrclib.net", q, body); auto hits = ParseLrclib(body);
+        size_t timed = 0; for (auto& h : hits) timed += h.HasWords(); fprintf(g_out, "%ls: ok %d, %zu bytes, %zu hits, %zu with words\n", q, ok, body.size(), hits.size(), timed);
+        for (auto& h : hits) if (h.HasWords() && !h.synced.empty()) {
+            LyricsState st = PickLyrics({ h }, h.duration); size_t withWords = 0, nonEmpty = 0; double off = 0; int n = 0;
+            for (size_t i = 0; i < st.lines.size(); i++) { auto& l = st.lines[i]; if (l.text.empty()) continue; nonEmpty++; withWords += !l.words.empty();
+                const int next = i + 1 < st.lines.size() ? st.lines[i + 1].ms : 0; double last = 0;
+                for (int ms = l.ms; ms < (next ? next : l.ms + 5000); ms += 50) { const double at = Karaoke::SungLetters(l, next, st.pace, ms); if (at + 1e-6 < last || at > (double)l.text.size()) { bad++; fprintf(g_out, "FAIL goes back or out: line %zu\n", i); break; } last = at; }
+                if (!l.words.empty()) { LyricLine plain = l; plain.words.clear(); plain.endMs = -1; for (auto& w : l.words) { off += std::fabs(Karaoke::SungLetters(plain, next, st.pace, w.ms) - (double)w.at); n++; } } }
+            fprintf(g_out, "  %zu of %zu lines timed by word, pace %.2f s, the estimate is %.1f letters off on average\n", withWords, nonEmpty, st.pace, n ? off / n : 0); Is(withWords * 10 >= nonEmpty * 9, true, "most lines have words");
+            { wchar_t p[MAX_PATH]; GetFullPathNameW(L"kept", MAX_PATH, p, nullptr); g_testFolder = p; }
+            const std::wstring key = std::wstring(L"a\"b\\c\n\u7C73") + q; KeepLyrics(key, { h }); auto again = ReadKeptLyrics(key);
+            Is(again.size(), (size_t)1, "kept: one version"); if (again.size() == 1) { Is(again[0].synced, h.synced, "kept: same lines"); Is(again[0].timed, h.timed, "kept: same words"); Is(again[0].track, h.track, "kept: same title"); Is(std::fabs(again[0].duration - h.duration) < 0.01, true, "kept: length"); Is(again[0].plain, h.plain, "kept: plain"); }
+            Is(ReadKeptLyrics(key + L"x").size(), (size_t)0, "another song: none"); Is(KeptLyricsFiles(KeptLyricsFolder()).size() > 0, true, "a file"); ForgetKeptLyrics(); Is(KeptLyricsFiles(KeptLyricsFolder()).size(), (size_t)0, "forgotten");
+            break;
+        }
+    }
+    { LyricLine l{ 1000, L"Hello, my beautiful world" }; Is(Karaoke::SungLetters(l, 5000, 0.3, 900), 0.0, "before"); Is(Karaoke::SungLetters(l, 3000, 0.3, 2999), 25.0, "all by the next line"); Is(Karaoke::SungLetters(LyricLine{ 0, L"\u266A" }, 0, 0.3, 10), 1.0, "a note alone"); Is(Karaoke::Syllables(L"\u6771\u4EAC").size(), (size_t)2, "two characters"); Is(Karaoke::Syllables(L"beautiful").size(), (size_t)3, "beau-ti-ful"); Is(Karaoke::Syllables(L"").size(), (size_t)0, "nothing");
+      const std::vector<LyricLine> lrc = { { 1000, L"a b" } };
+      auto v = LinesWithWords(L"lines:\n- text: a b\n  start_ms: 1000\n  end_ms: 1900\n  words:\n  - text: a\n    start_ms: 1000\n  - text: zzz\n    start_ms: 1500\n", lrc); Is(v.size(), (size_t)0, "a word that isn't there");
+      v = LinesWithWords(L"lines:\n  - text: 'it''s b'\n    start_ms: 1000\n    end_ms: 2000\n    words:\n      - text: \"it's \"\n        start_ms: 1000\n      - text: b\n        start_ms: 1500\n  - text: next\n    start_ms: 9000\nother: 1\n", lrc); Is(v.size(), (size_t)3, "indented, with a gap"); if (v.size() == 3) { Is(v[0].words.size(), (size_t)2, "two words"); Is(v[0].words[1].at, (size_t)5, "where b is"); Is(v[1].text.empty(), true, "gap"); Is(v[1].ms, 2000, "gap at"); Is(v[2].text, std::wstring(L"next"), "next"); }
+      LinesWithWords(L"\x01{[lines:\n- - -\n  words:\n", lrc); LinesWithWords(L"lines:\n- text: '\n  start_ms: 5\n", lrc); }
+    { SleepSong s{ L"a", 60000 }; DWORD n = 0; Is(s.Over(L"a", 30000, true, n), false, "playing"); Is(n, (DWORD)1000, "a look a second"); Is(s.Over(L"b", 200000, true, n), false, "skipped"); Is(s.Over(L"b", 900, true, n), false, "near"); Is(n, (DWORD)750, "sooner"); Is(s.Over(L"b", 200, true, n), true, "its end"); SleepSong t{ L"a", 4000 }; Is(t.Over(L"b", 200000, true, n), true, "the next one began"); SleepSong u{ L"a", -1 }; Is(u.Over(L"b", -1, true, n), true, "no length"); SleepSong p{ L"a", 200 }; Is(p.Over(L"a", 200, false, n), false, "paused at the end"); }
+    { SetSleepTimer(15); Is(CheckSleepTimer() <= 60000, true, "timer runs"); g_sleepAt = GetTickCount64() - 1; Is(CheckSleepTimer(), (DWORD)INFINITE, "it's time"); Is(g_sleepMinutes.load(), 0, "off after"); }
+    for (auto [t, what] : { std::pair{ 1704974220ll, "new" }, { 1706205240ll, "full" }, { 1741935300ll, "full" }, { 1705549980ll, "first quarter" } }) fprintf(g_out, "moon %s: %s\n", what, ToUtf8(MoonText(t)).c_str());
+    fprintf(g_out, "microphone '%s' camera '%s'\n", ToUtf8(AppsUsing(L"microphone")).c_str(), ToUtf8(AppsUsing(L"webcam")).c_str());
+    { std::thread([] { CoInitializeEx(nullptr, COINIT_MULTITHREADED); g_mediaWake = CreateEventW(nullptr, FALSE, FALSE, nullptr); StartOutputWatch(); fprintf(g_out, "output: known %d, headphones %d, bluetooth %d\n", !g_outputWatch.id.empty(), g_outputWatch.headphones, g_outputIsBluetooth.load()); StopOutputWatch(); CoUninitialize(); }).join(); }
+    { std::lock_guard<std::mutex> lk(g_lyricsMtx); g_lyrics = LyricsState{}; g_lyrics.status = LyricsStatus::Synced; g_lyrics.lines = { { 0, L"The first line of the song" }, { 9000, L"I said ooh I'm blinded by the lights" }, { 13000, L"\u0646\u062D\u0646 \u0647\u0646\u0627 \u0627\u0644\u0622\u0646" }, { 60000, L"The last one that is quite a bit longer than the others are, so it wraps" } }; g_lyrics.pace = 0.3; g_lyricsVersion++; }
+    { std::lock_guard<std::mutex> lk(g_mediaMtx); g_media.durationTicks = 2000000000ll; g_media.positionTicks = 90000000ll; g_mediaPositionTimestamp = std::chrono::steady_clock::now(); g_media.title = L"Song"; g_media.artist = L"Artist"; }
+    auto bar = Taskbar::BuildLyricsContainer(); bar.Height(48); page.Children().Append(bar);
+    auto mini = BuildMiniLyricsPanel(300.0); mini.Width(360); page.Children().Append(mini);
+    Pump(1500); { auto v = CurrentLyrics(); fprintf(g_out, "line %d sung %.2f of %zu\n", v.index, v.sung, v.now.size()); Is(v.index, 1, "second line"); Is(v.sung > 0, true, "under way"); }
+    Shot(page, L"kar1.bmp"); Pump(4000, true);
+    { std::lock_guard<std::mutex> lk(g_mediaMtx); g_media.positionTicks = 130000000ll; g_mediaPositionTimestamp = std::chrono::steady_clock::now(); }
+    Pump(900); Shot(page, L"kar2.bmp"); Pump(4000, true);
+    { TextBlock b; b.Text(L"I said ooh I'm blinded by the lights"); b.FontSize(18); page.Children().Append(b); KaraokeLine k; k.Colors(MiniTitleBrush()); LARGE_INTEGER hz, q0, q1; QueryPerformanceFrequency(&hz); QueryPerformanceCounter(&q0); int n = 0; for (double at = 0; at < 36; at += 0.25, n++) { k.Paint(b, at); b.UpdateLayout(); } QueryPerformanceCounter(&q1); fprintf(g_out, "a step costs %.3f ms\n", 1000.0 * (q1.QuadPart - q0.QuadPart) / hz.QuadPart / n); k.Paint(b, 20.5); Is(b.TextHighlighters().Size(), 2u, "two parts"); k.Paint(b, -1); Is(b.TextHighlighters().Size(), 0u, "none after"); }
+    fprintf(g_out, "%d checks, %d failed\n", checks, bad); fflush(g_out);
+    } catch (winrt::hresult_error const& e) { fprintf(g_out, "threw %ls\n", e.message().c_str()); }
+    fclose(g_out); TerminateProcess(GetCurrentProcess(), 0);
+}
