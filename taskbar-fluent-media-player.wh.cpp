@@ -3572,6 +3572,7 @@ namespace Taskbar {
     static bool IsOnLocalDrive(const std::wstring& path);
     static void OpenOnWorker(const std::wstring& target);
     static void StepOutputDevice(int by);
+    static bool BarStyleActive();
 }
 namespace Runtime {
     static void RecoverMissingPlayer(HWND hWnd);
@@ -21109,6 +21110,26 @@ static void RefreshMediaButtons(const PlayerSnapshot& m) {
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
 }
 
+// With nothing playing, the play icon sits in the middle of an empty square. At the
+// start of a styled taskbar that looked like padding the right end doesn't have:
+// there the square goes, and the icon starts where a cover would.
+static void AlignIdlePlayIcon(Border const& overlay, bool idle) {
+    FrameworkElement art{ nullptr };
+    for (DependencyObject up = VisualTreeHelper::GetParent(overlay); up && !art; up = VisualTreeHelper::GetParent(up))
+        if (auto fe = up.try_as<FrameworkElement>(); fe && winrt::unbox_value_or<winrt::hstring>(fe.Tag(), L"") == L"FluentMediaArtContainer") art = fe;
+    if (!art) return;
+    const bool on = idle && BarStyleActive() && !IsSidebarMode() && !g_settings.albumArtDetached && !g_settings.albumArtDisc &&
+                    g_settings.showPauseOverlay && g_settings.albumArtEmptyBehavior == AlbumArtEmptyBehavior::Show && Grid::GetColumn(art) == 0;
+    const double in = on ? std::max(0, g_settings.albumArtMinWidth - g_settings.pauseOverlayIconSize) / 2.0 : 0;
+    art.Margin({ g_settings.albumArtLeftMargin - in, 0, (double)g_settings.albumArtRightMargin, 0 });
+    for (auto const& part : art.as<Grid>().Children()) {   // the square and its edge
+        auto edge = part.try_as<Border>();
+        if (part.try_as<winrt::Windows::UI::Xaml::Shapes::Rectangle>() || (edge && !edge.Child())) part.Opacity(on ? 0 : 1);
+    }
+    overlay.Background(MakeBrush({ (BYTE)(on ? 0 : g_settings.pauseOverlayOpacity * 255 / 100), 0, 0, 0 }));
+    if (auto icon = overlay.Child().try_as<TextBlock>()) icon.Foreground(on ? ButtonBrush() : MakeBrush({ 0xFF, 0xFF, 0xFF, 0xFF }));   // white only on the dark square
+}
+
 // The play/pause overlay on the album art.
 static void RefreshPauseOverlay(const PlayerSnapshot& m) {
     const bool isPlaying = m.isPlaying;
@@ -21121,6 +21142,7 @@ static void RefreshPauseOverlay(const PlayerSnapshot& m) {
                     bool showPause = (g_settings.showPauseOverlay && !isPlaying) ||
                                      (g_settings.showPlayPauseOnHover && hovered);
                     SetPauseOverlayShown(overlay, showPause);
+                    AlignIdlePlayIcon(overlay, !m.hasMedia && m.thumbBytes.empty());
 
                     if (auto pauseIcon = overlay.Child().try_as<TextBlock>()) {
                         // Pause glyph while playing, play glyph while paused, like the real button.

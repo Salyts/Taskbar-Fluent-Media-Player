@@ -267,6 +267,21 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         Check("a gone taskbar is let go of", lost && !state(wnds.back()) && g_barStyles->size() <= before && lostHost.Children().Size() == 2 && lost->pills.empty(), (double)g_barStyles->size());
         lost = nullptr;
 
+        {   // Nothing playing: the play icon starts where the cover does, not 8 px further in
+            set(L"barStyle", L"1"); set(L"barShape", L"floating"); rev(); page.Children().Clear();
+            auto song = [](bool on) { std::lock_guard<std::mutex> lk(g_mediaMtx); g_media.hasMedia = on; g_media.isPlaying = false; g_media.title = on ? L"Song" : L""; if (on) g_media.thumbnailBytes = MakeGeneratedCover(L"lanterns2"); else g_media.thumbnailBytes.clear(); g_media.thumbnailHash = on; };
+            Grid row; row.Height(48); row.HorizontalAlignment(HorizontalAlignment::Left); ForgetPlayerHandles(); Grid player = BuildPlayerGrid(); g_playerGrid = player; row.Children().Append(player); page.Children().Append(row); Pump(200);
+            auto at = [&](FrameworkElement const& el) { double x = 0, y = 0; LayoutOffsetWithin(el, row, x, y); return x; };
+            auto overlay = FindMediaChild(L"PauseIconOverlay").as<Border>(); auto icon = overlay.Child().as<FrameworkElement>();
+            auto look = [&](const char* what, bool on, bool idle) { song(on); RefreshPlayerContents(); Pump(400);
+                const double x = at(icon), want = idle ? 4 : 4 + (g_settings.albumArtMinWidth - icon.ActualWidth()) / 2;
+                const auto ink = [](Brush const& b) { auto s = b.try_as<SolidColorBrush>(); return s ? s.Color() : winrt::Windows::UI::Color{}; };
+                const auto shown = ink(icon.as<TextBlock>().Foreground()); Check("its color", shown == (idle ? ink(ButtonBrush()) : winrt::Windows::UI::Color{ 255, 255, 255, 255 }), shown.R);
+                Check(what, near1(x, want) && (overlay.Background().as<SolidColorBrush>().Color().A == 0) == idle, x); Shot(page, idle ? L"idleplay.bmp" : L"idlesong.bmp"); Pump(3000, true); };
+            look("a paused song: the icon is in the middle of its cover", true, false); look("nothing playing: the icon is where a cover starts", false, true); look("and a song again", true, false);
+            set(L"barStyle", L"0"); rev(); look("without the taskbar style, as before", false, false); set(L"barStyle", L"1"); rev();
+            g_playerGrid = nullptr; ForgetPlayerHandles();
+        }
         // The gallery and the page
         page.Children().Clear(); page.Background(SolidColorBrush(winrt::Windows::UI::Color{ 255, (BYTE)(g_testLight ? 243 : 32), (BYTE)(g_testLight ? 243 : 32), (BYTE)(g_testLight ? 243 : 32) }));
         xs::s_light = g_testLight; SetSettingOverrideRaw(xs::ACCENT_KEY, L"57 193 253"); page.Width(700); page.HorizontalAlignment(HorizontalAlignment::Left);
