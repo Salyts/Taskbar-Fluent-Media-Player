@@ -54,6 +54,7 @@ A look at what it does. There are many more layouts, modes and settings than we 
 ## New in 1.7.1
 
 - **Synced lyrics:** the line being sung, on your taskbar or in the mini player. See [Lyrics](#lyrics) below.
+- **Karaoke:** the words light up as they're sung. Also new: a sleep timer, Find song, pausing when headphones disconnect, a wavy seek bar and album art that flips on a new song.
 - **A new color picker:** gradients with up to three colors, five colors from the album cover, and RGB and HEX boxes.
 - **Corners by percentage:** from square to a full pill, at any size.
 - **More from the right-click menu:** move to another monitor with a position kept for each, and arrange Open Windhawk and Move to monitor like the other items.
@@ -99,6 +100,7 @@ A look at what it does. There are many more layouts, modes and settings than we 
 - In the mini player: a lyrics button on every layout, with the lyrics beside the player or under it. Click a line to jump to it.
 - Off until you want it: turn on **Show lyrics** on the Lyrics page, or press the lyrics button in the mini player. Only then does the mod go online for them, and only the song's title and artist are sent (in a browser, the tab's media title), in up to three lookups per song. Turn off **Get lyrics from LRCLIB** to keep it offline.
 - Not every song has lyrics; the part hides when there are none.
+- Lyrics it found are kept in the mod's own folder on your PC, so they show at once the next time. **Keep lyrics on this PC** turns that off and deletes them.
 
 ### Placement and layout
 
@@ -139,6 +141,8 @@ A look at what it does. There are many more layouts, modes and settings than we 
 - **Hex colors in Windhawk's code view:** put quotes around them (`'#1ED760'`), since YAML reads a bare `#` as a comment.
 
 Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
+
+The karaoke timing is based on [Dynamic Island for Windows](https://github.com/devcode90) by Himanshu (devcode90) and youraverageguy-123, MIT license.
 
 Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wouldn't be here without you.
 */
@@ -1447,6 +1451,15 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
     - lyricsOffset: 0
       $name: Lyrics timing (ms)
       $description: Moves the lyrics earlier (minus) or later (plus) when they don't match the song.
+    - lyricsOffsetBluetooth: 0
+      $name: Extra timing on Bluetooth (ms)
+      $description: Added to the timing while the sound plays on a Bluetooth device, which plays it a little late. Try 200.
+    - lyricsKaraoke: false
+      $name: Light up the words as they're sung
+      $description: Like karaoke, on the taskbar and in the mini player. LRCLIB knows the time of each word for many songs; for the others it's estimated.
+    - lyricsKeep: true
+      $name: Keep lyrics on this PC
+      $description: Lyrics found once show at once the next time, also without internet. Up to 25 MB in the mod's own folder, only on this PC. Turning it off deletes them.
     - lyricsPosition: "tray_left"
       #! $showIf: {lyricsEnabled: true, lyricsDetached: true}
       $name: Lyrics position
@@ -1550,7 +1563,7 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
     - statsWidgetFormat: "CPU %cpu%|RAM %ram%"
       #! $showIf: {statsWidgetEnabled: true}
       $name: PC stats text
-      $description: "Words in % become live values and | starts a second line. The words: %cpu% %ram% %ramused% %ramtotal% %gpu% %gputemp% %vram% %vramused% %vramtotal% %down% %up% %net% %disk% %diskread% %diskwrite% %battery% %batterytime% %watts% %bluetooth% %volume% %device% %title% %artist% %album% %time% %date% %week% %dayofyear% %timer% %file%, %zone:Tokyo% for the time there, and your own formats like %time:HH:mm:ss%, %date:ddd d MMM% or %zone:Tokyo:ddd HH:mm%. %down:mbit% (up, net) is in megabits, %gputemp:f% in Fahrenheit."
+      $description: "Words in % become live values and | starts a second line. The words: %cpu% %ram% %ramused% %ramtotal% %gpu% %gputemp% %vram% %vramused% %vramtotal% %down% %up% %net% %disk% %diskread% %diskwrite% %battery% %batterytime% %watts% %bluetooth% %volume% %device% %mic% %camera% %title% %artist% %album% %time% %date% %week% %dayofyear% %moon% %timer% %file%, %zone:Tokyo% for the time there, and your own formats like %time:HH:mm:ss%, %date:ddd d MMM% or %zone:Tokyo:ddd HH:mm%. %down:mbit% (up, net) is in megabits, %gputemp:f% in Fahrenheit. %mic% and %camera% name the apps using them."
     - statsWidgetInterval: 2
       #! $showIf: {statsWidgetEnabled: true}
       $name: Refresh every (seconds, 1-60)
@@ -2569,6 +2582,7 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
           - open_context_menu: Open context menu
           - open_mini_player: Open mini player menu
           - open_widgets:    Open widgets board
+          - next_output:     Next output device
       - - object: player
         - click: right_click
         - action: open_context_menu
@@ -2600,6 +2614,7 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
           - "system_sound":    "Change system sound volume"
           - "app_sound":       "Change app sound volume"
           - "seek":            "Skip 5 seconds back or forward"
+          - "output_device":   "Switch output device"
       - - object: album_art
         - click: mouse_wheel
         - action: switch_sessions
@@ -2607,6 +2622,9 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
   - defaultMediaApp: ""
     $name: App to open when nothing is playing
     $description: An .exe path, an app name or a link like spotify:. Clicking the player with nothing playing opens it instead of doing the usual click action.
+  - pauseOnHeadphonesOff: false
+    $name: Pause when headphones disconnect
+    $description: Pauses everything that plays when headphones or a Bluetooth speaker disconnect, so it doesn't go on through the PC's speakers.
   - hideWhenNoMedia: false
     $name: Hide when no media is playing
   - hideFullscreen: true
@@ -2625,6 +2643,9 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
   - enableAlbumArtFade: true
     $name: Fade album art on track change
     $description: The new cover fades in over the old one instead of popping in once it has loaded
+  - coverFlip: false
+    $name: Flip the album art on a new song
+    $description: The album art turns over like a card, with the new cover on its other side, instead of fading.
   - smoothTrackChange: true
     $name: Smooth track changes
     $description: On a new song the text fades in and the player glides to its new width instead of jumping.
@@ -2717,7 +2738,7 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
   $name: Settings Window
 
 - ContextMenuSettings:
-  - contextMenuItems: [repeat, shuffle, switch_sessions, open_app, open_windhawk, move_monitor]
+  - contextMenuItems: [repeat, shuffle, switch_sessions, open_app, sleep_timer, find_song, open_windhawk, move_monitor]
     $name: Context menu items
     $description: Select which items to show in the context menu and their order. Duplicates are ignored. "Settings" is always at the bottom.
     $options:
@@ -2730,6 +2751,8 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
     - prev:             Previous Track
     - switch_sessions:  Switch Sessions
     - open_app:         Open media app
+    - sleep_timer:      Sleep timer
+    - find_song:        Find song (YouTube, Spotify) and copy its name
     - open_windhawk:    Open Windhawk
     - move_monitor:     Move to monitor (with more than one monitor)
   - repeatStyle: "submenu"
@@ -2877,6 +2900,9 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
   - miniPlayerSeekBarKnob: true
     $name: Seek bar knob
     $description: The round handle on the mini player's seek bar. Off, the bar is a plain line; click or drag it as before.
+  - miniPlayerSeekBarWave: false
+    $name: Wavy seek bar
+    $description: The played part of the mini player's seek bar is a wave that runs along while music plays and lies flat while it's paused.
   - miniPlayerSeekBarGradient: true
     $name: Album gradient seek bar
     $description: Color the seek bar with two colors from the album cover, the first on the left end and the second on the right. Overrides the seek bar color while there's album art.
@@ -3378,6 +3404,11 @@ namespace Playback {
     static bool IsIgnoredMediaApp(const std::wstring& appUserModelId);
     static void PublishIgnoredApps(const std::wstring& ignored, const std::wstring& allowed);
 } // namespace Playback
+namespace Audio {
+    static void StartOutputWatch();
+    static void LookAtOutputDevice();
+    static void StopOutputWatch();
+} // namespace Audio
 namespace UI {
     static void RefreshMiniPlayerFlyoutUI();
     static void FetchMiniSessionInfosAsync(HWND taskbarWnd);
@@ -3428,11 +3459,14 @@ namespace SettingsUI {
     static void RefreshOpenSettingsWindow();  // shows the current values, if it's open
     static void SaveSingleSetting(const std::wstring& key, const std::wstring& value);
     static void ApplySettingsLiveNow();
+    static void CopyTextToClipboard(HWND hwnd, const std::wstring& text);
 } // namespace SettingsUI
 namespace Taskbar {
     static HWND FindTaskbarWndForMonitor(HMONITOR targetMonitor);
     static FrameworkElement BuildLyricsContainer();
     static bool IsOnLocalDrive(const std::wstring& path);
+    static void OpenOnWorker(const std::wstring& target);
+    static void StepOutputDevice(int by);
 }
 namespace Runtime {
     static void RecoverMissingPlayer(HWND hWnd);
@@ -4039,6 +4073,7 @@ struct ModSettings {
     int          progressBarHoverHeight = 0;
     bool         miniPlayerSeekBarGradient = true;
     bool         miniPlayerSeekBarKnob = true;
+    bool         miniPlayerSeekBarWave = false;
     bool         miniPlayerSeekBarHoverEffect = false;
     int          miniPlayerCornerRadius = 6;
     MiniPlayerBackground miniPlayerBackground = MiniPlayerBackground::Acrylic;
@@ -4139,6 +4174,7 @@ struct ModSettings {
     bool         enableHoverAnimation = true;   // fade hover/press bg (Salyts 1.6)
     bool         enableSmoothPositionAnimation = true;
     bool         enableAlbumArtFade = true;
+    bool         coverFlip = false;
     bool         smoothTrackChange  = true;
     int          animationSpeed     = 100;   // %: the mod's own animations (AnimMs)
     bool         pressLight         = true;
@@ -4262,6 +4298,7 @@ struct ModSettings {
     bool         hideUnsupportedButtons  = false;
     bool         disableAlbumArtClick    = false;
     bool         separateDoubleClick     = false;
+    bool         pauseOnHeadphonesOff    = false;
     std::vector<std::wstring> contextMenuItems;
     ContextMenuToggleStyle contextMenuRepeatStyle  = ContextMenuToggleStyle::Submenu;
     ContextMenuToggleStyle contextMenuMonitorStyle = ContextMenuToggleStyle::Submenu;   // toggle: one click, next monitor
@@ -4318,6 +4355,9 @@ struct ModSettings {
     int          lyricsShiftX         = 0;       // drawn offset, takes no room
     int          lyricsShiftY         = 0;
     int          lyricsOffset         = 0;       // ms, plus is later
+    int          lyricsOffsetBluetooth = 0;      // more of it while the sound goes to a Bluetooth device
+    bool         lyricsKaraoke        = false;
+    bool         lyricsKeep           = true;
     PlayerPosition lyricsPosition     = PlayerPosition::TrayLeft;
     int          lyricsMonitor        = 1;
     DetachedBackgroundSettings lyricsBg;
@@ -4678,6 +4718,9 @@ static constexpr SettingSpec SETTINGS[] = {
     SStr(L"MainSettings.LyricsSetting.lyricsMargin", L"0 0"),
     SStr(L"MainSettings.LyricsSetting.lyricsShift", L"0 0"),
     SInt(L"MainSettings.LyricsSetting.lyricsOffset", -10000, 10000, &ModSettings::lyricsOffset),
+    SInt(L"MainSettings.LyricsSetting.lyricsOffsetBluetooth", -5000, 5000, &ModSettings::lyricsOffsetBluetooth),
+    SBool(L"MainSettings.LyricsSetting.lyricsKaraoke", &ModSettings::lyricsKaraoke),
+    SBool(L"MainSettings.LyricsSetting.lyricsKeep", &ModSettings::lyricsKeep),
     SStr(L"MainSettings.LyricsSetting.lyricsPosition", L"tray_left"),
     SIntRaw(L"MainSettings.LyricsSetting.lyricsMonitor"),
     PART_BACKGROUND_SETTINGS(L"MainSettings.LyricsSetting.lyricsBackground"),
@@ -4796,11 +4839,13 @@ static constexpr SettingSpec SETTINGS[] = {
     SList(L"BehaviorSettings.MouseWheelActionSettings"),
     SStrRaw(L"BehaviorSettings.defaultMediaApp", &ModSettings::defaultMediaApp),
     SBool(L"BehaviorSettings.hideWhenNoMedia", &ModSettings::hideWhenNoMedia),
+    SBool(L"BehaviorSettings.pauseOnHeadphonesOff", &ModSettings::pauseOnHeadphonesOff),
     SBool(L"BehaviorSettings.hideFullscreen", &ModSettings::hideFullscreen),
     SIntRaw(L"BehaviorSettings.idleHideSeconds"),
     SBool(L"BehaviorSettings.showFullTitleOnHover", &ModSettings::showFullTitleOnHover),
     SBool(L"AnimationSettings.enableSmoothPositionAnimation", &ModSettings::enableSmoothPositionAnimation),
     SBool(L"AnimationSettings.enableAlbumArtFade", &ModSettings::enableAlbumArtFade),
+    SBool(L"AnimationSettings.coverFlip", &ModSettings::coverFlip),
     SBool(L"AnimationSettings.smoothTrackChange", &ModSettings::smoothTrackChange),
     SInt(L"AnimationSettings.animationSpeed", 25, 400, &ModSettings::animationSpeed),
     SBool(L"AnimationSettings.pressLight", &ModSettings::pressLight),
@@ -4835,6 +4880,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"MainSettings.PlayerSetting.playerPeek", &ModSettings::playerPeek),
     SInt(L"MainSettings.ProgressBarSettings.progressBarHoverHeight", 0, 20, &ModSettings::progressBarHoverHeight),
     SBool(L"PlayerMenuSettings.miniPlayerSeekBarKnob", &ModSettings::miniPlayerSeekBarKnob),
+    SBool(L"PlayerMenuSettings.miniPlayerSeekBarWave", &ModSettings::miniPlayerSeekBarWave),
     SBool(L"PlayerMenuSettings.miniPlayerSeekBarGradient", &ModSettings::miniPlayerSeekBarGradient),
     SBool(L"PlayerMenuSettings.miniPlayerSeekBarHoverEffect", &ModSettings::miniPlayerSeekBarHoverEffect),
     SInt(L"PlayerMenuSettings.miniPlayerCornerRadius", 0, 24, &ModSettings::miniPlayerCornerRadius),
@@ -4888,7 +4934,7 @@ static const SettingSpec* FindSettingSpec(const std::wstring& key) {
 // The context menu's items, in their default order.
 static const wchar_t* const CONTEXT_MENU_KEYWORDS[] = {
     L"repeat", L"shuffle", L"forward", L"rewind", L"next", L"prev", L"switch_sessions", L"open_app",
-    L"open_windhawk", L"move_monitor"
+    L"sleep_timer", L"find_song", L"open_windhawk", L"move_monitor"
 };
 // The mod's own items. Before they were items they were always last, under their
 // own switches, so a list saved then names none of them: they're shown.
@@ -5506,6 +5552,8 @@ static void WaitPumpingIfUiThread(HANDLE h) {
     }
 }
 
+static uint64_t FileTimeToUInt64(const FILETIME& t) { return ((uint64_t)t.dwHighDateTime << 32) | t.dwLowDateTime; }
+
 // Every worker, until it has exited. Call with g_unloading set.
 static void WaitForTrackedWorkers() {
     for (;;) {
@@ -6031,6 +6079,10 @@ static winrt::event_token g_evPlayback{};
 
 static HANDLE g_mediaThread    = nullptr;
 static HANDLE g_mediaStopEvent = nullptr;
+static HANDLE g_mediaWake      = nullptr;   // the output device may have changed, or the sleep timer was set
+
+static std::atomic<bool> g_outputDeviceEvent{false};    // Windows said something about a device
+static std::atomic<bool> g_outputIsBluetooth{false};    // the sound goes to a Bluetooth device
 
 } // namespace Playback
 
@@ -7478,6 +7530,97 @@ static void OnSessionsChanged() {
     }
 }
 
+// Pauses whatever plays, in every app. Not on the taskbar's thread.
+static void PauseEverything() {
+    try {
+        auto mgr = SessionManager();
+        if (!mgr) return;
+        for (auto const& session : mgr.GetSessions()) {
+            try {
+                auto info = session.GetPlaybackInfo();
+                if (info && info.PlaybackStatus() == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing)
+                    AwaitOrCancel(session.TryPauseAsync());
+            } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        }
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+}
+
+// ---- Sleep timer (context menu) ----
+static constexpr int SLEEP_AFTER_SONG = -1;
+static std::atomic<int> g_sleepMinutes{0};   // what was picked; 0: off
+static std::atomic<ULONGLONG> g_sleepAt{0};  // GetTickCount64
+static std::atomic<bool> g_sleepSongSet{false};
+
+static void SetSleepTimer(int minutes) {
+    g_sleepAt = minutes > 0 ? GetTickCount64() + minutes * 60000ull : 0;
+    g_sleepSongSet = false;
+    g_sleepMinutes = minutes;
+    if (g_mediaWake) SetEvent(g_mediaWake);
+}
+// Whether the song a timer waits for is over. The media thread's, which looks
+// at least once a second; `next` is when to look again. A song that changes well
+// before its end was skipped: the timer goes on with the new one.
+struct SleepSong {
+    std::wstring key;
+    int64_t leftMs = -1;   // at the last look; -1: its length isn't known
+    bool Over(const std::wstring& now, int64_t left, bool playing, DWORD& next) {
+        static constexpr int64_t CROSSFADE_MS = 13000;   // Spotify's longest, and a look
+        const bool changed = now != key;
+        const bool skipped = changed && leftMs > CROSSFADE_MS;
+        if ((changed && !skipped) || (!changed && playing && left >= 0 && left <= 250)) return true;
+        key = now;
+        leftMs = left;
+        next = left < 0 || !playing ? 1000 : (DWORD)std::clamp<int64_t>(left - 150, 50, 1000);
+        return false;
+    }
+};
+// Pauses when it's time. How long until the next look, in ms.
+static DWORD CheckSleepTimer() {
+    const int minutes = g_sleepMinutes;
+    if (!minutes) return INFINITE;
+    DWORD next = 0;
+    if (minutes > 0) {
+        const ULONGLONG at = g_sleepAt, now = GetTickCount64();
+        if (now < at) return (DWORD)std::min<ULONGLONG>(at - now, 60000);
+    } else {
+        static SleepSong s_song;   // the media thread's
+        const SongClock clock = SongClockNow();
+        std::wstring key;
+        bool playing;
+        {
+            std::lock_guard<std::mutex> lk(g_mediaMtx);
+            key = g_media.title + L"\n" + g_media.artist;
+            playing = g_media.isPlaying;
+        }
+        const int64_t left = clock.duration > 0 ? (clock.duration - clock.position) / 10000 : -1;
+        if (!g_sleepSongSet.exchange(true)) s_song = { key, left };
+        if (!s_song.Over(key, left, playing, next)) return next;
+    }
+    int was = minutes;
+    if (!g_sleepMinutes.compare_exchange_strong(was, 0)) return 0;   // set anew meanwhile
+    Wh_Log(L"Sleep timer: pausing");
+    PauseEverything();
+    return INFINITE;
+}
+
+// The media thread's wait. Meanwhile it minds the sleep timer and the output
+// device. True: the stop event.
+static bool MediaThreadWait(DWORD ms) {
+    const ULONGLONG until = GetTickCount64() + ms;
+    for (;;) {
+        const DWORD look = CheckSleepTimer();
+        const ULONGLONG now = GetTickCount64();
+        const HANDLE events[] = { g_mediaStopEvent, g_mediaWake };
+        const DWORD got = WaitForMultipleObjects(2, events, FALSE, (DWORD)std::min<ULONGLONG>(until > now ? until - now : 0, look));
+        if (got == WAIT_OBJECT_0) return true;
+        if (got == WAIT_OBJECT_0 + 1 && g_outputDeviceEvent.exchange(false)) {
+            if (WaitForSingleObject(g_mediaStopEvent, 300) == WAIT_OBJECT_0) return true;   // several come at once
+            Audio::LookAtOutputDevice();
+        }
+        if (GetTickCount64() >= until) return false;
+    }
+}
+
 // Windows' media manager, watched until the stop event (true) or until it fails
 // (false: ask for a new one). It fails when it isn't up yet right after sign-in,
 // or when its service restarts, which ends every session without an event.
@@ -7502,13 +7645,13 @@ static bool WatchMediaSessions(bool& connected) {
         connected = true;
         OnSessionsChanged();
 
-        stopped = WaitForSingleObject(g_mediaStopEvent, 2000) == WAIT_OBJECT_0;
+        stopped = MediaThreadWait(2000);
         if (!stopped && !g_unloading) {   // sessions that were slow to come up
             g_forceSessionRefresh = true;
             OnSessionsChanged();
         }
         for (int failed = 0; !stopped && failed < 2;) {
-            stopped = WaitForSingleObject(g_mediaStopEvent, failed ? 1000 : 60000) == WAIT_OBJECT_0;
+            stopped = MediaThreadWait(failed ? 1000 : 60000);
             if (stopped) break;
             try { mgr.GetSessions(); failed = 0; } catch (...) { failed++; }
         }
@@ -7526,6 +7669,7 @@ static bool WatchMediaSessions(bool& connected) {
 static DWORD WINAPI MediaThreadProc(void*) {
     try { winrt::init_apartment(winrt::apartment_type::multi_threaded); }
     catch (...) { Wh_Log(L"Media thread: no COM"); return 0; }
+    Audio::StartOutputWatch();
     static constexpr DWORD WAITS[] = { 2000, 5000, 15000, 30000 };
     for (size_t failures = 0;;) {
         bool connected = false;
@@ -7533,23 +7677,28 @@ static DWORD WINAPI MediaThreadProc(void*) {
         if (connected) failures = 0;
         const DWORD wait = WAITS[std::min(failures++, std::size(WAITS) - 1)];
         Wh_Log(L"Media thread: Windows' media manager %s, asking again in %lu s", connected ? L"stopped answering" : L"isn't there", wait / 1000);
-        if (WaitForSingleObject(g_mediaStopEvent, wait) == WAIT_OBJECT_0) break;
+        if (MediaThreadWait(wait)) break;
     }
+    Audio::StopOutputWatch();
     winrt::uninit_apartment();
     return 0;
 }
 
+static void CloseMediaThreadEvents() {
+    for (HANDLE* h : { &g_mediaStopEvent, &g_mediaWake })
+        if (*h) { CloseHandle(*h); *h = nullptr; }
+}
 static void StartMediaThread() {
     if (g_mediaThread) return;
     g_mediaStopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    if (!g_mediaStopEvent) return;
-    g_mediaThread = CreateThread(nullptr, 0, MediaThreadProc, nullptr, 0, nullptr);
-    if (!g_mediaThread) { CloseHandle(g_mediaStopEvent); g_mediaStopEvent = nullptr; }
+    g_mediaWake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (g_mediaStopEvent && g_mediaWake) g_mediaThread = CreateThread(nullptr, 0, MediaThreadProc, nullptr, 0, nullptr);
+    if (!g_mediaThread) CloseMediaThreadEvents();
 }
 static void StopMediaThread() {
     if (g_mediaStopEvent) SetEvent(g_mediaStopEvent);
     if (g_mediaThread) { WaitPumpingIfUiThread(g_mediaThread); CloseHandle(g_mediaThread); g_mediaThread = nullptr; }
-    if (g_mediaStopEvent) { CloseHandle(g_mediaStopEvent); g_mediaStopEvent = nullptr; }
+    CloseMediaThreadEvents();
 }
 
 } // namespace Playback
@@ -9568,9 +9717,11 @@ struct VizCaptureRun {
 [[clang::no_destroy]] static std::shared_ptr<VizCaptureRun> g_captureRun;  // taskbar UI thread only
 static std::atomic<bool> g_vizDeviceChanged{false};
 
-class VizEndpointNotificationClient final : public IMMNotificationClient {
+// Windows' news about sound devices: sets a flag, and wakes whoever waits for it.
+class DeviceNotificationClient final : public IMMNotificationClient {
    public:
-    virtual ~VizEndpointNotificationClient() = default;
+    explicit DeviceNotificationClient(std::atomic<bool>& changed, HANDLE wake = nullptr) : m_changed(changed), m_wake(wake) {}
+    virtual ~DeviceNotificationClient() = default;
 
     ULONG STDMETHODCALLTYPE AddRef() override {
         return InterlockedIncrement(&m_ref);
@@ -9594,19 +9745,19 @@ class VizEndpointNotificationClient final : public IMMNotificationClient {
     HRESULT STDMETHODCALLTYPE OnDefaultDeviceChanged(EDataFlow flow, ERole /*role*/,
                                                       LPCWSTR /*deviceId*/) override {
         if (flow == eRender)
-            g_vizDeviceChanged.store(true, std::memory_order_relaxed);
+            Changed();
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR /*deviceId*/) override {
-        g_vizDeviceChanged.store(true, std::memory_order_relaxed);
+        Changed();
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR /*deviceId*/) override {
-        g_vizDeviceChanged.store(true, std::memory_order_relaxed);
+        Changed();
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnDeviceStateChanged(LPCWSTR /*deviceId*/, DWORD /*newState*/) override {
-        g_vizDeviceChanged.store(true, std::memory_order_relaxed);
+        Changed();
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnPropertyValueChanged(LPCWSTR /*deviceId*/,
@@ -9615,8 +9766,84 @@ class VizEndpointNotificationClient final : public IMMNotificationClient {
     }
 
    private:
+    void Changed() {
+        m_changed.store(true, std::memory_order_relaxed);
+        if (m_wake) SetEvent(m_wake);
+    }
+    std::atomic<bool>& m_changed;
+    const HANDLE m_wake;
     LONG m_ref = 1;
 };
+
+// ---- The output device, for "Pause when headphones disconnect" and the lyrics'
+// extra timing on Bluetooth. All on the media thread. ----
+struct OutputWatch {
+    winrt::com_ptr<IMMDeviceEnumerator> devices;
+    DeviceNotificationClient* client = nullptr;
+    std::wstring id;               // the output device now
+    bool headphones = false;       // or anything on Bluetooth
+    std::wstring left;             // headphones it was a moment ago
+    ULONGLONG leftAt = 0;
+};
+[[clang::no_destroy]] static OutputWatch g_outputWatch;
+
+static std::wstring AudioDeviceId(IMMDevice* dev) {
+    LPWSTR id = nullptr;
+    if (!dev || FAILED(dev->GetId(&id)) || !id) return {};
+    std::wstring s = id;
+    CoTaskMemFree(id);
+    return s;
+}
+static void LookAtOutputDevice() {
+    // PKEY_Device_EnumeratorName and PKEY_AudioEndpoint_FormFactor, spelled out like the name above.
+    static constexpr PROPERTYKEY ENUMERATOR = { { 0xa45c254e, 0xdf1c, 0x4efd, { 0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0 } }, 24 };
+    static constexpr PROPERTYKEY FORM_FACTOR = { { 0x1da5d803, 0xd492, 0x4edd, { 0x8c, 0x23, 0xe0, 0xc0, 0xff, 0xee, 0x7f, 0x0e } }, 0 };
+    OutputWatch& w = g_outputWatch;
+    if (!w.devices) return;
+    winrt::com_ptr<IMMDevice> dev;
+    w.devices->GetDefaultAudioEndpoint(eRender, eConsole, dev.put());
+    const std::wstring id = AudioDeviceId(dev.get());
+    if (id != w.id) {
+        if (w.headphones) { w.left = w.id; w.leftAt = GetTickCount64(); }
+        bool bluetooth = false, headphones = false;
+        winrt::com_ptr<IPropertyStore> props;
+        if (dev && SUCCEEDED(dev->OpenPropertyStore(STGM_READ, props.put()))) {
+            PROPVARIANT v;
+            PropVariantInit(&v);
+            if (SUCCEEDED(props->GetValue(ENUMERATOR, &v)) && v.vt == VT_LPWSTR && v.pwszVal)
+                bluetooth = _wcsnicmp(v.pwszVal, L"BTH", 3) == 0;
+            PropVariantClear(&v);
+            if (SUCCEEDED(props->GetValue(FORM_FACTOR, &v)) && v.vt == VT_UI4)
+                headphones = v.ulVal == Headphones || v.ulVal == Headset;
+            PropVariantClear(&v);
+        }
+        w.id = id;
+        w.headphones = headphones || bluetooth;
+        g_outputIsBluetooth = bluetooth;
+    }
+    // Gone, not just swapped for another by hand. Windows may say it a moment
+    // after the sound has moved.
+    if (w.left.empty()) return;
+    if (GetTickCount64() - w.leftAt > 3000) { w.left.clear(); return; }
+    winrt::com_ptr<IMMDevice> old;
+    DWORD state = DEVICE_STATE_NOTPRESENT;
+    if (SUCCEEDED(w.devices->GetDevice(w.left.c_str(), old.put())) && old) old->GetState(&state);
+    if (state == DEVICE_STATE_ACTIVE) return;
+    w.left.clear();
+    if (g_settings.pauseOnHeadphonesOff) PauseEverything();
+}
+static void StartOutputWatch() {
+    OutputWatch& w = g_outputWatch;
+    if (FAILED(CoCreateInstance(XIID_MMDeviceEnumerator, nullptr, CLSCTX_ALL, XIID_IMMDeviceEnumerator, w.devices.put_void()))) return;
+    w.client = new DeviceNotificationClient(g_outputDeviceEvent, g_mediaWake);
+    if (FAILED(w.devices->RegisterEndpointNotificationCallback(w.client))) { w.client->Release(); w.client = nullptr; }
+    LookAtOutputDevice();
+}
+static void StopOutputWatch() {
+    OutputWatch& w = g_outputWatch;
+    if (w.client) { w.devices->UnregisterEndpointNotificationCallback(w.client); w.client->Release(); }
+    w = {};
+}
 
 static float g_hannWindow[VIZ_FFT_SIZE] = {};
 static float g_twiddleRe[VIZ_FFT_SIZE / 2] = {};
@@ -10073,7 +10300,7 @@ static void VizCaptureThreadProc(VizCaptureRun* run) {
         return;
     }
 
-    auto* notifyClient = new VizEndpointNotificationClient();
+    auto* notifyClient = new DeviceNotificationClient(g_vizDeviceChanged);
     bool notifyRegistered =
         SUCCEEDED(pEnum->RegisterEndpointNotificationCallback(notifyClient));
 
@@ -11671,14 +11898,28 @@ static double VizZoneExtent(bool vertical) {
 // on. Up to three lookups per song (cached): its title and artist go out,
 // nothing else (the length only picks among the answers, here). Synced lyrics
 // come as LRC, "[mm:ss.xx] line".
-struct LyricLine { int ms; std::wstring text; };
+struct LyricLine {
+    int ms;
+    std::wstring text;
+    struct Word { int ms; size_t at; };   // at: its first letter in the line
+    std::vector<Word> words;              // when each is sung, for the songs LRCLIB knows it of
+    int endMs = -1;                       // when the line has been sung; -1: not known
+};
 enum class LyricsStatus { None, Loading, Synced, Plain, Instrumental, NotFound };
-struct LrclibHit { double duration = -1; bool instrumental = false; std::string synced, plain, track, artist; };
+struct LrclibHit {
+    double duration = -1;
+    bool instrumental = false;
+    std::string synced, plain, track, artist;
+    std::string timed;   // "lyricsfile": when each line ends and, for many songs, when each word starts
+    bool HasWords() const { return timed.find("  words:\n") != std::string::npos; }
+};
 struct LyricsState {
     std::wstring key;
     LyricsStatus status = LyricsStatus::None;
     std::vector<LyricLine> lines;   // synced, in time order
     std::wstring plain;
+    bool karaoke = false;           // picked with that setting on
+    double pace = 0.3;              // seconds a syllable, for "Light up the words as they're sung"
     // LRCLIB's versions of the song (one per length) and the length the pick
     // was made for: right after a song change Windows can still give the old
     // song's length, which picked a version with another intro (16 s off).
@@ -11704,11 +11945,10 @@ static bool LyricsWanted() {
     return g_settings.lyricsOnline && (g_settings.lyricsEnabled || MiniLyricsShown());
 }
 
-static std::vector<LrclibHit> ParseLrclib(const std::string& body) {
+static std::vector<LrclibHit> LrclibHits(const JsonNode& list) {
     std::vector<LrclibHit> hits;
-    JsonNode root;
-    if (!ParseJson(body, root) || root.kind != JsonNode::Arr) return hits;
-    for (const JsonNode& track : root.items) {
+    if (list.kind != JsonNode::Arr) return hits;
+    for (const JsonNode& track : list.items) {
         LrclibHit h;
         h.duration = JsonNum(track.Get("duration"), -1);
         h.instrumental = JsonNum(track.Get("instrumental"), 0) != 0;
@@ -11716,9 +11956,14 @@ static std::vector<LrclibHit> ParseLrclib(const std::string& body) {
         h.plain = JsonStr(track.Get("plainLyrics"));
         h.track = JsonStr(track.Get("trackName"));
         h.artist = JsonStr(track.Get("artistName"));
+        h.timed = JsonStr(track.Get("lyricsfile"));
         hits.push_back(std::move(h));
     }
     return hits;
+}
+static std::vector<LrclibHit> ParseLrclib(const std::string& body) {
+    JsonNode root;
+    return ParseJson(body, root) ? LrclibHits(root) : std::vector<LrclibHit>();
 }
 
 static std::vector<LyricLine> ParseLrc(const std::wstring& lrc) {
@@ -11752,6 +11997,177 @@ static std::vector<LyricLine> ParseLrc(const std::wstring& lrc) {
 
 // Whether lyrics are written in Latin letters: romaji, or a song in English.
 // Most of their letters, so a few English words in a Japanese song don't count.
+// ---- "Light up the words as they're sung" ----
+// Adapted from "Dynamic Island for Windows", Copyright (c) Himanshu (devcode90)
+// and contributors (karaoke by youraverageguy-123), github.com/devcode90. MIT
+// license, the same terms and lack of warranty as this mod's own LICENSE.
+// Where the singer is inside a line. LRCLIB's word times say it for many songs;
+// for the others it's estimated: a line is split into syllables (groups of
+// vowels; one per Japanese, Chinese or Korean character) that get the same time
+// each, the last one more, at the song's own pace. The pace comes from the
+// lines the next one follows closely, so a pause after a line doesn't slow it.
+namespace Karaoke {
+struct Syllable { size_t begin, end, next; double weight = 1; };   // next: past the spaces and marks after it
+
+static bool IsCjk(wchar_t c) {
+    return (c >= 0x3040 && c <= 0x30FF) || (c >= 0x3400 && c <= 0x9FFF) || (c >= 0xAC00 && c <= 0xD7AF) || (c >= 0xF900 && c <= 0xFAFF);
+}
+static bool IsLetter(wchar_t c) { return iswalnum(c) || c == L'\'' || c == 0x2019 || (c >= 0xD800 && c <= 0xDFFF); }
+static bool IsVowel(wchar_t c) {
+    c = (wchar_t)towlower(c);
+    return (c && wcschr(L"aeiouy\u0430\u0435\u0451\u0438\u043E\u0443\u044B\u044D\u044E\u044F\u0456\u0457\u0454", c)) ||
+           (c >= 0xE0 && c <= 0xFF && c != 0xE7 && c != 0xF0 && c != 0xF1 && c != 0xF7 && c != 0xFE);
+}
+static std::vector<Syllable> Syllables(const std::wstring& text) {
+    std::vector<Syllable> out;
+    for (size_t i = 0; i < text.size();) {
+        if (!IsLetter(text[i])) { i++; if (!out.empty()) out.back().next = i; continue; }
+        if (IsCjk(text[i])) { out.push_back({ i, i + 1, i + 1 }); i++; continue; }
+        size_t end = i;
+        while (end < text.size() && IsLetter(text[end]) && !IsCjk(text[end])) end++;
+        std::vector<std::pair<size_t, size_t>> vowels;
+        for (size_t k = i; k < end;) {
+            if (!IsVowel(text[k])) { k++; continue; }
+            const size_t from = k;
+            while (k < end && IsVowel(text[k])) k++;
+            vowels.push_back({ from, k });
+        }
+        // The silent last e of "make", not the one of "little".
+        if (vowels.size() > 1 && vowels.back().first == end - 1 && towlower(text[end - 1]) == L'e' && towlower(text[end - 2]) != L'l') vowels.pop_back();
+        size_t start = i;
+        for (size_t v = 1; v < vowels.size(); v++) {   // split between two vowels: "lo|ner", "bet|ter"
+            const size_t cut = vowels[v - 1].second + (vowels[v].first - vowels[v - 1].second) / 2;
+            out.push_back({ start, cut, cut });
+            start = cut;
+        }
+        out.push_back({ start, end, end });
+        i = end;
+    }
+    if (!out.empty()) { out.front().begin = 0; out.back().weight = 1.6; }
+    return out;
+}
+static double Weight(const std::vector<Syllable>& all) {
+    double w = 0;
+    for (const auto& s : all) w += s.weight;
+    return w;
+}
+static double SongPace(const std::vector<LyricLine>& lines) {
+    std::vector<double> rates;
+    for (size_t i = 0; i + 1 < lines.size(); i++) {
+        const int span = lines[i + 1].ms - lines[i].ms;
+        const double w = span > 0 && span <= 15000 ? Weight(Syllables(lines[i].text)) : 0;
+        if (w >= 2) rates.push_back(span / 1000.0 / w);
+    }
+    if (rates.size() < 4) return 0.3;
+    const size_t k = rates.size() * 2 / 5;   // below the middle: lines before a pause are too slow
+    std::nth_element(rates.begin(), rates.begin() + k, rates.end());
+    return std::clamp(rates[k], 0.12, 0.65);
+}
+// How many of the line's letters have been sung at `ms`, with a fraction for
+// the one under way. nextMs: when the next line starts, 0 for the last one.
+static double SungLetters(const LyricLine& line, int nextMs, double pace, int ms) {
+    const size_t size = line.text.size();
+    if (line.text.empty() || ms <= line.ms) return 0;
+    if (!line.words.empty()) {
+        size_t k = 0;
+        while (k + 1 < line.words.size() && line.words[k + 1].ms <= ms) k++;
+        const auto& w = line.words[k];
+        if (ms < w.ms) return 0;
+        const bool last = k + 1 == line.words.size();
+        const size_t next = last ? size : line.words[k + 1].at;
+        size_t end = next;
+        while (end > w.at + 1 && !IsLetter(line.text[end - 1])) end--;
+        int until = !last ? line.words[k + 1].ms : line.endMs > w.ms ? line.endMs : w.ms + 1200;
+        if (last && nextMs > w.ms) until = std::min(until, nextMs);
+        const double syllables = std::max<double>(1, (double)Syllables(line.text.substr(w.at, end - w.at)).size());
+        until = std::min(until, w.ms + 300 + (int)(syllables * 550));   // a pause after a word doesn't draw it out
+        const double f = until > w.ms ? std::min(1.0, (ms - w.ms) / (double)(until - w.ms)) : 1.0;
+        return f >= 1 ? (double)next : (double)w.at + f * (double)(end - w.at);
+    }
+    const auto all = Syllables(line.text);
+    if (all.empty()) return (double)size;
+    const double weight = Weight(all);
+    double seconds = weight * pace;
+    if (line.endMs > line.ms) seconds = (line.endMs - line.ms) / 1000.0;
+    if (nextMs > line.ms) seconds = std::min(seconds, std::max(0.2, (nextMs - line.ms) / 1000.0 - 0.08));
+    double left = (ms - line.ms) / 1000.0 / seconds * weight;
+    for (const auto& s : all) {
+        if (left < s.weight) return (double)s.begin + left / s.weight * (double)(s.end - s.begin);
+        left -= s.weight;
+    }
+    return (double)size;
+}
+}  // namespace Karaoke
+
+// "lyricsfile", LRCLIB's YAML: under "lines:" each "- text:" with its start_ms
+// and end_ms, and maybe "words:" with the same for each. Its lines are timed a
+// little apart from the LRC's and can be worded otherwise, so with word times
+// they stand in for them, all of them. Empty when it has none, or looks cut short.
+static std::vector<LyricLine> LinesWithWords(const std::wstring& yaml, const std::vector<LyricLine>& lrc) {
+    static constexpr int GAP_MS = 3000;   // without singing: a note is shown, as for the LRC's empty lines
+    std::vector<LyricLine> lines;
+    auto value = [](const std::wstring& t, const wchar_t* key) -> std::optional<std::wstring> {
+        const size_t n = wcslen(key);
+        if (t.compare(0, n, key) != 0) return std::nullopt;
+        std::wstring v = TrimCopy(t.substr(n));
+        if (v.size() < 2 || v.front() != v.back() || (v.front() != L'\'' && v.front() != L'"')) return v;
+        const wchar_t quote = v.front();
+        std::wstring out;
+        for (size_t i = 1; i + 1 < v.size(); i++) {
+            if (v[i] == (quote == L'"' ? L'\\' : L'\'') && i + 2 < v.size()) i++;   // \" or ''
+            out += v[i];
+        }
+        return TrimCopy(out);
+    };
+    LyricLine now{ -1, {} };
+    std::vector<std::wstring> words;
+    size_t withWords = 0;
+    auto done = [&]() {
+        if (now.ms < 0 || now.text.empty() || (!lines.empty() && now.ms < lines.back().ms)) return;
+        size_t pos = 0;
+        int before = 0;
+        bool good = !words.empty() && words.size() == now.words.size();
+        for (size_t w = 0; w < words.size() && good; w++) {
+            const size_t at = words[w].empty() ? std::wstring::npos : now.text.find(words[w], pos);
+            good = at != std::wstring::npos && now.words[w].ms >= before;
+            if (!good) break;
+            now.words[w].at = w ? at : 0;
+            pos = at + words[w].size();
+            before = now.words[w].ms;
+        }
+        if (good) withWords++;
+        else now.words.clear();
+        if (now.endMs <= now.ms) now.endMs = -1;
+        if (!lines.empty() && lines.back().endMs > 0 && now.ms - lines.back().endMs >= GAP_MS) lines.push_back({ lines.back().endMs, {} });
+        lines.push_back(std::move(now));
+    };
+    bool inLines = false;
+    size_t itemIndent = std::wstring::npos;
+    for (size_t p = 0; p < yaml.size();) {
+        const size_t e = std::min(yaml.find(L'\n', p), yaml.size());
+        const std::wstring raw = yaml.substr(p, e - p);
+        p = e + 1;
+        const size_t indent = raw.find_first_not_of(L' ');
+        if (indent == std::wstring::npos) continue;
+        std::wstring t = raw.substr(indent);
+        const bool item = t.starts_with(L"- ");
+        if (!item && indent == 0) { inLines = TrimCopy(t) == L"lines:"; continue; }
+        if (!inLines) continue;
+        if (item) t.erase(0, 2);
+        if (item && itemIndent == std::wstring::npos) itemIndent = indent;
+        const bool word = indent > itemIndent + (item ? 0 : 2);
+        if (item && !word) { done(); now = LyricLine{ -1, {} }; words.clear(); }
+        if (item && word) { words.push_back({}); now.words.push_back({ -1, 0 }); }
+        if (auto v = value(t, L"text:")) (word && !words.empty() ? words.back() : now.text) = *v;
+        else if (auto s = value(t, L"start_ms:")) (word && !words.empty() ? now.words.back().ms : now.ms) = _wtoi(s->c_str());
+        else if (auto x = value(t, L"end_ms:"); x && !word) now.endMs = _wtoi(x->c_str());
+    }
+    done();
+    const auto sung = std::count_if(lrc.begin(), lrc.end(), [](const LyricLine& l) { return !l.text.empty(); });
+    if (withWords == 0 || withWords * 2 < (size_t)sung) lines.clear();
+    return lines;
+}
+
 static bool LyricsInLatin(const LrclibHit& h) {
     const std::string& t = h.synced.empty() ? h.plain : h.synced;
     size_t latin = 0, other = 0;
@@ -11769,6 +12185,7 @@ static bool LyricsInLatin(const LrclibHit& h) {
 static LyricsState PickLyrics(const std::vector<LrclibHit>& hits, double songSec) {
     LyricsState st;
     st.status = LyricsStatus::NotFound;
+    st.karaoke = g_settings.lyricsKaraoke;
     const LrclibHit* best = nullptr;
     double bestScore = 1e18;
     for (const auto& h : hits) {
@@ -11778,11 +12195,17 @@ static LyricsState PickLyrics(const std::vector<LrclibHit>& hits, double songSec
         if (timed && off > 20) continue;
         double score = off + (h.synced.empty() ? 30 : 0) + (h.instrumental ? 60 : 0);
         if (g_settings.lyricsScript != 0 && !h.instrumental && LyricsInLatin(h) != (g_settings.lyricsScript == 2)) score += 25;
+        if (g_settings.lyricsKaraoke && h.HasWords()) score -= 1.5;
         if (score < bestScore) { bestScore = score; best = &h; }
     }
     if (!best) return st;
     if (!best->plain.empty()) st.plain = FromUtf8(best->plain);
-    if (!best->synced.empty()) st.lines = ParseLrc(FromUtf8(best->synced));
+    if (!best->synced.empty()) {
+        st.lines = ParseLrc(FromUtf8(best->synced));
+        if (g_settings.lyricsKaraoke && best->HasWords())
+            if (auto timed = LinesWithWords(FromUtf8(best->timed), st.lines); !timed.empty()) st.lines = std::move(timed);
+        st.pace = Karaoke::SongPace(st.lines);
+    }
     st.status = !st.lines.empty() ? LyricsStatus::Synced
               : !st.plain.empty() ? LyricsStatus::Plain
               : best->instrumental ? LyricsStatus::Instrumental : LyricsStatus::NotFound;
@@ -11841,6 +12264,98 @@ static bool LyricsSameSong(const LrclibHit& h, const std::wstring& title, const 
 }
 
 // false: no answer from LRCLIB at all (nothing to cache).
+// "Keep lyrics on this PC": one file a song in the mod's own folder, named by a
+// hash of the song. Read again they need no internet; asked anew after 90 days.
+static std::wstring KeptLyricsFolder() {
+    wchar_t dir[MAX_PATH] = {};
+    return Wh_GetModStoragePath(dir, ARRAYSIZE(dir)) ? std::wstring(dir) + L"\\lyrics" : std::wstring();
+}
+static std::wstring KeptLyricsPath(const std::wstring& folder, const std::wstring& key) {
+    uint64_t hash = 14695981039346656037ull;   // FNV-1a
+    for (unsigned char c : ToUtf8(key)) hash = (hash ^ c) * 1099511628211ull;
+    wchar_t name[32];
+    swprintf_s(name, L"\\%016llx.json", hash);
+    return folder + name;
+}
+struct KeptLyricsFile { std::wstring path; ULONGLONG written, size; };
+static std::vector<KeptLyricsFile> KeptLyricsFiles(const std::wstring& folder) {
+    std::vector<KeptLyricsFile> all;
+    WIN32_FIND_DATAW f{};
+    const HANDLE find = folder.empty() ? INVALID_HANDLE_VALUE : FindFirstFileW((folder + L"\\*.json").c_str(), &f);
+    if (find == INVALID_HANDLE_VALUE) return all;
+    do all.push_back({ folder + L"\\" + f.cFileName, FileTimeToUInt64(f.ftLastWriteTime),
+                       ((ULONGLONG)f.nFileSizeHigh << 32) | f.nFileSizeLow });
+    while (FindNextFileW(find, &f));
+    FindClose(find);
+    return all;
+}
+static void ForgetKeptLyrics() {
+    for (const auto& f : KeptLyricsFiles(KeptLyricsFolder())) DeleteFileW(f.path.c_str());
+}
+static std::vector<LrclibHit> ReadKeptLyrics(const std::wstring& key) {
+    const std::wstring folder = KeptLyricsFolder();
+    const HANDLE file = folder.empty() ? INVALID_HANDLE_VALUE
+        : CreateFileW(KeptLyricsPath(folder, key).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return {};
+    std::string body;
+    LARGE_INTEGER size{};
+    FILETIME written{}, now{};
+    GetSystemTimeAsFileTime(&now);
+    DWORD got = 0;
+    if (GetFileSizeEx(file, &size) && size.QuadPart > 0 && size.QuadPart < (4 << 20) && GetFileTime(file, nullptr, nullptr, &written) &&
+        FileTimeToUInt64(now) - FileTimeToUInt64(written) < 90ull * 24 * 3600 * 10000000) {
+        body.resize((size_t)size.QuadPart);
+        if (!ReadFile(file, body.data(), (DWORD)body.size(), &got, nullptr)) got = 0;
+        body.resize(got);
+    }
+    CloseHandle(file);
+    JsonNode root;
+    if (body.empty() || !ParseJson(body, root) || JsonStr(root.Get("song")) != ToUtf8(key)) return {};   // cut short, or another song's
+    const JsonNode* hits = root.Get("hits");
+    return hits ? LrclibHits(*hits) : std::vector<LrclibHit>();
+}
+static void KeepLyrics(const std::wstring& key, const std::vector<LrclibHit>& hits) {
+    const std::wstring folder = KeptLyricsFolder();
+    if (folder.empty() || hits.empty()) return;
+    auto quoted = [](const std::string& t) {
+        std::string o = "\"";
+        for (unsigned char c : t) {
+            char b[8];
+            if (c == '"' || c == '\\') { o += '\\'; o += (char)c; }
+            else if (c < 0x20) { sprintf_s(b, "\\u%04x", c); o += b; }
+            else o += (char)c;
+        }
+        return o + "\"";
+    };
+    std::string body = "{\"song\":" + quoted(ToUtf8(key)) + ",\"hits\":[";
+    for (size_t i = 0; i < hits.size(); i++) {
+        const auto& h = hits[i];
+        body += (i ? ",{" : "{") + ("\"duration\":" + std::to_string(h.duration)) + ",\"instrumental\":" + (h.instrumental ? "true" : "false") +
+                ",\"trackName\":" + quoted(h.track) + ",\"artistName\":" + quoted(h.artist) + ",\"syncedLyrics\":" + quoted(h.synced) +
+                ",\"plainLyrics\":" + quoted(h.plain) + ",\"lyricsfile\":" + quoted(h.timed) + "}";
+    }
+    body += "]}";
+    // The mod's folder may not exist yet.
+    CreateDirectoryW(folder.substr(0, folder.rfind(L'\\')).c_str(), nullptr);
+    CreateDirectoryW(folder.c_str(), nullptr);
+    const std::wstring path = KeptLyricsPath(folder, key), fresh = path + L".new";
+    const HANDLE file = CreateFileW(fresh.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    DWORD put = 0;
+    const bool ok = WriteFile(file, body.data(), (DWORD)body.size(), &put, nullptr) && put == body.size();
+    CloseHandle(file);
+    if (!ok || !MoveFileExW(fresh.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) { DeleteFileW(fresh.c_str()); return; }
+    auto all = KeptLyricsFiles(folder);
+    ULONGLONG total = 0;
+    for (const auto& f : all) total += f.size;
+    if (total <= (25u << 20)) return;
+    std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.written < b.written; });
+    for (const auto& f : all) {   // the oldest go, down to 20 MB
+        if (total <= (20u << 20)) break;
+        if (DeleteFileW(f.path.c_str())) total -= f.size;
+    }
+}
+
 static bool FetchLyrics(const std::wstring& title, const std::wstring& artistIn, double songSec, int gen, LyricsState& out) {
     std::wstring artist = artistIn;
     if (artist.size() > 8 && artist.compare(artist.size() - 8, 8, L" - Topic") == 0) artist.resize(artist.size() - 8);
@@ -11872,7 +12387,11 @@ static bool FetchLyrics(const std::wstring& title, const std::wstring& artistIn,
         for (auto& h : all) {   // this song only, one per length: the rest are copies
             if (!LyricsSameSong(h, track, mustBy)) continue;
             bool seen = false;
-            for (auto& k : kept) seen = seen || (std::fabs(k.duration - h.duration) < 0.5 && LyricsInLatin(k) == LyricsInLatin(h));
+            for (auto& k : kept) {
+                if (std::fabs(k.duration - h.duration) >= 0.5 || LyricsInLatin(k) != LyricsInLatin(h)) continue;
+                seen = true;
+                if (h.HasWords() && !k.HasWords()) k = h;   // a copy that knows its words' times
+            }
             if (!seen && (!h.synced.empty() || !h.plain.empty() || h.instrumental)) kept.push_back(std::move(h));
         }
         out = PickLyrics(kept, songSec);
@@ -11886,6 +12405,9 @@ static bool FetchLyrics(const std::wstring& title, const std::wstring& artistIn,
 
 // From the update loop: looks the song up once it changes.
 static void UpdateLyricsSong() {
+    static bool s_forgotten = false;   // "Keep lyrics on this PC" off: what's there goes
+    if (g_settings.lyricsKeep) s_forgotten = false;
+    else if (!s_forgotten) s_forgotten = SpawnTrackedWorker(ForgetKeptLyrics);
     std::wstring title, artist;
     bool hasMedia = false;
     double songSec = 0;
@@ -11903,8 +12425,9 @@ static void UpdateLyricsSong() {
         if (key == g_lyrics.key && g_lyrics.retryAt && GetTickCount64() >= g_lyrics.retryAt) {
             misses = g_lyrics.misses;
         } else if (key == g_lyrics.key) {
-            // The same song: pick again if its length came in or changed.
-            if (key.empty() || g_lyrics.hits.empty() || songSec <= 0 || std::fabs(songSec - g_lyrics.pickedFor) < 1.5) return;
+            // The same song: pick again if its length came in or changed, or karaoke was switched.
+            if (key.empty() || g_lyrics.hits.empty()) return;
+            if (g_lyrics.karaoke == g_settings.lyricsKaraoke && (songSec <= 0 || std::fabs(songSec - g_lyrics.pickedFor) < 1.5)) return;
             LyricsState again = PickLyrics(g_lyrics.hits, songSec);
             again.key = key;
             again.hits = std::move(g_lyrics.hits);
@@ -11939,7 +12462,19 @@ static void UpdateLyricsSong() {
             if (g_media.title == title) songSec = (double)g_media.durationTicks / 1e7;
         }
         LyricsState st;
-        const bool answered = FetchLyrics(title, artist, songSec, gen, st);
+        bool answered = false;
+        if (g_settings.lyricsKeep)
+            if (auto kept = ReadKeptLyrics(key); !kept.empty()) {
+                st = PickLyrics(kept, songSec);
+                st.hits = std::move(kept);
+                st.pickedFor = songSec;
+                answered = st.status != LyricsStatus::NotFound;
+            }
+        if (!answered) {
+            st = {};
+            answered = FetchLyrics(title, artist, songSec, gen, st);
+            if (answered && g_settings.lyricsKeep) KeepLyrics(key, st.hits);
+        }
         if (!answered && gen != g_lyricsGen) return;   // dropped: a newer lookup has the say
         {
             std::lock_guard<std::mutex> lk(g_lyricsMtx);
@@ -11962,8 +12497,11 @@ static void UpdateLyricsSong() {
 }
 
 // Where the song is now in ms, with the "Lyrics timing" applied (plus: later).
+static int LyricsShiftMs() {
+    return g_settings.lyricsOffset + (g_outputIsBluetooth ? g_settings.lyricsOffsetBluetooth : 0);
+}
 static int LyricsNowMs() {
-    return (int)(SongClockNow().position / 10000) - g_settings.lyricsOffset;
+    return (int)(SongClockNow().position / 10000) - LyricsShiftMs();
 }
 
 // The line being sung at `ms`; -1 before the first.
@@ -11973,7 +12511,13 @@ static int LyricLineAt(const std::vector<LyricLine>& lines, int ms) {
 }
 
 // The lyrics part's two lines. Without synced lyrics, one dim line says why.
-struct LyricsNow { LyricsStatus status; int index; std::wstring now; int leftMs = 0; };   // leftMs: until the next line (0: unknown)
+struct LyricsNow {
+    LyricsStatus status;
+    int index;
+    std::wstring now;
+    int leftMs = 0;    // until the next line (0: unknown)
+    double sung = -1;  // its letters sung so far; -1: the whole line is lit
+};
 static LyricsNow CurrentLyrics() {
     const int ms = LyricsNowMs();
     std::lock_guard<std::mutex> lk(g_lyricsMtx);
@@ -11992,7 +12536,10 @@ static LyricsNow CurrentLyrics() {
         v.index = LyricLineAt(g_lyrics.lines, ms);
         v.now = v.index >= 0 ? g_lyrics.lines[v.index].text : L"";
         if (v.now.empty()) v.now = L"\u266A";   // before the first line, and the song's gaps
-        if (v.index + 1 < (int)g_lyrics.lines.size()) v.leftMs = std::max(0, g_lyrics.lines[v.index + 1].ms - ms);
+        const int nextMs = v.index + 1 < (int)g_lyrics.lines.size() ? g_lyrics.lines[v.index + 1].ms : 0;
+        if (nextMs) v.leftMs = std::max(0, nextMs - ms);
+        if (g_settings.lyricsKaraoke && v.index >= 0 && !g_lyrics.lines[v.index].text.empty())
+            v.sung = Karaoke::SungLetters(g_lyrics.lines[v.index], nextMs, g_lyrics.pace, ms);
     }
     return v;
 }
@@ -12051,6 +12598,81 @@ static std::vector<std::wstring> LyricsSongTexts(int& version) {
         for (const auto& l : g_lyrics.lines) texts.push_back(l.text);
     return texts;
 }
+
+// How often lyrics look at the song: the line, or its letters too.
+static int LyricsTickMs() { return g_settings.lyricsKaraoke ? 40 : 100; }
+
+// A brush at a part of its strength.
+static Brush FadedBrush(Brush const& b, double to) {
+    if (auto solid = b.try_as<SolidColorBrush>()) {
+        SolidColorBrush f(solid.Color());
+        f.Opacity(solid.Opacity() * to);
+        return f;
+    }
+    if (auto grad = b.try_as<LinearGradientBrush>()) {
+        LinearGradientBrush f;
+        f.StartPoint(grad.StartPoint());
+        f.EndPoint(grad.EndPoint());
+        f.MappingMode(grad.MappingMode());
+        for (auto const& stop : grad.GradientStops()) {
+            GradientStop x;
+            x.Color(stop.Color());
+            x.Offset(stop.Offset());
+            f.GradientStops().Append(x);
+        }
+        f.Opacity(grad.Opacity() * to);
+        return f;
+    }
+    return b;
+}
+// A line whose sung letters are lit and the rest dim, the one being sung in
+// between, in quarters. Only a step that shows touches the text.
+struct KaraokeLine {
+    static constexpr double DIM = 0.42;
+    std::array<Brush, 5> shades{ nullptr, nullptr, nullptr, nullptr, nullptr };   // dim .. lit
+    Documents::TextHighlighter lit{ nullptr }, edge{ nullptr };
+    int step = -2;   // quarters of a letter sung; -1: all lit, no karaoke
+
+    void Colors(Brush const& full) {
+        for (int i = 0; i < 5; i++) shades[i] = i == 4 ? full : FadedBrush(full, DIM + (1 - DIM) * i / 4);
+        step = -2;
+    }
+    void Paint(TextBlock const& t, double sung) {
+        if (!shades[4]) return;
+        const std::wstring text(t.Text());
+        size_t at = sung < 0 ? 0 : std::min((size_t)sung, text.size());
+        int quarter = sung < 0 || at >= text.size() ? 0 : (int)((sung - (double)at) * 4);
+        // Joined letters (Arabic, Hindi) and pairs of units light up a word at a time.
+        const bool joined = at < text.size() && ((text[at] >= 0x0590 && text[at] < 0x1100) || (text[at] >= 0xD800 && text[at] <= 0xDFFF));
+        if (joined) {
+            quarter = 0;
+            while (at > 0 && !iswspace(text[at - 1])) at--;
+        }
+        const int now = sung < 0 ? -1 : (int)at * 4 + quarter;
+        if (now == step) return;
+        const bool was = step >= 0;
+        step = now;
+        if (now < 0) {
+            if (was || t.TextHighlighters().Size()) t.TextHighlighters().Clear();
+            t.Foreground(shades[4]);
+            return;
+        }
+        if (!lit) {
+            const auto none = SolidColorBrush(winrt::Windows::UI::Color{ 0, 0, 0, 0 });   // unset it's yellow
+            for (auto* h : { &lit, &edge }) { *h = Documents::TextHighlighter(); h->Background(none); }
+        }
+        if (!was) t.Foreground(shades[0]);
+        t.TextHighlighters().Clear();   // and back below: ranges changed on one in use aren't drawn
+        lit.Foreground(shades[4]);
+        lit.Ranges().Clear();
+        if (at) lit.Ranges().Append({ 0, (int)at });
+        edge.Foreground(shades[quarter]);
+        edge.Ranges().Clear();
+        if (quarter) edge.Ranges().Append({ (int)at, 1 });
+        if (at) t.TextHighlighters().Append(lit);
+        if (quarter) t.TextHighlighters().Append(edge);
+    }
+};
 
 // Runs `tick` every `ms` while `host` is on screen. Unloaded doesn't stop it:
 // when the mod moves a part, its new Loaded can come before the old Unloaded,
@@ -13280,6 +13902,37 @@ static void ShowMediaContextMenu(FrameworkElement const& target, bool withVizSou
             }
         };
 
+        auto addSleepTimer = [&]() {
+            const int on = g_sleepMinutes;
+            std::wstring title = Loc(L"Sleep timer");
+            if (on > 0) {   // with the time left
+                const ULONGLONG at = g_sleepAt, now = GetTickCount64();
+                title += L" \u00B7 " + std::to_wstring(at > now ? (at - now + 59999) / 60000 : 0) + L" " + Loc(L"min");
+            } else if (on) title += L" \u00B7 " + Loc(L"End of the song");
+            std::vector<MenuChoice> choices = { { Loc(L"Off"), L"\uE711", on == 0, []() { SetSleepTimer(0); } } };
+            for (int n : { 15, 30, 45, 60, 90 })
+                choices.push_back({ std::to_wstring(n) + L" " + Loc(L"min"), L"\uE708", on == n, [n]() { SetSleepTimer(n); } });
+            choices.push_back({ Loc(L"End of the song"), L"\uE8D6", on == SLEEP_AFTER_SONG, []() { SetSleepTimer(SLEEP_AFTER_SONG); } });
+            AppendChoiceItem(menu, ContextMenuToggleStyle::Submenu, title, L"\uE708", true, {}, choices);
+        };
+
+        auto addFindSong = [&]() {
+            std::wstring song, title;
+            {
+                std::lock_guard<std::mutex> lk(g_mediaMtx);
+                title = g_media.title;
+                song = g_media.artist.empty() ? title : g_media.artist + L" - " + title;
+            }
+            auto search = [&](const wchar_t* site, const wchar_t* url) {
+                return MenuChoice{ site, L"\uE721", true, [target = url + UrlEncode(song)]() { Taskbar::OpenOnWorker(target); } };
+            };
+            AppendChoiceItem(menu, ContextMenuToggleStyle::Submenu, Loc(L"Find song"), L"\uE721", !title.empty(), {},
+                             { search(L"YouTube", L"https://www.youtube.com/results?search_query="),
+                               search(L"YouTube Music", L"https://music.youtube.com/search?q="),
+                               search(L"Spotify", L"https://open.spotify.com/search/"),
+                               { Loc(L"Copy song name"), L"\uE8C8", true, [song]() { SettingsUI::CopyTextToClipboard(g_taskbarWnd, song); } } });
+        };
+
         for (const auto& item : g_settings.contextMenuItems) {
             if (item == L"repeat") {
                 const IconStyle style = ContextMenuIconStyle();
@@ -13319,6 +13972,10 @@ static void ShowMediaContextMenu(FrameworkElement const& target, bool withVizSou
                 menu.Items().Append(MakeActionContextMenuItem(L"\uE8A7", Loc(L"Open media app").c_str(), []() {
                     ExecuteMediaAction(L"open_app");
                 }));
+            } else if (item == L"sleep_timer") {
+                addSleepTimer();
+            } else if (item == L"find_song") {
+                addFindSong();
             } else if (item == L"open_windhawk") {   // the mod's own items, after a line
                 ensureSeparator();
                 menu.Items().Append(MakeActionContextMenuItem(L"\uEA86", Loc(L"Open Windhawk").c_str(), []() {
@@ -13422,6 +14079,8 @@ static void RunWheelAction(const std::wstring& action, int delta) {
         QueueAppVolumeStep(delta);
     } else if (action == L"seek") {
         if (delta != 0) SeekBySeconds(delta > 0 ? 5 : -5);
+    } else if (action == L"output_device") {
+        if (delta != 0) Taskbar::StepOutputDevice(delta > 0 ? -1 : 1);
     }
 }
 
@@ -14409,6 +15068,105 @@ static void SetMiniSeekTrackWidth(double width) {
         if (brush) brush.EndPoint(winrt::Windows::Foundation::Point((float)width, 0.0f));
 }
 
+// "Wavy seek bar": the played part as a wave that runs along while music plays
+// and lies flat while it's paused. It's drawn over the slider's own fill, hidden,
+// and follows its size and place; the slider under it is the same as ever.
+static bool BarsMusicPlaying();
+static void AddMiniSeekWave(Grid const& seekRow, Controls::Slider const& slider, FrameworkElement const& fill,
+                            FrameworkElement const& track, Brush const& brush) {
+    static constexpr double WAVE = 24.0, HEIGHT = 2.6;
+    Canvas host;
+    host.Name(L"FluentMediaMiniPlayerSeekWave");
+    host.IsHitTestVisible(false);
+    Grid::SetColumn(host, Grid::GetColumn(slider));
+    winrt::Windows::UI::Xaml::Shapes::Path line;
+    line.Stroke(brush);
+    line.StrokeStartLineCap(PenLineCap::Round);
+    line.StrokeLineJoin(PenLineJoin::Round);
+    TranslateTransform run;
+    line.RenderTransform(run);
+    ScaleTransform swell;   // on the shape, not the line drawn along it: flat stays as thick
+    swell.ScaleY(BarsMusicPlaying() ? 1.0 : 0.0);
+    host.Children().Append(line);
+    seekRow.Children().Append(host);
+    fill.Opacity(0);
+
+    Storyboard running;
+    DoubleAnimation move;
+    move.From(-WAVE);
+    move.To(0.0);
+    move.Duration(DurationHelper::FromTimeSpan(std::chrono::milliseconds(1400)));
+    move.RepeatBehavior(RepeatBehaviorHelper::Forever());
+    Storyboard::SetTarget(move, run);
+    Storyboard::SetTargetProperty(move, L"X");
+    running.Children().Append(move);
+    running.Begin();
+    if (!BarsMusicPlaying()) running.Pause();
+    host.Unloaded([running](auto const&, auto const&) { try { running.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); } });
+
+    auto place = [weakHost = winrt::make_weak(host), weakLine = winrt::make_weak(line), weakFill = winrt::make_weak(fill),
+                  weakTrack = winrt::make_weak(track), swell,
+                  drawn = std::make_shared<double>(0)]() {
+        auto h = weakHost.get();
+        auto l = weakLine.get();
+        auto f = weakFill.get();
+        if (!h || !l || !f) return;
+        const double w = f.ActualWidth();
+        const auto at = f.TransformToVisual(h).TransformPoint({ 0, 0 });
+        if (w > *drawn) {   // longer than what's drawn: by a good piece more, not at every step
+            *drawn = w + 200;
+            PathFigure figure;
+            PolyLineSegment points;
+            for (double x = 0; x <= *drawn + WAVE; x += 1.5)
+                points.Points().Append({ (float)x, (float)(std::sin(x / WAVE * 2 * 3.14159265358979) * HEIGHT) });
+            figure.StartPoint({ 0, 0 });
+            figure.Segments().Append(points);
+            PathGeometry shape;
+            shape.Figures().Append(figure);
+            shape.Transform(swell);
+            l.Data(shape);
+        }
+        l.StrokeThickness(std::max(2.0, f.ActualHeight()));
+        Canvas::SetLeft(l, at.X);
+        Canvas::SetTop(l, at.Y + f.ActualHeight() / 2);
+        RectangleGeometry clip;
+        clip.Rect({ at.X, at.Y - 12, (float)std::max(0.0, w), (float)(f.ActualHeight() + 24) });
+        h.Clip(clip);
+        if (auto t = weakTrack.get()) {   // the rest of the track starts where the wave ends
+            RectangleGeometry rest;
+            const float from = f.TransformToVisual(t).TransformPoint({ (float)w, 0 }).X;
+            rest.Rect({ from, -8, (float)std::max(0.0, *drawn + 4000), (float)(t.ActualHeight() + 16) });
+            t.Clip(rest);
+        }
+    };
+    place();
+    fill.SizeChanged([place](auto const&, auto const&) {
+        if (g_unloading) return;
+        try { place(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    });
+    RunWhileShown(host, 200, [weakHost = winrt::make_weak(host), weakSlider = winrt::make_weak(slider), swell, running, playing = std::make_shared<bool>(BarsMusicPlaying())]() {
+        auto h = weakHost.get();
+        auto sl = weakSlider.get();
+        if (!h || !sl) return;
+        if (h.Opacity() != sl.Opacity()) h.Opacity(sl.Opacity());
+        if (BarsMusicPlaying() == *playing) return;
+        *playing = !*playing;
+        if (*playing) running.Resume(); else running.Pause();
+        DoubleAnimation to;
+        to.To(*playing ? 1.0 : 0.0);
+        to.Duration(DurationHelper::FromTimeSpan(AnimMs(260)));
+        to.EnableDependentAnimation(true);
+        CubicEase ease;
+        ease.EasingMode(EasingMode::EaseOut);
+        to.EasingFunction(ease);
+        Storyboard sb;
+        Storyboard::SetTarget(to, swell);
+        Storyboard::SetTargetProperty(to, L"ScaleY");
+        sb.Children().Append(to);
+        sb.Begin();
+    });
+}
+
 static void ResetMiniSeekPaint() {
     g_miniSeekPaint = MiniSeekPaint{};
 }
@@ -14693,6 +15451,35 @@ static void MorphArtBox(FrameworkElement const& box, double fromW) {
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
 }
 
+// "Flip the cover on a new song": the art box turns over like a card, the old
+// cover up to its edge and the new one from there.
+static constexpr int COVER_FLIP_MS = 420;
+static void AddCoverFlip(Storyboard const& sb, FrameworkElement const& box) {
+    winrt::Windows::UI::Xaml::Media::PlaneProjection turn;
+    box.Projection(turn);
+    const auto half = std::chrono::duration_cast<winrt::Windows::Foundation::TimeSpan>(AnimMs(COVER_FLIP_MS / 2));
+    DoubleAnimationUsingKeyFrames a;
+    auto to = [&](DoubleKeyFrame const& frame, double degrees, winrt::Windows::Foundation::TimeSpan at) {
+        frame.Value(degrees);
+        frame.KeyTime(KeyTimeHelper::FromTimeSpan(at));
+        a.KeyFrames().Append(frame);
+    };
+    auto eased = [](EasingMode mode) {   // in, then out: one smooth turn
+        SineEase ease;
+        ease.EasingMode(mode);
+        EasingDoubleKeyFrame frame;
+        frame.EasingFunction(ease);
+        return frame;
+    };
+    to(DiscreteDoubleKeyFrame(), 0, {});
+    to(eased(EasingMode::EaseIn), 90, half);
+    to(DiscreteDoubleKeyFrame(), -90, half);   // on its edge: the other side
+    to(eased(EasingMode::EaseOut), 0, half * 2);
+    Storyboard::SetTarget(a, turn);
+    Storyboard::SetTargetProperty(a, L"RotationY");
+    sb.Children().Append(a);
+}
+
 static void SetImageSourceWithFade(Controls::Image const& img, BitmapImage const& bmp, Storyboard& running) {
     if (!img) return;
     // How wide the art is now, before the new cover changes it.
@@ -14716,7 +15503,9 @@ static void SetImageSourceWithFade(Controls::Image const& img, BitmapImage const
         RemoveArtFadeGhosts(panel);
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
 
-    if (!g_settings.enableAlbumArtFade || !panel) {
+    if (artBox) artBox.Projection(nullptr);   // from a turn cut short
+    const bool flip = g_settings.coverFlip && panel && artBox && img.Source();
+    if ((!g_settings.enableAlbumArtFade && !flip) || !panel) {
         img.Opacity(1.0);
         img.Source(bmp);
         return;
@@ -14760,6 +15549,12 @@ static void SetImageSourceWithFade(Controls::Image const& img, BitmapImage const
     fadeIn.To(1.0);
     fadeIn.Duration(dur);
     fadeIn.EasingFunction(ease);
+    if (flip) {   // no fade: the new cover is there once the card is on its edge
+        fadeIn.EasingFunction(nullptr);
+        fadeIn.Duration(DurationHelper::FromTimeSpan(std::chrono::milliseconds(1)));
+        fadeIn.BeginTime(std::chrono::duration_cast<winrt::Windows::Foundation::TimeSpan>(AnimMs(COVER_FLIP_MS / 2)));
+        AddCoverFlip(sb, artBox);
+    }
     Storyboard::SetTarget(fadeIn, img);
     Storyboard::SetTargetProperty(fadeIn, L"Opacity");
     sb.Children().Append(fadeIn);
@@ -14767,9 +15562,10 @@ static void SetImageSourceWithFade(Controls::Image const& img, BitmapImage const
     // Weak: the storyboard targets the image, which holds the bitmap.
     winrt::weak_ref<Controls::Image> weakImg = img;
     winrt::weak_ref<Panel> weakPanel = panel;
-    sb.Completed([weakImg, weakPanel](auto const& sender, auto const&) {
+    sb.Completed([weakImg, weakPanel, turned = winrt::make_weak(flip ? artBox : nullptr)](auto const& sender, auto const&) {
         try {
             if (auto i = weakImg.get()) i.Opacity(1.0);
+            if (auto b = turned.get()) b.Projection(nullptr);
             if (auto done = sender.template try_as<Storyboard>()) done.Stop();
             if (auto p = weakPanel.get()) RemoveArtFadeGhosts(p);
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -14777,8 +15573,12 @@ static void SetImageSourceWithFade(Controls::Image const& img, BitmapImage const
     running = sb;
 
     winrt::weak_ref<Storyboard> weakSb = sb;
-    bmp.ImageOpened([weakSb](auto const&, auto const&) {
-        try { if (auto story = weakSb.get()) story.Begin(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    bmp.ImageOpened([weakSb, weakImg](auto const&, auto const&) {
+        try { if (auto story = weakSb.get()) story.Begin(); }
+        catch (...) {   // shown all the same
+            LOG_IGNORED_EXCEPTION();
+            if (auto i = weakImg.get()) i.Opacity(1.0);
+        }
     });
     bmp.ImageFailed([weakImg, weakPanel](auto const&, auto const&) {
         try {
@@ -16208,6 +17008,8 @@ static FrameworkElement BuildMiniLyricsPanel(double height, double fontSize = 18
         int index = -2, settle = 0;
         int version = -1;
         std::vector<int> times;
+        KaraokeLine karaoke;   // of the line being sung
+        int karaokeFor = -1;
     };
     auto shown = std::make_shared<Shown>();
     constexpr double DIM = 0.38;
@@ -16271,7 +17073,8 @@ static FrameworkElement BuildMiniLyricsPanel(double height, double fontSize = 18
                 shown->status = status;
                 shown->online = online;
                 shown->index = -2;
-                shown->settle = 3;
+                shown->karaokeFor = -1;
+                shown->settle = 300 / LyricsTickMs();
                 shown->times.clear();
                 l.Children().Clear();
                 std::vector<LyricLine> got;
@@ -16301,7 +17104,7 @@ static FrameworkElement BuildMiniLyricsPanel(double height, double fontSize = 18
                             e.Handled(true);
                             int64_t dur = 0;
                             { std::lock_guard<std::mutex> lk(g_mediaMtx); dur = g_media.durationTicks; }
-                            if (dur > 0) SeekMiniPlayer(std::clamp((double)(ms + g_settings.lyricsOffset) * 10000.0 / (double)dur, 0.0, 1.0));
+                            if (dur > 0) SeekMiniPlayer(std::clamp((double)(ms + LyricsShiftMs()) * 10000.0 / (double)dur, 0.0, 1.0));
                         });
                         l.Children().Append(hit);
                         shown->times.push_back(line.ms);
@@ -16332,6 +17135,19 @@ static FrameworkElement BuildMiniLyricsPanel(double height, double fontSize = 18
             const int ms = LyricsNowMs();
             auto it = std::upper_bound(shown->times.begin(), shown->times.end(), ms);
             const int index = (int)(it - shown->times.begin()) - 1;
+            auto textAt = [&](int i) { return l.Children().GetAt(i).as<Grid>().Children().GetAt(0).as<TextBlock>(); };
+            if (g_settings.lyricsKaraoke && index >= 0 && index < (int)l.Children().Size()) {
+                if (index != shown->karaokeFor) {
+                    // The line before is whole again, dimmed by its opacity like the others.
+                    if (shown->karaokeFor >= 0 && shown->karaokeFor < (int)l.Children().Size())
+                        shown->karaoke.Paint(textAt(shown->karaokeFor), -1);
+                    shown->karaoke = {};
+                    shown->karaoke.Colors(MiniTitleBrush());
+                    shown->karaokeFor = index;
+                }
+                const LyricsNow v = CurrentLyrics();
+                if (v.index == index) shown->karaoke.Paint(textAt(index), v.sung);
+            }
             if (index == shown->index && shown->settle <= 0) return;
             const bool jump = shown->settle > 0;   // just built: no glide from the top
             if (shown->settle > 0) shown->settle--;
@@ -16349,7 +17165,7 @@ static FrameworkElement BuildMiniLyricsPanel(double height, double fontSize = 18
             }
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
     };
-    RunWhileShown(host, 100, tick);
+    RunWhileShown(host, LyricsTickMs(), tick);
     return host;
 }
 
@@ -16797,6 +17613,9 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
                     }
                     if (auto track = FindChildByName(slider, L"HorizontalTrackRect"))
                         SetMiniSeekTrackWidth(track.ActualWidth() > 1.0 ? track.ActualWidth() : slider.ActualWidth());
+                    if (auto fill = FindChildByName(slider, L"HorizontalDecreaseRect"); fill && g_settings.miniPlayerSeekBarWave && fill.Opacity() > 0)
+                        if (auto row = VisualTreeHelper::GetParent(slider).try_as<Grid>())
+                            AddMiniSeekWave(row, sender.as<Controls::Slider>(), fill, FindChildByName(slider, L"HorizontalTrackRect"), fillBrushes[0]);
 
                     // Also rewrite the fill/thumb values in CommonStates, in case the template
                     // hardcodes them. 1 = fill, 2 = thumb, 0 = other.
@@ -23001,6 +23820,18 @@ static void ReadWeatherOnThread(void*) {
     Wh_SetStringValue(LAST_WEATHER_KEY, (w.temp + L"|" + w.condition + L"|" + w.icon + L"|" + std::to_wstring(w.readAt)).c_str());
 }
 
+// The moon now: its picture and how much of it is lit, "\U0001F312 23%". Counted in
+// mean months from the new moon of January 6, 2000, 18:14 UTC: right to within
+// half a day or so.
+static std::wstring MoonText(time_t now = time(nullptr)) {
+    static const wchar_t* const PHASES[] = { L"\U0001F311", L"\U0001F312", L"\U0001F313", L"\U0001F314",
+                                             L"\U0001F315", L"\U0001F316", L"\U0001F317", L"\U0001F318" };
+    const double months = (double)(now - 947182440) / 86400 / 29.530588853;
+    const double phase = months - std::floor(months);   // 0 new, 0.5 full
+    const int lit = (int)std::lround((1 - std::cos(phase * 2 * 3.14159265358979)) * 50);
+    return std::wstring(PHASES[(int)(phase * 8 + 0.5) % 8]) + L" " + std::to_wstring(lit) + L"%";
+}
+
 // ---- Weather from Open-Meteo (open-meteo.com: free, no key), for when Widgets
 // is off or shows news. Only the place typed in the settings goes online: its
 // name to the geocoding API once, then its coordinates every 20 minutes.
@@ -23457,6 +24288,17 @@ static StackPanel BuildWeatherForecastPanel(const WeatherForecast& f, const std:
             if (std::isfinite(f.uv)) tiles.push_back({ L"UV index", std::to_wstring((int)std::lround(f.uv)) });
             if (!f.sunrise.empty()) tiles.push_back({ L"Sunrise", WeatherClockText(ToUtf8(f.sunrise), false) });
             if (!f.sunset.empty()) tiles.push_back({ L"Sunset", WeatherClockText(ToUtf8(f.sunset), false) });
+            const auto minutesOf = [](const std::wstring& t) {   // of the day, in "2026-12-11T08:12"
+                int h = 0, m = 0;
+                return t.size() >= 16 && swscanf_s(t.c_str() + 11, L"%d:%d", &h, &m) == 2 ? h * 60 + m : -1;
+            };
+            if (const int up = minutesOf(f.sunrise), down = minutesOf(f.sunset); up >= 0 && down > up) {
+                wchar_t daylight[16];
+                swprintf_s(daylight, L"%d:%02d", (down - up) / 60, (down - up) % 60);
+                tiles.push_back({ L"Daylight", daylight });
+            }
+            if (!f.days.empty() && f.days[0].rain >= 0) tiles.push_back({ L"Rain today", std::to_wstring(f.days[0].rain) + L"%" });
+            tiles.push_back({ L"Moon", MoonText() });
             if (f.aqi >= 0) tiles.push_back({ L"Air quality", std::to_wstring(f.aqi) + L" · " + Loc(AirQualityWords(f.aqi)) });
             Grid grid;
             grid.ColumnSpacing(6);
@@ -24024,6 +24866,7 @@ struct Readouts {
     int volume = -1;                     // -1: no output device
     bool muted = false;
     std::wstring device;
+    std::wstring microphone, camera;     // the apps using them
     std::wstring file;
 };
 struct TextPartView {
@@ -24340,6 +25183,38 @@ static std::vector<BtBattery> ReadBluetoothBatteries() {
     return out;
 }
 
+// The apps using the microphone or the camera now, from the list behind Windows'
+// own tray icon for it: an app that started and hasn't stopped.
+static std::wstring AppsUsing(const wchar_t* what) {
+    std::wstring all;
+    const std::wstring root = std::wstring(L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\") + what;
+    for (const bool packaged : { true, false }) {
+        const std::wstring base = packaged ? root : root + L"\\NonPackaged";
+        HKEY key;
+        if (RegOpenKeyExW(HKEY_CURRENT_USER, base.c_str(), 0, KEY_READ, &key) != ERROR_SUCCESS) continue;
+        wchar_t name[512];
+        for (DWORD i = 0, len = ARRAYSIZE(name); RegEnumKeyExW(key, i, name, &len, nullptr, nullptr, nullptr, nullptr) == ERROR_SUCCESS;
+             i++, len = ARRAYSIZE(name)) {
+            ULONGLONG start = 0, stop = 1;
+            DWORD size = sizeof(start);
+            if (RegGetValueW(key, name, L"LastUsedTimeStart", RRF_RT_REG_QWORD, nullptr, &start, &size) != ERROR_SUCCESS || !start) continue;
+            size = sizeof(stop);
+            if (RegGetValueW(key, name, L"LastUsedTimeStop", RRF_RT_REG_QWORD, nullptr, &stop, &size) != ERROR_SUCCESS || stop) continue;
+            std::wstring app = name;   // "C:#Apps#Discord.exe" or "Microsoft.WindowsCamera_8wekyb3d8bbwe"
+            if (packaged) {
+                app.resize(std::min(app.find(L'_'), app.size()));
+                app.erase(0, app.rfind(L'.') + 1);
+            } else {
+                app.erase(0, app.rfind(L'#') + 1);
+                if (ToLowerCopy(app).ends_with(L".exe")) app.resize(app.size() - 4);
+            }
+            all += (all.empty() ? L"" : L", ") + app;
+        }
+        RegCloseKey(key);
+    }
+    return all;
+}
+
 static winrt::com_ptr<IMMDevice> DefaultOutputDevice() {
     InitAudioDeviceEnumerator();
     winrt::com_ptr<IMMDevice> dev;
@@ -24482,6 +25357,9 @@ static std::optional<std::wstring> ReadoutWord(const std::wstring& name, const s
     if (name == L"volume") return r.volume < 0 ? L"\u2013" : std::to_wstring(r.volume) + L"%";
     if (name == L"device") return r.device;
     if (name == L"file") return r.file;
+    if (name == L"mic") return r.microphone;
+    if (name == L"camera") return r.camera;
+    if (name == L"moon") return MoonText();
     if (name == L"timer") {
         const ULONGLONG end = g_countdownEnd, now = GetTickCount64();
         return CountdownText(g_countdownRang ? 0 : end ? (end > now ? end - now : 0) : timerMinutes * 60000ull);
@@ -24659,6 +25537,8 @@ static void ReadoutsLoop() {
             }
             if (!uses(L"%bluetooth")) { r.bluetooth.clear(); nextBattery = 0; }
             if (!c.formats[TEXT_PART_VOLUME].empty() || uses(L"%volume") || uses(L"%device")) ReadVolume(r);
+            if (uses(L"%mic")) r.microphone = AppsUsing(L"microphone");
+            if (uses(L"%camera")) r.camera = AppsUsing(L"webcam");
             if (uses(L"%file") && (now >= nextFile || c.file != fileRead)) {
                 nextFile = now + 1000ull * c.fileSeconds * slower;
                 fileRead = c.file;
@@ -24734,17 +25614,10 @@ static constexpr GUID XIID_PolicyConfig = { 0xF8679F50, 0x850A, 0x41CF, { 0x9C, 
 
 struct OutputDevice { std::wstring id, name; bool current = false; };
 static std::vector<OutputDevice> OutputDevices() {
-    auto idOf = [](IMMDevice* dev) {
-        LPWSTR id = nullptr;
-        if (!dev || FAILED(dev->GetId(&id)) || !id) return std::wstring();
-        std::wstring s = id;
-        CoTaskMemFree(id);
-        return s;
-    };
-    const std::wstring now = idOf(DefaultOutputDevice().get());
+    const std::wstring now = AudioDeviceId(DefaultOutputDevice().get());
     std::vector<OutputDevice> out;
     for (auto& dev : VizRenderDevices(g_pDeviceEnumerator.get()))
-        if (const std::wstring id = idOf(dev.get()); !id.empty()) out.push_back({ id, AudioDeviceName(dev.get()), id == now });
+        if (const std::wstring id = AudioDeviceId(dev.get()); !id.empty()) out.push_back({ id, AudioDeviceName(dev.get()), id == now });
     return out;
 }
 static void SetOutputDevice(const std::wstring& id) {
@@ -24755,6 +25628,14 @@ static void SetOutputDevice(const std::wstring& id) {
     if (FAILED(hr)) Wh_Log(L"Volume: couldn't switch the output device (0x%08X)", (unsigned)hr);
     WakeReadouts();
 }
+// The output device `by` places on in the list, round at its ends.
+static void SetOutputDeviceBy(int by) {
+    const auto devices = OutputDevices();
+    const int n = (int)devices.size();
+    int at = by > 0 ? -1 : 0;   // none is current: the first, or the last
+    for (int i = 0; i < n; i++) if (devices[i].current) at = i;
+    if (n > 0) SetOutputDevice(devices[((at + by) % n + n) % n].id);
+}
 // Audio work off the taskbar's thread, with COM up.
 template <typename F>
 static void OnAudioWorker(F&& fn) {
@@ -24764,6 +25645,14 @@ static void OnAudioWorker(F&& fn) {
         try { fn(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
         if (comReady) winrt::uninit_apartment();
     });
+}
+// A click or a wheel notch. One at a time: a spin of the wheel is one switch.
+static void StepOutputDevice(int by) {
+    static ULONGLONG s_last = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (now - s_last < 500) return;
+    s_last = now;
+    OnAudioWorker([by]() { SetOutputDeviceBy(by); });
 }
 static void ToggleMute() {
     if (HWND tray = FindWindowW(L"Shell_TrayWnd", nullptr))
@@ -24811,16 +25700,11 @@ static void ClickTextPart(int part) {
         }
         case TEXT_PART_VOLUME:
             if (g_settings.volumeWidgetClick == L"mute") { ToggleMute(); break; }
-            OnAudioWorker([next = g_settings.volumeWidgetClick == L"next"]() {
+            if (g_settings.volumeWidgetClick == L"next") { StepOutputDevice(1); break; }
+            OnAudioWorker([]() {
                 auto devices = OutputDevices();
-                if (devices.empty()) return;
-                if (next) {
-                    size_t at = 0;
-                    for (size_t i = 0; i < devices.size(); i++) if (devices[i].current) at = i + 1;
-                    SetOutputDevice(devices[at % devices.size()].id);
-                } else if (HWND w = g_detachedVolume.injectedOnWnd; w && IsWindow(w)) {
+                if (HWND w = g_detachedVolume.injectedOnWnd; !devices.empty() && w && IsWindow(w))
                     RunFromWindowThread(w, ShowOutputDevicesOnThread, &devices);
-                }
             });
             break;
         default:
@@ -24944,7 +25828,7 @@ static FrameworkElement BuildLyricsContainer() {
     stage.Height(HEIGHT);
     host.Children().Append(stage);
 
-    struct Line { TextBlock text{ nullptr }; CompositeTransform move{ nullptr }; Storyboard marquee{ nullptr }; };
+    struct Line { TextBlock text{ nullptr }; CompositeTransform move{ nullptr }; Storyboard marquee{ nullptr }; KaraokeLine karaoke; };
     struct Roll { std::wstring said; bool drawn = false; int front = 0; int leftMs = 0; int version = -1; size_t palette = 0; Line lines[2]; };
     auto roll = std::make_shared<Roll>();
     // The line in front scrolls when it's wider than the box; the other one
@@ -25011,12 +25895,14 @@ static FrameworkElement BuildLyricsContainer() {
             t.MaxWidth(maxWidth);
             t.TextTrimming(TextTrimming::CharacterEllipsis);
         }
-        t.Foreground(LyricsBrush());
+        const Brush color = LyricsBrush();
+        t.Foreground(color);
         CompositeTransform move;
         t.RenderTransform(move);
         t.Opacity(0.0);
         stage.Children().Append(t);
         roll->lines[i] = { t, move, nullptr };
+        roll->lines[i].karaoke.Colors(color);
         // New text, new size: centered again, and scrolled if it's too long.
         std::weak_ptr<Roll> weakRoll = roll;   // the line holds this handler
         t.SizeChanged([weakRoll, i, marquee](auto const& sender, SizeChangedEventArgs const& e) {
@@ -25063,11 +25949,16 @@ static FrameworkElement BuildLyricsContainer() {
             // and changes with the song: painted again when they come in.
             if (roll->palette != g_cachedPaletteHash) {
                 roll->palette = g_cachedPaletteHash;
-                for (auto& l : roll->lines) l.text.Foreground(LyricsBrush());
+                for (auto& l : roll->lines) {
+                    const Brush color = LyricsBrush();
+                    if (!g_settings.lyricsKaraoke) l.text.Foreground(color);
+                    l.karaoke.Colors(color);
+                }
             }
             const double width = *boxW;
             const std::wstring said = std::to_wstring(v.index) + L'\x1f' + v.now;   // a repeated line rolls too
             if (roll->drawn && said == roll->said) {
+                if (g_settings.lyricsKaraoke) roll->lines[roll->front].karaoke.Paint(roll->lines[roll->front].text, v.sung);
                 // A part the mod moves loses its running animations: scroll again.
                 Line& now = roll->lines[roll->front];
                 if (now.text.ActualWidth() - width > 1 &&
@@ -25086,6 +25977,10 @@ static FrameworkElement BuildLyricsContainer() {
             const bool sung = v.status == LyricsStatus::Synced;
             in.text.Text(winrt::hstring{ v.now });
             StyleLyricsText(in.text, sung);
+            if (g_settings.lyricsKaraoke) {
+                in.karaoke.step = -2;   // another text: painted whatever it was
+                in.karaoke.Paint(in.text, v.sung);
+            }
             marquee(in, true, v.leftMs);   // again once its new size is known
             const double shown = sung ? 1.0 : 0.6;
             if (firstDraw || !g_settings.lyricsRoll) {
@@ -25116,7 +26011,7 @@ static FrameworkElement BuildLyricsContainer() {
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
     };
     paint();
-    RunWhileShown(host, 100, paint);
+    RunWhileShown(host, LyricsTickMs(), paint);
     return host;
 }
 
@@ -25986,6 +26881,9 @@ static void ExecuteMediaAction(const std::wstring& action, FrameworkElement cons
         return;
     } else if (action == L"open_widgets") {
         OpenWidgetsBoard();
+        return;
+    } else if (action == L"next_output") {
+        StepOutputDevice(1);
         return;
     } else if (action == L"open_mini_player") {
         // "Mini player menu" off: the click does nothing.
@@ -27682,7 +28580,8 @@ COLD_UNOPTIMIZED static SettingCategory BuildBehaviorClicksCategory() {
         {L"minimize_app", L"Minimize media app"}, {L"toggle_app", L"Open or minimize media app"},
         {L"close_app", L"Close media app"},
         {L"open_mini_player", L"Open mini player menu"},
-        {L"open_widgets", L"Open widgets board"}
+        {L"open_widgets", L"Open widgets board"},
+        {L"next_output", L"Next output device"}
     };
     const std::vector<ComboOption> wheelTypeOptions = {
         {L"none", L"Nothing"}, {L"mouse_wheel", L"Mouse wheel"}, {L"mouse_wheel_up", L"Mouse wheel up"}, {L"mouse_wheel_down", L"Mouse wheel down"}
@@ -27691,7 +28590,8 @@ COLD_UNOPTIMIZED static SettingCategory BuildBehaviorClicksCategory() {
         {L"none", L"Nothing"}, {L"switch_tracks", L"Switch tracks"}, {L"switch_tracks_inverted", L"Switch tracks (inverted)"},
         {L"switch_sessions", L"Switch sessions"},
         {L"system_sound", L"Change system sound volume"}, {L"app_sound", L"Change app sound volume"},
-        {L"seek", L"Skip 5 seconds back or forward"}
+        {L"seek", L"Skip 5 seconds back or forward"},
+        {L"output_device", L"Switch output device"}
     };
 
     // Only real behaviour here; each vertical-taskbar row lives in its own
@@ -27705,6 +28605,8 @@ COLD_UNOPTIMIZED static SettingCategory BuildBehaviorClicksCategory() {
                  L"Single clicks then wait a moment for a second click."),
         WithDesc(WithExample(RowTextAllowEmpty(L"App to open when nothing is playing", L"BehaviorSettings.defaultMediaApp"), L"spotify:"),
                  L"Opens on click when nothing is playing (app, path or link)."),
+        WithDesc(RowBool(L"Pause when headphones disconnect", L"BehaviorSettings.pauseOnHeadphonesOff"),
+                 L"Pauses everything that plays when headphones or a Bluetooth speaker disconnect, so it doesn't go on through the PC's speakers."),
     };
 
     SettingCard hiding;
@@ -27822,6 +28724,8 @@ COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
                  L"Added to the menu for the lyrics beside the player, so the player keeps its own width."),
         WithDesc(RowBool(L"Seek bar knob", L"PlayerMenuSettings.miniPlayerSeekBarKnob"),
                  L"The round handle on the seek bar. Off, the bar is a plain line."),
+        WithDesc(RowBool(L"Wavy seek bar", L"PlayerMenuSettings.miniPlayerSeekBarWave"),
+                 L"The played part is a wave that runs along while music plays and lies flat while it's paused."),
         WithDesc(RowSlider(L"Seek bar thickness", L"PlayerMenuSettings.miniPlayerSeekBarThickness", L"0", 0, 10),
                  L"0 is Windows' own."),
         WithDesc(RowBool(L"Bouncy opening", L"PlayerMenuSettings.miniPlayerBounce"),
@@ -28197,6 +29101,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             WithDesc(RowBool(L"Show only the cover until hovered", L"MainSettings.PlayerSetting.playerPeek"),
                      L"Widens to show the text and buttons under the pointer. Album art has to come first."),
             RowBool(L"Fade album art on track change", L"AnimationSettings.enableAlbumArtFade"),
+            WithDesc(RowBool(L"Flip the album art on a new song", L"AnimationSettings.coverFlip"),
+                     L"It turns over like a card, with the new cover on its other side, instead of fading."),
             WithDesc(RowBool(L"Smooth track changes", L"AnimationSettings.smoothTrackChange"),
                      L"The text fades in and the player glides to its new width."),
             WithDesc(RowSlider(L"Animation speed (%)", L"AnimationSettings.animationSpeed", L"100", 25, 400),
@@ -28805,6 +29711,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                          L"The lyrics go away while the song is paused and come back when it plays."),
                 WithDesc(RowBool(L"Fade the ends", L"MainSettings.LyricsSetting.lyricsFadeEnds"),
                          L"A line too long for the lyrics fades out at its ends instead of ending in \"...\", while it scrolls too."),
+                WithDesc(RowBool(L"Light up the words as they're sung", L"MainSettings.LyricsSetting.lyricsKaraoke"),
+                         L"Like karaoke, on the taskbar and in the mini player. LRCLIB knows the time of each word for many songs; for the others it's estimated."),
                 WithDesc(RowBool(L"Roll to the next line", L"MainSettings.LyricsSetting.lyricsRoll"),
                          L"The old line slides up and out as the new one comes up from below. Off, lines change in place."),
                 WithDesc(RowSlider(L"Lyrics width", L"MainSettings.LyricsSetting.lyricsWidth", L"260", 120, 1600),
@@ -28815,6 +29723,10 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                          L"Moves the lyrics without changing the room they take."),
                 WithDesc(RowSlider(L"Lyrics timing (ms)", L"MainSettings.LyricsSetting.lyricsOffset", L"0", -10000, 10000),
                          L"Minus shows the lyrics earlier, plus later, for when they don't match the song."),
+                WithDesc(RowSlider(L"Extra timing on Bluetooth (ms)", L"MainSettings.LyricsSetting.lyricsOffsetBluetooth", L"0", -5000, 5000),
+                         L"Added to the timing while the sound plays on a Bluetooth device, which plays it a little late. Try 200."),
+                WithDesc(RowBool(L"Keep lyrics on this PC", L"MainSettings.LyricsSetting.lyricsKeep"),
+                         L"Lyrics found once show at once the next time, also without internet. Up to 25 MB in the mod's own folder, only on this PC. Turning it off deletes them."),
             };
             SettingCard lyricsStyle;
             lyricsStyle.title = L"Text style";
@@ -28879,6 +29791,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         struct { const wchar_t* kw; const wchar_t* label; } cmItemLabels[] = {
             {L"repeat", L"Repeat"}, {L"shuffle", L"Shuffle"}, {L"forward", L"Forward 5s"}, {L"rewind", L"Rewind 5s"},
             {L"next", L"Next Track"}, {L"prev", L"Previous Track"}, {L"switch_sessions", L"Switch Sessions"}, {L"open_app", L"Open media app"},
+            {L"sleep_timer", L"Sleep timer"}, {L"find_song", L"Find song"},
             {L"open_windhawk", L"Open Windhawk"}, {L"move_monitor", L"Move to monitor"}
         };
         auto cmItemLabelFor = [&](const std::wstring& kw) -> const wchar_t* {
@@ -30458,6 +31371,27 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"When clicked", L"Після клацання", L"При нажатии", L"Beim Klicken", L"क्लिक करने पर", L"点击时", L"按一下時", L"Al hacer clic", L"Au clic", L"Ao clicar", L"Al clic", L"Po kliknięciu", L"Tıklanınca", L"クリックしたとき", L"클릭하면" },
     { L"List of output devices", L"Список пристроїв виведення", L"Список устройств вывода", L"Liste der Ausgabegeräte", L"आउटपुट डिवाइसों की सूची", L"输出设备列表", L"輸出裝置清單", L"Lista de dispositivos de salida", L"Liste des périphériques de sortie", L"Lista de dispositivos de saída", L"Elenco dei dispositivi di uscita", L"Lista urządzeń wyjściowych", L"Çıkış cihazları listesi", L"出力デバイスの一覧", L"출력 장치 목록" },
     { L"Next output device", L"Наступний пристрій виведення", L"Следующее устройство вывода", L"Nächstes Ausgabegerät", L"अगला आउटपुट डिवाइस", L"下一个输出设备", L"下一個輸出裝置", L"Siguiente dispositivo de salida", L"Périphérique de sortie suivant", L"Próximo dispositivo de saída", L"Dispositivo di uscita successivo", L"Następne urządzenie wyjściowe", L"Sonraki çıkış cihazı", L"次の出力デバイス", L"다음 출력 장치" },
+    { L"Light up the words as they're sung", L"Підсвічувати слова під час співу", L"Подсвечивать слова по мере пения", L"Wörter beim Singen aufleuchten lassen", L"गाए जाते शब्दों को रोशन करें", L"唱到的字亮起", L"唱到的字亮起", L"Iluminar las palabras al cantarlas", L"Éclairer les mots quand ils sont chantés", L"Iluminar as palavras conforme são cantadas", L"Illumina le parole mentre vengono cantate", L"Podświetlaj słowa w trakcie śpiewu", L"Söylenen sözcükleri aydınlat", L"歌われている言葉を光らせる", L"부르는 가사를 밝게 표시" },
+    { L"Like karaoke, on the taskbar and in the mini player. LRCLIB knows the time of each word for many songs; for the others it's estimated.", L"Як у караоке, на панелі завдань і в мініплеєрі. Для багатьох пісень LRCLIB знає час кожного слова, для решти він приблизний.", L"Как в караоке, на панели задач и в мини-плеере. Для многих песен LRCLIB знает время каждого слова, для остальных оно приблизительное.", L"Wie Karaoke, in der Taskleiste und im Mini-Player. Bei vielen Liedern kennt LRCLIB die Zeit jedes Wortes, bei den anderen wird sie geschätzt.", L"कराओके जैसा, टास्कबार पर और मिनी प्लेयर में। कई गानों के हर शब्द का समय LRCLIB को पता है; बाकी में अनुमान लगाया जाता है।", L"像卡拉 OK 一样，用于任务栏和迷你播放器。许多歌曲在 LRCLIB 有逐字时间，其余为估算。", L"像卡拉 OK 一樣，用於工作列和迷你播放器。許多歌曲在 LRCLIB 有逐字時間，其餘為估算。", L"Como en un karaoke, en la barra de tareas y en el minirreproductor. LRCLIB conoce el tiempo de cada palabra en muchas canciones; en las demás se estima.", L"Comme au karaoké, sur la barre des tâches et dans le mini-lecteur. LRCLIB connaît le moment de chaque mot pour beaucoup de chansons ; pour les autres, il est estimé.", L"Como num karaokê, na barra de tarefas e no mini player. O LRCLIB sabe o tempo de cada palavra em muitas músicas; nas outras ele é estimado.", L"Come al karaoke, sulla barra delle applicazioni e nel mini player. Per molti brani LRCLIB conosce il tempo di ogni parola; per gli altri è stimato.", L"Jak karaoke, na pasku zadań i w miniodtwarzaczu. Dla wielu utworów LRCLIB zna czas każdego słowa, dla pozostałych jest szacowany.", L"Karaoke gibi, görev çubuğunda ve mini oynatıcıda. LRCLIB birçok şarkıda her sözcüğün zamanını bilir; diğerlerinde tahmin edilir.", L"カラオケのように、タスクバーとミニプレーヤーで表示します。多くの曲は LRCLIB に単語ごとの時刻があり、ない曲は推定します。", L"노래방처럼 작업 표시줄과 미니 플레이어에 표시합니다. 많은 곡은 LRCLIB에 단어별 시간이 있고, 나머지는 추정합니다." },
+    { L"Extra timing on Bluetooth (ms)", L"Додатковий зсув для Bluetooth (мс)", L"Дополнительный сдвиг для Bluetooth (мс)", L"Zusätzliche Verzögerung bei Bluetooth (ms)", L"ब्लूटूथ पर अतिरिक्त समय (ms)", L"蓝牙额外偏移（毫秒）", L"藍牙額外偏移（毫秒）", L"Ajuste extra con Bluetooth (ms)", L"Décalage en plus en Bluetooth (ms)", L"Ajuste extra no Bluetooth (ms)", L"Ritardo aggiuntivo con Bluetooth (ms)", L"Dodatkowe przesunięcie dla Bluetooth (ms)", L"Bluetooth'ta ek zamanlama (ms)", L"Bluetooth での追加の調整 (ms)", L"블루투스 추가 시간 (ms)" },
+    { L"Added to the timing while the sound plays on a Bluetooth device, which plays it a little late. Try 200.", L"Додається до зсуву, поки звук іде на пристрій Bluetooth, який відтворює його трохи із запізненням. Спробуйте 200.", L"Добавляется к сдвигу, пока звук идёт на устройство Bluetooth: оно играет чуть позже. Попробуйте 200.", L"Kommt dazu, solange der Ton über ein Bluetooth-Gerät läuft, das ihn etwas später abspielt. Versuche 200.", L"जब आवाज़ ब्लूटूथ डिवाइस पर चलती है, जो थोड़ी देर से बजाता है, तब समय में जुड़ता है। 200 आज़माएँ।", L"声音在蓝牙设备上播放时加到偏移上，因为蓝牙会稍有延迟。可以试试 200。", L"聲音在藍牙裝置上播放時加到偏移上，因為藍牙會稍有延遲。可以試試 200。", L"Se suma al ajuste mientras el sonido va a un dispositivo Bluetooth, que lo reproduce un poco tarde. Prueba con 200.", L"S'ajoute au décalage quand le son passe par un appareil Bluetooth, qui le joue un peu en retard. Essayez 200.", L"Soma-se ao ajuste enquanto o som toca num dispositivo Bluetooth, que atrasa um pouco. Tente 200.", L"Si aggiunge quando l'audio va a un dispositivo Bluetooth, che lo riproduce un po' in ritardo. Prova 200.", L"Dodawane, gdy dźwięk gra na urządzeniu Bluetooth, które odtwarza go z lekkim opóźnieniem. Spróbuj 200.", L"Ses, onu biraz geç çalan bir Bluetooth cihazındayken zamanlamaya eklenir. 200 deneyin.", L"少し遅れて鳴る Bluetooth 機器で再生している間に加わります。200 を試してください。", L"소리를 조금 늦게 내는 블루투스 장치에서 재생하는 동안 더해집니다. 200을 시도해 보세요." },
+    { L"Keep lyrics on this PC", L"Зберігати тексти на цьому ПК", L"Хранить тексты на этом ПК", L"Liedtexte auf diesem PC behalten", L"बोल इस PC पर रखें", L"在此电脑上保存歌词", L"在此電腦上保存歌詞", L"Guardar las letras en este PC", L"Garder les paroles sur ce PC", L"Guardar as letras neste PC", L"Conserva i testi su questo PC", L"Przechowuj teksty na tym komputerze", L"Şarkı sözlerini bu bilgisayarda sakla", L"歌詞をこの PC に保存する", L"이 PC에 가사 보관" },
+    { L"Lyrics found once show at once the next time, also without internet. Up to 25 MB in the mod's own folder, only on this PC. Turning it off deletes them.", L"Знайдений текст наступного разу з'являється одразу, навіть без інтернету. До 25 МБ у власній теці мода, лише на цьому ПК. Вимкнення видаляє їх.", L"Найденный текст в следующий раз появится сразу, даже без интернета. До 25 МБ в папке мода, только на этом ПК. При выключении они удаляются.", L"Einmal gefundene Texte erscheinen beim nächsten Mal sofort, auch ohne Internet. Bis zu 25 MB im Ordner des Mods, nur auf diesem PC. Ausschalten löscht sie.", L"एक बार मिले बोल अगली बार तुरंत दिखते हैं, बिना इंटरनेट भी। मॉड के अपने फ़ोल्डर में 25 MB तक, सिर्फ़ इस PC पर। बंद करने पर वे मिट जाते हैं।", L"找到过的歌词下次会立即显示，没有网络也可以。最多 25 MB，保存在模组自己的文件夹中，仅在此电脑上。关闭后会删除。", L"找到過的歌詞下次會立即顯示，沒有網路也可以。最多 25 MB，保存在模組自己的資料夾中，僅在此電腦上。關閉後會刪除。", L"Las letras ya encontradas salen al momento la próxima vez, también sin internet. Hasta 25 MB en la carpeta del mod, solo en este PC. Al desactivarlo se borran.", L"Les paroles déjà trouvées s'affichent aussitôt la fois suivante, même sans internet. Jusqu'à 25 Mo dans le dossier du mod, seulement sur ce PC. Désactiver les supprime.", L"Letras já encontradas aparecem na hora da próxima vez, mesmo sem internet. Até 25 MB na pasta do mod, só neste PC. Desligar as apaga.", L"I testi già trovati compaiono subito la volta dopo, anche senza internet. Fino a 25 MB nella cartella del mod, solo su questo PC. Disattivandolo vengono eliminati.", L"Raz znaleziony tekst następnym razem pojawia się od razu, także bez internetu. Do 25 MB w folderze moda, tylko na tym komputerze. Wyłączenie je usuwa.", L"Bir kez bulunan sözler sonraki sefer internet olmadan da hemen görünür. Modun kendi klasöründe en çok 25 MB, yalnızca bu bilgisayarda. Kapatınca silinirler.", L"一度見つかった歌詞は、次からインターネットなしでもすぐ表示されます。Mod のフォルダーに最大 25 MB、この PC だけに保存します。オフにすると削除されます。", L"한 번 찾은 가사는 다음부터 인터넷 없이도 바로 표시됩니다. 모드 폴더에 최대 25MB, 이 PC에만 저장됩니다. 끄면 삭제됩니다." },
+    { L"Pause when headphones disconnect", L"Пауза, коли навушники від'єднуються", L"Пауза при отключении наушников", L"Pause, wenn Kopfhörer getrennt werden", L"हेडफ़ोन हटने पर रोकें", L"耳机断开时暂停", L"耳機中斷連線時暫停", L"Pausar al desconectar los auriculares", L"Mettre en pause quand le casque se déconnecte", L"Pausar quando o fone desconectar", L"Pausa quando le cuffie si scollegano", L"Wstrzymaj po odłączeniu słuchawek", L"Kulaklık bağlantısı kesilince duraklat", L"ヘッドホンが切断されたら一時停止", L"헤드폰 연결이 끊기면 일시 정지" },
+    { L"Pauses everything that plays when headphones or a Bluetooth speaker disconnect, so it doesn't go on through the PC's speakers.", L"Ставить на паузу все, що грає, коли від'єднуються навушники або колонка Bluetooth, щоб звук не пішов через динаміки ПК.", L"Ставит на паузу всё, что играет, при отключении наушников или колонки Bluetooth, чтобы звук не пошёл через динамики ПК.", L"Pausiert alles, was läuft, wenn Kopfhörer oder ein Bluetooth-Lautsprecher getrennt werden, damit es nicht über die PC-Lautsprecher weitergeht.", L"हेडफ़ोन या ब्लूटूथ स्पीकर हटने पर जो भी चल रहा है उसे रोकता है, ताकि वह PC के स्पीकर से न बजे।", L"耳机或蓝牙音箱断开时暂停所有播放，以免从电脑扬声器继续播放。", L"耳機或藍牙喇叭中斷連線時暫停所有播放，以免從電腦喇叭繼續播放。", L"Pausa todo lo que suena cuando se desconectan los auriculares o un altavoz Bluetooth, para que no siga por los altavoces del PC.", L"Met en pause tout ce qui joue quand le casque ou une enceinte Bluetooth se déconnecte, pour que le son ne continue pas sur les haut-parleurs du PC.", L"Pausa tudo o que toca quando o fone ou uma caixa Bluetooth desconecta, para não continuar nos alto-falantes do PC.", L"Mette in pausa tutto ciò che suona quando le cuffie o una cassa Bluetooth si scollegano, così non continua dagli altoparlanti del PC.", L"Wstrzymuje wszystko, co gra, gdy odłączą się słuchawki lub głośnik Bluetooth, aby nie grało dalej z głośników komputera.", L"Kulaklık veya Bluetooth hoparlör bağlantısı kesilince çalan her şeyi duraklatır, böylece ses bilgisayarın hoparlöründen devam etmez.", L"ヘッドホンや Bluetooth スピーカーが切断されたとき、再生中のものをすべて一時停止し、PC のスピーカーから鳴り続けないようにします。", L"헤드폰이나 블루투스 스피커 연결이 끊기면 재생 중인 모든 것을 일시 정지하여 PC 스피커로 계속 나오지 않게 합니다." },
+    { L"Sleep timer", L"Таймер сну", L"Таймер сна", L"Einschlaftimer", L"स्लीप टाइमर", L"睡眠定时器", L"睡眠計時器", L"Temporizador de apagado", L"Minuterie de veille", L"Timer de sono", L"Timer di spegnimento", L"Wyłącznik czasowy", L"Uyku zamanlayıcısı", L"スリープタイマー", L"취침 타이머" },
+    { L"End of the song", L"Кінець пісні", L"Конец песни", L"Ende des Liedes", L"गाने के अंत में", L"歌曲结束时", L"歌曲結束時", L"Al acabar la canción", L"Fin de la chanson", L"Fim da música", L"Fine del brano", L"Koniec utworu", L"Şarkının sonu", L"曲の終わり", L"노래가 끝날 때" },
+    { L"min", L"хв", L"мин", L"Min.", L"मिनट", L"分钟", L"分鐘", L"min", L"min", L"min", L"min", L"min", L"dk", L"分", L"분" },
+    { L"Find song", L"Знайти пісню", L"Найти песню", L"Lied suchen", L"गाना खोजें", L"查找歌曲", L"尋找歌曲", L"Buscar la canción", L"Chercher la chanson", L"Buscar a música", L"Cerca il brano", L"Znajdź utwór", L"Şarkıyı bul", L"曲を探す", L"노래 찾기" },
+    { L"Copy song name", L"Копіювати назву пісні", L"Копировать название песни", L"Liednamen kopieren", L"गाने का नाम कॉपी करें", L"复制歌曲名", L"複製歌曲名稱", L"Copiar el nombre de la canción", L"Copier le nom de la chanson", L"Copiar o nome da música", L"Copia il nome del brano", L"Kopiuj nazwę utworu", L"Şarkı adını kopyala", L"曲名をコピー", L"노래 이름 복사" },
+    { L"Switch output device", L"Перемкнути пристрій виведення", L"Переключить устройство вывода", L"Ausgabegerät wechseln", L"आउटपुट डिवाइस बदलें", L"切换输出设备", L"切換輸出裝置", L"Cambiar de dispositivo de salida", L"Changer de périphérique de sortie", L"Trocar o dispositivo de saída", L"Cambia dispositivo di uscita", L"Przełącz urządzenie wyjściowe", L"Çıkış cihazını değiştir", L"出力デバイスを切り替える", L"출력 장치 전환" },
+    { L"Moon", L"Місяць", L"Луна", L"Mond", L"चाँद", L"月相", L"月相", L"Luna", L"Lune", L"Lua", L"Luna", L"Księżyc", L"Ay", L"月", L"달" },
+    { L"Daylight", L"Світловий день", L"Световой день", L"Tageslicht", L"दिन की लंबाई", L"白昼时长", L"白晝時長", L"Luz de día", L"Durée du jour", L"Luz do dia", L"Ore di luce", L"Długość dnia", L"Gün ışığı", L"日照時間", L"낮 길이" },
+    { L"Rain today", L"Дощ сьогодні", L"Дождь сегодня", L"Regen heute", L"आज बारिश", L"今日降雨", L"今日降雨", L"Lluvia hoy", L"Pluie aujourd'hui", L"Chuva hoje", L"Pioggia oggi", L"Deszcz dziś", L"Bugün yağmur", L"今日の雨", L"오늘 비" },
+    { L"Wavy seek bar", L"Хвиляста смуга перемотування", L"Волнистая полоса перемотки", L"Wellenförmige Suchleiste", L"लहरदार सीक बार", L"波浪进度条", L"波浪進度列", L"Barra de progreso ondulada", L"Barre de lecture ondulée", L"Barra de progresso ondulada", L"Barra di avanzamento ondulata", L"Falisty pasek przewijania", L"Dalgalı ilerleme çubuğu", L"波形のシークバー", L"물결 탐색 막대" },
+    { L"The played part is a wave that runs along while music plays and lies flat while it's paused.", L"Відтворена частина є хвилею, що біжить, поки грає музика, і вирівнюється на паузі.", L"Проигранная часть идёт волной, пока играет музыка, и выпрямляется на паузе.", L"Der gespielte Teil ist eine Welle, die läuft, solange Musik spielt, und bei Pause flach wird.", L"बजा हुआ हिस्सा एक लहर है जो संगीत के साथ चलती है और रुकने पर सीधी हो जाती है।", L"已播放的部分是一道波浪，播放时流动，暂停时变平。", L"已播放的部分是一道波浪，播放時流動，暫停時變平。", L"La parte reproducida es una onda que avanza mientras suena la música y se aplana en pausa.", L"La partie jouée est une vague qui avance pendant la lecture et s'aplatit en pause.", L"A parte tocada é uma onda que corre enquanto a música toca e fica reta na pausa.", L"La parte riprodotta è un'onda che scorre mentre suona la musica e si appiattisce in pausa.", L"Odtworzona część to fala, która płynie, gdy gra muzyka, a w pauzie się prostuje.", L"Çalınan kısım, müzik çalarken akan, duraklayınca düzleşen bir dalgadır.", L"再生済みの部分が波になり、再生中は流れ、一時停止中は平らになります。", L"재생된 부분이 물결이 되어 음악이 나오는 동안 흐르고 일시 정지하면 평평해집니다." },
+    { L"Flip the album art on a new song", L"Перегортати обкладинку на новій пісні", L"Переворачивать обложку при смене песни", L"Albumcover bei neuem Lied umdrehen", L"नए गाने पर एल्बम आर्ट पलटें", L"换歌时翻转专辑封面", L"換歌時翻轉專輯封面", L"Girar la carátula con cada canción", L"Retourner la pochette à chaque chanson", L"Virar a capa a cada música", L"Gira la copertina a ogni brano", L"Obracaj okładkę przy nowym utworze", L"Yeni şarkıda albüm kapağını çevir", L"曲が変わるとジャケットを裏返す", L"새 노래에서 앨범 아트 뒤집기" },
+    { L"It turns over like a card, with the new cover on its other side, instead of fading.", L"Вона перегортається, як картка, з новою обкладинкою на звороті, замість плавної зміни.", L"Она переворачивается, как карточка, с новой обложкой на обороте, вместо плавной смены.", L"Es dreht sich wie eine Karte um, mit dem neuen Cover auf der Rückseite, statt überzublenden.", L"यह फ़ेड होने के बजाय कार्ड की तरह पलटता है, दूसरी तरफ़ नया कवर होता है।", L"像卡片一样翻过来，另一面是新封面，而不是淡入淡出。", L"像卡片一樣翻過來，另一面是新封面，而不是淡入淡出。", L"Se da la vuelta como una carta, con la carátula nueva al otro lado, en vez de fundirse.", L"Elle se retourne comme une carte, avec la nouvelle pochette au dos, au lieu d'un fondu.", L"Ela vira como uma carta, com a nova capa do outro lado, em vez de esmaecer.", L"Si gira come una carta, con la nuova copertina sull'altro lato, invece di sfumare.", L"Obraca się jak karta, z nową okładką po drugiej stronie, zamiast przenikać.", L"Solmak yerine, arka yüzünde yeni kapak olan bir kart gibi döner.", L"フェードせず、カードのように裏返って新しいジャケットが現れます。", L"서서히 바뀌는 대신 카드처럼 뒤집혀 뒷면에 새 커버가 나타납니다." },
     { L"Mute", L"Вимкнути звук", L"Выключить звук", L"Stumm", L"म्यूट", L"静音", L"靜音", L"Silenciar", L"Muet", L"Silenciar", L"Disattiva audio", L"Wycisz", L"Sessiz", L"ミュート", L"음소거" },
     { L"Timer, or the calendar", L"Таймер або календар", L"Таймер или календарь", L"Timer oder Kalender", L"टाइमर या कैलेंडर", L"计时器或日历", L"計時器或行事曆", L"Temporizador o calendario", L"Minuteur ou calendrier", L"Timer ou calendário", L"Timer o calendario", L"Minutnik albo kalendarz", L"Zamanlayıcı veya takvim", L"タイマーまたはカレンダー", L"타이머 또는 달력" },
     { L"Open a program or link", L"Відкрити програму або посилання", L"Открыть программу или ссылку", L"Programm oder Link öffnen", L"प्रोग्राम या लिंक खोलें", L"打开程序或链接", L"開啟程式或連結", L"Abrir un programa o enlace", L"Ouvrir un programme ou un lien", L"Abrir um programa ou link", L"Apri un programma o un link", L"Otwórz program lub link", L"Program veya bağlantı aç", L"プログラムまたはリンクを開く", L"프로그램 또는 링크 열기" },
@@ -31129,6 +32063,7 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.ProgressBarSettings.progressBarColor2", 6424, false, L"MainSettings.ProgressBarSettings.showProgressBar", L"true" },
     { L"MainSettings.ProgressBarSettings.progressBarColor2", 6424, false, L"MainSettings.ProgressBarSettings.progressBarTwoColors", L"true" },
     { L"PlayerMenuSettings.miniPlayerSeekBarColor2", 6425, false, L"PlayerMenuSettings.miniPlayerSeekBarTwoColors", L"true" },
+    { L"PlayerMenuSettings.miniPlayerSeekBarWave", 6820, false, L"PlayerMenuSettings.miniPlayerSeekViz", L"false" },
     { L"PlayerMenuSettings.miniPlayerSeekBarTrackColor", 6426, false, L"PlayerMenuSettings.miniPlayerSeekViz", L"true" },
     { L"PlayerMenuSettings.miniPlayerSeekBarTrackOpacity", 6427, false, L"PlayerMenuSettings.miniPlayerSeekViz", L"true" },
     { L"MainSettings.ProgressBarSettings.progressBarVizHeight", 6422, false, L"MainSettings.ProgressBarSettings.showProgressBar", L"true" },
@@ -33812,6 +34747,14 @@ static const wchar_t* const NEW_SETTINGS[] = {
     L"MainSettings.MediaButtonsSettings.mediaButtonsOffsetY",
     L"MainSettings.ClockWidgetSetting.clockWidgetTimeFormat",
     L"MainSettings.ClockWidgetSetting.clockWidgetDateFormat",
+    L"MainSettings.LyricsSetting.lyricsKaraoke",
+    L"MainSettings.LyricsSetting.lyricsKeep",
+    L"MainSettings.LyricsSetting.lyricsOffsetBluetooth",
+    L"PlayerMenuSettings.miniPlayerSeekBarWave",
+    L"AnimationSettings.coverFlip",
+    L"BehaviorSettings.pauseOnHeadphonesOff",
+    L"ContextMenuSettings.contextMenuItems.__item.sleep_timer",
+    L"ContextMenuSettings.contextMenuItems.__item.find_song",
 };
 static constexpr wchar_t SEEN_NEW_VALUE[] = L"SeenNewSettings";
 [[clang::no_destroy]] static std::set<std::wstring> s_seenNew;       // when this window opened: what has no badge in it

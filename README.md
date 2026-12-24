@@ -57,6 +57,7 @@ Updating from an older version? Your settings are copied over the first time it 
 ## What's new in 1.7.1
 
 - **Synced lyrics:** the line being sung, on your taskbar, plus a lyrics button in the mini player.
+- **Karaoke:** words light up as they're sung. Also new: a sleep timer, Find song, pausing when headphones disconnect, a wavy seek bar and a flipping cover.
 - **A new color picker:** gradients with up to three colors, five colors from the album cover, and RGB and HEX boxes.
 - **Weather and clock:** as parts of their own, anywhere on the taskbar, the clock in Windows' format or yours.
 - **PC stats, battery, volume, and time and text:** four more parts, each showing the text you write, with live values in it: the graphics card's temperature and memory, disk and network speed, power use, the song and more.
@@ -112,6 +113,7 @@ Updating from an older version? Your settings are copied over the first time it 
 - Synced lyrics for the song playing, from LRCLIB (a free lyrics site): the line being sung, in the player after the title or as a part of its own anywhere on the taskbar. Each new line rolls up into place, and a long one scrolls. Its font, size and color are yours to set, and it can sit anywhere among the player's parts.
 - It hides when a song has no lyrics and comes back with the next one that does. Only the song's title and artist are sent (up to three lookups per song), and turning it off keeps the mod offline.
 - In the mini player: a lyrics button on every layout, with the lyrics beside the player or under it. Click a line to jump to it.
+- Karaoke: words can light up as they're sung, on the taskbar and in the mini player. Lyrics can have their own timing on Bluetooth.
 - To turn it on: **Show lyrics** on the Lyrics page of the settings window, or press the lyrics button in the mini player. Not every song has lyrics.
 
 </details>
@@ -249,7 +251,8 @@ Smart App Control blocks the files Windhawk builds for its mods. That comes from
 
 The mod works on your PC. It goes online only for these two, and only when you turn them on:
 
-- **Lyrics:** it asks [lrclib.net](https://lrclib.net), a free lyrics site, for the song's lyrics and sends only the song's title and artist (in a browser, the tab's media title), in up to three lookups per song, and only while lyrics are shown. Turn off **Get lyrics from LRCLIB** and it never does.
+- **Lyrics:** it asks [lrclib.net](https://lrclib.net), a free lyrics site, for the song's lyrics and sends only the song's title and artist (in a browser, the tab's media title), in up to three lookups per song, and only while lyrics are shown. Turn off **Get lyrics from LRCLIB** and it never does. Lyrics it found are kept in the mod's own folder on your PC (up to 25 MB) so they show at once the next time; turn off **Keep lyrics on this PC** to delete them.
+- **Find song:** opens a search for the song on the site you pick, only when you click it.
 - **Weather from Open-Meteo:** with **Weather source** set to Open-Meteo, it sends the location you typed to [open-meteo.com](https://open-meteo.com) (the city name once, to find it, then its coordinates every 20 minutes) and gets the weather and air quality back. Weather data by Open-Meteo.com, under CC BY 4.0. With the Widgets button as the source (the default), the weather part reads Windows' own button and nothing goes online for it.
 
 ## Changelog
@@ -265,6 +268,7 @@ See what's new in [CHANGELOG.md](CHANGELOG.md).
 
 - Authors: [@Salyts](https://github.com/Salyts) and [@GR0UD](https://github.com/GR0UD)
 - Contributors: [@Eliasilyz](https://github.com/Eliasilyz) and [@SpacEagle17](https://github.com/SpacEagle17)
+- The karaoke timing is based on [Dynamic Island for Windows](https://github.com/devcode90) by Himanshu (devcode90) and youraverageguy-123, MIT license.
 - Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wouldn't be here without you.
 
 ## License

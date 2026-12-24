@@ -2,6 +2,22 @@
 
 ## 1.7.1
 
+### New: karaoke, sleep timer and more
+
+- **Karaoke lyrics.** "Light up the words as they're sung" (Lyrics page) lights the line letter by letter, on the taskbar and in the mini player. LRCLIB knows the time of each word for many songs; for the others it's estimated from the syllables. Based on the karaoke in [Dynamic Island for Windows](https://github.com/devcode90) by Himanshu (devcode90) and youraverageguy-123 (MIT license).
+- **Lyrics kept on this PC** (on by default). Lyrics found once show at once the next time, also without internet. Up to 25 MB in the mod's own folder, only on this PC, looked up again after 90 days. "Keep lyrics on this PC" off deletes them.
+- **Extra timing on Bluetooth.** Its own timing for the lyrics while the sound plays on a Bluetooth device (Lyrics page).
+- **Sleep timer** in the right-click menu: pauses everything after 15, 30, 45, 60 or 90 minutes, or at the end of the song. The menu shows the time left.
+- **Find song** in the right-click menu: looks the song up on YouTube, YouTube Music or Spotify, or copies its name.
+- **Pause when headphones disconnect** (Behaviour & Clicks), for Bluetooth speakers too. Off by default.
+- **Switch output device** as a wheel action, and "Next output device" as a click action.
+- **Wavy seek bar** in the mini player: the played part is a wave that runs along while music plays and lies flat while it's paused.
+- **Flip the album art on a new song** (Appearance, Animation): the cover turns over like a card.
+- **Weather forecast:** daylight, today's chance of rain and the moon.
+- **More words for the text widgets:** `%mic%` and `%camera%` name the apps using the microphone and the camera, `%moon%` shows the moon.
+
+If you arranged the right-click menu yourself, tick Sleep timer and Find song under Context menu.
+
 ### Text widgets
 
 - **PC stats, battery, volume, and time and text.** Four more parts on the Custom widgets page, off by default, placed anywhere like the clock, each with its own monitor, font size, color and background.
@@ -34,6 +50,14 @@
 - **The title over the buttons.** In a player with a fixed width, turning the visualizer on (or picking a preset that has one, like Neon) could leave the title no room, and a scrolling title then ran over the buttons. The visualizer shows fewer bars there now, and the title stays in its place.
 - **The last song's width.** With "Smooth track changes" on, the title and artist kept the width they had for the song before, so a longer title ran into the buttons and a shorter one left a gap.
 - A scrolling title gets the right width when the parts of the player are in another order or the cover is off.
+- **"No lyrics" for songs that have them.** After a failed or skipped lookup a song could stay without lyrics until Explorer restarted. It's looked up again now.
+- **No media after sign-in.** When Windows' media service wasn't up yet or restarted, the player stayed empty. The mod asks again.
+- **Turning the mod off or updating it** no longer waits for a slow web request.
+- A mini player shortcut that another app holds is tried again every 10 seconds.
+- Minimizing the media app works on it alone, also when several of its windows are open (thanks to VitalityV1nT), and no longer waits for an app that hangs.
+- A setting changed while the player was being rebuilt could be lost.
+- **Less work with the screen off** or while another Windows user is signed in on it.
+- **Pasted settings** leave out what opens a program or plays a sound file: "App to open when nothing is playing", the text widget's program or link, and the custom sound. Set those yourself. A custom sound has to be on a local drive.
 
 ### Buttons
 
