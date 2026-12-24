@@ -22556,6 +22556,7 @@ struct TrackingGroup {
     FrameworkElement anchorElement = nullptr;
     Thickness        anchorOriginalMargin{};
     bool             hasOriginalMargin = false;
+    double           barRoom = 0;   // in front of it all, for a styled taskbar's padding: see InsetBarContent
     Grid             targetGrid = nullptr;
     winrt::event_token layoutUpdateToken{};
     struct Member { Grid grid; std::wstring side; bool placed = false; };  // side: "left" or "right"
@@ -22767,7 +22768,7 @@ static void RecomputeTrackingGroup(const std::wstring& groupKey) {
         const bool vertical = grp.vertical;
 
         std::vector<double> extents(grp.members.size(), 0.0);
-        double totalNear = 0.0, totalFar = 0.0;
+        double totalNear = grp.barRoom, totalFar = 0.0;
         for (size_t i = 0; i < grp.members.size(); i++) {
             Grid& mgrid = grp.members[i].grid;
             if (!mgrid) continue;
@@ -22946,6 +22947,7 @@ static void RemoveCornerAnchor(FrameworkElement const& anchor, Grid const& targe
 
 // Adds memberGrid to the group at `position` (the first one resolves the
 // anchor). False if there's no anchor: use a fixed margin.
+static void DropBarRoom(HWND hWnd, FrameworkElement const& el);
 static bool AttachTrackingMember(HWND hWnd, PlayerPosition position, Grid const& memberGrid,
                                   FrameworkElement const& root, Grid const& targetGrid,
                                   FrameworkElement const& repeater) {
@@ -23012,6 +23014,7 @@ static bool AttachTrackingMember(HWND hWnd, PlayerPosition position, Grid const&
         grp.hWnd = hWnd;
         grp.vertical = IsVerticalTaskbarEdge(GetTaskbarEdgeForWnd(hWnd));
         grp.anchorElement = anchor;
+        DropBarRoom(hWnd, anchor);   // the group makes that room from now on
         grp.anchorOriginalMargin = anchor.Margin();
         grp.hasOriginalMargin = true;
         grp.targetGrid = targetGrid;
@@ -27241,6 +27244,7 @@ struct BarPill {
     Storyboard glide{ nullptr };
     BarSpot spot{};
 };
+using BarRooms = std::vector<std::pair<FrameworkElement, double>>;   // Windows' buttons with room in front of them: see FirstBarItems
 struct BarStyleOn {
     HWND wnd = nullptr;
     DWORD thread = GetCurrentThreadId();   // its XAML's
@@ -27257,8 +27261,8 @@ struct BarStyleOn {
     std::vector<std::pair<winrt::weak_ref<UIElement>, winrt::Windows::Foundation::IInspectable>> lines;   // under open apps, and their own opacity
     struct Moved { FrameworkElement el; winrt::Windows::Foundation::IInspectable was; Thickness own; bool used = false; };
     std::vector<Moved> moved;       // the icons and the tray, with their own margin
-    double trayPull = 0;            // how far the tray is pulled in, or let out when under 0: see InsetBarContent
-    ULONGLONG trayOffSince = 0;     // all the pull there is, and still not in place
+    BarRooms rooms;
+    bool centered = false;          // Windows' icons are in the middle
     int moves = 0;
     ULONGLONG movesSince = 0;
     bool leaveContent = false;      // it didn't settle: Windows' own places
@@ -27298,25 +27302,77 @@ static void GiveBackBarLines(BarStyleOn& on) {
     on.lines.clear();
 }
 
+// Where the player or a part sits next to one of Windows' buttons, that button's
+// margin is their tracking group's: it makes the room for these too.
+static void SetBarRooms(HWND wnd, BarRooms const& rooms) {
+    for (auto& [key, grp] : *g_trackingGroups) {
+        if (grp.hWnd != wnd) continue;
+        double want = 0;
+        for (auto const& r : rooms) if (r.first == grp.anchorElement) want = r.second;
+        if (std::abs(want - grp.barRoom) < 0.5) continue;
+        grp.barRoom = want;
+        SettleTrackingGroupSoon(key);
+    }
+}
+
 static void GiveBackBarContent(BarStyleOn& on) {
     for (auto& m : on.moved) GiveBack(m.el, FrameworkElement::MarginProperty(), m.was);
     on.moved.clear();
-    on.trayPull = 0;
-    on.trayOffSince = 0;
+    on.rooms.clear();
+    SetBarRooms(on.wnd, {});
+}
+
+static void DropBarRoom(HWND hWnd, FrameworkElement const& el) {
+    std::lock_guard<std::mutex> lk(g_barStylesMtx);
+    auto it = g_barStyles->find(hWnd);
+    if (it == g_barStyles->end()) return;
+    std::erase_if(it->second->moved, [&](auto const& m) {
+        if (m.el != el) return false;
+        GiveBack(m.el, FrameworkElement::MarginProperty(), m.was);
+        return true;
+    });
+}
+
+// The buttons in Windows' icon list that need room in front of them, and how much, so
+// that the icons start `room` further in: the one at the start. With Widgets there and
+// the icons centered, the first of those too, to be in the middle of the paddings.
+static BarRooms FirstBarItems(BarStyleOn const& on, FrameworkElement const& trayItem, double room, bool vertical) {
+    struct Item { FrameworkElement el{ nullptr }; double from = 1e9, to = 0; } widgets, icon;
+    double iconsEnd = 0, trayWidth = 0;
+    for (int i = 0, n = VisualTreeHelper::GetChildrenCount(on.buttonList); i < n; i++) {
+        auto el = VisualTreeHelper::GetChild(on.buttonList, i).try_as<FrameworkElement>();
+        if (!el || el.Visibility() != Visibility::Visible) continue;
+        const auto slot = winrt::Windows::UI::Xaml::Controls::Primitives::LayoutInformation::GetLayoutSlot(el);
+        const double at = vertical ? slot.Y : slot.X, size = vertical ? slot.Height : slot.Width;
+        if (at < -1 || size < 1) continue;   // parked, or not shown
+        if (el == trayItem) { trayWidth = size; continue; }
+        if (IsWinPart(el, WinPart::Widgets)) { widgets = { el, at, at + size }; continue; }
+        if (at < icon.from) icon = { el, at, at + size };
+        iconsEnd = std::max(iconsEnd, at + size);
+    }
+    if (!widgets.el || widgets.from > icon.from) return icon.el ? BarRooms{ { icon.el, room } } : BarRooms{};
+    BarRooms out{ { widgets.el, room } };
+    if (!on.centered || !icon.el) return out;
+    // Windows counts the room as part of the icons: half of it moves them. Next to a wide
+    // Widgets they need less, and two more apps always fit, or Windows would hide some for it.
+    double has = 0;
+    for (auto const& r : on.rooms) if (r.first == icon.el) has = r.second;
+    const double end = vertical ? on.buttonList.ActualHeight() : on.buttonList.ActualWidth(), icons = iconsEnd - icon.from - has;
+    const double free = std::max(0.0, end - trayWidth - widgets.to - icons - 100);
+    if (const double needs = std::clamp((end - icons + room) / 2 - widgets.to, 0.0, std::min(room, free)); needs >= 1) out.push_back({ icon.el, needs });
+    return out;
 }
 
 // Windows' icons and tray start and stop where the background does, padding
-// included. On newer builds the tray is one of the icon list's items and comes
-// along with the list, but not to the list's end: Windows 26300 ends it as far from
-// the screen's edge as the list is wide, so what the list starts further in came off
-// the tray's end as well. A list that keeps its width takes the tray past the end
-// instead. `trayPull` makes up for both, never by more than the insets explain. It's looked at once the last move has been laid out. Runs after each layout pass and changes only what's off. If that never
-// settles, everything goes back to where Windows had it: a layout that loops
-// takes Explorer down.
+// included. Windows 26300 has the tray in the icon list and lays it out at the
+// list's end, but draws it as far to the left as the list was moved in: the left
+// padding came off the right side as well. There the list stays at the taskbar's
+// start, and its first buttons get the room instead. Runs after each layout pass
+// and changes only what's off. If that never settles, everything goes back to
+// where Windows had it: a layout that loops takes Explorer down.
 static void InsetBarContent(BarStyleOn& on, bool vertical) {
     if (on.leaveContent || !on.buttonList) return;
-    const double length = vertical ? on.canvas.ActualHeight() : on.canvas.ActualWidth();
-    const BarInset in = BarInsets(length);
+    const BarInset in = BarInsets(vertical ? on.canvas.ActualHeight() : on.canvas.ActualWidth());
     auto move = [&](FrameworkElement const& el, double start, double end) {
         auto it = std::find_if(on.moved.begin(), on.moved.end(), [&](auto const& m) { return m.el == el; });
         if (it == on.moved.end())
@@ -27327,39 +27383,30 @@ static void InsetBarContent(BarStyleOn& on, bool vertical) {
         (vertical ? want.Bottom : want.Right) += end;
         const Thickness now = el.Margin();
         if (std::abs(want.Left - now.Left) < 0.5 && std::abs(want.Top - now.Top) < 0.5 &&
-            std::abs(want.Right - now.Right) < 0.5 && std::abs(want.Bottom - now.Bottom) < 0.5) return false;
+            std::abs(want.Right - now.Right) < 0.5 && std::abs(want.Bottom - now.Bottom) < 0.5) return;
         el.Margin(want);
         on.moves++;
-        return true;
     };
     if (const ULONGLONG now = GetTickCount64(); now - on.movesSince > 1000) { on.movesSince = now; on.moves = 0; }
     for (auto& m : on.moved) m.used = false;
-    const bool listMoved = move(on.buttonList, in.start, in.end);
-    if (on.tray) {
-        FrameworkElement tray = on.tray;
-        bool inList = false;
-        for (DependencyObject up = on.tray; up && !inList; up = VisualTreeHelper::GetParent(up)) {
-            if (auto fe = up.try_as<FrameworkElement>(); fe && HasClassOf(winrt::get_class_name(fe), WinPart::Tray)) tray = fe;
-            inList = up == on.buttonList;
-        }
-        if (!inList) move(tray, 0, in.end);
-        else {
-            double x = 0, y = 0;
-            if (!listMoved && LayoutOffsetWithin(on.tray, on.rootGrid, x, y) && on.tray.ActualWidth() > 1) {
-                const double over = (vertical ? y + on.tray.ActualHeight() : x + on.tray.ActualWidth()) - (length - in.end);
-                const double pull = std::abs(over) > 1 ? std::clamp(on.trayPull + over, -in.start, in.start + in.end) : on.trayPull;
-                if (std::abs(over) <= 1 || pull != on.trayPull) on.trayOffSince = 0;
-                else if (!on.trayOffSince) on.trayOffSince = GetTickCount64();
-                on.trayPull = pull;
-            }
-            if (on.trayPull != 0) move(tray, 0, on.trayPull);
-        }
+    FrameworkElement trayItem{ nullptr };   // the list's item with the tray in it
+    for (DependencyObject el = on.tray; el && !trayItem; ) {
+        auto up = VisualTreeHelper::GetParent(el);
+        if (up && up == on.buttonList) trayItem = el.try_as<FrameworkElement>();
+        el = up;
     }
-    std::erase_if(on.moved, [&](auto const& m) {   // what isn't moved any more, a tray that's in the list now
+    move(on.buttonList, trayItem ? 0 : in.start, in.end);
+    if (!trayItem && on.tray) move(on.tray, 0, in.end);
+    on.rooms = trayItem && in.start > 0 ? FirstBarItems(on, trayItem, in.start, vertical) : BarRooms{};
+    SetBarRooms(on.wnd, on.rooms);
+    for (auto const& [el, room] : on.rooms)
+        if (std::none_of(g_trackingGroups->begin(), g_trackingGroups->end(), [&](auto const& g) { return g.second.anchorElement == el; }))
+            move(el, room, 0);
+    std::erase_if(on.moved, [&](auto const& m) {   // what isn't moved any more
         if (!m.used) GiveBack(m.el, FrameworkElement::MarginProperty(), m.was);
         return !m.used;
     });
-    if (on.moves > 12 || (on.trayOffSince && GetTickCount64() - on.trayOffSince > 1000)) {
+    if (on.moves > 12) {
         Wh_Log(L"Taskbar style: the icons didn't settle on taskbar %p, leaving them where Windows has them", on.wnd);
         GiveBackBarContent(on);
         on.leaveContent = true;
@@ -27747,6 +27794,7 @@ static void ApplyBarStyle(HWND wnd, FrameworkElement const& root) {
         }
         on->buttonList = FindWinPart(rootGrid, WinPart::ButtonList);
         on->tray = FindTrayFrameGrid(root);
+        on->centered = TaskbarIconsCentered();
         if (std::any_of(on->moved.begin(), on->moved.end(), [&](auto const& m) { return !m.el.IsLoaded(); })) GiveBackBarContent(*on);   // Windows made new ones
         for (auto const& child : host.Children()) {
             auto shape = child.try_as<Shapes::Shape>();

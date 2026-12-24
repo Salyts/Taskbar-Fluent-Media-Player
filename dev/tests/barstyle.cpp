@@ -4,6 +4,20 @@
 static int g_checks, g_bad;
 static void Check(const char* what, bool ok, double got = 0) { g_checks++; if (!ok) { g_bad++; fprintf(g_out, "FAILED %s (%.1f)\n", what, got); fflush(g_out); } }
 
+// Windows 26300's icon list, laid out like its own: Widgets at the start, the icons in the middle (or after
+// it), the tray at the end, each as wide as it asked to be.
+struct ItemRow : PanelT<ItemRow> {
+    uint32_t left = 0; bool centered = true;
+    winrt::Windows::Foundation::Size MeasureOverride(winrt::Windows::Foundation::Size const& room) { for (auto const& c : Children()) c.Measure({ 10000, room.Height }); return room; }
+    winrt::Windows::Foundation::Size ArrangeOverride(winrt::Windows::Foundation::Size const& all) {
+        const uint32_t n = Children().Size(); float l = 0, m = 0; const float end = Children().GetAt(n - 1).DesiredSize().Width;
+        for (uint32_t i = 0; i + 1 < n; i++) (i < left ? l : m) += Children().GetAt(i).DesiredSize().Width;
+        float x = 0, mid = centered ? std::max(l, std::min((all.Width - m) / 2, all.Width - end - m)) : l;
+        for (uint32_t i = 0; i < n; i++) { auto c = Children().GetAt(i); const float w = c.DesiredSize().Width; float& at = i < left ? x : mid; const float to = i + 1 == n ? all.Width - end : at; c.Arrange({ to, 0, w, all.Height }); at += w; }
+        return all;
+    }
+};
+
 struct Bar {
     Grid root, control, host, tray;
     winrt::Windows::UI::Xaml::Shapes::Rectangle fill, stroke;
@@ -128,52 +142,67 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
             set(L"barGap", L"4"); set(L"barIconSize", L"24"); rev(); ApplyBarStyle(wnd, b.root); Pump(100); on = state(wnd);
         }
 
-        // Newer Windows has the tray in the icon list: a list that minds its margin, one that doesn't, and one that can't be helped
-        for (int kind = 0; kind < 3; kind++) {
-            Bar n(false, 1000); n.root.Children().Clear(); n.root.Children().Append(n.control); page.Children().Append(n.root);
-            Grid list; list.Name(L"TaskbarFrameRepeater"); if (kind) { list.Width(1000); list.HorizontalAlignment(HorizontalAlignment::Left); }
-            Grid holder; holder.HorizontalAlignment(kind == 2 ? HorizontalAlignment::Left : HorizontalAlignment::Right); if (kind == 2) { Canvas c; Canvas::SetLeft(holder, 880); c.Children().Append(holder); list.Children().Append(c); } else list.Children().Append(holder);
-            holder.Children().Append(n.tray); if (kind == 2) n.tray.HorizontalAlignment(HorizontalAlignment::Left); n.root.Children().Append(list); Pump(100);
-            HWND h = CreateWindowExW(0, L"lookt", L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, inst, nullptr); double least = 1000; auto seen = n.root.LayoutUpdated([&](auto&&, auto&&) { least = std::min(least, span(n.tray, n.root, false).second); }); ApplyBarStyle(h, n.root); Pump(300); n.root.LayoutUpdated(seen);
-            if (kind < 2) Check("never in twice, not even for a moment", least > 981, least);
-            const double end = span(n.tray, n.root, false).second; auto o = state(h);
-            if (kind < 2) Check(kind ? "a list that ignores it: the tray is pulled in" : "the tray in the list comes along", near1(end, 982) && !o->leaveContent, end);
-            else { Pump(1000); ApplyBarStyle(h, n.root); Pump(100); const double left = span(n.tray, n.root, false).second; Check("a tray that can't be moved is left alone", near1(left, 1000) && o->leaveContent && o->moved.empty(), left); }
-            if (kind < 2) {   // each side on its own, and a narrower bar
-                auto ends = [&](const wchar_t* k, const wchar_t* v, double want) { set(k, v); rev(); ApplyBarStyle(h, n.root); Pump(200); const double at = span(n.tray, n.root, false).second; Check(ToUtf8(std::wstring(k) + L" " + v + L": the tray's end").c_str(), near1(at, want), at); };
-                ends(L"barPadLeft", L"50", 982); ends(L"barPadRight", L"30", 962); ends(L"barPadRight", L"0", 992); ends(L"barWidth", L"80", 892); ends(L"barPadLeft", L"10", 892); ends(L"barPadRight", L"10", 882); ends(L"barWidth", L"100", 982);
+        // Windows 26300 has the tray in the icon list. It draws the tray as far to the left as the list was moved
+        // in, which no layout number shows: the list must stay where the taskbar starts, and the tray untouched.
+        for (const bool widgets : { true, false }) {
+            Bar n(false, 1000); n.root.Children().Clear(); n.root.Children().Append(n.control); page.Children().Append(n.root); n.list.Children().Clear();
+            auto items = winrt::make_self<ItemRow>(); Panel list = items.as<Panel>(); list.Name(L"TaskbarFrameRepeater"); items->centered = TaskbarIconsCentered();
+            Button weather; weather.Name(L"AugmentedEntryPointButton"); weather.Width(150); weather.Height(44); if (widgets) { list.Children().Append(weather); items->left = 1; }
+            std::vector<Button> apps; for (int i = 0; i < 5; i++) { apps.push_back(n.App(90, 150, 200)); list.Children().Append(apps.back()); }
+            Grid holder; holder.Children().Append(n.tray); list.Children().Append(holder); n.root.Children().Append(list); Pump(100);
+            HWND h = CreateWindowExW(0, L"lookt", L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, inst, nullptr);
+            struct { const wchar_t *left, *right, *width; double start, end; } cases[] = { { L"10", L"10", L"100", 18, 982 }, { L"60", L"0", L"100", 68, 992 }, { L"0", L"60", L"100", 8, 932 }, { L"10", L"10", L"80", 118, 882 }, { L"60", L"0", L"80", 168, 892 }, { L"0", L"0", L"100", 8, 992 } };
+            auto check = [&](std::string const& name, double start, double end, FrameworkElement const& first, double barStart) {
+                const double from = span(first, n.root, false).first, to = span(n.tray, n.root, false).second, icons = (span(apps[0], n.root, false).first + span(apps[4], n.root, false).second) / 2;
+                Check((name + ": the start").c_str(), near1(from, start), from);
+                Check((name + ": the tray's end").c_str(), near1(to, end) && !state(h)->leaveContent, to);
+                Check((name + ": the list stays at the taskbar's start").c_str(), near1(span(list, n.root, false).first, 0), span(list, n.root, false).first);
+                Check((name + ": the tray is as Windows has it").c_str(), n.tray.Margin().Right == 0 && holder.Margin().Right == 0 && n.tray.Margin().Left == 0);
+                const double beside = span(weather, n.root, false).second + 110;   // the middle, or right after Widgets
+                if (items->centered) Check((name + ": the icons' middle").c_str(), near1(icons, std::max(beside, (barStart + end) / 2)), icons);
+            };
+            auto label = [&](auto const& c, const char* more) { return "26300" + std::string(widgets ? "" : ", no Widgets") + ": left " + ToUtf8(c.left) + ", right " + ToUtf8(c.right) + ", " + ToUtf8(c.width) + "%" + more; };
+            for (auto& c : cases) {
+                set(L"barPadLeft", c.left); set(L"barPadRight", c.right); set(L"barWidth", c.width); rev(); ApplyBarStyle(h, n.root); Pump(200);
+                if (widgets || !items->centered) check(label(c, ""), c.start, c.end, widgets ? weather : apps[0], c.start);
+                else Check(label(c, ": the tray's end").c_str(), near1(span(n.tray, n.root, false).second, c.end) && near1((span(apps[0], n.root, false).first + span(apps[4], n.root, false).second) / 2, (c.start + c.end) / 2), span(n.tray, n.root, false).second);
             }
-            if (kind == 0) {   // Windows puts its tray into the list only later, and changes its mind about what's around it
-                uint32_t i = 0; holder.Children().Clear(); n.root.Children().Append(n.tray); ApplyBarStyle(h, n.root); Pump(200);
-                Check("a tray outside the list", near1(span(n.tray, n.root, false).second, 982), span(n.tray, n.root, false).second);
+            if (widgets) {   // the player left of Widgets: that button's margin makes room for both
+                Grid part; part.Width(120); part.Height(40); part.HorizontalAlignment(HorizontalAlignment::Left); n.root.Children().Append(part);
+                auto grp = [&] { for (auto& [key, g] : *g_trackingGroups) if (g.hWnd == h) return &g; return (TrackingGroup*)nullptr; };
+                AttachTrackingMember(h, PlayerPosition::TaskbarLeftStart, part, n.root, n.root, list); DetachTrackingMember(part); Pump(300);
+                check("a part came and went", 8, 992, weather, 8);
+                TrackingGroup g; g.hWnd = h; g.anchorElement = weather; DropBarRoom(h, weather); g.anchorOriginalMargin = weather.Margin(); g.hasOriginalMargin = true; g.targetGrid = n.root; g.members.push_back({ part, L"left" });
+                Check("the group starts from the button's own margin", g.anchorOriginalMargin.Left == 0, g.anchorOriginalMargin.Left);
+                g_trackingGroups->emplace(L"test", std::move(g)); g_trackingGroups->at(L"test").layoutUpdateToken = n.root.LayoutUpdated([](auto&&, auto&&) { RecomputeTrackingGroup(L"test"); });
+                for (auto& c : cases) {
+                    set(L"barPadLeft", c.left); set(L"barPadRight", c.right); set(L"barWidth", c.width); rev(); ApplyBarStyle(h, n.root); Pump(400);
+                    check(label(c, ", player"), c.start + g_settings.playerMarginLeft, c.end, part, c.start);
+                    const double after = span(weather, n.root, false).first; Check((label(c, ", player") + ": Widgets right after it").c_str(), near1(after, c.start + 120 + g_settings.playerMarginLeft + g_settings.playerMarginRight), after);
+                }
+                set(L"barPadLeft", L"60"); set(L"barStyle", L"0"); rev(); ApplyBarStyle(h, n.root); Pump(400);
+                Check("off: the player is at the taskbar's start again", near1(span(part, n.root, false).first, g_settings.playerMarginLeft) && grp()->barRoom == 0, span(part, n.root, false).first);
+                set(L"barStyle", L"1"); rev(); ApplyBarStyle(h, n.root); Pump(400);
+                DetachTrackingMember(part); Pump(300); check("the player left", 68, 992, weather, 68);
+                // A nearly full bar: no room is taken from the apps for being in the middle
+                std::vector<Button> more; for (int i = 0; i < 8; i++) { more.push_back(n.App(200, 150, 90)); list.Children().InsertAt(6, more.back()); }
+                Pump(300); Check("a full bar: the icons have all of it", apps[0].Margin().Left == 0 && near1(span(weather, n.root, false).first, 68), apps[0].Margin().Left);
+                for (int i = 0; i < 8; i++) list.Children().RemoveAt(6);
+                Pump(300); check("and there's space again", 68, 992, weather, 68);
+            }
+            {   // Windows takes the tray out of the list, and puts it back
+                uint32_t i = 0; set(L"barPadLeft", L"60"); rev(); holder.Children().Clear(); n.root.Children().Append(n.tray); ApplyBarStyle(h, n.root); Pump(200);
+                Check("a tray outside the list", near1(span(n.tray, n.root, false).second, 992) && near1(span(list, n.root, false).first, 68) && apps[0].Margin().Left == 0 && weather.Margin().Left == 0, span(list, n.root, false).first);
                 n.root.Children().IndexOf(n.tray, i); n.root.Children().RemoveAt(i); holder.Children().Append(n.tray); ApplyBarStyle(h, n.root); Pump(200);
-                Check("and into it again", near1(span(n.tray, n.root, false).second, 982), span(n.tray, n.root, false).second);
-                Grid other; other.Name(L"SystemTrayFrameGrid"); other.Width(120); other.HorizontalAlignment(HorizontalAlignment::Right); n.tray.Name(L""); n.tray.Width(NAN); n.tray.Children().Append(other); ApplyBarStyle(h, n.root); Pump(200);
-                Check("another tray grid: in once", near1(span(other, n.root, false).second, 982), span(other, n.root, false).second);
+                Check("and into it again", near1(span(n.tray, n.root, false).second, 992) && near1(span(list, n.root, false).first, 0), span(n.tray, n.root, false).second);
             }
-            g_unloading = true; ApplyBarStyle(h, nullptr); g_unloading = false; Pump(50); Check("given back", list.ReadLocalValue(FrameworkElement::MarginProperty()) == DependencyProperty::UnsetValue() && near1(span(n.tray, n.root, false).second, 1000));
+            g_unloading = true; ApplyBarStyle(h, nullptr); g_unloading = false; Pump(100);
+            bool own = list.ReadLocalValue(FrameworkElement::MarginProperty()) == DependencyProperty::UnsetValue() && near1(span(n.tray, n.root, false).second, 1000) && weather.Margin().Left == 0;
+            for (auto& a : apps) own = own && a.ReadLocalValue(FrameworkElement::MarginProperty()) == DependencyProperty::UnsetValue();
+            Check("26300: given back", own);
             page.Children().RemoveAtEnd(); DestroyWindow(h);
         }
-
-        // Windows 26300: the tray ends as far from the screen's edge as the list is wide, so what the list
-        // starts further in comes off the tray's end too. Late or at once.
-        for (const bool late : { false, true }) {
-            Bar n(false, 1000); n.root.Children().Clear(); n.root.Children().Append(n.control); page.Children().Append(n.root);
-            Grid list, holder; list.Name(L"TaskbarFrameRepeater"); holder.HorizontalAlignment(HorizontalAlignment::Right); holder.Children().Append(n.tray); list.Children().Append(holder);
-            list.Children().Append(n.list); n.list.Name(L""); n.root.Children().Append(list); Pump(100);
-            auto windows = [&] { const double by = list.ActualOffset().x; if (std::abs(holder.Margin().Right - by) > 0.5) holder.Margin({ 0, 0, by, 0 }); };
-            auto token = n.root.LayoutUpdated([&](auto&&, auto&&) { if (!late) windows(); });
-            HWND h = CreateWindowExW(0, L"lookt", L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, inst, nullptr);
-            struct { const wchar_t *left, *right, *width; double end, middle; } cases[] = { { L"10", L"10", L"100", 982, 500 }, { L"60", L"0", L"100", 992, 530 }, { L"0", L"60", L"100", 932, 470 }, { L"10", L"10", L"80", 882, 500 }, { L"60", L"0", L"80", 892, 530 }, { L"0", L"0", L"100", 992, 500 } };
-            for (auto& c : cases) {
-                set(L"barPadLeft", c.left); set(L"barPadRight", c.right); set(L"barWidth", c.width); rev(); ApplyBarStyle(h, n.root); Pump(60); windows(); Pump(200);
-                const double end = span(n.tray, n.root, false).second, middle = (span(n.list, n.root, false).first + span(n.list, n.root, false).second) / 2;
-                const std::string name = "26300: left " + ToUtf8(c.left) + ", right " + ToUtf8(c.right) + ", " + ToUtf8(c.width) + "%" + (late ? ", late" : "");
-                Check((name + ": the tray's end").c_str(), near1(end, c.end) && !state(h)->leaveContent, end); Check((name + ": the icons' middle").c_str(), near1(middle, c.middle), middle);
-            }
-            g_unloading = true; ApplyBarStyle(h, nullptr); g_unloading = false; Pump(50); windows(); Pump(50); Check("26300: given back", near1(span(n.tray, n.root, false).second, 1000) && n.tray.ReadLocalValue(FrameworkElement::MarginProperty()) == DependencyProperty::UnsetValue());
-            n.root.LayoutUpdated(token); page.Children().RemoveAtEnd(); DestroyWindow(h);
-        }
+        set(L"barWidth", L"100");
         set(L"barPadLeft", L"10"); set(L"barPadRight", L"10"); rev();
 
         // Islands
