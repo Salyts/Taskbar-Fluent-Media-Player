@@ -33,7 +33,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
     for (int i = 1; i <= 3; i++) { Pump(i == 1 ? 450 : 500); auto pr = box.Projection().try_as<PlaneProjection>(); fprintf(g_out, "turn %d: %.0f degrees, new cover %.2f\n", i, pr ? pr.RotationY() : 999, FindMediaChild(ART_IMAGE_NAME).Opacity()); wchar_t f[32]; swprintf_s(f, L"vis_flip%d.bmp", i); Shot(row, f); Pump(3000, true); }
     Pump(1500); Is((bool)box.Projection(), false, "flat at the end"); Is(FindMediaChild(ART_IMAGE_NAME).Opacity(), 1.0, "new cover shown"); Shot(row, L"vis_flip4.bmp"); Pump(3000, true);
     // the mini player with the wave
-    g_miniPlayerFlyoutOpen = true; page.Children().Clear(); Grid mini = BuildMiniPlayerFlyoutContent(); mini.Opacity(1); mini.Width(360); mini.HorizontalAlignment(HorizontalAlignment::Left); page.Children().Append(mini); Pump(1500); RefreshMiniPlayerSeekPosition(); Pump(700);
+    g_miniPlayerFlyoutOpen = true; page.Children().Clear(); Grid mini = BuildMiniPlayerFlyoutContent(); mini.Opacity(1); mini.Width(360); mini.HorizontalAlignment(HorizontalAlignment::Left); page.Children().Append(mini); Pump(120);
+    {   // right after opening, before the played part grows
+        auto early = FindChildByName(mini, L"FluentMediaMiniPlayerSeekWave").as<Canvas>(); auto fill = FindChildByName(mini, L"HorizontalDecreaseRect");
+        const float x = fill.TransformToVisual(early).TransformPoint({ 0, 0 }).X; const float drawn = early.Clip() ? early.Clip().Rect().X : -1;
+        fprintf(g_out, "opening: fill at %.1f, wave at %.1f\n", x, drawn); Is(std::fabs(drawn - x) < 1, true, "in place as it opens");
+    }
+    Pump(1380); RefreshMiniPlayerSeekPosition(); Pump(700);
     auto wave = FindChildByName(mini, L"FluentMediaMiniPlayerSeekWave"); Is((bool)wave, true, "wave there");
     if (wave) { auto line = wave.as<Canvas>().Children().GetAt(0).as<winrt::Windows::UI::Xaml::Shapes::Path>(); auto fill = FindChildByName(mini, L"HorizontalDecreaseRect"); Is(fill.Opacity(), 0.0, "own fill hidden"); auto clip = wave.Clip().Rect(); fprintf(g_out, "fill %.1f x %.1f, wave clip x %.1f w %.1f, stroke %.1f\n", fill.ActualWidth(), fill.ActualHeight(), clip.X, clip.Width, line.StrokeThickness()); Is(std::fabs(clip.Width - fill.ActualWidth()) < 1, true, "as long as the fill");
       const double x0 = line.RenderTransform().as<TranslateTransform>().X(); Pump(300); Is(line.RenderTransform().as<TranslateTransform>().X() != x0, true, "it runs"); auto swell = line.Data().as<PathGeometry>().Transform().as<ScaleTransform>(); Is(swell.ScaleY(), 1.0, "swollen");

@@ -15298,7 +15298,12 @@ static void AddMiniSeekWave(Grid const& seekRow, Controls::Slider const& slider,
             t.Clip(rest);
         }
     };
-    place();
+    // Once the wave's own layer has its place: before that it would be drawn a
+    // column too far right, until the fill's next step.
+    host.SizeChanged([place](auto const&, auto const&) {
+        if (g_unloading) return;
+        try { place(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    });
     fill.SizeChanged([place](auto const&, auto const&) {
         if (g_unloading) return;
         try { place(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
