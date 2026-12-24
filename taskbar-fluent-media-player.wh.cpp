@@ -143,8 +143,6 @@ A look at what it does. There are many more layouts, modes and settings than we 
 
 Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
 
-The karaoke timing is based on [Dynamic Island for Windows](https://github.com/devcode90) by Himanshu (devcode90) and youraverageguy-123, MIT license.
-
 Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wouldn't be here without you.
 */
 // ==/WindhawkModReadme==

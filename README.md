@@ -270,7 +270,6 @@ See what's new in [CHANGELOG.md](CHANGELOG.md).
 
 - Authors: [@Salyts](https://github.com/Salyts) and [@GR0UD](https://github.com/GR0UD)
 - Contributors: [@Eliasilyz](https://github.com/Eliasilyz) and [@SpacEagle17](https://github.com/SpacEagle17)
-- The karaoke timing is based on [Dynamic Island for Windows](https://github.com/devcode90) by Himanshu (devcode90) and youraverageguy-123, MIT license.
 - Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wouldn't be here without you.
 
 ## License

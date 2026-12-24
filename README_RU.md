@@ -267,7 +267,6 @@ Smart App Control блокирует файлы, которые Windhawk соб�
 
 - Авторы: [@Salyts](https://github.com/Salyts) и [@GR0UD](https://github.com/GR0UD)
 - Участвовали в разработке: [@Eliasilyz](https://github.com/Eliasilyz) и [@SpacEagle17](https://github.com/SpacEagle17)
-- Расчёт времени для караоке основан на [Dynamic Island for Windows](https://github.com/devcode90), авторы Himanshu (devcode90) и youraverageguy-123, лицензия MIT.
 - Особая благодарность [сообществу тестировщиков](https://discord.gg/vdSrFVMY6J). Без вас нас бы здесь не было.
 
 ## Лицензия
