@@ -99,10 +99,23 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
             Grid list; list.Name(L"TaskbarFrameRepeater"); if (kind) { list.Width(1000); list.HorizontalAlignment(HorizontalAlignment::Left); }
             Grid holder; holder.HorizontalAlignment(kind == 2 ? HorizontalAlignment::Left : HorizontalAlignment::Right); if (kind == 2) { Canvas c; Canvas::SetLeft(holder, 880); c.Children().Append(holder); list.Children().Append(c); } else list.Children().Append(holder);
             holder.Children().Append(n.tray); if (kind == 2) n.tray.HorizontalAlignment(HorizontalAlignment::Left); n.root.Children().Append(list); Pump(100);
-            HWND h = CreateWindowExW(0, L"lookt", L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, inst, nullptr); ApplyBarStyle(h, n.root); Pump(300);
+            HWND h = CreateWindowExW(0, L"lookt", L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, inst, nullptr); double least = 1000; auto seen = n.root.LayoutUpdated([&](auto&&, auto&&) { least = std::min(least, span(n.tray, n.root, false).second); }); ApplyBarStyle(h, n.root); Pump(300); n.root.LayoutUpdated(seen);
+            if (kind < 2) Check("never in twice, not even for a moment", least > 981, least);
             const double end = span(n.tray, n.root, false).second; auto o = state(h);
             if (kind < 2) Check(kind ? "a list that ignores it: the tray is pulled in" : "the tray in the list comes along", near1(end, 982) && !o->leaveContent, end);
             else Check("a tray that can't be moved is left alone", near1(end, 1000) && o->leaveContent && o->moved.empty(), end);
+            if (kind < 2) {   // each side on its own, and a narrower bar
+                auto ends = [&](const wchar_t* k, const wchar_t* v, double want) { set(k, v); rev(); ApplyBarStyle(h, n.root); Pump(200); const double at = span(n.tray, n.root, false).second; Check(ToUtf8(std::wstring(k) + L" " + v + L": the tray's end").c_str(), near1(at, want), at); };
+                ends(L"barPadLeft", L"50", 982); ends(L"barPadRight", L"30", 962); ends(L"barPadRight", L"0", 992); ends(L"barWidth", L"80", 892); ends(L"barPadLeft", L"10", 892); ends(L"barPadRight", L"10", 882); ends(L"barWidth", L"100", 982);
+            }
+            if (kind == 0) {   // Windows puts its tray into the list only later, and changes its mind about what's around it
+                uint32_t i = 0; holder.Children().Clear(); n.root.Children().Append(n.tray); ApplyBarStyle(h, n.root); Pump(200);
+                Check("a tray outside the list", near1(span(n.tray, n.root, false).second, 982), span(n.tray, n.root, false).second);
+                n.root.Children().IndexOf(n.tray, i); n.root.Children().RemoveAt(i); holder.Children().Append(n.tray); ApplyBarStyle(h, n.root); Pump(200);
+                Check("and into it again", near1(span(n.tray, n.root, false).second, 982), span(n.tray, n.root, false).second);
+                Grid other; other.Name(L"SystemTrayFrameGrid"); other.Width(120); other.HorizontalAlignment(HorizontalAlignment::Right); n.tray.Name(L""); n.tray.Width(NAN); n.tray.Children().Append(other); ApplyBarStyle(h, n.root); Pump(200);
+                Check("another tray grid: in once", near1(span(other, n.root, false).second, 982), span(other, n.root, false).second);
+            }
             g_unloading = true; ApplyBarStyle(h, nullptr); g_unloading = false; Pump(50); Check("given back", list.ReadLocalValue(FrameworkElement::MarginProperty()) == DependencyProperty::UnsetValue() && near1(span(n.tray, n.root, false).second, 1000));
             page.Children().RemoveAtEnd(); DestroyWindow(h);
         }

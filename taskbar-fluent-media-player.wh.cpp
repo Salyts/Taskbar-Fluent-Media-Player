@@ -12075,6 +12075,8 @@ struct LyricLine {
     std::wstring text;
     struct Word { int ms; size_t at; };   // at: its first letter in the line
     std::vector<Word> words;              // when each is sung, for the songs LRCLIB knows it of
+    struct Mark { int ms; double letters; };
+    std::vector<Mark> marks;              // how far the singer is, by time (see Karaoke)
     int endMs = -1;                       // when the line has been sung; -1: not known
 };
 enum class LyricsStatus { None, Loading, Synced, Plain, Instrumental, NotFound };
@@ -12091,7 +12093,6 @@ struct LyricsState {
     std::vector<LyricLine> lines;   // synced, in time order
     std::wstring plain;
     bool karaoke = false;           // picked with that setting on
-    double pace = 0.3;              // seconds a syllable, for "Light up the words as they're sung"
     // LRCLIB's versions of the song (one per length) and the length the pick
     // was made for: right after a song change Windows can still give the old
     // song's length, which picked a version with another intro (16 s off).
@@ -12167,107 +12168,170 @@ static std::vector<LyricLine> ParseLrc(const std::wstring& lrc) {
     return out;
 }
 
-// Whether lyrics are written in Latin letters: romaji, or a song in English.
-// Most of their letters, so a few English words in a Japanese song don't count.
 // ---- "Light up the words as they're sung" ----
-// Adapted from "Dynamic Island for Windows", Copyright (c) Himanshu (devcode90)
-// and contributors (karaoke by youraverageguy-123), github.com/devcode90. MIT
-// license, the same terms and lack of warranty as this mod's own LICENSE.
-// Where the singer is inside a line. LRCLIB's word times say it for many songs;
-// for the others it's estimated: a line is split into syllables (groups of
-// vowels; one per Japanese, Chinese or Korean character) that get the same time
-// each, the last one more, at the song's own pace. The pace comes from the
-// lines the next one follows closely, so a pause after a line doesn't slow it.
+// Each line gets marks, "by this time so many of its letters are sung", worked out
+// once per song. The times come from the best there is for that line:
+//   1. LRCLIB's word times for this version of the song;
+//   2. those of another version of it, found by the line's letters (BorrowWords);
+//   3. a guess: letters weigh what they take to sing, at the pace of the lines around.
+// The numbers in 3 are fitted to LRCLIB's word times of some fifty songs, from rap to
+// ballads and in ten languages.
 namespace Karaoke {
-struct Syllable { size_t begin, end, next; double weight = 1; };   // next: past the spaces and marks after it
+constexpr double VOWEL = 1, MORE_VOWELS = 0.15, CONSONANT = 0.25, CJK = 4, PAUSE = 1.75;
+constexpr double LINE_END = 6;       // the held last word and the breath, before the next line
+constexpr double USUAL_PACE = 0.13;  // seconds a unit of weight, for a song with too few lines
 
-static bool IsCjk(wchar_t c) {
-    return (c >= 0x3040 && c <= 0x30FF) || (c >= 0x3400 && c <= 0x9FFF) || (c >= 0xAC00 && c <= 0xD7AF) || (c >= 0xF900 && c <= 0xFAFF);
-}
-static bool IsLetter(wchar_t c) { return iswalnum(c) || c == L'\'' || c == 0x2019 || (c >= 0xD800 && c <= 0xDFFF); }
 static bool IsVowel(wchar_t c) {
-    c = (wchar_t)towlower(c);
-    return (c && wcschr(L"aeiouy\u0430\u0435\u0451\u0438\u043E\u0443\u044B\u044D\u044E\u044F\u0456\u0457\u0454", c)) ||
-           (c >= 0xE0 && c <= 0xFF && c != 0xE7 && c != 0xF0 && c != 0xF1 && c != 0xF7 && c != 0xFE);
+    wchar_t plain[4]{ c };
+    if (c >= 0x80) FoldStringW(MAP_COMPOSITE, &c, 1, plain, 4);   // its accents come after it
+    return plain[0] && wcschr(L"aeiouy\u0430\u0435\u0438\u043E\u0443\u044B\u044D\u044E\u044F\u0456\u0454", towlower(plain[0]));
 }
-static std::vector<Syllable> Syllables(const std::wstring& text) {
-    std::vector<Syllable> out;
-    for (size_t i = 0; i < text.size();) {
-        if (!IsLetter(text[i])) { i++; if (!out.empty()) out.back().next = i; continue; }
-        if (IsCjk(text[i])) { out.push_back({ i, i + 1, i + 1 }); i++; continue; }
-        size_t end = i;
-        while (end < text.size() && IsLetter(text[end]) && !IsCjk(text[end])) end++;
-        std::vector<std::pair<size_t, size_t>> vowels;
-        for (size_t k = i; k < end;) {
-            if (!IsVowel(text[k])) { k++; continue; }
-            const size_t from = k;
-            while (k < end && IsVowel(text[k])) k++;
-            vowels.push_back({ from, k });
+
+// How much singing there is before each letter, and in the whole line at the end.
+static std::vector<double> SingingBefore(const std::wstring& text) {
+    std::vector<double> before{ 0 };
+    before.reserve(text.size() + 1);
+    bool afterVowel = false, vowelInWord = false;
+    for (size_t i = 0; i < text.size(); i++) {
+        const wchar_t c = text[i];
+        double weight = 0;
+        if ((c > 0x3040 && c < 0xA000) || (c >= 0xAC00 && c < 0xD7A4) || (c >= 0xF900 && c < 0xFB00)) {   // kana and hanzi, hangul
+            weight = CJK;
+            afterVowel = vowelInWord = false;
+        } else if (iswalnum(c)) {
+            const bool vowel = IsVowel(c), lastInWord = i + 1 == text.size() || !iswalnum(text[i + 1]);
+            const bool silent = towlower(c) == L'e' && lastInWord && vowelInWord && !afterVowel;   // "make"
+            weight = !vowel || silent ? CONSONANT : afterVowel ? MORE_VOWELS : VOWEL;
+            afterVowel = vowel;
+            vowelInWord |= vowel;
+        } else {
+            if (wcschr(L",.;:?!()\u2014\u3001\u3002", c)) weight = PAUSE;
+            afterVowel = false;
+            if (c != L'\'' && c != 0x2019) vowelInWord = false;
         }
-        // The silent last e of "make", not the one of "little".
-        if (vowels.size() > 1 && vowels.back().first == end - 1 && towlower(text[end - 1]) == L'e' && towlower(text[end - 2]) != L'l') vowels.pop_back();
-        size_t start = i;
-        for (size_t v = 1; v < vowels.size(); v++) {   // split between two vowels: "lo|ner", "bet|ter"
-            const size_t cut = vowels[v - 1].second + (vowels[v].first - vowels[v - 1].second) / 2;
-            out.push_back({ start, cut, cut });
-            start = cut;
+        before.push_back(before.back() + weight);
+    }
+    return before;
+}
+
+static double Median(std::vector<double>& v) {
+    std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end());
+    return v[v.size() / 2];
+}
+
+// Lines without word times take them from `from`, another version of the song, where
+// its letters are the same. That works across other line breaks, commas and capitals,
+// and with another intro: of a chorus that repeats, the one nearest in time counts.
+static void BorrowWords(std::vector<LyricLine>& lines, const std::vector<LyricLine>& from) {
+    std::wstring song;           // its letters, nothing between them
+    std::vector<int> starts;     // when the word starting with that letter starts; -1: inside a word
+    for (const auto& l : from) {
+        int start = -1;
+        size_t w = 0;
+        for (size_t i = 0; i < l.text.size(); i++) {
+            while (w < l.words.size() && l.words[w].at <= i) start = l.words[w++].ms;
+            if (!iswalnum(l.text[i])) continue;
+            song += (wchar_t)towlower(l.text[i]);
+            starts.push_back(start);
+            start = -1;
         }
-        out.push_back({ start, end, end });
-        i = end;
     }
-    if (!out.empty()) { out.front().begin = 0; out.back().weight = 1.6; }
-    return out;
+    int shift = 0;   // the other version's clock, less this one's
+    for (size_t n = 0; n < lines.size(); n++) {
+        LyricLine& line = lines[n];
+        if (line.text.empty() || !line.words.empty()) continue;
+        for (const bool brackets : { true, false }) {   // "(ooh)" is in some versions only
+            std::wstring letters;
+            std::vector<size_t> at;
+            int depth = 0;
+            for (size_t i = 0; i < line.text.size(); i++) {
+                const wchar_t c = line.text[i];
+                if (!brackets && (c == L'(' || c == L')')) depth += c == L'(' ? 1 : -1;
+                if (depth > 0 || !iswalnum(c)) continue;
+                letters += (wchar_t)towlower(c);
+                at.push_back(i);
+            }
+            if (letters.size() < 2) continue;
+            size_t best = std::wstring::npos;
+            int bestOff = INT_MAX;
+            for (size_t p = song.find(letters); p != std::wstring::npos; p = song.find(letters, p + 1)) {
+                const size_t end = p + letters.size();
+                if (starts[p] < 0 || (end < song.size() && starts[end] < 0)) continue;   // in the middle of a word
+                if (const int off = std::abs(starts[p] - line.ms - shift); off < bestOff) { best = p; bestOff = off; }
+            }
+            if (best == std::wstring::npos) continue;
+            std::vector<LyricLine::Word> words;
+            for (size_t k = 0; k < letters.size(); k++)
+                if (starts[best + k] >= 0) words.push_back({ line.ms + starts[best + k] - starts[best], words.empty() ? 0 : at[k] });
+            const bool fits = n + 1 == lines.size() || lines[n + 1].ms <= line.ms || words.back().ms < lines[n + 1].ms;
+            if (!fits || !std::is_sorted(words.begin(), words.end(), [](auto const& a, auto const& b) { return a.ms < b.ms; })) continue;
+            shift = starts[best] - line.ms;
+            line.words = std::move(words);
+            break;
+        }
+    }
 }
-static double Weight(const std::vector<Syllable>& all) {
-    double w = 0;
-    for (const auto& s : all) w += s.weight;
-    return w;
+
+static void MarkLines(std::vector<LyricLine>& lines) {
+    struct Sung { LyricLine* line; std::vector<double> before; double gap, pace; };   // gap: seconds to the next line, 0 if not known
+    std::vector<Sung> all;
+    std::vector<double> paces, wordPaces;
+    for (size_t i = 0; i < lines.size(); i++) {
+        LyricLine& l = lines[i];
+        l.marks.clear();
+        if (l.text.empty()) continue;
+        Sung s{ &l, SingingBefore(l.text), i + 1 < lines.size() ? std::max(0, lines[i + 1].ms - l.ms) / 1000.0 : 0, 0 };
+        if (s.gap > 0 && s.gap < 15) paces.push_back(s.pace = s.gap / (s.before.back() + LINE_END));
+        for (size_t w = 0; w + 1 < l.words.size(); w++)
+            if (const double weight = s.before[l.words[w + 1].at] - s.before[l.words[w].at]; weight > 0)
+                wordPaces.push_back((l.words[w + 1].ms - l.words[w].ms) / 1000.0 / weight);
+        all.push_back(std::move(s));
+    }
+    const double usual = paces.size() < 4 ? USUAL_PACE : std::max(0.01, Median(paces));
+    const double usualWord = wordPaces.size() < 4 ? USUAL_PACE : std::max(0.01, Median(wordPaces));
+    for (auto& s : all) s.pace = s.pace > 0 ? std::clamp(s.pace, usual * 0.4, usual * 1.75) : usual;   // a long gap is mostly silence
+
+    for (size_t n = 0; n < all.size(); n++) {
+        LyricLine& l = *all[n].line;
+        const auto& before = all[n].before;
+        const double whole = before.back(), gap = all[n].gap;
+        // Letters from..to light up at `pace` from `ms` on.
+        auto mark = [&](size_t from, size_t to, int ms, double pace) {
+            for (size_t i = from; i < to; i++) l.marks.push_back({ ms + (int)((before[i] - before[from]) * pace * 1000), (double)i });
+        };
+        if (l.words.empty()) {
+            // A line's own gap says half of its pace and the lines before and after the other half.
+            const double prev = n ? all[n - 1].pace : usual, next = n + 1 < all.size() ? all[n + 1].pace : usual;
+            double pace = std::sqrt(all[n].pace * std::sqrt(prev * next));
+            if (gap > 0) pace = std::min(pace, gap / (whole + LINE_END));
+            if (l.endMs > l.ms && (gap <= 0 || l.endMs < l.ms + gap * 1000 - 30)) pace = (l.endMs - l.ms) / 1000.0 / (whole + 1);   // LRCLIB knows when it ends
+            mark(0, l.text.size(), l.ms, pace);
+            l.marks.push_back({ l.ms + (int)(whole * pace * 1000), (double)l.text.size() });
+            continue;
+        }
+        for (size_t w = 0; w < l.words.size(); w++) {
+            const bool last = w + 1 == l.words.size();
+            const int ms = l.words[w].ms;
+            const size_t from = l.words[w].at, to = last ? l.text.size() : l.words[w + 1].at;
+            const double weight = std::max(CONSONANT, before[to] - before[from]);
+            // Until the next word, unless there's a pause: a word doesn't crawl through that.
+            double pace = usualWord * 2.5;
+            const int until = !last ? l.words[w + 1].ms : l.endMs > ms ? l.endMs : gap > 0 ? l.ms + (int)(gap * 1000) : INT_MAX;
+            if (until != INT_MAX) pace = std::min(pace, std::max(0, until - ms) / 1000.0 / weight);
+            mark(from, to, ms, pace);
+            l.marks.push_back({ ms + (int)(weight * pace * 1000), (double)to });
+        }
+    }
 }
-static double SongPace(const std::vector<LyricLine>& lines) {
-    std::vector<double> rates;
-    for (size_t i = 0; i + 1 < lines.size(); i++) {
-        const int span = lines[i + 1].ms - lines[i].ms;
-        const double w = span > 0 && span <= 15000 ? Weight(Syllables(lines[i].text)) : 0;
-        if (w >= 2) rates.push_back(span / 1000.0 / w);
-    }
-    if (rates.size() < 4) return 0.3;
-    const size_t k = rates.size() * 2 / 5;   // below the middle: lines before a pause are too slow
-    std::nth_element(rates.begin(), rates.begin() + k, rates.end());
-    return std::clamp(rates[k], 0.12, 0.65);
-}
-// How many of the line's letters have been sung at `ms`, with a fraction for
-// the one under way. nextMs: when the next line starts, 0 for the last one.
-static double SungLetters(const LyricLine& line, int nextMs, double pace, int ms) {
-    const size_t size = line.text.size();
-    if (line.text.empty() || ms <= line.ms) return 0;
-    if (!line.words.empty()) {
-        size_t k = 0;
-        while (k + 1 < line.words.size() && line.words[k + 1].ms <= ms) k++;
-        const auto& w = line.words[k];
-        if (ms < w.ms) return 0;
-        const bool last = k + 1 == line.words.size();
-        const size_t next = last ? size : line.words[k + 1].at;
-        size_t end = next;
-        while (end > w.at + 1 && !IsLetter(line.text[end - 1])) end--;
-        int until = !last ? line.words[k + 1].ms : line.endMs > w.ms ? line.endMs : w.ms + 1200;
-        if (last && nextMs > w.ms) until = std::min(until, nextMs);
-        const double syllables = std::max<double>(1, (double)Syllables(line.text.substr(w.at, end - w.at)).size());
-        until = std::min(until, w.ms + 300 + (int)(syllables * 550));   // a pause after a word doesn't draw it out
-        const double f = until > w.ms ? std::min(1.0, (ms - w.ms) / (double)(until - w.ms)) : 1.0;
-        return f >= 1 ? (double)next : (double)w.at + f * (double)(end - w.at);
-    }
-    const auto all = Syllables(line.text);
-    if (all.empty()) return (double)size;
-    const double weight = Weight(all);
-    double seconds = weight * pace;
-    if (line.endMs > line.ms) seconds = (line.endMs - line.ms) / 1000.0;
-    if (nextMs > line.ms) seconds = std::min(seconds, std::max(0.2, (nextMs - line.ms) / 1000.0 - 0.08));
-    double left = (ms - line.ms) / 1000.0 / seconds * weight;
-    for (const auto& s : all) {
-        if (left < s.weight) return (double)s.begin + left / s.weight * (double)(s.end - s.begin);
-        left -= s.weight;
-    }
-    return (double)size;
+
+// How many of the line's letters have been sung at `ms`, with a fraction for the
+// one under way.
+static double SungLetters(const LyricLine& line, int ms) {
+    const auto next = std::upper_bound(line.marks.begin(), line.marks.end(), ms, [](int v, auto const& m) { return v < m.ms; });
+    if (next == line.marks.end()) return (double)line.text.size();
+    if (next == line.marks.begin()) return 0;
+    const auto& was = next[-1];
+    return was.letters + (next->letters - was.letters) * (ms - was.ms) / (next->ms - was.ms);
 }
 }  // namespace Karaoke
 
@@ -12340,6 +12404,8 @@ static std::vector<LyricLine> LinesWithWords(const std::wstring& yaml, const std
     return lines;
 }
 
+// Whether lyrics are written in Latin letters: romaji, or a song in English.
+// Most of their letters, so a few English words in a Japanese song don't count.
 static bool LyricsInLatin(const LrclibHit& h) {
     const std::string& t = h.synced.empty() ? h.plain : h.synced;
     size_t latin = 0, other = 0;
@@ -12374,9 +12440,21 @@ static LyricsState PickLyrics(const std::vector<LrclibHit>& hits, double songSec
     if (!best->plain.empty()) st.plain = FromUtf8(best->plain);
     if (!best->synced.empty()) {
         st.lines = ParseLrc(FromUtf8(best->synced));
-        if (g_settings.lyricsKaraoke && best->HasWords())
-            if (auto timed = LinesWithWords(FromUtf8(best->timed), st.lines); !timed.empty()) st.lines = std::move(timed);
-        st.pace = Karaoke::SongPace(st.lines);
+        if (g_settings.lyricsKaraoke) {
+            std::vector<const LrclibHit*> timed;   // the versions with word times, this one first, then the nearest in length
+            for (const auto& h : hits) if (h.HasWords()) timed.push_back(&h);
+            std::stable_sort(timed.begin(), timed.end(), [&](auto* a, auto* b) {
+                auto off = [&](auto* h) { return h == best ? -1.0 : std::fabs(h->duration - best->duration); };
+                return off(a) < off(b);
+            });
+            if (timed.size() > 3) timed.resize(3);
+            for (const auto* h : timed) {
+                auto lines = LinesWithWords(FromUtf8(h->timed), h == best ? st.lines : ParseLrc(FromUtf8(h->synced)));
+                if (h == best && !lines.empty()) st.lines = std::move(lines);
+                else if (h != best) Karaoke::BorrowWords(st.lines, lines);
+            }
+            Karaoke::MarkLines(st.lines);
+        }
     }
     st.status = !st.lines.empty() ? LyricsStatus::Synced
               : !st.plain.empty() ? LyricsStatus::Plain
@@ -12711,7 +12789,7 @@ static LyricsNow CurrentLyrics() {
         const int nextMs = v.index + 1 < (int)g_lyrics.lines.size() ? g_lyrics.lines[v.index + 1].ms : 0;
         if (nextMs) v.leftMs = std::max(0, nextMs - ms);
         if (g_settings.lyricsKaraoke && v.index >= 0 && !g_lyrics.lines[v.index].text.empty())
-            v.sung = Karaoke::SungLetters(g_lyrics.lines[v.index], nextMs, g_lyrics.pace, ms);
+            v.sung = Karaoke::SungLetters(g_lyrics.lines[v.index], ms);
     }
     return v;
 }
@@ -27155,7 +27233,7 @@ struct BarStyleOn {
     std::vector<std::pair<winrt::weak_ref<Control>, winrt::Windows::Foundation::IInspectable>> buttons;   // and their own corners
     struct Icon { winrt::weak_ref<FrameworkElement> el; winrt::Windows::Foundation::IInspectable width, height; };
     std::vector<Icon> icons;        // and their own size
-    struct Moved { FrameworkElement el; winrt::Windows::Foundation::IInspectable was; Thickness own; };
+    struct Moved { FrameworkElement el; winrt::Windows::Foundation::IInspectable was; Thickness own; bool used = false; };
     std::vector<Moved> moved;       // the icons and the tray, with their own margin
     double trayPull = 0;            // see InsetBarContent
     int moves = 0;
@@ -27200,7 +27278,8 @@ static void GiveBackBarContent(BarStyleOn& on) {
 // Windows' icons and tray start and stop where the background does, padding
 // included. On newer builds the tray is one of the icon list's items and comes
 // along with the list; `trayPull` is what's missing when the list doesn't mind its
-// margin. Runs after each layout pass and changes only what's off. If that never
+// margin, looked at once the list's margin has been laid out: before that the tray is
+// still in its old place, and pulled from there it ended up in twice. Runs after each layout pass and changes only what's off. If that never
 // settles, everything goes back to where Windows had it: a layout that loops
 // takes Explorer down.
 static void InsetBarContent(BarStyleOn& on, bool vertical) {
@@ -27211,17 +27290,20 @@ static void InsetBarContent(BarStyleOn& on, bool vertical) {
         auto it = std::find_if(on.moved.begin(), on.moved.end(), [&](auto const& m) { return m.el == el; });
         if (it == on.moved.end())
             it = on.moved.insert(it, { el, el.ReadLocalValue(FrameworkElement::MarginProperty()), el.Margin() });
+        it->used = true;
         Thickness want = it->own;
         (vertical ? want.Top : want.Left) += start;
         (vertical ? want.Bottom : want.Right) += end;
         const Thickness now = el.Margin();
         if (std::abs(want.Left - now.Left) < 0.5 && std::abs(want.Top - now.Top) < 0.5 &&
-            std::abs(want.Right - now.Right) < 0.5 && std::abs(want.Bottom - now.Bottom) < 0.5) return;
+            std::abs(want.Right - now.Right) < 0.5 && std::abs(want.Bottom - now.Bottom) < 0.5) return false;
         el.Margin(want);
         on.moves++;
+        return true;
     };
     if (const ULONGLONG now = GetTickCount64(); now - on.movesSince > 1000) { on.movesSince = now; on.moves = 0; }
-    move(on.buttonList, in.start, in.end);
+    for (auto& m : on.moved) m.used = false;
+    const bool listMoved = move(on.buttonList, in.start, in.end);
     if (on.tray) {
         FrameworkElement tray = on.tray;
         bool inList = false;
@@ -27232,13 +27314,17 @@ static void InsetBarContent(BarStyleOn& on, bool vertical) {
         if (!inList) move(tray, 0, in.end);
         else {
             double x = 0, y = 0;
-            if (LayoutOffsetWithin(on.tray, on.rootGrid, x, y) && on.tray.ActualWidth() > 1) {
+            if (!listMoved && LayoutOffsetWithin(on.tray, on.rootGrid, x, y) && on.tray.ActualWidth() > 1) {
                 const double over = (vertical ? y + on.tray.ActualHeight() : x + on.tray.ActualWidth()) - (length - in.end);
                 if (over > 1 || (over < -1 && on.trayPull > 0)) on.trayPull = std::max(0.0, on.trayPull + over);
             }
-            if (on.trayPull > 0 || on.moved.size() > 1) move(tray, 0, on.trayPull);
+            if (on.trayPull > 0) move(tray, 0, on.trayPull);
         }
     }
+    std::erase_if(on.moved, [&](auto const& m) {   // what isn't moved any more, a tray that's in the list now
+        if (!m.used) GiveBack(m.el, FrameworkElement::MarginProperty(), m.was);
+        return !m.used;
+    });
     if (on.moves > 12) {
         Wh_Log(L"Taskbar style: the icons didn't settle on taskbar %p, leaving them where Windows has them", on.wnd);
         GiveBackBarContent(on);

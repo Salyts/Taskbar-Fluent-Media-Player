@@ -46,7 +46,7 @@ Synced lyrics, weather and clock parts, hiding Windows' own taskbar buttons, a n
 * Clock: the time over the date as a part of its own, in Windows' own format, with or without the year, in its own colors.
 * Hide Windows' own buttons: Start, Search, Task View, Widgets and tray items, and the year on the clock. The Layout page shows them and lets you place parts around them.
 * Smooth song changes: the text fades and the player glides to its new width instead of jumping.
-* Karaoke lyrics (off by default): words light up as they're sung, adapted from Dynamic Island for Windows (MIT). Lyrics found are kept in the mod's storage folder, up to 25 MB, and can be turned off.
+* Karaoke lyrics (off by default): words light up as they're sung. Lyrics found are kept in the mod's storage folder, up to 25 MB, and can be turned off.
 * Right-click menu: a sleep timer, and Find song (YouTube, YouTube Music, Spotify, copy its name).
 * Pause when headphones disconnect, extra lyrics timing on Bluetooth, and switching the output device with the wheel or a click.
 * Mini player: a wavy seek bar. Album art can flip on a new song.
