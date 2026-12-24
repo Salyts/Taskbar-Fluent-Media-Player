@@ -24,6 +24,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         { "visualizer behind", false, { { L"playerGlow", L"1" }, { L"vizEnabled", L"1" }, { L"vizBehindPlayer", L"1" }, { L"backgroundType", L"solid" } } },
         { "no height limit", false, { { L"playerGlow", L"1" }, { L"playerHeight", L"0 0" }, { L"backgroundType", L"glass" } } },
         { "30 tall with margins", false, { { L"playerGlow", L"1" }, { L"playerHeight", L"30 30" }, { L"playerMarginVertical", L"2 6" }, { L"backgroundType", L"glass" } } },
+        { "moved with Player offset", false, { { L"playerGlow", L"1" }, { L"playerOffset", L"120 -6" }, { L"backgroundType", L"glass" } } },   // GitHub #141
         { "hit area as tall as the player", false, { { L"playerGlow", L"1" }, { L"fullHeightHitArea", L"0" }, { L"backgroundType", L"glass" } } },
     };
     { TextBlock warm; warm.Text(L"warm"); page.Children().Append(warm); Pump(800); }

@@ -869,6 +869,10 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       - "run": "Keep running"
       - "saver": "Pause while battery saver is on"
       - "battery": "Pause whenever on battery"
+    - vizEvenVolume: true
+      #! $showIf: {vizEnabled: true}
+      $name: Same movement at a low volume
+      $description: With the sound turned down in Windows or in the app, the bars move as much as at full volume.
     - vizOnlyMediaApp: true
       #! $showIf: {vizEnabled: true}
       $name: Only listen to the app in the player
@@ -4390,6 +4394,7 @@ struct ModSettings {
     int          vizIdleBarSize  = 3;
     int          vizMaxBarHeight = 0;
     int          vizSensitivity  = 150;
+    bool         vizEvenVolume   = true;
     int          vizBandSensitivity[7] = {100, 100, 100, 100, 100, 100, 100};
     int          vizPadLeft      = 0;
     int          vizPadRight     = 0;
@@ -4750,6 +4755,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizPadding", L"0 0"),
     SInt(L"MainSettings.VisualizerFunctionsSettings.vizMaxBarHeight", 0, 2000, &ModSettings::vizMaxBarHeight),
     SInt(L"MainSettings.VisualizerFunctionsSettings.vizSensitivity", 0, 300, &ModSettings::vizSensitivity),
+    SBool(L"MainSettings.VisualizerFunctionsSettings.vizEvenVolume", &ModSettings::vizEvenVolume),
     SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizBand1Sensitivity"),
     SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizBand2Sensitivity"),
     SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizBand3Sensitivity"),
@@ -9872,6 +9878,18 @@ static void BuildLogBins(UINT32 sampleRate) {
     }
 }
 
+// Sound is captured after the app's and often Windows' volume, so turned down the
+// bars barely moved (GitHub #135). Follows how loud the last seconds got and
+// brings quiet sound up to where normal music plays; loud sound stays as it is.
+struct QuietBoost {
+    static constexpr float NORMAL_PEAK = 0.35f, MAX_GAIN = 12.f, HALVES_IN_S = 4.f;
+    float level = 0.f;
+    float Gain(float peak, float seconds) {
+        level = std::max(peak, level * powf(0.5f, seconds / HALVES_IN_S));
+        return std::clamp(NORMAL_PEAK / std::max(level, 0.001f), 1.f, MAX_GAIN);
+    }
+};
+
 static void VizFFT(std::vector<float>& re, std::vector<float>& im) {
     int n = (int)re.size();
     for (int i = 1, j = 0; i < n; i++) {
@@ -10351,6 +10369,8 @@ static void VizCaptureThreadProc(VizCaptureRun* run) {
     static constexpr int RING_CAP = VIZ_FFT_SIZE * 4;
     std::vector<float> ringBuf(RING_CAP, 0.f);
     int ringHead = 0, ringCount = 0;
+    QuietBoost quiet;
+    float peak = 0.f;   // the loudest sample since the last look
     std::vector<float> re(VIZ_FFT_SIZE), im(VIZ_FFT_SIZE);
 
     float bandEnv[VIZ_NUM_BANDS] = {};
@@ -10488,6 +10508,7 @@ static void VizCaptureThreadProc(VizCaptureRun* run) {
                             mono += src[f * channels + c];
                         if (fabsf(mono) > 0.0001f) lastHeard = GetTickCount64();
                         ringBuf[ringHead] = mono / (float)channels;
+                        peak = std::max(peak, fabsf(ringBuf[ringHead]));
                         ringHead = (ringHead + 1) % RING_CAP;
                         if (ringCount < RING_CAP)
                             ringCount++;
@@ -10500,6 +10521,7 @@ static void VizCaptureThreadProc(VizCaptureRun* run) {
                             mono += src[f * channels + c] / 32768.f;
                         if (fabsf(mono) > 0.0001f) lastHeard = GetTickCount64();
                         ringBuf[ringHead] = mono / (float)channels;
+                        peak = std::max(peak, fabsf(ringBuf[ringHead]));
                         ringHead = (ringHead + 1) % RING_CAP;
                         if (ringCount < RING_CAP)
                             ringCount++;
@@ -10534,6 +10556,9 @@ static void VizCaptureThreadProc(VizCaptureRun* run) {
             static constexpr float BAND_SENSITIVITY[VIZ_NUM_BANDS] = {
                 0.30f, 0.22f, 0.12f, 0.06f, 0.030f, 0.018f, 0.010f};
             static constexpr int BAND_EQ_ZONE[VIZ_NUM_BANDS] = {0, 0, 1, 1, 2, 2, 2};
+
+            if (g_settings.vizEvenVolume) sliderGain *= quiet.Gain(peak, (float)(VIZ_FFT_SIZE / 2) / (float)sampleRate);
+            peak = 0.f;
 
             for (int b = 0; b < VIZ_NUM_BANDS; b++) {
                 int bStart = g_logBinStart[b];
@@ -21638,9 +21663,21 @@ static bool CanReachSecondTaskbars() {
     return CSecondaryTaskBand_ITaskListWndSite_vftable && CSecondaryTaskBand_GetTaskbarHost_Original;
 }
 
+// Whether `p` is an object of the taskbar's XAML: its functions are in XAML's or
+// the taskbar's own view DLL. TaskbarHost also holds things that aren't COM
+// objects, whose first function can be "destroy": those must never be asked.
+static bool IsTaskbarXamlObject(void* p) {
+    MEMORY_BASIC_INFORMATION memory{};
+    if (!LooksLikeComObject(p) || !VirtualQuery(*static_cast<void**>(p), &memory, sizeof(memory))) return false;
+    for (const wchar_t* dll : { L"Windows.UI.Xaml.dll", L"Taskbar.View.dll", L"ExplorerExtensions.dll" })
+        if (HMODULE m = GetModuleHandleW(dll); m && m == memory.AllocationBase) return true;
+    return false;
+}
+
 // Where TaskbarHost keeps its XAML element, read from the code of its
-// FrameHeight. 0x10 is only a guess when that code looks different.
-static size_t TaskbarElementOffset() {
+// FrameHeight. When Windows doesn't have that function, or its code looks
+// different, the host's first fields are searched for it. 0: not found (yet).
+static size_t TaskbarElementOffset(void* host) {
 #if defined(_M_X64) || defined(__x86_64__)
     // 48:83EC 28 | sub rsp,28
     // 48:83C1 48 | add rcx,48
@@ -21656,9 +21693,20 @@ static size_t TaskbarElementOffset() {
     if (p && p[0] == 0xD503237F && (p[1] & 0xFFC07FFF) == 0xA9807BFD &&
         p[2] == 0x910003FD && (p[3] & 0xFFF00FE0) == 0xF8400C00) return (p[3] >> 12) & 0xFF;
 #endif
-    static std::atomic<bool> s_said{false};
-    if (!s_said.exchange(true)) Wh_Log(L"TaskbarElementOffset: unknown TaskbarHost::FrameHeight code, trying 0x10");
-    return 0x10;
+    static std::atomic<size_t> s_found{0};
+    if (const size_t found = s_found) return found;
+    for (size_t offset = sizeof(void*); offset <= 0x80; offset += sizeof(void*)) {
+        void* slot = static_cast<BYTE*>(host) + offset;
+        if (!IsReadableMemoryRange(slot, sizeof(void*))) break;
+        void* object = *static_cast<void**>(slot);
+        FrameworkElement element{ nullptr };
+        if (!IsTaskbarXamlObject(object) ||
+            FAILED(static_cast<IUnknown*>(object)->QueryInterface(winrt::guid_of<FrameworkElement>(), winrt::put_abi(element)))) continue;
+        Wh_Log(L"TaskbarElementOffset: no known TaskbarHost::FrameHeight code, found the element at 0x%zX", offset);
+        s_found = offset;
+        return offset;
+    }
+    return 0;
 }
 
 static void SayTaskbarMoved() {
@@ -21709,13 +21757,17 @@ static XamlRoot GetTaskbarXamlRoot(HWND hTaskbarWnd) {
     getTaskbarHost(taskBandForTaskListWndSite, taskbarHostSharedPtr);
     if (!taskbarHostSharedPtr[0]) return nullptr;
 
-    void* slot = (BYTE*)taskbarHostSharedPtr[0] + TaskbarElementOffset();
+    const size_t offset = TaskbarElementOffset(taskbarHostSharedPtr[0]);
+    void* slot = (BYTE*)taskbarHostSharedPtr[0] + offset;
     const bool readable = IsReadableMemoryRange(slot, sizeof(void*));
-    auto* element = readable ? *(IUnknown**)slot : nullptr;
+    auto* element = readable && offset ? *(IUnknown**)slot : nullptr;
     FrameworkElement taskbarElement{nullptr};
     // Empty is a taskbar that isn't ready. Anything else that isn't an object, or
-    // isn't an element, means Windows moved it.
-    bool moved = !readable;
+    // isn't an element, means Windows moved it; so does one not found for a minute.
+    static std::atomic<ULONGLONG> s_missingSince{0};
+    if (offset) s_missingSince = 0;
+    else if (!s_missingSince) s_missingSince = GetTickCount64();
+    bool moved = !readable || (!offset && GetTickCount64() - s_missingSince > 60000);
     if (element) {
         moved = !LooksLikeComObject(element) ||
                 FAILED(element->QueryInterface(winrt::guid_of<FrameworkElement>(), winrt::put_abi(taskbarElement)));
@@ -21739,7 +21791,7 @@ static XamlRoot GetTaskbarXamlRoot(HWND hTaskbarWnd) {
 namespace Taskbar {
 
 enum class WinPart {
-    Frame, RootGrid, ButtonList, Start, TaskView, Search, AppButton,
+    Frame, RootGrid, Backdrop, ButtonList, Start, TaskView, Search, AppButton,
     Widgets, WidgetsPanel, WidgetsContent,
     Tray, TrayRow, HiddenIcons, TrayIcons, Language, QuickSettings, Clock, ClockTime, ShowDesktop,
     Count
@@ -21755,6 +21807,7 @@ struct WinPartNames {
 static constexpr WinPartNames WIN_PARTS[] = {
     { WinPart::Frame,          L"taskbar frame",   { L"TaskbarFrame" }, L"Taskbar.TaskbarFrame" },
     { WinPart::RootGrid,       L"main grid",       { L"RootGrid" }, nullptr, nullptr, true },
+    { WinPart::Backdrop,       L"background",      { L"BackgroundControl" }, L"Taskbar.TaskbarBackground" },
     { WinPart::ButtonList,     L"button list",     { L"TaskbarFrameRepeater" }, nullptr, nullptr, true },
     { WinPart::Start,          L"Start",           { L"StartButton", L"StartMenuButton", L"StartMenuLaunchButton", L"LaunchListButton" },
                                                    nullptr, L"StartButton", true },
@@ -22916,6 +22969,57 @@ static void InsertGridColumn(Grid const& grid, int col) {
     }
 }
 
+// How far the taskbar's visible background starts and ends inside its grid.
+// "Dock" themes of Windows 11 Taskbar Styler make only that shorter on 26H2, and
+// a player at the edge then sat outside the dock (GitHub #134).
+static void TaskbarEdgeInsets(Grid const& targetGrid, bool vertical, double& nearInset, double& farInset) {
+    nearInset = farInset = 0;
+    try {
+        for (auto const& child : targetGrid.Children()) {
+            auto backdrop = child.try_as<FrameworkElement>();
+            if (!IsWinPart(backdrop, WinPart::Backdrop) || VisualTreeHelper::GetChildrenCount(backdrop) == 0) continue;
+            auto shape = VisualTreeHelper::GetChild(backdrop, 0).try_as<FrameworkElement>();
+            double x = 0, y = 0;
+            if (!shape || shape.Visibility() != Visibility::Visible || backdrop.Visibility() != Visibility::Visible ||
+                !LayoutOffsetWithin(shape, targetGrid, x, y)) return;
+            const double whole = vertical ? targetGrid.ActualHeight() : targetGrid.ActualWidth();
+            const double at = vertical ? y : x, size = vertical ? shape.ActualHeight() : shape.ActualWidth();
+            if (size < whole * 0.2) return;   // not laid out, or hidden
+            nearInset = std::max(0.0, at);
+            farInset = std::max(0.0, whole - at - size);
+            return;
+        }
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+}
+
+// The margin of a part at an edge of the taskbar, or in its middle.
+static Thickness EdgeMargin(PlayerPosition position, Grid const& targetGrid, FrameworkElement const& trayFrame, bool vertical) {
+    double nearM = 0, farM = 0;
+    TaskbarEdgeInsets(targetGrid, vertical, nearM, farM);
+    nearM += g_settings.playerMarginLeft;
+    farM += g_settings.playerMarginRight;
+    // A horizontal taskbar keeps its tray at the far end, so this position has to
+    // clear it. A sidebar has no tray in this tree at all, so there is nothing to clear.
+    if (position == PlayerPosition::TaskbarRightEdge && !vertical && trayFrame) farM += trayFrame.ActualWidth() + 4;
+    return vertical ? Thickness{ 0, nearM, 0, farM } : Thickness{ nearM, 0, farM, 0 };
+}
+
+// A theme can be switched on or changed after the parts went in. On the thread
+// of `hWnd`'s taskbar.
+static void KeepEdgeMargins(HWND hWnd) {
+    auto keep = [](Grid const& part, FrameworkElement const& parent, int position, bool vertical) {
+        if (!part || !IsEdgePosition((PlayerPosition)position)) return;
+        auto grid = parent.try_as<Grid>();
+        if (!grid || (!vertical && IsTrayFrameGrid(grid))) return;
+        const Thickness want = EdgeMargin((PlayerPosition)position, grid, FindTrayFrameGrid(grid), vertical), now = part.Margin();
+        if (std::abs(want.Left - now.Left) > 1 || std::abs(want.Top - now.Top) > 1 ||
+            std::abs(want.Right - now.Right) > 1 || std::abs(want.Bottom - now.Bottom) > 1) part.Margin(want);
+    };
+    if (g_playerInjectedOnWnd == hWnd) keep(g_playerGrid, g_injectionParent, g_playerInjectedPosition, IsVerticalTaskbarEdge(GetTaskbarEdgeForWnd(hWnd)));
+    for (DetachedWidgetState* dw : DETACHED_PARTS)
+        if (dw->injectedOnWnd == hWnd) keep(dw->grid, dw->injectionParent, dw->injectedPosition, dw->vertical);
+}
+
 struct TaskbarPlacement {
     int  column = -1;         // the grid column it went into; -1 when overlaid or in a StackPanel
     bool trayColumn = false;  // that column is a new SystemTrayFrameGrid column
@@ -22989,26 +23093,18 @@ static TaskbarPlacement PlaceInTaskbar(HWND hWnd, FrameworkElement const& root, 
         };
 
         if (isEdgePosition) {
-            if (position == PlayerPosition::TaskbarLeftEdge) {
-                applyAlongMargin(nearMargin, farMargin);
-            }
-            else if (position == PlayerPosition::TaskbarCenterEdge) {
+            if (position == PlayerPosition::TaskbarCenterEdge) {
                 if (g_sidebarMode) element.VerticalAlignment(VerticalAlignment::Center);
                 else               element.HorizontalAlignment(HorizontalAlignment::Center);
-                applyAlongMargin(nearMargin, farMargin);
             }
             else if (position == PlayerPosition::TaskbarRightEdge) {
                 if (g_sidebarMode) element.VerticalAlignment(VerticalAlignment::Bottom);
                 else               element.HorizontalAlignment(HorizontalAlignment::Right);
-                // A horizontal taskbar keeps its tray at the far end, so
-                // this position has to clear it. A sidebar has no tray in
-                // this tree at all, so there is nothing to clear.
-                if (!g_sidebarMode && trayFrame) farMargin += trayFrame.ActualWidth() + 4;
-                applyAlongMargin(nearMargin, farMargin);
             }
+            element.Margin(EdgeMargin(position, targetGrid, trayFrame, g_sidebarMode));
         } else if (isTrackingPosition) {
             if (!AttachTrackingMember(hWnd, position, element, root, targetGrid, repeater)) {
-                applyAlongMargin(nearMargin, farMargin);
+                element.Margin(EdgeMargin(PlayerPosition::TaskbarLeftEdge, targetGrid, trayFrame, g_sidebarMode));
             }
         } else {
             // Sidebar-only fallback: a position that is neither edge nor
@@ -27221,7 +27317,7 @@ static void KeepPartsOnLiveTaskbar(HWND hWnd) {
             bool lost = !attached(g_playerGrid);
             for (DetachedWidgetState* d : DETACHED_PARTS)
                 if (!lost && d->grid && d->injectedOnWnd == g_taskbarWnd && !attached(d->grid)) lost = true;
-            if (!lost) return;
+            if (!lost) { KeepEdgeMargins(g_taskbarWnd); return; }
             Wh_Log(L"KeepPartsOnLiveTaskbar: the taskbar's tree was replaced under the player, putting it back");
             CloseMiniPlayerBeforeRebuild();
             StopVizTimer();
@@ -27895,7 +27991,7 @@ static bool HookTaskbarDllSymbols() {
         {{LR"(public: virtual class std::shared_ptr<class TaskbarHost> __cdecl CSecondaryTaskBand::GetTaskbarHost(void)const )"},
          &CSecondaryTaskBand_GetTaskbarHost_Original, nullptr, true},
         {{LR"(public: int __cdecl TaskbarHost::FrameHeight(void)const )"},
-         &TaskbarHost_FrameHeight_Original},
+         &TaskbarHost_FrameHeight_Original, nullptr, true},   // not in Windows 11 21H2 (GitHub #148): see TaskbarElementOffset
         {{LR"(public: void __cdecl std::_Ref_count_base::_Decref(void))"},
          &Std_Ref_Decref_Original},
         {{LR"(public: virtual void __cdecl TrayUI::StartTaskbar(void))"},
@@ -29459,6 +29555,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             WithDesc(WithExample(RowTextAllowEmpty(L"Audio device", L"MainSettings.VisualizerFunctionsSettings.vizAudioDevice"), L"Speakers"),
                      L"Part of a device name. Empty = default output."),
             RowSlider(L"Sensitivity", L"MainSettings.VisualizerFunctionsSettings.vizSensitivity", L"150", 0, 300),
+            WithDesc(RowBool(L"Same movement at a low volume", L"MainSettings.VisualizerFunctionsSettings.vizEvenVolume"),
+                     L"With the sound turned down in Windows or in the app, the bars move as much as at full volume."),
             RowCombo(L"EQ preset", L"MainSettings.VisualizerFunctionsSettings.vizEQ", L"default", vizEQOptions),
         };
         SettingCard bandSens;
@@ -31297,6 +31395,8 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"60 fps (smooth)", L"60 к/с (плавно)", L"60 к/с (плавно)", L"60 fps (flüssig)", L"60 fps (स्मूद)", L"60 fps（流畅）", L"60 fps（流暢）", L"60 fps (fluido)", L"60 ips (fluide)", L"60 fps (suave)", L"60 fps (fluido)", L"60 kl./s (płynnie)", L"60 fps (akıcı)", L"60 fps（なめらか）", L"60 fps (부드럽게)" },
     { L"30 fps (balanced)", L"30 к/с (збалансовано)", L"30 к/с (сбалансировано)", L"30 fps (ausgewogen)", L"30 fps (संतुलित)", L"30 fps（均衡）", L"30 fps（平衡）", L"30 fps (equilibrado)", L"30 ips (équilibré)", L"30 fps (equilibrado)", L"30 fps (bilanciato)", L"30 kl./s (zrównoważone)", L"30 fps (dengeli)", L"30 fps（バランス）", L"30 fps (균형)" },
     { L"15 fps (lowest power)", L"15 к/с (найменше енергії)", L"15 к/с (меньше всего энергии)", L"15 fps (am sparsamsten)", L"15 fps (सबसे कम बिजली)", L"15 fps（最省电）", L"15 fps（最省電）", L"15 fps (mínimo consumo)", L"15 ips (consommation minimale)", L"15 fps (menor consumo)", L"15 fps (consumo minimo)", L"15 kl./s (najmniej energii)", L"15 fps (en az güç)", L"15 fps（最も省電力）", L"15 fps (최저 전력)" },
+    { L"Same movement at a low volume", L"Однаковий рух за низької гучності", L"Одинаковое движение на низкой громкости", L"Gleiche Bewegung bei geringer Lautstärke", L"कम आवाज़ पर भी उतनी ही हलचल", L"低音量时同样跳动", L"低音量時同樣跳動", L"Mismo movimiento con volumen bajo", L"Même mouvement à faible volume", L"Mesmo movimento com volume baixo", L"Stesso movimento a volume basso", L"Taki sam ruch przy niskiej głośności", L"Düşük seste aynı hareket", L"音量が小さくても同じ動き", L"낮은 음량에서도 같은 움직임" },
+    { L"With the sound turned down in Windows or in the app, the bars move as much as at full volume.", L"Коли звук стишено у Windows або в програмі, смуги рухаються так само, як на повній гучності.", L"Когда звук убавлен в Windows или в приложении, полосы движутся так же, как на полной громкости.", L"Ist der Ton in Windows oder in der App leiser gestellt, bewegen sich die Balken wie bei voller Lautstärke.", L"Windows या ऐप में आवाज़ कम होने पर भी बार पूरी आवाज़ जितना हिलते हैं।", L"在 Windows 或应用中调低声音时，频谱条的跳动幅度与最大音量时相同。", L"在 Windows 或應用程式中調低聲音時，頻譜條的跳動幅度與最大音量時相同。", L"Con el sonido bajado en Windows o en la aplicación, las barras se mueven tanto como a todo volumen.", L"Avec le son baissé dans Windows ou dans l'application, les barres bougent autant qu'à plein volume.", L"Com o som reduzido no Windows ou no aplicativo, as barras se movem tanto quanto no volume máximo.", L"Con l'audio abbassato in Windows o nell'app, le barre si muovono come a volume pieno.", L"Gdy dźwięk jest ściszony w systemie Windows lub w aplikacji, słupki poruszają się tak jak przy pełnej głośności.", L"Ses Windows'ta veya uygulamada kısıldığında çubuklar tam sesteki kadar hareket eder.", L"Windows やアプリで音量を下げても、バーは最大音量のときと同じように動きます。", L"Windows나 앱에서 소리를 줄여도 막대가 최대 음량일 때만큼 움직입니다." },
     { L"On battery", L"Від батареї", L"От батареи", L"Im Akkubetrieb", L"बैटरी पर", L"使用电池时", L"使用電池時", L"Con batería", L"Sur batterie", L"Na bateria", L"A batteria", L"Na baterii", L"Pilde", L"バッテリー駆動時", L"배터리 사용 시" },
     { L"Keep running", L"Працювати далі", L"Продолжать работать", L"Weiterlaufen", L"चलता रहे", L"继续运行", L"繼續執行", L"Seguir funcionando", L"Continuer", L"Continuar funcionando", L"Continua", L"Działaj dalej", L"Çalışmaya devam et", L"動かし続ける", L"계속 실행" },
     { L"Pause while battery saver is on", L"Пауза в режимі заощадження заряду", L"Пауза в режиме экономии заряда", L"Im Energiesparmodus pausieren", L"बैटरी सेवर चालू होने पर रोकें", L"省电模式开启时暂停", L"省電模式開啟時暫停", L"Pausar con el ahorro de batería activado", L"Mettre en pause avec l'économiseur de batterie", L"Pausar com a economia de bateria ativada", L"Pausa con il risparmio batteria attivo", L"Wstrzymaj przy oszczędzaniu baterii", L"Pil tasarrufu açıkken duraklat", L"バッテリー節約機能がオンのとき一時停止", L"배터리 절약 모드에서 일시 중지" },
@@ -32120,6 +32220,7 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.VisualizerFunctionsSettings.vizHideWhenPaused", 72, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
     { L"MainSettings.VisualizerFunctionsSettings.vizFrameRate", 6301, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
     { L"MainSettings.VisualizerFunctionsSettings.vizOnBattery", 6302, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
+    { L"MainSettings.VisualizerFunctionsSettings.vizEvenVolume", 6303, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
     { L"MainSettings.VisualizerFunctionsSettings.vizOnlyMediaApp", 73, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
     { L"MainSettings.VisualizerFunctionsSettings.vizBehindPlayer", 141, false, L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"true" },
     { L"MainSettings.VisualizerFunctionsSettings.vizBehindPlayer", 143, true, L"MainSettings.VisualizerFunctionsSettings.vizPlacement", L"artist" },
@@ -34750,6 +34851,7 @@ static const wchar_t* const NEW_SETTINGS[] = {
     L"MainSettings.LyricsSetting.lyricsKaraoke",
     L"MainSettings.LyricsSetting.lyricsKeep",
     L"MainSettings.LyricsSetting.lyricsOffsetBluetooth",
+    L"MainSettings.VisualizerFunctionsSettings.vizEvenVolume",
     L"PlayerMenuSettings.miniPlayerSeekBarWave",
     L"AnimationSettings.coverFlip",
     L"BehaviorSettings.pauseOnHeadphonesOff",

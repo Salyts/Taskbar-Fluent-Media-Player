@@ -46,6 +46,9 @@ If you arranged the right-click menu yourself, tick Sleep timer and Find song un
 
 ### Fixed
 
+- **Windows 11 21H2.** The mod never showed up on builds that lack one of Windows' internal functions (#148). It finds the taskbar's element another way there.
+- **At the edge of a dock.** With a theme that makes the taskbar shorter, "Left edge", "Right edge" and "Center" follow the visible bar instead of the whole screen (#134). If you moved the player there with "Player offset", set that back to 0.
+- **The visualizer at a low volume** moves as much as at full volume (#135). "Same movement at a low volume" on the Visualizer page turns that off.
 - **An outline bigger than the player.** "Glow while playing" (also in the Neon preset), the shiny edge of the Glass background and the visualizer behind the player were as tall as the taskbar instead of the player.
 - **The title over the buttons.** In a player with a fixed width, turning the visualizer on (or picking a preset that has one, like Neon) could leave the title no room, and a scrolling title then ran over the buttons. The visualizer shows fewer bars there now, and the title stays in its place.
 - **The last song's width.** With "Smooth track changes" on, the title and artist kept the width they had for the song before, so a longer title ran into the buttons and a shorter one left a gap.

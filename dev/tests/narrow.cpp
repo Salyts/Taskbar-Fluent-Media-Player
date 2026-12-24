@@ -23,16 +23,18 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         { "theirs, no fixed width", 0, { { L"playerWidth", L"0 0" } }, L"" },
         { "theirs, cover off", 0, { { L"showAlbumArt", L"0" } }, L"" },
         { "theirs, buttons first", 0, { { L"buttonsOrder", L"1" }, { L"infoOrder", L"4" }, { L"vizOrder", L"3" }, { L"albumArtOrder", L"2" } }, L"" },
+        { "GitHub #152", 1, { { L"textAreaWidth", L"7 120" }, { L"textAreaHeight", L"0 50" }, { L"textAreaMargin", L"5 5" }, { L"enableArtistScrolling", L"0" }, { L"scrollSpeed", L"1" },
+                              { L"vizEnabled", L"1" } }, L"Dikz" },
         { "theirs, 180 wide", 0, { { L"playerWidth", L"180 180" } }, L"" },
     };
     { TextBlock warm; warm.Text(L"warm"); page.Children().Append(warm); Pump(800); }
     for (auto& c : cases) {
         for (auto& d : DEFS) SetSettingOverrideRaw(d.k, d.v);
-        for (auto& d : NARROW) SetSettingOverrideRaw(d.k, d.v);
+        if (!c.look) for (auto& d : NARROW) SetSettingOverrideRaw(d.k, d.v);
         
         for (auto& [k, v] : c.set) { auto key = WholeSettingKey(k); if (key.empty()) fprintf(g_out, "NO KEY %ls\n", k); SetSettingOverrideRaw(key, v); }
         LoadSettings(); g_mediaButtons = { {MediaButtonType::Previous, MediaCommand::Previous}, {MediaButtonType::PlayPause, MediaCommand::PlayPause}, {MediaButtonType::Next, MediaCommand::Next} };
-        g_media.hasMedia = true; g_media.title = L"Episode 04 - Test.mkv"; g_media.artist = c.artist;
+        g_media.hasMedia = true; g_media.title = c.look ? L"Best Of Modern Hindi Rap - Sirf Tum (Official Video)" : L"Episode 04 - Test.mkv"; g_media.artist = c.artist;
         Grid row; row.Height(48); row.HorizontalAlignment(HorizontalAlignment::Left);
         Grid player = BuildPlayerGrid(); g_playerGrid = player; row.Children().Append(player); page.Children().Append(row);
         Pump(150); RefreshPlayerContents(); Pump(900); for (auto const& b : *g_vizBars) b.Height(6 + 3 * (int)((size_t)winrt::get_abi(b) / 16 % 7)); Pump(100);

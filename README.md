@@ -149,6 +149,7 @@ Updating from an older version? Your settings are copied over the first time it 
 - The progress bar can be a visualizer too, with its own bar width, gap, roundness and sensitivity.
 - Sits in the player, next to the artist name, or behind the whole player.
 - Tune each of its 7 frequency bands, or pick which audio device it listens to.
+- Moves the same at a low volume as at a high one.
 - Runs at 60, 30 or 15 fps, pauses on battery saver, and stops while the screen is off or a game is fullscreen.
 
 </details>

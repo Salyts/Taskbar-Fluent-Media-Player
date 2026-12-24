@@ -149,3 +149,14 @@ The published 1.6.0 on Windhawk has these and the 1.7 code doesn't. Worth adding
 - [x] The stale browser art check from 1.6.0 (#33; `IsBrowserAumid` / suspect art size). You said the browser case works now, so this may not be needed. — not needed, works
 - [x] Right and middle double-click actions — they never fired in 1.7 (middle double-click wasn't even read); 1.6.0's detection restored
 - [x] Stopping the visualizer's audio capture blocked the taskbar thread — the wait runs on a worker again (each capture run now has its own state)
+
+## Bug scan 2026-12-24
+
+- [x] #148 never starts on build 22000 (not tested on that build)
+- [x] #134 edge positions follow a dock theme's visible bar
+- [ ] #134 second report, "Left of Start" with a theme: needs the theme's name and a log
+- [x] #135 visualizer at a low volume
+- [ ] #135 bars that never move: needs a log
+- [x] #145, #136 lyrics with the mini player closed (e9ad902)
+- [x] #152, #131, #141, #142, #132, #138 fixed by earlier commits
+- [ ] #151 looks like another mod, #100 needs Win + A check, #67 needs confirmation

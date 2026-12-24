@@ -2,6 +2,36 @@
 
 Paste-ready. "1.7" means the release we're about to put out.
 
+## Bug scan 2026-12-24 (local commits, not released or posted yet)
+
+**#148** (never starts on 21H2, build 22000)
+> Fixed for the next release: that build doesn't have one of the internal functions the mod relied on, so it now finds the taskbar another way. We don't have a 22000 machine to try it on, so please tell us if it shows up.
+
+**#134** (player outside the dock with a dock theme)
+> Fixed for the next release: Left edge, Right edge and Center now follow the visible bar. If you used Player offset to work around it, set it back to 0.
+> Roboseahorse: "Left of Start" is a different case. Which Taskbar Styler theme do you use, and could you attach the mod's log?
+
+**#135** (visualizer barely moves at a low volume)
+> The next release evens that out, so it moves the same at any volume. If the bars don't move at all, it's something else: please attach the mod's log and tell us which output device you use.
+
+**#145, #136** (lyrics missing or stuck with the mini player closed)
+> The song's position was only followed while the mini player or the progress bar was showing. Fixed for the next release. Please tell us if it still happens there.
+
+**#152, #131** (title over the buttons, wrong width after a song change)
+> Fixed for the next release.
+
+**#141** (outline doesn't follow Player offset)
+> Fixed for the next release: the outline belongs to the player now and moves with it.
+
+**#142** (weather gone after a restart with Widgets off)
+> Windows gives no weather while Widgets is off. In the next release you can set "Weather source" to Open-Meteo, which works without Widgets.
+
+**#151** (player grows and shrinks on hover)
+> In the video Start, the app icons and the clock slide apart too, and this mod never moves those. That looks like a dock animation mod. Which other Windhawk mods are on, and does it stop when you turn that one off?
+
+**#100** (Riff not detected)
+> Does Riff show up in Windows' own media controls (Win + A) while it plays? The mod can only show what appears there.
+
 ## 1.7.1 (on main, not posted yet)
 
 **#117** (progress bar hidden with the buttons or the info)
