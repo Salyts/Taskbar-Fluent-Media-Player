@@ -79,6 +79,18 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         fprintf(g_out, "%d switches, %d with a chevron\n", rows, folded); check(rows > 15, "rows were looked at"); page.Child(nullptr);
     }
     { std::lock_guard<std::mutex> lk(g_mediaMtx); g_media.hasMedia = false; g_media.thumbnailBytes.clear(); }
+    {   // The sidebar in a short window: fades only at an end with more to scroll to
+        Grid area; area.Width(232); area.Height(360); area.HorizontalAlignment(HorizontalAlignment::Left); xs::s_cats = CollectSettingsForDisplay();
+        auto nav = xs::BuildNavList(); area.Children().Append(nav); xs::AddScrollFades(area, nav, 2, 4); page.Child(area); xs::NavSelect(3, false); xs::RefreshScrollFades(); Pump(300);
+        auto at = [&](double y, double top, double bottom, const wchar_t* what) {
+            nav.ChangeView(nullptr, winrt::box_value(y).as<winrt::Windows::Foundation::IReference<double>>(), nullptr, true); Pump(300);
+            check(xs::s_scrollFades[2].solid.Opacity() == top && xs::s_scrollFades[3].solid.Opacity() == bottom, "sidebar fades", what); };
+        check(nav.ScrollableHeight() > 100, "the sidebar scrolls");
+        at(0, 0, 1, L"at the top"); at(nav.ScrollableHeight(), 1, 0, L"at the end"); at(100, 1, 1, L"in between");
+        Shot(page, L ? L"nav_light.bmp" : L"nav_dark.bmp"); Pump(5000, true);
+        area.Height(3000); Pump(300); check(xs::s_scrollFades[2].solid.Opacity() == 0 && xs::s_scrollFades[3].solid.Opacity() == 0, "no fades when it all fits");
+        for (auto& f : xs::s_scrollFades) f = {};
+    }
     page.Child(nullptr); page.Width(470); page.Child(xs::BuildPresetTiles()); Pump(500); Shot(page, L ? L"light_idle.bmp" : L"dark_idle.bmp"); Pump(5000, true);
     fprintf(g_out, "%d checks, %d failed\n", checks, bad);
     } catch (winrt::hresult_error const& e) { fprintf(g_out, "threw %ls\n", e.message().c_str()); }

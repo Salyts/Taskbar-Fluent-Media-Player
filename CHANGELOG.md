@@ -53,6 +53,7 @@ If you arranged the right-click menu yourself, tick Sleep timer and Find song un
 
 - **"New" badges.** What a release added has a badge, and so does its page in the sidebar, until you've seen that page once.
 - **Click anywhere on a switch's row** to flip it, not only the switch. In a card that folds, the arrow opens and closes it. The settings inside such a card use its whole width now.
+- The sidebar fades out at the top and bottom while there's more to scroll to, like the pages.
 - "Acrylic strength" and "Material opacity" also show when only the lyrics use such a background.
 
 ### Fixed

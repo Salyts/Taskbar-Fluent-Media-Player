@@ -39716,14 +39716,15 @@ static wuxc::ScrollViewer BuildNavList() {
 }
 
 // ---- Scroll fades ----
-// The page melts away at an edge with more to scroll to. XAML has no opacity mask,
-// so the window's own background is painted over the page, fading out: over Mica
+// The page and the sidebar melt away at an edge with more to scroll to. XAML has no opacity
+// mask, so the window's own background is painted over them, fading out: over Mica
 // that's the Mica brush itself in thin strips, which lines up with what's behind.
 // Solid windows (and inactive ones, like every Mica window) use a plain gradient.
 static constexpr int    SCROLL_FADE_HEIGHT = 28;  // DIPs, and strips
 static constexpr double SCROLL_FADE_RAMP   = 24.0;  // DIPs of scrolling until it's all the way in
 
 struct ScrollFade {
+    wuxc::ScrollViewer scroller{ nullptr };
     wuxc::Grid host{ nullptr };
     wuxc::Border solid{ nullptr };
     bool atTop = true;
@@ -39731,7 +39732,7 @@ struct ScrollFade {
     bool paintedMica = false;
     std::vector<winrt::Windows::UI::Composition::SpriteVisual> strips;
 };
-[[clang::no_destroy]] static ScrollFade s_fadeTop, s_fadeBottom;
+[[clang::no_destroy]] static ScrollFade s_scrollFades[4];  // top and bottom of the page, then of the sidebar
 
 static void PaintScrollFade(ScrollFade& f, double amount) {
     if (!f.host) return;
@@ -39749,12 +39750,13 @@ static void PaintScrollFade(ScrollFade& f, double amount) {
 }
 
 static void UpdateScrollFades() {
-    if (!s_pageScroll) return;
     try {
-        const double offset = s_pageScroll.VerticalOffset();
-        const double left = s_pageScroll.ScrollableHeight() - offset;
-        PaintScrollFade(s_fadeTop, std::clamp(offset / SCROLL_FADE_RAMP, 0.0, 1.0));
-        PaintScrollFade(s_fadeBottom, std::clamp(left / SCROLL_FADE_RAMP, 0.0, 1.0));
+        for (auto& f : s_scrollFades) {
+            if (!f.scroller) continue;
+            const double offset = f.scroller.VerticalOffset();
+            const double more = f.atTop ? offset : f.scroller.ScrollableHeight() - offset;
+            PaintScrollFade(f, std::clamp(more / SCROLL_FADE_RAMP, 0.0, 1.0));
+        }
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
 }
 
@@ -39799,14 +39801,14 @@ static void RefreshScrollFade(ScrollFade& f) {
 
 static void RefreshScrollFades() {
     try {
-        RefreshScrollFade(s_fadeTop);
-        RefreshScrollFade(s_fadeBottom);
+        for (auto& f : s_scrollFades) RefreshScrollFade(f);
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
     UpdateScrollFades();
 }
 
-static wuxc::Grid MakeScrollFade(ScrollFade& f, bool atTop) {
+static wuxc::Grid MakeScrollFade(ScrollFade& f, wuxc::ScrollViewer const& scroller, bool atTop, double right) {
     f = ScrollFade{};
+    f.scroller = scroller;
     f.atTop = atTop;
     f.host = wuxc::Grid();
     f.solid = wuxc::Border();
@@ -39814,9 +39816,24 @@ static wuxc::Grid MakeScrollFade(ScrollFade& f, bool atTop) {
     f.host.Children().Append(f.solid);
     f.host.Height(SCROLL_FADE_HEIGHT);
     f.host.VerticalAlignment(atTop ? wux::VerticalAlignment::Top : wux::VerticalAlignment::Bottom);
-    f.host.Margin(wux::Thickness{ 0, 0, 16, 0 });  // not over the scroll bar
+    f.host.Margin(wux::Thickness{ 0, 0, right, 0 });
     f.host.IsHitTestVisible(false);
     return f.host;
+}
+
+// Both fades of a scroller that's in `grid`: `first` is its pair in s_scrollFades, and
+// `right` what stays clear for the scroll bar.
+static void AddScrollFades(wuxc::Grid const& grid, wuxc::ScrollViewer const& scroller, size_t first, double right) {
+    for (bool atTop : { true, false }) {
+        auto fade = MakeScrollFade(s_scrollFades[first + (atTop ? 0 : 1)], scroller, atTop, right);
+        wuxc::Grid::SetRow(fade, wuxc::Grid::GetRow(scroller));
+        wuxc::Grid::SetColumn(fade, wuxc::Grid::GetColumn(scroller));
+        grid.Children().Append(fade);
+    }
+    scroller.ViewChanged([](winrt::Windows::Foundation::IInspectable const&, wuxc::ScrollViewerViewChangedEventArgs const&) { UpdateScrollFades(); });
+    auto resized = [](winrt::Windows::Foundation::IInspectable const&, wux::SizeChangedEventArgs const&) { UpdateScrollFades(); };
+    scroller.SizeChanged(resized);
+    scroller.Content().as<wux::FrameworkElement>().SizeChanged(resized);
 }
 
 // Closing with unsaved changes: a dialog in the window's own look (Windows 11's
@@ -39965,6 +39982,7 @@ COLD_UNOPTIMIZED static void BuildUi() {
         auto nav = BuildNavList();
         wuxc::Grid::SetRow(nav, 1);
         navArea.Children().Append(nav);
+        AddScrollFades(navArea, nav, 2, 4);  // as wide as the items
         pane.Children().Append(navArea);
     }
     shell.Children().Append(pane);
@@ -40047,13 +40065,7 @@ COLD_UNOPTIMIZED static void BuildUi() {
     sv.Content(s_pagePanel);
     wuxc::Grid::SetColumn(sv, 1);
     shell.Children().Append(sv);
-    for (wuxc::Grid fade : { MakeScrollFade(s_fadeTop, true), MakeScrollFade(s_fadeBottom, false) }) {
-        wuxc::Grid::SetColumn(fade, 1);
-        shell.Children().Append(fade);
-    }
-    sv.ViewChanged([](winrt::Windows::Foundation::IInspectable const&, wuxc::ScrollViewerViewChangedEventArgs const&) { UpdateScrollFades(); });
-    sv.SizeChanged([](winrt::Windows::Foundation::IInspectable const&, wux::SizeChangedEventArgs const&) { UpdateScrollFades(); });
-    s_pagePanel.SizeChanged([](winrt::Windows::Foundation::IInspectable const&, wux::SizeChangedEventArgs const&) { UpdateScrollFades(); });
+    AddScrollFades(shell, sv, 0, 16);
 
     // Clicks on things that can't take focus left nothing focused, and the island
     // jumped to the first text box; park focus on the scroll viewer instead.
@@ -40508,8 +40520,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             s_templates = {};
             s_monitorPickers.clear();
             s_monitorsDrawn.clear();
-            s_fadeTop = ScrollFade{};
-            s_fadeBottom = ScrollFade{};
+            for (auto& f : s_scrollFades) f = ScrollFade{};
             s_accentFade = nullptr;
             s_accentBrush = s_accentFgBrush = s_accentHoverBrush = s_accentPressedBrush = nullptr;
             PostQuitMessage(0);
