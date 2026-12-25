@@ -18,7 +18,7 @@ CLANG = os.path.join(WINDHAWK, "Compiler", "bin", "clang++.exe")
 UI = ["taskbar", "barstyle", "outline", "widgets", "glow", "narrow", "glide", "peek", "lyrics", "looks", "settings"]
 UNITS = ["compat", "cover"]
 # script: the last line it should print
-CHECKS = {"check_rules": "issues: 0", "check_defaults": "mismatches: 0", "check_settings": "problems: 3"}
+CHECKS = {"check_rules": "issues: 0", "check_defaults": "mismatches: 0", "check_settings": "problems: 3", "check_editor": "editor problems: 0"}
 BAD = re.compile(r"FAIL|STUCK|NO KEY|threw |WRONG|DIFF")
 
 

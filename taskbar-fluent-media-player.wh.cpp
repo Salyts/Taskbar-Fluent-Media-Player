@@ -3114,6 +3114,9 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
 #include <winrt/Windows.UI.Xaml.Controls.h>
 #include <winrt/Windows.UI.Xaml.Media.h>
 #include <winrt/Windows.UI.Xaml.Media.Imaging.h>
+// Windhawk's editor packs the includes up to the first line of code, in a 32-bit clangd that
+// runs out of memory at about 167 MB of them. This line is that first line: keep it.
+namespace winrt {}
 #include <winrt/Windows.UI.Xaml.Shapes.h>
 #include <winrt/Windows.UI.Xaml.Media.Animation.h>
 #include <winrt/Windows.UI.Xaml.Documents.h>

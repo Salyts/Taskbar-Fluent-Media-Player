@@ -60,6 +60,7 @@ If you arranged the right-click menu yourself, tick Sleep timer and Find song un
 
 - **Windows 11 21H2.** The mod never showed up on builds that lack one of Windows' internal functions (#148). It finds the taskbar's element another way there.
 - **At the edge of a dock.** With a theme that makes the taskbar shorter, "Left edge", "Right edge" and "Center" follow the visible bar instead of the whole screen (#134). If you moved the player there with "Player offset", set that back to 0.
+- **Windhawk's editor** no longer says "The Clang Language Server server crashed" with the mod's code open.
 - **The visualizer at a low volume** moves as much as at full volume (#135). "Same movement at a low volume" on the Visualizer page turns that off.
 - **An outline bigger than the player.** "Glow while playing" (also in the Neon preset), the shiny edge of the Glass background and the visualizer behind the player were as tall as the taskbar instead of the player.
 - **The title over the buttons.** In a player with a fixed width, turning the visualizer on (or picking a preset that has one, like Neon) could leave the title no room, and a scrolling title then ran over the buttons. The visualizer shows fewer bars there now, and the title stays in its place.
