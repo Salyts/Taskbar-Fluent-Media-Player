@@ -91,8 +91,8 @@ def run(name, *args):
     out = r.stdout if name in UNITS else open(txt, encoding="utf-8", errors="replace").read() if os.path.exists(txt) else ""
     lines = out.strip().splitlines()
     bad = [l.strip() for l in lines if BAD.search(l)]
-    if not lines or (name in UNITS and r.returncode):
-        bad.append("no result" if not lines else "exit code %d" % r.returncode)
+    if not lines or r.returncode:
+        bad.append("no result" if not lines else "stopped early, exit code %#x" % (r.returncode & 0xffffffff))
     return bad, lines[-1] if lines else ""
 
 
