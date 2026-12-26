@@ -66,7 +66,8 @@ A look at what it does. There are many more layouts, modes and settings than we 
 - **Clock:** the time over the date as a part of its own, in your Windows format, with or without the year, in your colors.
 - **PC stats, battery, volume, and time and text:** four more parts for the taskbar. CPU, memory, graphics and network; this PC's and Bluetooth devices' batteries; the volume with a list of output devices; and a timer, week number, another city's time, a text file or your own words.
 - **"New" badges:** in the settings window, on what a release added, until you've seen its page once.
-- **Taskbar style:** Windows' taskbar as a floating bar or islands behind each group of icons, with eight looks to start from and your own width, padding, icon size, colors, corners and edge line. Off by default.
+- **Taskbar style:** Windows' taskbar as a floating bar or islands behind each group of icons, with eight looks to start from and your own height, width, padding, icon size, colors, corners and edge line. Off by default.
+- **Shrink when the taskbar is full:** when the apps reach the player, only the cover and the play button stay, until there's room again. Off by default.
 - **Hide Windows' own buttons:** Start, Search, Task View, Widgets, and in the tray the hidden icons arrow, network and volume, language, the clock and Show desktop. You can also hide the year on the clock.
 - **Smooth song changes:** the text fades in and the player glides to its new width.
 - **Lighter on power:** a frame rate setting for the visualizer, pausing on battery saver, and nothing animates with the screen off or a game fullscreen.
@@ -266,6 +267,9 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
     - playerPeek: false
       $name: Show only the cover until hovered
       $description: The player sits as just its album cover and widens to show the text and buttons while the pointer is over it. Needs the album art first in the player.
+    - playerMakeRoom: false
+      $name: Shrink when the taskbar is full
+      $description: When the apps reach the player, only the cover and the play button stay. It grows back once there's room again.
     - playerHoverScale: 100
       $name: Grow on hover (%)
       $description: The player grows a little while the pointer is over it. 100 = off, up to 115.
@@ -3043,6 +3047,10 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
     #! $showIf: {barStyle: true}
     #! $hideIf: {barLine: 0}
     $name: Edge line opacity (0-100)
+  - barHeight: 48
+    #! $showIf: {barStyle: true}
+    $name: Taskbar height (32-72)
+    $description: 48 is Windows' own size and leaves the height alone. On a taskbar at the side it's the width.
   - barIconSize: 24
     #! $showIf: {barStyle: true}
     $name: App icon size (16-32)
@@ -4195,6 +4203,7 @@ struct ModSettings {
     bool         miniPlayerBounce     = false;
     int          playerHoverScale     = 100;
     bool         playerPeek           = false;
+    bool         playerMakeRoom       = false;
     int          progressBarHoverHeight = 0;
     bool         miniPlayerSeekBarGradient = true;
     bool         miniPlayerSeekBarKnob = true;
@@ -4404,7 +4413,7 @@ struct ModSettings {
     int          vizBehindOpacity     = 35;
     bool         barStyle             = false;
     BarShape     barShape             = BarShape::Floating;
-    int          barWidth = 100, barEnds = 8, barGap = 4, barPadLeft = 10, barPadRight = 10, barIconSize = 24;
+    int          barWidth = 100, barEnds = 8, barGap = 4, barPadLeft = 10, barPadRight = 10, barHeight = 48, barIconSize = 24;
     DetachedBackgroundSettings barBg;
     int          barLine              = 1;
     std::wstring barLineColor         = L"0 0 0$255 255 255";
@@ -5015,6 +5024,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"PlayerMenuSettings.miniPlayerBounce", &ModSettings::miniPlayerBounce),
     SInt(L"MainSettings.PlayerSetting.playerHoverScale", 100, 115, &ModSettings::playerHoverScale),
     SBool(L"MainSettings.PlayerSetting.playerPeek", &ModSettings::playerPeek),
+    SBool(L"MainSettings.PlayerSetting.playerMakeRoom", &ModSettings::playerMakeRoom),
     SInt(L"MainSettings.ProgressBarSettings.progressBarHoverHeight", 0, 20, &ModSettings::progressBarHoverHeight),
     SBool(L"PlayerMenuSettings.miniPlayerSeekBarKnob", &ModSettings::miniPlayerSeekBarKnob),
     SBool(L"PlayerMenuSettings.miniPlayerSeekBarWave", &ModSettings::miniPlayerSeekBarWave),
@@ -5073,6 +5083,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SInt(L"TaskbarStyleSettings.barLine", 0, 3, &ModSettings::barLine),
     SStr(L"TaskbarStyleSettings.barLineColor", L"0 0 0$255 255 255", &ModSettings::barLineColor),
     SInt(L"TaskbarStyleSettings.barLineOpacity", 0, 100, &ModSettings::barLineOpacity),
+    SInt(L"TaskbarStyleSettings.barHeight", 32, 72, &ModSettings::barHeight),
     SInt(L"TaskbarStyleSettings.barIconSize", 16, 32, &ModSettings::barIconSize),
     SStr(L"TaskbarStyleSettings.barButtons", L"windows"),
     SBool(L"TaskbarStyleSettings.barHideIndicators", &ModSettings::barHideIndicators),
@@ -6136,6 +6147,7 @@ struct MediaState {
     // The raw Position() of that same snapshot. Some browsers re-send the
     // old position with a new LastUpdatedTime, which is not a real update.
     int64_t           timelineRawPositionTicks = 0;
+    double            rate = 1;   // how fast it plays: 1.25 on YouTube at 1.25x
 };
 
 static MediaState g_media;
@@ -6146,9 +6158,15 @@ static std::chrono::steady_clock::time_point g_mediaPositionTimestamp{};
 
 // Where the track is now: Position() plus the time since LastUpdatedTime while
 // playing (browsers only push on play/pause/seek). Relative to StartTime.
-struct TimelineReport { int64_t start = 0, duration = 0, position = 0, raw = 0, lastUpdated = 0; };
-static TimelineReport ReadTimeline(GlobalSystemMediaTransportControlsSessionTimelineProperties const& timeline, bool playing) {
+struct TimelineReport { int64_t start = 0, duration = 0, position = 0, raw = 0, lastUpdated = 0; double rate = 1; };
+static double PlaybackRateOf(GlobalSystemMediaTransportControlsSessionPlaybackInfo const& info) {
+    double rate = 1;
+    try { if (auto said = info ? info.PlaybackRate() : nullptr) rate = said.Value(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    return rate >= 0.1 && rate <= 16 ? rate : 1;   // some apps say 0 while paused, or always
+}
+static TimelineReport ReadTimeline(GlobalSystemMediaTransportControlsSessionTimelineProperties const& timeline, bool playing, double rate) {
     TimelineReport r;
+    r.rate = rate;
     r.start = timeline.StartTime().count();
     r.duration = std::max<int64_t>(0, timeline.EndTime().count() - r.start);
     r.raw = timeline.Position().count();
@@ -6156,13 +6174,13 @@ static TimelineReport ReadTimeline(GlobalSystemMediaTransportControlsSessionTime
     int64_t pos = r.raw - r.start;
     if (playing && r.lastUpdated > 0) {
         const int64_t elapsed = winrt::clock::now().time_since_epoch().count() - r.lastUpdated;
-        if (elapsed > 0) pos += elapsed;
+        if (elapsed > 0) pos += (int64_t)(elapsed * rate);
     }
     r.position = r.duration > 0 ? std::clamp<int64_t>(pos, 0, r.duration) : 0;
     return r;
 }
 
-// Where the song is `elapsed` seconds after `position` was read, in ticks.
+// Where the song is `elapsed` seconds of its own after `position` was read, in ticks.
 // Still playing past its end with no word from the app: it's on repeat.
 static int64_t SongPositionAfter(int64_t position, int64_t duration, bool playing, double elapsed) {
     constexpr int64_t TICKS_PER_SECOND = 10000000LL;
@@ -6182,17 +6200,22 @@ static SongClock SongClockNow() {
     std::lock_guard<std::mutex> lk(g_mediaMtx);
     const bool sampled = g_mediaPositionTimestamp.time_since_epoch().count() != 0;
     const double elapsed = sampled ? std::chrono::duration<double>(std::chrono::steady_clock::now() - g_mediaPositionTimestamp).count() : 0.0;
-    return { SongPositionAfter(g_media.positionTicks, g_media.durationTicks, g_media.isPlaying, elapsed), g_media.durationTicks };
+    return { SongPositionAfter(g_media.positionTicks, g_media.durationTicks, g_media.isPlaying, elapsed * g_media.rate), g_media.durationTicks };
+}
+static double SongRateNow() {
+    std::lock_guard<std::mutex> lk(g_mediaMtx);
+    return g_media.rate;
 }
 
-// Played or paused: the clock goes on from where it is. (With g_mediaMtx held.)
-static void SetPlaying(bool playing, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) {
+// Played, paused or at another speed: the clock goes on from where it is. (With g_mediaMtx held.)
+static void SetPlaying(bool playing, double rate, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) {
     if (g_mediaPositionTimestamp.time_since_epoch().count() != 0) {
         g_media.positionTicks = SongPositionAfter(g_media.positionTicks, g_media.durationTicks, g_media.isPlaying,
-                                                  std::chrono::duration<double>(now - g_mediaPositionTimestamp).count());
+                                                  std::chrono::duration<double>(now - g_mediaPositionTimestamp).count() * g_media.rate);
         g_mediaPositionTimestamp = now;
     }
     g_media.isPlaying = playing;
+    g_media.rate = rate;
 }
 
 // Sets the clock by what the app says, for the lyrics to the word: any new report counts,
@@ -6201,7 +6224,7 @@ static void SetPlaying(bool playing, std::chrono::steady_clock::time_point now =
 static void TakeTimeline(const TimelineReport& r, bool playing, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) {
     constexpr int64_t SECOND = 10000000LL;
     const bool first = g_mediaPositionTimestamp.time_since_epoch().count() == 0;
-    SetPlaying(playing, now);
+    SetPlaying(playing, r.rate, now);
     const int64_t predicted = g_media.positionTicks;
     const bool newTime = r.lastUpdated != 0 && r.lastUpdated != g_media.timelineLastUpdatedTicks;
     // Some browsers re-send the old position with a fresh time (YouTube stuck at 0:00).
@@ -6329,6 +6352,10 @@ static void SetRepeatMode(Session const& session, RepeatMode to) {
 }
 
 static void SendMediaCommandAsync(MediaCommand cmd) {
+    if ((cmd == MediaCommand::Rewind5s || cmd == MediaCommand::Forward5s) && SongClockNow().duration > 0) {
+        UI::SeekBySeconds(cmd == MediaCommand::Forward5s ? 5 : -5);   // from where the music is, not where the app last said it was
+        return;
+    }
     SpawnTrackedWorker([cmd]() {
         if (g_unloading) return;
         winrt::init_apartment(winrt::apartment_type::multi_threaded);
@@ -6390,7 +6417,7 @@ static void SendMediaCommandAsync(MediaCommand cmd) {
                             auto currentPos = timeline.Position();
                             auto endTime = timeline.EndTime();
                             auto newPos = currentPos + std::chrono::seconds(5);
-                            if (newPos > endTime) newPos = endTime;
+                            if (endTime.count() > 0 && newPos > endTime) newPos = endTime;
                             AwaitOrCancel(session.TryChangePlaybackPositionAsync(newPos.count()));
                         } catch (...) { LOG_IGNORED_EXCEPTION(); }
                         break;
@@ -7332,11 +7359,12 @@ static void FetchPlaybackInfoAsync() {
 
                     auto status = info.PlaybackStatus();
                     bool playing = (status == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing);
+                    const double rate = PlaybackRateOf(info);
                     bool wasPlaying = false;
                     {
                         std::lock_guard<std::mutex> lk(g_mediaMtx);
                         wasPlaying = g_media.isPlaying;
-                        SetPlaying(playing);
+                        SetPlaying(playing, rate);
                     }
 
                     if (playing != wasPlaying) {
@@ -7401,7 +7429,7 @@ static void FetchPlaybackInfoAsync() {
                     try {
                         auto timeline = session.GetTimelineProperties();
                         if (timeline) {
-                            const TimelineReport report = ReadTimeline(timeline, playing);
+                            const TimelineReport report = ReadTimeline(timeline, playing, rate);
                             std::lock_guard<std::mutex> lk(g_mediaMtx);
                             TakeTimeline(report, playing);
                         }
@@ -7801,7 +7829,7 @@ static DWORD CheckSleepTimer() {
             key = g_media.title + L"\n" + g_media.artist;
             playing = g_media.isPlaying;
         }
-        const int64_t left = clock.duration > 0 ? (clock.duration - clock.position) / 10000 : -1;
+        const int64_t left = clock.duration > 0 ? (int64_t)((double)(clock.duration - clock.position) / SongRateNow() / 10000) : -1;
         if (!g_sleepSongSet.exchange(true)) s_song = { key, left };
         if (!s_song.Over(key, left, playing, next)) return next;
     }
@@ -11316,6 +11344,8 @@ namespace UI {
 // Whether the info container is shown. "Hide text when nothing is playing"
 // collapses it entirely. UI thread only; true until the first refresh.
 static bool g_infoContainerShown = true;
+static std::atomic<bool> g_playerSmall{false};   // only the cover and play/pause: see ShowPlayerSmall
+static bool IsPlayerPart(FrameworkElement const& el);
 
 static void ResetScrollState(TextScrollState& s);
 
@@ -11579,6 +11609,9 @@ static double GetAvailableScrollTextAreaWidth() {
 
         double total = panelGrid.ActualWidth();
         if (total <= 0.0) return -1.0;
+        // As wide as the player may get, not as it is: it's still as short as the last
+        // song's title, and a longer one after it was cut to that.
+        total = std::max(total, g_settings.playerMaxWidth - (g_playerGrid.ActualWidth() - total));
 
         auto cols = panelGrid.ColumnDefinitions();
         double used = 0.0;
@@ -12861,7 +12894,7 @@ static LyricsNow CurrentLyrics() {
         v.now = v.index >= 0 ? g_lyrics.lines[v.index].text : L"";
         if (v.now.empty()) v.now = L"\u266A";   // before the first line, and the song's gaps
         const int nextMs = v.index + 1 < (int)g_lyrics.lines.size() ? g_lyrics.lines[v.index + 1].ms : 0;
-        if (nextMs) v.leftMs = std::max(0, nextMs - ms);
+        if (nextMs) v.leftMs = std::max(0, (int)((nextMs - ms) / SongRateNow()));
         if (g_settings.lyricsKaraoke && v.index >= 0 && !g_lyrics.lines[v.index].text.empty())
             v.sung = Karaoke::SungLetters(g_lyrics.lines[v.index], ms);
     }
@@ -15583,15 +15616,17 @@ static void RefreshMiniPlayerTimeline() {
         }
         if (session) {
             bool actuallyPlaying = false;
+            double rate = 1;
             try {
                 auto info = session.GetPlaybackInfo();
+                rate = PlaybackRateOf(info);
                 actuallyPlaying = info &&
                     info.PlaybackStatus() ==
                     GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
             auto timeline = session.GetTimelineProperties();
             if (timeline) {
-                const TimelineReport report = ReadTimeline(timeline, actuallyPlaying);
+                const TimelineReport report = ReadTimeline(timeline, actuallyPlaying, rate);
                 std::lock_guard<std::mutex> lk(g_mediaMtx);
                 TakeTimeline(report, actuallyPlaying);
             }
@@ -15645,8 +15680,8 @@ static void RefreshMiniPlayerTimeline() {
     });
 }
 
-// Skips back or forward from where the music is now: the wheel over the player
-// or over the mini player's seek bar (GitHub #121, #123). Quick steps add up.
+// Skips back or forward from where the music is now: the 5 second buttons, and the
+// wheel over the player or the mini player's seek bar (GitHub #121, #123). Quick steps add up.
 static void SeekBySeconds(int seconds) {
     constexpr int64_t TICKS_PER_SECOND = 10000000LL;
     static int64_t s_target = 0;
@@ -19752,7 +19787,9 @@ static void RefreshMainProgressBar() {
         if (track) {
                 bool hasMedia = false;
                 { std::lock_guard<std::mutex> lk(g_mediaMtx); hasMedia = g_media.hasMedia; }
-                const bool show = !g_settings.progressBarHideIdle || (hasMedia && clock.duration > 0);
+                const auto pos = g_settings.progressBarPosition;   // while the player is small, a bar under what's left out goes with it
+                const bool leftOut = g_playerSmall && IsPlayerPart(track) && (pos == ProgressBarPosition::UnderInfo || pos == ProgressBarPosition::UnderViz);
+                const bool show = !leftOut && (!g_settings.progressBarHideIdle || (hasMedia && clock.duration > 0));
                 const auto vis = show ? Visibility::Visible : Visibility::Collapsed;
                 if (track.Visibility() != vis) track.Visibility(vis);
         }
@@ -19794,6 +19831,7 @@ static bool PlayerHoldsTextOrButtons() {
 }
 
 COLD_UNOPTIMIZED static Grid BuildPlayerGrid() {
+    g_playerSmall = false;   // it starts whole; KeepPlayerRoom looks again right after
     try {
         g_vizBars->clear();
         g_vizBrushes->clear();
@@ -20901,7 +20939,7 @@ static void RefreshTrackText(const PlayerSnapshot& m) {
         // Collapse the container, not just the text: it carries the min width and
         // margins (and on a sidebar the rotated holder's size). UpdateVisibility
         // collapses a detached info background via g_infoContainerShown.
-        const bool showContainer = !(g_settings.hideTextWhenNoMedia && !hasSession);
+        const bool showContainer = !(g_settings.hideTextWhenNoMedia && !hasSession) && !(g_playerSmall && !g_settings.infoDetached);
         const auto containerVis = showContainer ? Visibility::Visible : Visibility::Collapsed;
         if (auto fe = FindMediaChild(TEXT_CONTAINER_NAME)) fe.Visibility(containerVis);
         if (auto fe = FindMediaChild(SIDEBAR_TEXT_HOLDER_NAME)) fe.Visibility(containerVis);
@@ -20993,7 +21031,11 @@ static void RefreshMediaButtons(const PlayerSnapshot& m) {
     const bool isPlaying       = m.isPlaying;
     const bool canSkipPrevious = m.canSkipPrevious, canSkipNext = m.canSkipNext;
     const bool canShuffle      = m.canShuffle, canRepeat = m.canRepeat, canSeek = m.canSeek;
-    const std::vector<MediaButtonType> shown = ShownMediaButtons(m);
+    std::vector<MediaButtonType> shown = ShownMediaButtons(m);
+    if (g_playerSmall && !g_settings.buttonsDetached && !shown.empty()) {
+        const bool play = std::find(shown.begin(), shown.end(), MediaButtonType::PlayPause) != shown.end();
+        shown = { play ? MediaButtonType::PlayPause : shown.front() };
+    }
     auto listed = [&shown](MediaButtonType t) { return std::find(shown.begin(), shown.end(), t) != shown.end(); };
 
     if (auto fe = FindMediaChild(PLAY_BTN_NAME))
@@ -21809,7 +21851,7 @@ static void UpdateVisibility() {
                         g_playerGrid.MaxWidth(0);
                         g_playerGrid.Width(0);
                     } else {
-                        if (PlayerHoldsTextOrButtons() && g_settings.playerMinWidth > 0) {
+                        if (PlayerHoldsTextOrButtons() && g_settings.playerMinWidth > 0 && !g_playerSmall) {
                             g_playerGrid.MinWidth((double)g_settings.playerMinWidth);
                         } else {
                             g_playerGrid.MinWidth(0);
@@ -21865,7 +21907,7 @@ static void UpdateVisibility() {
             const bool vizWanted = !(g_settings.vizHideWhenPaused && !playingNow);
             try {
                 if (auto fe = FindMediaChild(L"FluentMedia_Visualizer"))
-                    fe.Visibility(vizWanted ? Visibility::Visible : Visibility::Collapsed);
+                    fe.Visibility(vizWanted && !(g_playerSmall && IsPlayerPart(fe)) ? Visibility::Visible : Visibility::Collapsed);
                 if (g_detachedViz.grid && !hide)
                     g_detachedViz.grid.Visibility(vizWanted ? Visibility::Visible : Visibility::Collapsed);
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -21895,6 +21937,73 @@ static void UpdateVisibility() {
         if (g_animationsSuspended.exchange(suspend) && !suspend &&
             (g_settings.enableTitleScrolling || g_settings.enableArtistScrolling))
             StartScrollTimer();
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+}
+
+// ---- "Shrink when the taskbar is full" (GitHub #153, #137) ----------------------
+// Only the cover and play/pause stay; the rest collapses, so the player is as short as
+// those at any position and edge. KeepPlayerRoom says when.
+static bool IsPlayerPart(FrameworkElement const& el) {   // one of the main player's own, not a detached one
+    auto parent = el ? VisualTreeHelper::GetParent(el).try_as<FrameworkElement>() : nullptr;
+    return parent && parent.Name() == PANEL_GRID_NAME;
+}
+static bool PlayerCanShrink() {
+    const auto& c = g_settings;   // something has to stay
+    return c.playerMakeRoom && !c.playerPeek &&
+           ((c.showAlbumArt && !c.albumArtDetached) || (c.showMediaButtons && !c.buttonsDetached));
+}
+static double PlayerLength() { return !g_playerGrid ? 0 : IsSidebarMode() ? g_playerGrid.ActualHeight() : g_playerGrid.ActualWidth(); }
+
+// How wide the title and artist want to be, also while they're left out.
+static double PlayerTextLength() {
+    auto box = IsSidebarMode() || g_settings.infoDetached ? nullptr : FindMediaChild(TEXT_CONTAINER_NAME);
+    if (!box) return 0;
+    if (box.Visibility() == Visibility::Visible) return box.DesiredSize().Width;
+    box.Visibility(Visibility::Visible);
+    box.Measure({ std::numeric_limits<float>::infinity(), std::numeric_limits<float>::infinity() });
+    const double w = box.DesiredSize().Width;
+    box.Visibility(Visibility::Collapsed);
+    return w;
+}
+static double g_playerWholeLength = 0, g_playerWholeText = 0;   // when it shrank
+static std::wstring g_playerSmallSong;                          // the one its text was last measured for since
+
+// How much longer the player would be with everything in it: a new song has another title.
+static double PlayerGrowth() {
+    if (!g_playerSmall) return 0;
+    static double s_text = 0;
+    std::wstring song;
+    { std::lock_guard<std::mutex> lk(g_mediaMtx); song = g_media.title + L"\n" + g_media.artist; }
+    if (song != g_playerSmallSong) { g_playerSmallSong = song; s_text = PlayerTextLength(); }
+    double whole = g_playerWholeLength + s_text - g_playerWholeText;
+    if (g_settings.playerMaxWidth > 0) whole = std::min(whole, (double)g_settings.playerMaxWidth);
+    return std::max(0.0, std::max(whole, (double)g_settings.playerMinWidth) - PlayerLength());
+}
+
+static void ShowPlayerSmall(bool small) {
+    if (!g_playerGrid || g_playerSmall == small) return;
+    try {
+        const double from = g_playerGrid.ActualWidth();
+        if (small) {   // without its least width, which would count twice for a longer title
+            IsSidebarMode() ? g_playerGrid.MinHeight(0) : g_playerGrid.MinWidth(0);
+            g_playerGrid.UpdateLayout();
+            g_playerWholeLength = PlayerLength();
+            g_playerWholeText = PlayerTextLength();
+            g_playerSmallSong.clear();
+        }
+        g_playerSmall = small;
+        Wh_Log(L"Player: %s", small ? L"the taskbar is full, only the cover and play button" : L"there's room again, all of it");
+        HoldPlayerTransitions();
+        StopTrackChangeAnimation();
+        const double least = !small && PlayerHoldsTextOrButtons() ? g_settings.playerMinWidth : 0;
+        IsSidebarMode() ? g_playerGrid.MinHeight(least) : g_playerGrid.MinWidth(least);
+        if (auto lyrics = FindMediaChild(L"FluentMedia_LyricsHost"); IsPlayerPart(lyrics))
+            lyrics.Visibility(small || LyricsPartHidden() ? Visibility::Collapsed : Visibility::Visible);
+        RefreshPlayerContents();
+        RefreshMainProgressBar();
+        UpdateVisibility();
+        AnimateTrackChange(g_playerGrid, from, !small);
+        if (!g_trackChangeSb) RestorePlayerTransitionsSoon();
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
 }
 
@@ -22182,7 +22291,7 @@ namespace Taskbar {
 
 enum class WinPart {
     Frame, RootGrid, Backdrop, ButtonList, Start, TaskView, Search, AppButton,
-    Widgets, WidgetsPanel, WidgetsContent,
+    MoreApps, Widgets, WidgetsPanel, WidgetsContent,
     Tray, TrayRow, HiddenIcons, TrayIcons, Language, QuickSettings, Clock, ClockTime, ShowDesktop,
     Count
 };
@@ -22204,6 +22313,7 @@ static constexpr WinPartNames WIN_PARTS[] = {
     { WinPart::TaskView,       L"Task View",       {}, L"Taskbar.ExperienceToggleButton", L"TaskViewButton" },   // Start shares the class
     { WinPart::Search,         L"Search",          {}, L"Taskbar.TaskbarExtensionElement" },   // so does the tray on 26300 (IsTrayExtensionElement)
     { WinPart::AppButton,      L"app button",      {}, L"Taskbar.TaskListButton" },
+    { WinPart::MoreApps,       L"more apps",       {}, L"Taskbar.OverflowToggleButton" },   // the apps that didn't fit
     { WinPart::Widgets,        L"Widgets",         { L"AugmentedEntryPointButton" }, L"Taskbar.AugmentedEntryPointButton" },
     { WinPart::WidgetsPanel,   L"Widgets panel",   { L"ExperienceToggleButtonRootPanel" }, L"Taskbar.TaskListButtonPanel" },
     { WinPart::WidgetsContent, L"Widgets content", { L"AugmentedEntryPointContentGrid" } },
@@ -26458,7 +26568,7 @@ static FrameworkElement BuildLyricsContainer() {
         try {
             const LyricsNow v = CurrentLyrics();
             if (auto h = weakHost.get()) {   // in the player; on its own, UpdateVisibility hides its box too
-                const auto want = LyricsPartHidden() ? Visibility::Collapsed : Visibility::Visible;
+                const auto want = LyricsPartHidden() || (g_playerSmall && !g_settings.lyricsDetached) ? Visibility::Collapsed : Visibility::Visible;
                 if (h.Visibility() != want) h.Visibility(want);
             }
             fit(v);
@@ -27301,6 +27411,10 @@ struct BarStyleOn {
     int moves = 0;
     ULONGLONG movesSince = 0;
     bool leaveContent = false;      // it didn't settle: Windows' own places
+    FrameworkElement frame{ nullptr };   // the whole taskbar, while its height is ours
+    double frameWas = 0, frameSet = 0;   // Windows' height for it, and ours
+    ULONGLONG frameSince = 0;       // when it became ours; 0: the taskbar's window has followed
+    int heightRefused = -1;         // the g_barStyleRevision whose height this Windows didn't follow
     int painted = -1;               // the g_barStyleRevision it was painted for
     int partsFor = -1;              // and the one the player and the parts moved for
     size_t shown = 0;
@@ -27398,6 +27512,114 @@ static BarRooms FirstBarItems(BarStyleOn const& on, FrameworkElement const& tray
     return out;
 }
 
+// The icon list's item with the tray in it; none where the tray is on its own.
+static FrameworkElement TrayItemOf(FrameworkElement const& list, FrameworkElement const& tray) {
+    for (DependencyObject el = tray; el && list; ) {
+        auto up = VisualTreeHelper::GetParent(el);
+        if (up && up == list) return el.try_as<FrameworkElement>();
+        el = up;
+    }
+    return nullptr;
+}
+
+// Whether the player, `grow` longer than it is now, has no room. At an edge and in the
+// middle it lies over the icons: one under it says so. Everywhere else they give way to
+// it: then Windows has put apps behind its "more apps" button, or nothing is left between
+// the icons. `slack` is what has to be left over, so it doesn't grow just to shrink again.
+static bool PlayerLacksRoom(FrameworkElement const& top, PlayerPosition position, bool vertical, double grow, double slack) {
+    auto root = FindTaskbarRootGrid(top);
+    auto list = root ? FindWinPart(root, WinPart::ButtonList) : nullptr;
+    if (!list) return false;
+    auto along = [&](FrameworkElement const& el) {
+        double x = 0, y = 0;
+        LayoutOffsetWithin(el, top, x, y);
+        return vertical ? y : x;
+    };
+    auto tray = FindTrayFrameGrid(top);
+    const auto trayItem = TrayItemOf(list, tray);
+    const double listAt = along(list);
+    double end = listAt + (vertical ? list.ActualHeight() : list.ActualWidth());
+    if (tray && !trayItem) end = std::min(end, along(tray));
+
+    const bool over = IsEdgePosition(position);
+    double from = along(g_playerGrid), to = from + PlayerLength(), used = 0;
+    const double fixed = position == PlayerPosition::TaskbarCenterEdge ? (from + to) / 2 : position == PlayerPosition::TaskbarRightEdge ? to : from;
+    if (position == PlayerPosition::TaskbarCenterEdge) { from -= grow / 2; to += grow / 2; }
+    else if (position == PlayerPosition::TaskbarRightEdge) from -= grow;
+    else to += grow;
+
+    for (int i = 0, n = VisualTreeHelper::GetChildrenCount(list); i < n; i++) {
+        auto el = VisualTreeHelper::GetChild(list, i).try_as<FrameworkElement>();
+        if (!el || el.Visibility() != Visibility::Visible || el.Opacity() == 0) continue;
+        const auto slot = winrt::Windows::UI::Xaml::Controls::Primitives::LayoutInformation::GetLayoutSlot(el);
+        const double at = vertical ? slot.Y : slot.X, size = vertical ? slot.Height : slot.Width;
+        if (at < -1 || size < 1) continue;   // parked, or not shown
+        if (el == trayItem) { end = std::min(end, listAt + at); continue; }
+        if (!over) {
+            if (IsWinPart(el, WinPart::MoreApps)) return true;
+            used += size;
+            continue;
+        }
+        const auto m = el.Margin();
+        const double a = listAt + at + std::max(0.0, vertical ? m.Top : m.Left), b = listAt + at + size - std::max(0.0, vertical ? m.Bottom : m.Right);
+        if (a <= fixed && fixed <= b && IsWinPart(el, WinPart::Widgets)) continue;   // it's on top of Widgets at any size
+        if (b > from - slack + 1 && a < to + slack - 1) return true;
+    }
+    if (over) return position != PlayerPosition::TaskbarRightEdge && to + slack > end + 1;   // that one ends at the tray
+    return end - listAt - used < grow + slack;
+}
+
+// On the player's taskbar thread, about twice a second: shrinks the player at once when
+// the taskbar fills up, and lets it grow after a moment with room.
+static void KeepPlayerRoom(void*) {
+    static int s_roomFor = 0;                        // looks in a row with room for all of it
+    static ULONGLONG s_changed = 0;
+    static double s_careful = 0;
+    if (g_unloading || g_applyingSettings || g_miniPlayerFlyoutOpen || !g_playerGrid || g_trackChangeSb) return;
+    try {
+        if (!PlayerCanShrink()) { ShowPlayerSmall(false); return; }
+        if (g_playerGrid.Visibility() != Visibility::Visible || PlayerLength() < 2 || !g_playerGrid.XamlRoot()) return;
+        auto top = g_playerGrid.XamlRoot().Content().try_as<FrameworkElement>();
+        if (!top) return;
+        const auto position = (PlayerPosition)g_playerInjectedPosition;
+        const bool small = g_playerSmall;
+        // Next to the icons Windows wants some room of its own before it brings apps back.
+        const double slack = !small ? (IsEdgePosition(position) ? 0 : 4) : (IsEdgePosition(position) ? 12 : 100) + s_careful;
+        const bool lacks = PlayerLacksRoom(top, position, IsSidebarMode(), PlayerGrowth(), slack);
+        s_roomFor = lacks ? 0 : s_roomFor + 1;
+        const ULONGLONG now = GetTickCount64();
+        if (!small && lacks) {
+            if (now - s_changed < 2500) s_careful = std::min(s_careful + 60, 600.0);   // its own growing filled it: that was too soon
+            else if (now - s_changed > 60000) s_careful = 0;
+            s_changed = now;
+            ShowPlayerSmall(true);
+        } else if (small && s_roomFor >= 2 && now - s_changed > 2000) {
+            s_changed = now;
+            ShowPlayerSmall(false);
+        }
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+}
+
+// The room Windows leaves after the tray's last button: a few pixels, or the strip
+// that shows the desktop. With no padding that button touches the bar's end.
+static double RoomAfterTray(BarStyleOn const& on, FrameworkElement const& trayItem, bool vertical) {
+    auto tray = on.tray ? on.tray.try_as<Panel>() : nullptr;
+    const FrameworkElement whole = trayItem ? trayItem : on.tray;
+    if (!tray) return 0;
+    const auto strip = TrayDirectChild(tray, FindWinPart(tray, WinPart::ShowDesktop));
+    double last = 0;
+    for (auto const& child : tray.Children()) {
+        auto el = child.try_as<FrameworkElement>();
+        double x = 0, y = 0;
+        if (!el || el == strip || el.Visibility() != Visibility::Visible || el.ActualWidth() < 2 || el.ActualHeight() < 2 ||
+            !LayoutOffsetWithin(el, whole, x, y)) continue;
+        last = std::max(last, vertical ? y + el.ActualHeight() : x + el.ActualWidth());
+    }
+    double end = vertical ? whole.ActualHeight() : whole.ActualWidth();
+    if (trayItem) end += vertical ? trayItem.Margin().Bottom : trayItem.Margin().Right;   // Windows' own: only a tray outside the list gets one here
+    return last > 0 ? std::clamp(end - last, 0.0, 24.0) : 0;
+}
+
 // Windows' icons and tray start and stop where the background does, padding
 // included. Windows 26300 has the tray in the icon list and lays it out at the
 // list's end, but draws it as far to the left as the list was moved in: the left
@@ -27424,14 +27646,11 @@ static void InsetBarContent(BarStyleOn& on, bool vertical) {
     };
     if (const ULONGLONG now = GetTickCount64(); now - on.movesSince > 1000) { on.movesSince = now; on.moves = 0; }
     for (auto& m : on.moved) m.used = false;
-    FrameworkElement trayItem{ nullptr };   // the list's item with the tray in it
-    for (DependencyObject el = on.tray; el && !trayItem; ) {
-        auto up = VisualTreeHelper::GetParent(el);
-        if (up && up == on.buttonList) trayItem = el.try_as<FrameworkElement>();
-        el = up;
-    }
-    move(on.buttonList, trayItem ? 0 : in.start, in.end);
-    if (!trayItem && on.tray) move(on.tray, 0, in.end);
+    const FrameworkElement trayItem = TrayItemOf(on.buttonList, on.tray);
+    // Past the bar's end, never past the screen's.
+    const double trayEnd = in.end - std::min(in.back, RoomAfterTray(on, trayItem, vertical));
+    move(on.buttonList, trayItem ? 0 : in.start, trayItem ? trayEnd : in.end);
+    if (!trayItem && on.tray) move(on.tray, 0, trayEnd);
     on.rooms = trayItem && in.start > 0 ? FirstBarItems(on, trayItem, in.start, vertical) : BarRooms{};
     SetBarRooms(on.wnd, on.rooms);
     for (auto const& [el, room] : on.rooms)
@@ -27448,7 +27667,59 @@ static void InsetBarContent(BarStyleOn& on, bool vertical) {
     }
 }
 
+// ---- The taskbar's height ---------------------------------------------------------
+// Windows sets one height on its TaskbarFrame (a width at the side), and sizes the
+// taskbar's window and the desktop's work area after that element, as for its own small
+// and large taskbar. So that one property is all there is to change, and to give back.
+static constexpr int WINDOWS_BAR_HEIGHT = 48;
+
+static double BarFrameSize(FrameworkElement const& frame, bool vertical) { return vertical ? frame.Width() : frame.Height(); }
+static void SetBarFrameSize(FrameworkElement const& frame, bool vertical, double size) { vertical ? frame.Width(size) : frame.Height(size); }
+
+static void GiveBackBarHeight(BarStyleOn& on) {
+    if (!on.frame) return;
+    try {
+        for (bool vertical : { false, true })   // the way it stood when it was set
+            if (!std::isnan(BarFrameSize(on.frame, vertical)) && std::isnan(BarFrameSize(on.frame, !vertical)))
+                SetBarFrameSize(on.frame, vertical, on.frameWas);
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    on.frame = nullptr;
+}
+
+// Each pass, as Windows sets its own again after some changes. Not from the layout handler.
+static void KeepBarHeight(BarStyleOn& on) {
+    const int size = g_settings.barHeight;
+    if (size == WINDOWS_BAR_HEIGHT || on.heightRefused == g_barStyleRevision) { GiveBackBarHeight(on); return; }
+    FrameworkElement frame{ nullptr };
+    for (DependencyObject el = on.rootGrid; el && !frame; el = VisualTreeHelper::GetParent(el))
+        if (auto fe = el.try_as<FrameworkElement>(); fe && IsWinPart(fe, WinPart::Frame)) frame = fe;
+    if (!frame) return;
+    const bool vertical = std::isnan(frame.Height());
+    const double now = BarFrameSize(frame, vertical);
+    if (std::isnan(now) || now > 100) return;   // sized another way, or at the side with the apps' names
+    if (now != size) {
+        if (!on.frame || now != on.frameSet) on.frameWas = now;
+        Wh_Log(L"Taskbar style: height %.0f -> %d", now, size);
+        on.frame = frame;
+        on.frameSet = size;
+        on.frameSince = GetTickCount64();
+        SetBarFrameSize(frame, vertical, size);
+        return;
+    }
+    if (!on.frameSince) return;
+    RECT r{};
+    GetWindowRect(on.wnd, &r);
+    const int want = MulDiv(size, GetDpiForWindow(on.wnd), 96), is = vertical ? r.right - r.left : r.bottom - r.top;
+    if (std::abs(is - want) <= 2) on.frameSince = 0;
+    else if (GetTickCount64() - on.frameSince > 5000) {
+        Wh_Log(L"Taskbar style: the taskbar's window is %d px, not %d: this Windows doesn't follow, its own height is back", is, want);
+        on.heightRefused = g_barStyleRevision;
+        GiveBackBarHeight(on);
+    }
+}
+
 static void TakeBarStyleOff(BarStyleOn& on) {
+    GiveBackBarHeight(on);
     try { if (on.rootGrid) on.rootGrid.LayoutUpdated(on.layoutToken); } catch (...) { LOG_IGNORED_EXCEPTION(); }
     for (auto& p : on.pills) try { if (p.glide) p.glide.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
     try {
@@ -27544,7 +27815,7 @@ static std::vector<BarSpot> BarSpots(BarStyleOn const& on, bool vertical) {
     if (on.buttonList)
         for (int i = 0, n = VisualTreeHelper::GetChildrenCount(on.buttonList); i < n; i++)
             if (auto el = VisualTreeHelper::GetChild(on.buttonList, i).try_as<FrameworkElement>(); el && !IsTrayExtensionElement(el)) add(el);
-    add(on.tray);
+    if (const size_t had = items.size(); add(on.tray), items.size() > had) items.back().second -= RoomAfterTray(on, TrayItemOf(on.buttonList, on.tray), vertical);
     // The player and the parts, when they have no background to stand on.
     const bool barePlayer = g_settings.backgroundType == BackgroundType::None;
     auto addOurs = [&](Grid const& grid, HWND wnd, FrameworkElement const& parent, bool bare) {
@@ -27838,6 +28109,7 @@ static void ApplyBarStyle(HWND wnd, FrameworkElement const& root) {
                 on->seeThrough.push_back({ shape, shape.ReadLocalValue(UIElement::OpacityProperty()) });
             if (shape.Opacity() != 0.0) shape.Opacity(0.0);   // again each pass: Windows can reset it
         }
+        KeepBarHeight(*on);
         FitBarStyle(*on, false);
         if (on->partsFor != g_barStyleRevision) {
             on->partsFor = g_barStyleRevision;
@@ -28517,6 +28789,13 @@ static DWORD WINAPI TimerThreadProc(void*) {
         KeepPartsOnLiveTaskbar(hWnd);
         ShakeTurnedDownButtons(hWnd);
         KeepTrayPlacement(hWnd);
+        if ((g_settings.playerMakeRoom || g_playerSmall) && !g_displayOff) {
+            static ULONGLONG s_nextRoom = 0;
+            if (const ULONGLONG nowMs = GetTickCount64(); nowMs >= s_nextRoom) {
+                s_nextRoom = nowMs + 400;
+                RunFromWindowThread(hWnd, KeepPlayerRoom, nullptr);
+            }
+        }
 
         if (themeKeyChanged) {
             // The theme is re-checked whatever the hover-effect mode: colors
@@ -29748,6 +30027,8 @@ COLD_UNOPTIMIZED static SettingCategory BuildBehaviorClicksCategory() {
     general.rows = {
         RowBool(L"Auto-switch to active media session", L"MainSettings.PlayerSetting.autoSwitchSession"),
         RowBool(L"Full-height invisible hit area", L"MainSettings.PlayerSetting.fullHeightHitArea"),
+        WithDesc(RowBool(L"Shrink when the taskbar is full", L"MainSettings.PlayerSetting.playerMakeRoom"),
+                 L"When the apps reach the player, only the cover and the play button stay. It grows back once there's room again."),
         RowBoolInverted(L"Clickable album art", L"BehaviorSettings.disableAlbumArtClick"),
         WithDesc(RowBool(L"A double-click doesn't run the single click too", L"BehaviorSettings.separateDoubleClick"),
                  L"Single clicks then wait a moment for a second click."),
@@ -29999,7 +30280,7 @@ static constexpr wchar_t BAR_LOOK_BASE[] =
     L"barStyle=1; barShape=floating; barWidth=100; barEnds=8; barGap=4; barPadLeft=10; barPadRight=10; barBackgroundType=acrylic; "
     L"barBackgroundColor=255 255 255$32 32 32; barBackgroundColor2=-2 -2 -2>-5 -5 -5; barBackgroundOpacity=100; "
     L"barBackgroundGradientAngle=0; barBackgroundAcrylicOpacity=50; barBackgroundCornerRadius=12; "
-    L"barLine=1; barLineColor=0 0 0$255 255 255; barLineOpacity=20; barIconSize=24; barButtons=windows";
+    L"barLine=1; barLineColor=0 0 0$255 255 255; barLineOpacity=20; barHeight=48; barIconSize=24; barButtons=windows";
 static constexpr SettingsPreset BAR_LOOKS[] = {
     { L"Windows", L"barStyle=0" },
     { L"Islands", L"barShape=islands; barGap=3; barPadLeft=6; barPadRight=6; barBackgroundCornerRadius=14; barBackgroundAcrylicOpacity=60; barButtons=rounded" },
@@ -30459,6 +30740,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         SettingCard size;
         size.title = L"Size & spacing";
         size.rows = {
+            WithDesc(RowSlider(L"Taskbar height", L"TaskbarStyleSettings.barHeight", L"48", 32, 72),
+                     L"48 is Windows' own size. Maximized windows make room for it. On the side it's the width."),
             WithDesc(RowSlider(L"Width (%)", L"TaskbarStyleSettings.barWidth", L"100", 40, 100),
                      L"Of the screen. On the side it's the height. The icons and the tray move in with it."),
             RowSlider(L"Space at the ends", L"TaskbarStyleSettings.barEnds", L"8", 0, 60),
@@ -32807,6 +33090,10 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"24 is Windows' own size.", L"24 — розмір самої Windows.", L"24 — размер самой Windows.", L"24 ist die Größe von Windows.", L"24 Windows का अपना आकार है।", L"24 是 Windows 自带的大小。", L"24 是 Windows 原本的大小。", L"24 es el tamaño de Windows.", L"24 est la taille de Windows.", L"24 é o tamanho do Windows.", L"24 è la dimensione di Windows.", L"24 to rozmiar systemu Windows.", L"24, Windows'un kendi boyutudur.", L"24 は Windows 標準のサイズです。", L"24는 Windows 기본 크기입니다." },
     { L"Hide the lines under open apps", L"Ховати риски під відкритими застосунками", L"Скрывать полоски под открытыми приложениями", L"Striche unter offenen Apps ausblenden", L"खुले ऐप्स के नीचे की रेखाएँ छिपाएँ", L"隐藏已打开应用下方的短线", L"隱藏已開啟應用程式下方的短線", L"Ocultar las líneas bajo las apps abiertas", L"Masquer les traits sous les applis ouvertes", L"Ocultar as linhas sob os apps abertos", L"Nascondi le linee sotto le app aperte", L"Ukryj kreski pod otwartymi aplikacjami", L"Açık uygulamaların altındaki çizgileri gizle", L"開いているアプリの下の線を隠す", L"열린 앱 아래의 선 숨기기" },
     { L"The small lines Windows draws under the icons of running apps.", L"Маленькі риски, які Windows малює під значками запущених застосунків.", L"Маленькие полоски, которые Windows рисует под значками запущенных приложений.", L"Die kleinen Striche, die Windows unter den Symbolen laufender Apps zeigt.", L"चल रहे ऐप्स के आइकन के नीचे Windows की छोटी रेखाएँ।", L"Windows 在正在运行的应用图标下方绘制的短线。", L"Windows 在執行中應用程式圖示下方繪製的短線。", L"Las pequeñas líneas que Windows dibuja bajo los iconos de las apps en ejecución.", L"Les petits traits que Windows affiche sous les icônes des applis en cours.", L"As pequenas linhas que o Windows desenha sob os ícones dos apps em execução.", L"Le piccole linee che Windows disegna sotto le icone delle app in esecuzione.", L"Małe kreski, które Windows rysuje pod ikonami uruchomionych aplikacji.", L"Windows'un çalışan uygulama simgelerinin altına çizdiği küçük çizgiler.", L"実行中のアプリのアイコンの下に Windows が表示する小さな線です。", L"실행 중인 앱 아이콘 아래에 Windows가 그리는 작은 선입니다." },
+    { L"Shrink when the taskbar is full", L"Зменшувати, коли панель завдань заповнена", L"Уменьшать, когда панель задач заполнена", L"Verkleinern, wenn die Taskleiste voll ist", L"टास्कबार भरने पर छोटा करें", L"任务栏已满时缩小", L"工作列已滿時縮小", L"Encoger cuando la barra de tareas esté llena", L"Réduire quand la barre des tâches est pleine", L"Encolher quando a barra de tarefas estiver cheia", L"Riduci quando la barra delle applicazioni è piena", L"Zmniejszaj, gdy pasek zadań jest pełny", L"Görev çubuğu dolunca küçült", L"タスクバーがいっぱいになったら縮小", L"작업 표시줄이 가득 차면 줄이기" },
+    { L"When the apps reach the player, only the cover and the play button stay. It grows back once there's room again.", L"Коли програми дістаються до плеєра, лишаються тільки обкладинка й кнопка відтворення. Він знову збільшується, щойно є місце.", L"Когда приложения доходят до плеера, остаются только обложка и кнопка воспроизведения. Он снова увеличится, как только появится место.", L"Erreichen die Apps den Player, bleiben nur das Cover und die Wiedergabetaste. Er wächst wieder, sobald Platz ist.", L"जब ऐप्स प्लेयर तक पहुँच जाते हैं, तो सिर्फ़ कवर और प्ले बटन रहते हैं। जगह मिलते ही यह फिर बड़ा हो जाता है।", L"当应用图标碰到播放器时，只保留封面和播放按钮。有空间后会恢复原来的大小。", L"當應用程式圖示碰到播放器時，只保留封面和播放按鈕。有空間後會恢復原來的大小。", L"Cuando las aplicaciones llegan al reproductor, solo quedan la carátula y el botón de reproducir. Vuelve a crecer cuando hay sitio.", L"Quand les applications atteignent le lecteur, il ne reste que la pochette et le bouton de lecture. Il s'agrandit dès qu'il y a de la place.", L"Quando os aplicativos chegam ao player, ficam só a capa e o botão de reproduzir. Ele volta a crescer quando há espaço.", L"Quando le app raggiungono il lettore, restano solo la copertina e il pulsante di riproduzione. Torna grande appena c'è spazio.", L"Gdy aplikacje dosięgną odtwarzacza, zostają tylko okładka i przycisk odtwarzania. Powiększa się znowu, gdy jest miejsce.", L"Uygulamalar oynatıcıya ulaşınca yalnızca kapak ve oynat düğmesi kalır. Yer açılınca yeniden büyür.", L"アプリがプレーヤーに届くと、カバーと再生ボタンだけが残ります。空きができると元の大きさに戻ります。", L"앱이 플레이어에 닿으면 커버와 재생 버튼만 남습니다. 자리가 생기면 다시 커집니다." },
+    { L"Taskbar height", L"Висота панелі завдань", L"Высота панели задач", L"Höhe der Taskleiste", L"टास्कबार की ऊँचाई", L"任务栏高度", L"工作列高度", L"Altura de la barra de tareas", L"Hauteur de la barre des tâches", L"Altura da barra de tarefas", L"Altezza della barra delle applicazioni", L"Wysokość paska zadań", L"Görev çubuğu yüksekliği", L"タスクバーの高さ", L"작업 표시줄 높이" },
+    { L"48 is Windows' own size. Maximized windows make room for it. On the side it's the width.", L"48 — розмір самої Windows. Розгорнуті вікна залишають для неї місце. Збоку це ширина.", L"48 — размер самой Windows. Развёрнутые окна оставляют для неё место. Сбоку это ширина.", L"48 ist die Größe von Windows. Maximierte Fenster lassen dafür Platz. An der Seite ist es die Breite.", L"48 Windows का अपना आकार है। बड़ी की गई विंडो इसके लिए जगह छोड़ती हैं। किनारे पर यह चौड़ाई है।", L"48 是 Windows 自带的大小。最大化的窗口会为它留出空间。在侧边时是宽度。", L"48 是 Windows 原本的大小。最大化的視窗會為它留出空間。在側邊時是寬度。", L"48 es el tamaño de Windows. Las ventanas maximizadas le dejan sitio. En el lateral es la anchura.", L"48 est la taille de Windows. Les fenêtres agrandies lui laissent la place. Sur le côté, c'est la largeur.", L"48 é o tamanho do Windows. As janelas maximizadas abrem espaço para ela. Na lateral, é a largura.", L"48 è la dimensione di Windows. Le finestre ingrandite le lasciano spazio. Di lato è la larghezza.", L"48 to rozmiar systemu Windows. Zmaksymalizowane okna robią na niego miejsce. Z boku to szerokość.", L"48, Windows'un kendi boyutudur. Ekranı kaplayan pencereler ona yer açar. Yanda genişliktir.", L"48 は Windows 標準のサイズです。最大化したウィンドウはその分の場所を空けます。横にある場合は幅です。", L"48은 Windows 기본 크기입니다. 최대화한 창이 그만큼 자리를 비웁니다. 옆에 있으면 너비입니다." },
     { L"Corner radius", L"Радіус заокруглення", L"Радиус скругления", L"Eckenradius", L"कोना त्रिज्या", L"圆角半径", L"圓角半徑", L"Radio de esquina", L"Rayon d'angle", L"Raio do canto", L"Raggio degli angoli", L"Promień narożników", L"Köşe yarıçapı", L"角の半径", L"모서리 반경" },
     { L"Position", L"Розташування", L"Расположение", L"Position", L"स्थिति", L"位置", L"位置", L"Posición", L"Position", L"Posição", L"Posizione", L"Położenie", L"Konum", L"位置", L"위치" },
     { L"Position style", L"Тип розташування", L"Тип расположения", L"Positionsart", L"स्थिति शैली", L"位置方式", L"位置方式", L"Estilo de posición", L"Style de position", L"Estilo da posição", L"Stile della posizione", L"Styl położenia", L"Konum stili", L"位置のスタイル", L"위치 스타일" },
@@ -33586,6 +33873,8 @@ static const RowRule ROW_RULES[] = {
     { L"TaskbarStyleSettings.barIconSize", 6519, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"TaskbarStyleSettings.barButtons", 6516, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"TaskbarStyleSettings.barHideIndicators", 6520, false, L"TaskbarStyleSettings.barStyle", L"true" },
+    { L"TaskbarStyleSettings.barHeight", 6522, false, L"TaskbarStyleSettings.barStyle", L"true" },
+    { L"MainSettings.PlayerSetting.playerMakeRoom", 6521, true, L"MainSettings.PlayerSetting.playerPeek", L"true" },
     { L"NotificationSettings.successSound", 6431, false, L"NotificationSettings.showSuccessNotification", L"true" },
     { L"NotificationSettings.successSoundFile", 6432, false, L"NotificationSettings.showSuccessNotification", L"true" },
     { L"NotificationSettings.successSoundFile", 6432, false, L"NotificationSettings.successSound", L"custom" },
@@ -36086,11 +36375,13 @@ static const wchar_t* const NEW_SETTINGS[] = {
     L"MainSettings.LyricsSetting.lyricsOffsetBluetooth",
     L"MainSettings.VisualizerFunctionsSettings.vizEvenVolume",
     L"TaskbarStyleSettings.barStyle",
+    L"TaskbarStyleSettings.barHeight",
     L"TaskbarStyleSettings.barWidth",
     L"TaskbarStyleSettings.barPadLeft",
     L"TaskbarStyleSettings.barPadRight",
     L"TaskbarStyleSettings.barIconSize",
     L"TaskbarStyleSettings.barHideIndicators",
+    L"MainSettings.PlayerSetting.playerMakeRoom",
     L"MainSettings.ProgressBarSettings.progressBarPosition",
     L"PlayerMenuSettings.miniPlayerSeekBarWave",
     L"AnimationSettings.coverFlip",

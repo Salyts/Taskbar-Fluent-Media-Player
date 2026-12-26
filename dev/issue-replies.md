@@ -139,3 +139,6 @@ Paste-ready. "1.7" means the release we're about to put out.
 
 **#35** (Netflix shows the placeholder)
 > Netflix doesn't send any artwork to Windows, so there's nothing to show. You can turn on the app icon option to show the Netflix icon instead.
+
+**#153, #137** (shrink when the taskbar is full)
+> In the next release: "Shrink when the taskbar is full" on the Behaviour & Clicks page. Only the cover and the play button stay while the apps need the room, and it grows back after.

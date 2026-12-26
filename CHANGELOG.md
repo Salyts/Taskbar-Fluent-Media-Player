@@ -8,11 +8,13 @@
 - **Eight looks to start from:** Windows, Islands, Glass, Now playing (the album cover's colors), Aurora, Outline, Ink and See-through. Each is drawn as a small taskbar, and one click takes you back.
 - **Or make your own:** solid, gradient, Acrylic, Mica or Glass, corners, an edge line, app icons from 16 to 32 pixels (Windows loads them at that size, so they stay sharp), and square, rounded or round app buttons. The small lines under open apps can be hidden.
 - **Width and padding.** Make the bar shorter than the screen, and set the padding on the left and right (top and bottom when the taskbar is on the side). Windows' icons, the tray, the player and the widgets all move in with it, so nothing sits past the bar's ends. With nothing playing, the play icon starts where the cover would, so both ends look the same.
+- **Taskbar height**, from 32 to 72 (48 is Windows' own). Windows resizes the taskbar itself, so maximized windows make room for it, and the height goes back when you turn it off.
 - It's made for the bottom, top, left and right edges and for several monitors. Turning it off gives Windows' look back.
 - It waits while the Windows 11 Taskbar Styler mod is on, as two mods can't both draw the taskbar.
 
 ### New: karaoke, sleep timer and more
 
+- **Shrink when the taskbar is full** (Behaviour & Clicks, off by default). When the apps reach the player, only the cover and the play button stay, and it grows back once there's room again (#153, #137).
 - **The progress bar as the player's outline.** Progress bar page, Position: "Around the player, as its outline". The outline fills clockwise from the top as the song plays, in the bar's color, gradient and thickness (up to 6 px), with any look. It takes the place of the glow, and is for looking at: it can't be dragged.
 - **Karaoke lyrics.** "Light up the words as they're sung" (Lyrics page) lights the line letter by letter, on the taskbar and in the mini player. LRCLIB knows the time of each word for many songs. Where your version of a song has none, the times come from another version of it, found by the words themselves. Otherwise they're estimated from what's sung, breaths at commas and the pace of the lines around.
 - **Lyrics kept on this PC** (on by default). Lyrics found once show at once the next time, also without internet. Up to 25 MB in the mod's own folder, only on this PC, looked up again after 90 days. "Keep lyrics on this PC" off deletes them.
@@ -60,6 +62,9 @@ If you arranged the right-click menu yourself, tick Sleep timer and Find song un
 
 - **Windows 11 21H2.** The mod never showed up on builds that lack one of Windows' internal functions (#148). It finds the taskbar's element another way there.
 - **At the edge of a dock.** With a theme that makes the taskbar shorter, "Left edge", "Right edge" and "Center" follow the visible bar instead of the whole screen (#134). If you moved the player there with "Player offset", set that back to 0.
+- **Skip 5 seconds** back or forward could land in the wrong place, or at the start of the song, as it counted from the media app's last report. It counts from where the song is now.
+- **Lyrics and the progress bar at another speed.** With a video or podcast at 1.25× or 2× they fell behind. They follow the playback speed now, and so does the sleep timer's "end of the song".
+- **A long title after a short one** stayed cut to the short one's width in a player with a maximum width.
 - **Windhawk's editor** no longer says "The Clang Language Server server crashed" with the mod's code open.
 - **The visualizer at a low volume** moves as much as at full volume (#135). "Same movement at a low volume" on the Visualizer page turns that off.
 - **An outline bigger than the player.** "Glow while playing" (also in the Neon preset), the shiny edge of the Glass background and the visualizer behind the player were as tall as the taskbar instead of the player.

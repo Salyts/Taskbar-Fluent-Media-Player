@@ -59,22 +59,23 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
     {   // The song's clock, with what Spotify reported around a short pause (2026-12-24): never off
         using namespace std::chrono; const auto t0 = steady_clock::time_point(hours(1)); constexpr double S = 1e7; const int64_t DUR = (int64_t)(187.6 * S);
         auto at = [&](double t) { return t0 + duration_cast<steady_clock::duration>(duration<double>(t)); };
-        auto fresh = [&] { g_media.positionTicks = g_media.durationTicks = g_media.timelineLastUpdatedTicks = g_media.timelineRawPositionTicks = 0; g_media.isPlaying = false; g_mediaPositionTimestamp = {}; };
+        auto fresh = [&] { g_media.positionTicks = g_media.durationTicks = g_media.timelineLastUpdatedTicks = g_media.timelineRawPositionTicks = 0; g_media.isPlaying = false; g_media.rate = 1; g_mediaPositionTimestamp = {}; }; double rate = 1;
         // seen at t: the app said `raw` at `said`
-        auto report = [&](double t, double raw, double said, bool playing, int64_t dur) { TimelineReport r{ 0, dur, (int64_t)((raw + (playing ? t - said : 0)) * S), (int64_t)std::llround(raw * S), (int64_t)((1000 + said) * S) }; TakeTimeline(r, playing, at(t)); };
-        auto clock = [&](double t) { return SongPositionAfter(g_media.positionTicks, g_media.durationTicks, g_media.isPlaying, duration<double>(at(t) - g_mediaPositionTimestamp).count()) / S; };
+        auto report = [&](double t, double raw, double said, bool playing, int64_t dur) { TimelineReport r{ 0, dur, (int64_t)((raw + (playing ? (t - said) * rate : 0)) * S), (int64_t)std::llround(raw * S), (int64_t)((1000 + said) * S), rate }; TakeTimeline(r, playing, at(t)); };
+        auto clock = [&](double t) { return SongPositionAfter(g_media.positionTicks, g_media.durationTicks, g_media.isPlaying, duration<double>(at(t) - g_mediaPositionTimestamp).count() * g_media.rate) / S; };
         auto Near = [&](double is, double want, const char* what) { checks++; if (std::fabs(is - want) > 0.08) { bad++; fprintf(g_out, "FAIL %s: %.3f, not %.3f\n", what, is, want); } };
         std::lock_guard<std::mutex> lk(g_mediaMtx);
         fresh(); report(0.02, 40.780, -2.74, true, DUR); Near(clock(1.0), 44.52, "playing");
-        SetPlaying(false, at(1.10)); report(1.10, 40.780, -2.74, false, DUR); Near(clock(1.5), 44.62, "paused, nothing new: it stops where it is");
+        SetPlaying(false, 1, at(1.10)); report(1.10, 40.780, -2.74, false, DUR); Near(clock(1.5), 44.62, "paused, nothing new: it stops where it is");
         report(1.14, 44.160, 1.10, false, DUR); Near(clock(1.9), 44.16, "where it stopped, says the app");
-        SetPlaying(true, at(2.05)); report(2.05, 44.160, 1.76, true, DUR); Near(clock(2.1), 44.21, "on again: the pause isn't added");
+        SetPlaying(true, 1, at(2.05)); report(2.05, 44.160, 1.76, true, DUR); Near(clock(2.1), 44.21, "on again: the pause isn't added");
         report(2.10, 44.429, 2.05, true, DUR); report(6.33, 48.641, 6.27, true, DUR); Near(clock(10), 52.37, "to the word");
-        SetPlaying(false, at(10)); SetPlaying(true, at(70)); report(70, 48.641, 6.27, true, DUR); Near(clock(71), 53.37, "a minute's pause, the old report still there");
+        SetPlaying(false, 1, at(10)); SetPlaying(true, 1, at(70)); report(70, 48.641, 6.27, true, DUR); Near(clock(71), 53.37, "a minute's pause, the old report still there");
         for (const double off : { -0.9, 0.9, -1.5, 1.5 }) { fresh(); report(0, 10 + off, 0, true, DUR); report(4.5, 14.5, 4.5, true, DUR); Near(clock(5), 15, "a second off is put right by the next report"); }
         fresh(); report(0, 30, 0, true, DUR); report(5, 100, 5, true, DUR); Near(clock(6), 101, "a jump forward"); report(8, 20, 8, true, DUR); Near(clock(9), 21, "and back");
         fresh(); report(0, 10, 0, true, DUR); for (int i = 1; i < 40; i++) report(i * 1.13, std::floor(10.4 + i * 1.13), i * 1.13, true, DUR); Near(clock(45), 55.4, "an app that counts whole seconds"); { const double a = clock(45); report(45, 55, 45, true, DUR); Near(clock(45), a, "doesn't make it jump"); }
         fresh(); report(0, 0, 0, true, DUR); report(30, 0, 30, true, DUR); Near(clock(31), 31, "YouTube's 0:00 again"); report(187.5, 0, 187.5, true, DUR); Near(clock(189), 1.5, "on repeat");
+        fresh(); rate = 1.25; report(0, 10, 0, true, DUR); Near(clock(40), 60, "at 1.25x"); report(40, 10, 0, true, DUR); Near(clock(41), 61.25, "nothing new"); rate = 2; report(48, 70, 48, true, DUR); Near(clock(50), 74, "then 2x"); SetPlaying(true, 1, at(50)); Near(clock(51), 75, "and back to 1x"); rate = 1;
         fresh(); report(0, 180, 0, true, DUR); report(8, 0.2, 8, true, (int64_t)(240 * S)); Near(clock(9), 1.2, "the next song"); report(20, 0, 20, true, 0); Near(g_media.durationTicks / S, 0, "a live stream has no length"); fresh(); g_media.isPlaying = true;
     }
     {   // Which of LRCLIB's copies: with word times those count, else the middle one

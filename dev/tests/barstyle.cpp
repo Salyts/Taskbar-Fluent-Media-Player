@@ -19,7 +19,7 @@ struct ItemRow : PanelT<ItemRow> {
 };
 
 struct Bar {
-    Grid root, control, host, tray;
+    Grid root, control, host, tray, clock;
     winrt::Windows::UI::Xaml::Shapes::Rectangle fill, stroke;
     StackPanel list;
     static SolidColorBrush Paint(BYTE a, BYTE r, BYTE g, BYTE b) { return SolidColorBrush(winrt::Windows::UI::Color{ a, r, g, b }); }
@@ -42,7 +42,7 @@ struct Bar {
         root.Children().Append(list);
         if (vertical) { tray.Height(100); tray.VerticalAlignment(VerticalAlignment::Bottom); } else { tray.Width(120); tray.HorizontalAlignment(HorizontalAlignment::Right); }
         TextBlock time; time.Text(vertical ? L"16:20" : L"16:20\n24/12/2026"); time.FontSize(12); time.TextAlignment(TextAlignment::Center);
-        time.HorizontalAlignment(HorizontalAlignment::Center); time.VerticalAlignment(VerticalAlignment::Center); tray.Children().Append(time);
+        time.HorizontalAlignment(HorizontalAlignment::Center); time.VerticalAlignment(VerticalAlignment::Center); clock.Children().Append(time); tray.Children().Append(clock);
         root.Children().Append(tray);
     }
 };
@@ -94,6 +94,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         set(L"barPadLeft", L"30"); set(L"barPadRight", L"0"); rev(); ApplyBarStyle(wnd, b.root); Pump(200);
         Check("padding, left", near1(span(part, b.root, false).first, 38 + g_settings.playerMarginLeft), span(part, b.root, false).first);
         Check("padding, right", near1(span(b.tray, b.root, false).second, 992), span(b.tray, b.root, false).second);
+        b.clock.Margin({ 0, 0, 4, 0 }); Pump(200); Check("no padding: the clock touches the bar's end", near1(span(b.clock, b.root, false).second, 992), span(b.clock, b.root, false).second);
+        set(L"barEnds", L"0"); rev(); ApplyBarStyle(wnd, b.root); Pump(200); Check("but isn't pushed off the screen", near1(span(b.tray, b.root, false).second, 1000), span(b.tray, b.root, false).second);
+        set(L"barEnds", L"8"); b.clock.Margin({ 0, 0, 0, 0 });
         set(L"barPadLeft", L"10"); set(L"barPadRight", L"10"); set(L"barWidth", L"70"); rev(); ApplyBarStyle(wnd, b.root); Pump(100); s = on->pills[0].spot;
         Check("70% wide, in the middle", near1(s.X, 158) && near1(s.Width, 684), s.Width);
         Check("the tray came in at once", near1(span(b.tray, b.root, false).second, 1000 - 168), span(b.tray, b.root, false).second);
@@ -161,6 +164,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
                 const double beside = span(weather, n.root, false).second + 110;   // the middle, or right after Widgets
                 if (items->centered) Check((name + ": the icons' middle").c_str(), near1(icons, std::max(beside, (barStart + end) / 2)), icons);
             };
+            n.clock.Margin({ 0, 0, 4, 0 }); set(L"barPadLeft", L"0"); set(L"barPadRight", L"0"); set(L"barWidth", L"100"); rev(); ApplyBarStyle(h, n.root); Pump(200);
+            Check("26300, no padding: the clock touches the bar's end", near1(span(n.clock, n.root, false).second, 992) && !state(h)->leaveContent, span(n.clock, n.root, false).second); n.clock.Margin({ 0, 0, 0, 0 }); Pump(100);
             auto label = [&](auto const& c, const char* more) { return "26300" + std::string(widgets ? "" : ", no Widgets") + ": left " + ToUtf8(c.left) + ", right " + ToUtf8(c.right) + ", " + ToUtf8(c.width) + "%" + more; };
             for (auto& c : cases) {
                 set(L"barPadLeft", c.left); set(L"barPadRight", c.right); set(L"barWidth", c.width); rev(); ApplyBarStyle(h, n.root); Pump(200);
@@ -210,6 +215,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         Check("apps and tray: two islands", on->shown == 2, (double)on->shown);
         s = on->pills[0].spot; Check("apps island", near1(s.X, 412 - 10) && near1(s.Width, 176 + 20), s.X);
         s = on->pills[1].spot; Check("tray island ends before the wall, padding and all", near1(s.X, 862 - 10) && near1(s.X + s.Width, 992), s.X + s.Width);
+        b.clock.Margin({ 0, 0, 4, 0 }); Pump(500); s = on->pills[1].spot; Check("and as far from the clock as asked", near1(s.X + s.Width, 992) && near1(span(b.clock, b.root, false).second, 982), span(b.clock, b.root, false).second); b.clock.Margin({ 0, 0, 0, 0 }); Pump(500);
         auto app0 = b.list.Children().GetAt(0).as<Button>(); Check("button corners", app0.CornerRadius().TopLeft == 8, app0.CornerRadius().TopLeft);
         auto parked = b.App(1, 2, 3); parked.Margin({ -10000, 0, 9956, 0 }); b.list.Children().InsertAt(0, parked); Pump(400);
         Check("a parked button is left out", on->shown == 2, (double)on->shown); b.list.Children().RemoveAt(0); Pump(400);
@@ -244,6 +250,29 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         s = on->pills[1].spot; Check("standing tray island ends before the wall", near1(s.Y + s.Height, 692), s.Y + s.Height);
         const Thickness ev = EdgeMargin(PlayerPosition::TaskbarLeftEdge, v.root, nullptr, true); Check("standing: padding is at the top", near1(ev.Top, 18 + g_settings.playerMarginLeft) && ev.Left == 0, ev.Top);
         g_unloading = true; ApplyBarStyle(wnd, nullptr); g_unloading = false; on = nullptr;
+
+        // The taskbar's height: Windows' one property, with the window following it
+        for (bool vertical : { false, true }) {
+            auto say = [&](const char* what) { return std::string(vertical ? "standing, " : "") + what; };
+            page.Children().Clear(); Bar t(vertical, 700); Grid frame; frame.Name(L"TaskbarFrame"); frame.Children().Append(t.root);
+            vertical ? t.root.Width(std::nan("")) : t.root.Height(std::nan("")); vertical ? frame.Width(48) : frame.Height(48); page.Children().Append(frame);
+            HWND h = CreateWindowExW(WS_EX_TOOLWINDOW, L"lookt", L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, inst, nullptr);
+            auto size = [&] { return vertical ? frame.Width() : frame.Height(); };
+            auto follow = [&](double to) { const int px = MulDiv((int)to, GetDpiForWindow(h), 96); SetWindowPos(h, nullptr, 0, 0, vertical ? px : 700, vertical ? 700 : px, SWP_NOACTIVATE | SWP_NOZORDER); };
+            follow(48); rev(); ApplyBarStyle(h, frame); Pump(60); Check(say("48 leaves the height alone").c_str(), size() == 48 && !state(h)->frame, size());
+            set(L"barHeight", L"60"); rev(); ApplyBarStyle(h, frame); Pump(60); follow(size());
+            Check(say("a taller bar").c_str(), size() == 60 && near1(vertical ? t.root.ActualWidth() : t.root.ActualHeight(), 60), size());
+            Check(say("the background is as tall").c_str(), near1(vertical ? state(h)->canvas.ActualWidth() : state(h)->canvas.ActualHeight(), 60));
+            vertical ? frame.Width(32) : frame.Height(32); ApplyBarStyle(h, frame); ApplyBarStyle(h, frame); Check(say("again after Windows set its own").c_str(), size() == 60 && state(h)->frameWas == 32 && !state(h)->frameSince, size());
+            set(L"barHeight", L"40"); rev(); ApplyBarStyle(h, frame); follow(size()); ApplyBarStyle(h, frame); Check(say("a shorter one").c_str(), size() == 40 && state(h)->frameWas == 32, size());
+            set(L"barHeight", L"48"); rev(); ApplyBarStyle(h, frame); Check(say("Windows' own again").c_str(), size() == 32 && !state(h)->frame, size());
+            set(L"barHeight", L"64"); rev(); ApplyBarStyle(h, frame); state(h)->frameSince -= 6000; ApplyBarStyle(h, frame); ApplyBarStyle(h, frame);
+            Check(say("a Windows whose taskbar doesn't follow keeps its own").c_str(), size() == 32 && !state(h)->frame, size());
+            rev(); ApplyBarStyle(h, frame); follow(size()); ApplyBarStyle(h, frame); Check(say("another setting tries again").c_str(), size() == 64, size());
+            g_unloading = true; ApplyBarStyle(h, nullptr); g_unloading = false; Check(say("unload gives the height back").c_str(), size() == 32 && !state(h), size());
+            if (vertical) { frame.Width(160); set(L"barHeight", L"60"); rev(); ApplyBarStyle(h, frame); Check("standing with the apps' names: left alone", size() == 160, size()); g_unloading = true; ApplyBarStyle(h, nullptr); g_unloading = false; }
+            set(L"barHeight", L"48"); rev(); DestroyWindow(h);
+        }
 
         // Every look, lying and standing, for the pictures
         page.Children().Clear(); Pump(50);

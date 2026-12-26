@@ -161,3 +161,9 @@ The published 1.6.0 on Windhawk has these and the 1.7 code doesn't. Worth adding
 - [x] #152, #131, #141, #142, #132, #138 fixed by earlier commits
 - [x] Taskbar style page: floating bar, islands, eight looks (tested on a stand-in taskbar only, not on a live one)
 - [ ] #151 looks like another mod, #100 needs Win + A check, #67 needs confirmation
+
+## 2026-12-26
+
+- [x] #153 (shrink to the play button) and #137 (icons under a centered player): "Shrink when the taskbar is full" (tested on a stand-in taskbar only)
+- [ ] #153 freeform dragging
+- [x] Taskbar height 32-72 (stand-in only; the chain was read from Windows 26300's own code)
