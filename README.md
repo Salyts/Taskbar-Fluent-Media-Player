@@ -60,7 +60,7 @@ Updating from an older version? Your settings are copied over the first time it 
 - **Taskbar style:** Windows' taskbar as a floating bar or islands, with eight looks to start from, and your own height, width, padding, icon size, and icons on the left, in the middle or on the right. Off by default.
 - **Shrink when the taskbar is full:** when the apps reach the player, only the cover and the play button stay, until there's room again. Off by default.
 - **Karaoke:** words light up as they're sung. Also new: a progress bar that runs around the player as its outline, a sleep timer, Find song, pausing when headphones disconnect, a wavy seek bar and a flipping cover.
-- **A new color picker:** gradients with up to three colors, five colors from the album cover, and RGB and HEX boxes.
+- **A new color picker:** gradients with up to three colors, colors that fill up as the song plays, five colors from the album cover, and RGB and HEX boxes.
 - **Weather and clock:** as parts of their own, anywhere on the taskbar, the clock in Windows' format or yours.
 - **PC stats, battery, volume, and time and text:** four more parts, each showing the text you write, with live values in it: the graphics card's temperature and memory, disk and network speed, power use, the song and more.
 - **Hide Windows' own buttons:** Start, Search, Task View, Widgets and the tray items.
@@ -133,7 +133,7 @@ Updating from an older version? Your settings are copied over the first time it 
 
 - Backgrounds: Acrylic, Mica, Mica Alt, Glass, a blurred album cover, a solid color or a gradient, with an optional glow while playing. Acrylic has its own tint and strength.
 - The album art can spin like a record while music plays.
-- Colors can be `R G B` or hex, can differ between light and dark theme, and can follow the album art or your accent color. Every color picker does gradients and offers the album's colors from five spots of the cover.
+- Colors can be `R G B` or hex, can differ between light and dark theme, and can follow the album art or your accent color. Every color picker does gradients, can show the song's progress, and offers the album's colors from five spots of the cover.
 - A blurred album cover background can get a dark, light or automatic overlay so the text stays readable.
 - Mirror the layout, change the order of the parts, and set sizes, margins and corner radius.
 - Scrolling titles that fade at the edges, left, center or right aligned, full font control, and your own text for when there's no title, artist or session.

@@ -55,7 +55,7 @@ A look at what it does. There are many more layouts, modes and settings than we 
 
 - **Synced lyrics:** the line being sung, on your taskbar or in the mini player. See [Lyrics](#lyrics) below.
 - **Karaoke:** the words light up as they're sung. Also new: a sleep timer, Find song, pausing when headphones disconnect, a wavy seek bar and album art that flips on a new song.
-- **A new color picker:** gradients with up to three colors, five colors from the album cover, and RGB and HEX boxes.
+- **A new color picker:** gradients with up to three colors, colors that fill up as the song plays, five colors from the album cover, and RGB and HEX boxes.
 - **Corners by percentage:** from square to a full pill, at any size.
 - **More from the right-click menu:** move to another monitor with a position kept for each, and arrange Open Windhawk and Move to monitor like the other items.
 - **Mini player:** centered over the player, and a switch for the seek bar's round handle.
@@ -2997,7 +2997,7 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
   - barBackgroundColor2: "-2 -2 -2>-5 -5 -5"
     #! $showIf: {barStyle: true, barBackgroundType: gradient}
     $name: Taskbar gradient (RGB)
-    $description: Two or three colors with a > between. -2 -2 -2 and -5 -5 -5 are the album's colors.
+    $description: Two or three colors with a > between. -2 -2 -2 and -5 -5 -5 are the album's colors. With |progress at the end they show how far the song is.
   - barBackgroundOpacity: 100
     #! $showIf: {barStyle: true, barBackgroundType: [solid, gradient]}
     $name: Taskbar background opacity (0-100)
@@ -8984,9 +8984,14 @@ static DWORD GetWindowsAccentColor() {
 // below know: "54, 191, 255", "rgb(54 191 255)", "54;191;255", "36BFFF",
 // "0x36bfff", "#3BF". Both halves of a light$dark pair. Anything else is
 // returned as it was. Three plain digits ("255") are a number being typed, not hex.
+static constexpr std::wstring_view PROGRESS_MARK = L"|progress";   // after a gradient: see ColorSettingBrush
 static std::wstring NormalizeColorText(const std::wstring& v) {
     if (const size_t d = v.find(L'$'); d != std::wstring::npos)
         return NormalizeColorText(v.substr(0, d)) + L"$" + NormalizeColorText(v.substr(d + 1));
+    if (v.ends_with(PROGRESS_MARK)) {   // nothing on one color
+        const std::wstring colors = NormalizeColorText(v.substr(0, v.size() - PROGRESS_MARK.size()));
+        return colors.find(L'>') == std::wstring::npos ? colors : colors + std::wstring(PROGRESS_MARK);
+    }
     if (const size_t g = v.find(L'>'); g != std::wstring::npos)
         return NormalizeColorText(v.substr(0, g)) + L">" + NormalizeColorText(v.substr(g + 1));
     std::wstring s;
@@ -9208,7 +9213,9 @@ static winrt::Windows::UI::Color ParseColorWithThemeSupport(const std::wstring& 
 
 // A color setting can be a gradient: "first>second" or "first>middle>last", each color any form,
 // in each half of a light$dark pair. The album gradient is the album's color to
-// its second color. Readers that take one color get the first end.
+// its second color. Readers that take one color get the first end. With "|progress"
+// after it, it shows how far the song is: what's played in the first color (or from the
+// first to the middle one), the rest in the last.
 static constexpr wchar_t ALBUM_GRADIENT[] = L"-2 -2 -2>-5 -5 -5";
 
 // Halfway between two colors, alpha too.
@@ -9223,7 +9230,8 @@ static winrt::Windows::UI::Color HalfwayColor(winrt::Windows::UI::Color a, winrt
 static int ColorSettingEnds(const std::wstring& value, BYTE alpha,
                             winrt::Windows::UI::Color& first, winrt::Windows::UI::Color& second,
                             winrt::Windows::UI::Color* middle = nullptr) {
-    const std::wstring half = ThemeHalf(NormalizeColorText(value));
+    std::wstring half = ThemeHalf(NormalizeColorText(value));
+    if (half.ends_with(PROGRESS_MARK)) half.resize(half.size() - PROGRESS_MARK.size());
     const size_t g = half.find(L'>');
     if (g == std::wstring::npos) return 0;
     const size_t g2 = half.find(L'>', g + 1);
@@ -9234,11 +9242,108 @@ static int ColorSettingEnds(const std::wstring& value, BYTE alpha,
     return three ? 3 : 2;
 }
 
-// What a color setting paints with: one color, or its gradient left to right.
-static Brush ColorSettingBrush(const std::wstring& value, BYTE alpha) {
-    winrt::Windows::UI::Color a, b, m;
-    if (!ColorSettingEnds(value, alpha, a, b, &m)) return MakeBrush(ParseColorWithSpecialValues(value, alpha));
+static bool IsProgressColor(const std::wstring& value) {
+    const std::wstring half = ThemeHalf(value);
+    return half.ends_with(PROGRESS_MARK) && half.find(L'>') != std::wstring::npos;
+}
+
+// The brushes that show how far the song is: one for each color setting on each thread,
+// shared by all it paints. Once a second, MoveProgressBrushes puts that thread's where the
+// song is. Held, not weak: XAML lets go of a brush's wrapper while it's still on screen.
+// After new settings everything asks again, and what nobody asked for goes.
+struct ProgressBrush {
+    DWORD thread;
+    std::wstring key;
+    LinearGradientBrush brush;
+    int settings;   // the g_progressSettings it was last asked for in
+};
+static std::atomic<int> g_progressSettings{ 0 };   // one more with every ApplySettings
+static std::mutex g_progressMtx;
+[[clang::no_destroy]] static std::vector<ProgressBrush> g_progressBrushes;
+static std::atomic<DWORD> g_pictureThread{ 0 };   // the settings window's: its pictures stand still, part way
+
+// Four stops: what's played ends at the second, the rest starts at the third, just after.
+static void PlaceProgress(LinearGradientBrush const& brush, double ratio) {
+    static constexpr double SOFT = 0.012;
+    const auto stops = brush.GradientStops();
+    const double to = ratio * (1 + SOFT), from = std::max(0.0, to - SOFT);
+    if (std::abs(stops.GetAt(1).Offset() - from) < 0.0005 && std::abs(stops.GetAt(2).Offset() - std::min(1.0, to)) < 0.0005) return;
+    stops.GetAt(1).Offset(from);
+    stops.GetAt(2).Offset(std::min(1.0, to));
+}
+
+static LinearGradientBrush MakeProgressBrush(winrt::Windows::UI::Color first, winrt::Windows::UI::Color played,
+                                             winrt::Windows::UI::Color rest, double ratio, bool upright) {
+    LinearGradientBrush brush;
+    brush.StartPoint(upright ? winrt::Windows::Foundation::Point{ 0.5f, 0.0f } : winrt::Windows::Foundation::Point{ 0.0f, 0.5f });
+    brush.EndPoint(upright ? winrt::Windows::Foundation::Point{ 0.5f, 1.0f } : winrt::Windows::Foundation::Point{ 1.0f, 0.5f });
+    for (auto const& c : { first, played, rest, rest }) {
+        winrt::Windows::UI::Xaml::Media::GradientStop stop;
+        stop.Color(c);
+        stop.Offset(brush.GradientStops().Size() == 3 ? 1.0 : 0.0);
+        brush.GradientStops().Append(stop);
+    }
+    PlaceProgress(brush, ratio);
+    return brush;
+}
+
+static bool SameStops(LinearGradientBrush const& a, LinearGradientBrush const& b) {
+    for (uint32_t i = 0; i < 4; i++)
+        if (a.GradientStops().GetAt(i).Color() != b.GradientStops().GetAt(i).Color()) return false;
+    return true;
+}
+// The brush this thread has for `key`: the one before if the colors are the same (they
+// change with the album), else `brush` from now on.
+static LinearGradientBrush KeepProgressBrush(const std::wstring& key, LinearGradientBrush const& brush) {
+    std::lock_guard<std::mutex> lk(g_progressMtx);
+    for (auto& known : g_progressBrushes) {
+        if (known.thread != GetCurrentThreadId() || known.key != key) continue;
+        known.settings = g_progressSettings;
+        if (!SameStops(known.brush, brush)) known.brush = brush;
+        return known.brush;
+    }
+    g_progressBrushes.push_back({ GetCurrentThreadId(), key, brush, g_progressSettings });
+    return brush;
+}
+static std::wstring ProgressBrushKey(LinearGradientBrush const& brush) {   // empty: it isn't one
+    std::lock_guard<std::mutex> lk(g_progressMtx);
+    for (auto const& known : g_progressBrushes)
+        if (known.thread == GetCurrentThreadId() && known.brush == brush) return known.key;
+    return {};
+}
+static bool AnyProgressBrushes() {
+    std::lock_guard<std::mutex> lk(g_progressMtx);
+    return !g_progressBrushes.empty();
+}
+static void MoveProgressBrushes(void*) {   // on the brushes' thread; all go when the mod does
     try {
+        std::vector<LinearGradientBrush> mine, gone;
+        {
+            std::lock_guard<std::mutex> lk(g_progressMtx);
+            std::erase_if(g_progressBrushes, [&](auto const& known) {
+                if (known.thread != GetCurrentThreadId()) return false;
+                const bool stays = !g_unloading && known.settings == g_progressSettings;
+                (stays ? mine : gone).push_back(known.brush);
+                return !stays;
+            });
+        }
+        const double ratio = SongClockNow().Ratio();
+        for (auto const& brush : mine) PlaceProgress(brush, ratio);
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+}
+
+// What a color setting paints with: one color, its gradient left to right, or the
+// song's progress along it (`upright`: from the top down, for what stands on end).
+static Brush ColorSettingBrush(const std::wstring& value, BYTE alpha, bool upright = false) {
+    winrt::Windows::UI::Color a, b, m;
+    const int colors = ColorSettingEnds(value, alpha, a, b, &m);
+    if (!colors) return MakeBrush(ParseColorWithSpecialValues(value, alpha));
+    try {
+        if (IsProgressColor(value)) {
+            const bool picture = GetCurrentThreadId() == g_pictureThread;
+            const auto brush = MakeProgressBrush(a, colors == 3 ? m : a, b, picture ? 0.45 : SongClockNow().Ratio(), upright);
+            return picture ? brush : KeepProgressBrush(value + L" " + std::to_wstring(alpha) + (upright ? L" up" : L""), brush);
+        }
         winrt::Windows::UI::Xaml::Media::LinearGradientBrush brush;
         brush.StartPoint({ 0.0f, 0.5f });
         brush.EndPoint({ 1.0f, 0.5f });
@@ -9511,6 +9616,8 @@ static Brush MakeBackgroundBrushFromParams(const BackgroundStyleParams& p) {
     winrt::Windows::UI::Color gradientMiddle{};
     const bool threeColors = ColorSettingEnds(p.solidColor2, opacity, color2, gradientColor2, &gradientMiddle) == 3;   // "Gradient" is one gradient color now; older ones had two
 
+    // Progress runs along the taskbar, whatever the gradient's angle.
+    if (t == BackgroundType::Gradient && IsProgressColor(p.solidColor2)) return ColorSettingBrush(p.solidColor2, opacity, Taskbar::IsSidebarMode());
     if (t == BackgroundType::Gradient) {
         try {
             winrt::Windows::UI::Xaml::Media::LinearGradientBrush brush;
@@ -9596,7 +9703,7 @@ static Brush MakeBackgroundBrushFromParams(const BackgroundStyleParams& p) {
     }
 
     if (t == BackgroundType::Solid) {
-        return ColorSettingBrush(p.solidColor, opacity);
+        return ColorSettingBrush(p.solidColor, opacity, Taskbar::IsSidebarMode());
     }
 
     if (t == BackgroundType::AlbumArtBlur) {
@@ -12134,6 +12241,11 @@ static void ClearVizLine() {
     g_vizLineFillChanged = false;
 }
 
+// The visualizer in the song's progress colors: its own color mode, or a progress color.
+static bool VizShowsProgress(bool progressColor) {
+    return g_settings.vizColorMode == VizColorMode::Progress || (g_settings.vizColorMode == VizColorMode::Solid && progressColor);
+}
+
 static winrt::Windows::UI::Color VizLerpColor(winrt::Windows::UI::Color a,
                                               winrt::Windows::UI::Color b, float t) {
     auto L = [](BYTE x, BYTE y, float tt) -> BYTE {
@@ -13050,6 +13162,7 @@ static Brush FadedBrush(Brush const& b, double to) {
             f.GradientStops().Append(x);
         }
         f.Opacity(grad.Opacity() * to);
+        if (const auto key = ProgressBrushKey(grad); !key.empty()) return KeepProgressBrush(key + L" x" + std::to_wstring(f.Opacity()), f);
         return f;
     }
     return b;
@@ -13168,7 +13281,8 @@ static void VizApplyFrame(bool rest = false) {
     static winrt::Windows::UI::Color s_gradColorMid{255, 255, 255, 255};
     static size_t s_colorPaletteHash = 0;
     static ULONGLONG s_colorParsedAt = 0;
-    static bool s_colorIsGradient = false;   // the bar color is a gradient
+    static int s_colorIsGradient = 0;   // how many colors the bar color has, if it's a gradient
+    static bool s_colorIsProgress = false;
     // The album palette after VizEnsureContrast, refreshed with the rest.
     static winrt::Windows::UI::Color s_albumCol0{255, 255, 255, 255};
     static winrt::Windows::UI::Color s_albumCol1{255, 255, 255, 255};
@@ -13177,6 +13291,7 @@ static void VizApplyFrame(bool rest = false) {
         nowMs - s_colorParsedAt >= VIZ_COLOR_REFRESH_MS) {
         g_cachedVizBaseColor = ParseColorWithThemeSupport(g_settings.vizColor, 255);
         s_colorIsGradient = ColorSettingEnds(g_settings.vizColor, 255, s_gradColor0, s_gradColor1, &s_gradColorMid);
+        s_colorIsProgress = IsProgressColor(g_settings.vizColor);
         if (!s_colorIsGradient) {
             s_gradColor0 = ParseColorWithSpecialValues(g_settings.vizColor1, 255);
             s_gradColor1 = ParseColorWithSpecialValues(g_settings.vizColor2, 255);
@@ -13242,7 +13357,8 @@ static void VizApplyFrame(bool rest = false) {
     const float frameK = (float)g_settings.vizFrameMs / 16.f;
     auto perFrame = [frameK](float f) { return frameK > 1.01f ? 1.f - powf(1.f - std::min(f, 0.999f), frameK) : f; };
 
-    const double songProgress = g_settings.vizColorMode == VizColorMode::Progress ? SongClockNow().Ratio() : 0.0;
+    const bool showsProgress = VizShowsProgress(s_colorIsProgress);
+    const double songProgress = showsProgress ? SongClockNow().Ratio() : 0.0;
     for (int i = 0; i < barCount; i++) {
         float tgt = g_vizTarget[i], cur = g_vizPeak[i];
         float a = attack, d = decay;
@@ -13269,11 +13385,11 @@ static void VizApplyFrame(bool rest = false) {
             float t = (float)i / std::max(1, barCount - 1);
             float freqT = std::min(1.f, t * 0.6f + fac * 0.4f);
             c = VizLerpColor(pal0, pal1, freqT);
-        } else if (g_settings.vizColorMode == VizColorMode::Progress) {
-            // Song progress: color 1 fills the bars from the left as the song plays,
-            // the bar at the edge part way, so it moves smoothly.
-            const float k = std::clamp((float)((songProgress * barCount) - i), 0.f, 1.f);
-            c = VizLerpColor(cg1, cg0, k);
+        } else if (showsProgress) {
+            // Song progress: color 1 (up to the middle color, if there's one) fills the bars
+            // from the left as the song plays, the bar at the edge part way, so it moves smoothly.
+            const float played = (float)(songProgress * barCount), k = std::clamp(played - i, 0.f, 1.f);
+            c = VizLerpColor(cg1, s_colorIsGradient == 3 ? VizLerpColor(cg0, cgm, std::min(1.f, i / std::max(1.f, played))) : cg0, k);
         } else if (g_settings.vizColorMode == VizColorMode::CustomGradient ||
                    (g_settings.vizColorMode == VizColorMode::Solid && s_colorIsGradient)) {
             float t = (barCount > 1) ? (float)i / (barCount - 1) : 0.f;
@@ -27917,9 +28033,12 @@ static void PaintBarStyle(BarStyleOn& on, bool vertical) {
     }
     if (vertical) bg.gradientAngle += 90;   // 0 runs along the bar at any edge
     const Border shown = on.pills.empty() ? nullptr : on.pills[0].box;   // they share their brushes
-    const Brush fill = BlendedBrush(shown ? shown.Background() : nullptr, ResolveDetachedBackgroundBrush(bg));
+    const std::wstring& color = bg.backgroundType == BackgroundType::Gradient ? bg.solidColor2 : bg.solidColor;
+    const bool progress = (bg.backgroundType == BackgroundType::Gradient || bg.backgroundType == BackgroundType::Solid) && IsProgressColor(color);
+    const Brush fill = BlendedBrush(shown ? shown.Background() : nullptr,
+                                    progress ? ColorSettingBrush(color, OpacityByte(bg.solidOpacity), vertical) : ResolveDetachedBackgroundBrush(bg));
     const Brush line = BlendedBrush(shown ? shown.BorderBrush() : nullptr,
-                                    g_settings.barLine > 0 ? ColorSettingBrush(g_settings.barLineColor, OpacityByte(g_settings.barLineOpacity)) : nullptr);
+                                    g_settings.barLine > 0 ? ColorSettingBrush(g_settings.barLineColor, OpacityByte(g_settings.barLineOpacity), vertical) : nullptr);
     const bool shade = BarNeedsShade(bg.backgroundType, bg.solidColor, bg.solidColor2);
 
     // Over the whole taskbar only the edge towards the screen has the line.
@@ -29109,7 +29228,7 @@ static DWORD WINAPI TimerThreadProc(void*) {
         // the song) and update the seek bar, progress bar and time text that are showing.
         const bool wantPosition = g_miniPlayerFlyoutOpen || g_settings.showProgressBar || LyricsWanted() ||
             (g_settings.showTrackArtist && g_settings.showArtistAsTime) ||
-            (g_settings.vizEnabled && g_settings.vizColorMode == VizColorMode::Progress);
+            (g_settings.vizEnabled && VizShowsProgress(IsProgressColor(g_settings.vizColor))) || AnyProgressBrushes();
         if (wantPosition) {
             static auto lastSeekRefresh = std::chrono::steady_clock::time_point{};
             auto now = std::chrono::steady_clock::now();
@@ -29123,6 +29242,10 @@ static DWORD WINAPI TimerThreadProc(void*) {
                 (lastSeekRefresh.time_since_epoch().count() == 0 || now - lastSeekRefresh >= every)) {
                 lastSeekRefresh = now;
                 RefreshMiniPlayerTimeline();
+                if (AnyProgressBrushes()) {
+                    for (HWND h : ProcessTaskbarWnds()) RunFromWindowThread(h, MoveProgressBrushes, nullptr);
+                    if (HWND mw = MiniPlayerWnd()) RunFromWindowThread(mw, MoveProgressBrushes, nullptr);
+                }
                 if (HWND mw = MiniPlayerWnd(); g_miniPlayerFlyoutOpen && mw)
                     RunFromWindowThread(mw, [](void*) {
                         if (!g_unloading && !g_applyingSettings && g_miniPlayerFlyoutOpen) RefreshMiniPlayerSeekPosition();
@@ -29201,6 +29324,7 @@ namespace Runtime {
 static void ApplySettings() {
     Wh_Log(L"ApplySettings: Called");
     g_barStyleRevision++;
+    g_progressSettings++;
     g_lastPlayingTime = std::chrono::steady_clock::now();
     g_hiddenByIdle = false;
     try { RemovePlayerGrid(); } catch (...) { Wh_Log(L"ApplySettings: Exception in RemovePlayerGrid"); }
@@ -33385,6 +33509,8 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Extras", L"Додатково", L"Дополнительно", L"Extras", L"अतिरिक्त", L"附加功能", L"附加功能", L"Extras", L"Extras", L"Extras", L"Extra", L"Dodatki", L"Ekstralar", L"その他の機能", L"추가 기능" },
     { L"This mod", L"Цей мод", L"Этот мод", L"Dieser Mod", L"यह मॉड", L"此模组", L"此模組", L"Este mod", L"Ce mod", L"Este mod", L"Questo mod", L"Ten mod", L"Bu mod", L"このMod", L"이 모드" },
     { L"Start and the apps. At the side, left is the top.", L"Пуск і програми. Збоку «ліворуч» означає вгорі.", L"Пуск и приложения. Сбоку «слева» означает сверху.", L"Start und die Apps. An der Seite ist links oben.", L"स्टार्ट और ऐप्स। किनारे पर, बायाँ मतलब ऊपर।", L"“开始”和应用。任务栏在侧边时，左即为上。", L"「開始」和應用程式。工作列在側邊時，左即為上。", L"Inicio y las aplicaciones. En el lateral, izquierda es arriba.", L"Démarrer et les applications. Sur le côté, gauche veut dire en haut.", L"Iniciar e os aplicativos. Na lateral, esquerda é em cima.", L"Start e le app. Di lato, sinistra è in alto.", L"Start i aplikacje. Z boku lewa strona to góra.", L"Başlat ve uygulamalar. Kenarda sol, üst demektir.", L"スタートとアプリ。横に置いたときは左が上です。", L"시작과 앱. 옆에 있을 때 왼쪽은 위쪽입니다." },
+    { L"Progress", L"Прогрес", L"Прогресс", L"Fortschritt", L"प्रगति", L"进度", L"進度", L"Progreso", L"Progression", L"Progresso", L"Avanzamento", L"Postęp", L"İlerleme", L"進行状況", L"진행률" },
+    { L"Left: what's played. Right: the rest.", L"Ліворуч: зігране. Праворуч: решта.", L"Слева: сыгранное. Справа: остальное.", L"Links: was gespielt ist. Rechts: der Rest.", L"बाएँ: जो बज चुका है। दाएँ: बाकी।", L"左：已播放。右：剩余部分。", L"左：已播放。右：剩餘部分。", L"Izquierda: lo reproducido. Derecha: el resto.", L"À gauche : la partie jouée. À droite : le reste.", L"Esquerda: o que já tocou. Direita: o resto.", L"A sinistra: la parte riprodotta. A destra: il resto.", L"Po lewej: odtworzone. Po prawej: reszta.", L"Sol: çalınan kısım. Sağ: kalanı.", L"左：再生済み。右：残り。", L"왼쪽: 재생된 부분. 오른쪽: 나머지." },
     { L"Corner radius", L"Радіус заокруглення", L"Радиус скругления", L"Eckenradius", L"कोना त्रिज्या", L"圆角半径", L"圓角半徑", L"Radio de esquina", L"Rayon d'angle", L"Raio do canto", L"Raggio degli angoli", L"Promień narożników", L"Köşe yarıçapı", L"角の半径", L"모서리 반경" },
     { L"Position", L"Розташування", L"Расположение", L"Position", L"स्थिति", L"位置", L"位置", L"Posición", L"Position", L"Posição", L"Posizione", L"Położenie", L"Konum", L"位置", L"위치" },
     { L"Position style", L"Тип розташування", L"Тип расположения", L"Positionsart", L"स्थिति शैली", L"位置方式", L"位置方式", L"Estilo de posición", L"Style de position", L"Estilo da posição", L"Stile della posizione", L"Styl położenia", L"Konum stili", L"位置のスタイル", L"위치 스타일" },
@@ -35008,6 +35134,7 @@ static std::wstring ColorValueName(const std::wstring& typed) {
     const std::wstring v = NormalizeColorText(typed);
     if (v.empty()) return Loc(L"Same as buttons");
     if (v == ALBUM_GRADIENT) return Loc(L"Album gradient");
+    if (v.ends_with(PROGRESS_MARK)) return Loc(L"Progress") + L": " + ColorValueName(v.substr(0, v.size() - PROGRESS_MARK.size()));
     if (const size_t g = v.find(L'>'); g != std::wstring::npos)
         return ColorValueName(v.substr(0, g)) + L" \u2192 " + ColorValueName(v.substr(g + 1));
     int r = 0, g = 0, b = 0;
@@ -35061,7 +35188,8 @@ static std::wstring PresetShortName(const std::wstring& typed) {
 
 // "R G B" (special values too) or hex: worth saving while the user types.
 static bool IsColorValue(const std::wstring& typed) {
-    const std::wstring v = NormalizeColorText(typed);
+    std::wstring v = NormalizeColorText(typed);
+    if (v.ends_with(PROGRESS_MARK) && v.find(L'>') != std::wstring::npos) v.resize(v.size() - PROGRESS_MARK.size());
     if (const size_t g = v.find(L'>'); g != std::wstring::npos)
         return IsColorValue(v.substr(0, g)) && IsColorValue(v.substr(g + 1));
     int r, g, b;
@@ -35078,8 +35206,9 @@ static bool ResolveDisplayColor(const std::wstring& v, winrt::Windows::UI::Color
     return out.A != 0;
 }
 
-// A gradient's colors in order, "a>b>c" as a, b, c (one color: just it).
-static std::vector<std::wstring> GradientParts(const std::wstring& half) {
+// A gradient's colors in order, "a>b>c" as a, b, c (one color: just it), a progress color's too.
+static std::vector<std::wstring> GradientParts(std::wstring half) {
+    if (half.ends_with(PROGRESS_MARK)) half.resize(half.size() - PROGRESS_MARK.size());
     std::vector<std::wstring> parts;
     for (size_t at = 0;;) {
         const size_t g = half.find(L'>', at);
@@ -35094,6 +35223,17 @@ static std::wstring JoinGradientParts(const std::vector<std::wstring>& parts) {
     return out;
 }
 
+// A progress color, `ratio` of the way.
+static wuxm::Brush ProgressPicture(const std::vector<std::wstring>& colors, double ratio) {
+    winrt::Windows::UI::Color shown[3];
+    for (size_t i = 0; i < 3; i++) {
+        shown[i] = ParseColorWithSpecialValues(L"-1 -1 -1", 255);
+        ResolveDisplayColor(colors[i < 2 ? std::min(i, colors.size() - 2) : colors.size() - 1], shown[i]);
+        shown[i].A = 255;
+    }
+    return MakeProgressBrush(shown[0], shown[1], shown[2], ratio, false);
+}
+
 static void PaintColorDot(wuxc::Border const& dot, const std::wstring& value) {
     const std::wstring v = value.empty()
         ? GetSettingOverride(L"AppearanceSettings.MediaButtonsStyleSettings.buttonColor", L"0 0 0$255 255 255") : value;
@@ -35102,6 +35242,11 @@ static void PaintColorDot(wuxc::Border const& dot, const std::wstring& value) {
     const std::wstring part = d == std::wstring::npos ? v : s_light ? v.substr(0, d) : v.substr(d + 1);
     if (part.find(L'>') != std::wstring::npos) {   // a gradient, corner to corner, its colors spread evenly
         const auto colors = GradientParts(part);
+        if (part.ends_with(PROGRESS_MARK)) {   // the played color, then the rest
+            dot.Background(ProgressPicture(colors, 0.5));
+            dot.Child(nullptr);
+            return;
+        }
         wuxm::LinearGradientBrush brush;
         brush.StartPoint({ 0.0f, 0.0f });
         brush.EndPoint({ 1.0f, 1.0f });
@@ -35243,6 +35388,11 @@ static void FlushCustomColor() {
     Wh_SetStringValue(PICKER_CUSTOM_KEY, s_customColor.c_str());
 }
 
+// The seek bars: they are the song's progress already, so there's no Progress fill for them.
+static bool ShowsProgressItself(const std::wstring& key) {
+    return key.starts_with(L"MainSettings.ProgressBarSettings.") || key.starts_with(L"PlayerMenuSettings.miniPlayerSeekBar");
+}
+
 struct ColorPickerState {
     std::wstring key, value;
     bool dual = false;         // light$dark pair
@@ -35271,6 +35421,7 @@ struct ColorPickerState {
     wuxc::Border gradientBar{ nullptr };                       // the editor under the spectrum is found by name: it holds handlers
     std::vector<wuxc::Border> endDots;                         // first, middle, last (each is the ring; its child the dot)
     wuxc::Border addMiddle{ nullptr };                         // the "+" between the two, to add a middle color
+    wuxc::TextBlock progressHint{ nullptr };                   // which color is what's played
     // The darker and lighter bar beside the square: its fill and its grabber.
     wuxc::Border shadeFill{ nullptr };
     wuxm::TranslateTransform shadeMove{ nullptr };
@@ -35287,6 +35438,13 @@ static std::wstring EditedHalf(const ColorPickerState& st) {
 static int SelectedSegment(const ColorPickerState& st) { return !st.dual ? 0 : st.editingDark ? 2 : 1; }
 
 static bool EditedIsGradient(const ColorPickerState& st) { return EditedHalf(st).find(L'>') != std::wstring::npos; }
+enum PickerFill { FillSolid, FillGradient, FillProgress };
+static PickerFill EditedFill(const ColorPickerState& st) {
+    return !EditedIsGradient(st) ? FillSolid : EditedHalf(st).ends_with(PROGRESS_MARK) ? FillProgress : FillGradient;
+}
+static std::wstring JoinFill(const std::vector<std::wstring>& parts, PickerFill fill) {
+    return parts.size() > 1 && fill == FillProgress ? JoinGradientParts(parts).append(PROGRESS_MARK) : JoinGradientParts(parts);
+}
 
 // The color the controls edit: the half's one color, or the picked color of its gradient.
 static std::wstring EditedEnd(const ColorPickerState& st) {
@@ -35343,14 +35501,14 @@ static void CommitColorHalf(ColorPickerState& st, const std::wstring& half);
     }
     parts.insert(parts.begin() + 1, middle);
     st.end = 1;   // the new color is the one to pick
-    CommitColorHalf(st, JoinGradientParts(parts));
+    CommitColorHalf(st, JoinFill(parts, EditedFill(st)));
 }
 [[maybe_unused]] static void RemoveMiddleColor(ColorPickerState& st) {
     auto parts = GradientParts(EditedHalf(st));
     if (parts.size() < 3) return;
     parts.erase(parts.begin() + 1);
     st.end = st.end >= 2 ? 1 : 0;
-    CommitColorHalf(st, JoinGradientParts(parts));
+    CommitColorHalf(st, JoinFill(parts, EditedFill(st)));
 }
 
 // Slides a segment row's pill under segment sel (its index kept in Tag, for resizes).
@@ -35403,11 +35561,12 @@ static void RepaintColorPicker(ColorPickerState& st) {
     for (int i = 0; i < (int)st.fillSegments.size(); i++) {
         auto seg = st.fillSegments[i].get();
         if (!seg) continue;
-        const bool sel = (i == 1) == gradient;
+        const bool sel = i == EditedFill(st);
         seg.Background(Brush(0, 0, 0, 0));
         PaintSegmentLabel(seg, sel);
     }
-    SlideSegmentThumb(st.fillThumb, gradient ? 1 : 0);
+    SlideSegmentThumb(st.fillThumb, EditedFill(st));
+    if (st.progressHint) st.progressHint.Visibility(EditedFill(st) == FillProgress ? wux::Visibility::Visible : wux::Visibility::Collapsed);
     if (auto cp = st.cp.get())   // the gradient's editor, in the column under the square
         if (auto column = cp.Parent() ? cp.Parent().as<wux::FrameworkElement>().Parent().try_as<wuxc::Panel>() : nullptr)
             for (auto const& child : column.Children())
@@ -35416,7 +35575,8 @@ static void RepaintColorPicker(ColorPickerState& st) {
     if (gradient) {
         const auto parts = GradientParts(whole);
         const int last = (int)parts.size() - 1;
-        if (auto bar = st.gradientBar) {   // the blend itself, from each color as it shows now
+        if (st.gradientBar && EditedFill(st) == FillProgress) st.gradientBar.Background(ProgressPicture(parts, parts.size() > 2 ? 0.75 : 0.5));
+        else if (auto bar = st.gradientBar) {   // the blend itself, from each color as it shows now
             wuxm::LinearGradientBrush blend;
             blend.StartPoint({ 0.0f, 0.5f });
             blend.EndPoint({ 1.0f, 0.5f });
@@ -35520,12 +35680,31 @@ static void CommitColorValue(ColorPickerState& st, const std::wstring& v) {
     std::wstring half;
     if (parts.size() > 1 && v.find(L'>') == std::wstring::npos) {
         parts[std::min<size_t>((size_t)std::max(0, st.end), parts.size() - 1)] = v;
-        half = JoinGradientParts(parts);
+        half = JoinFill(parts, EditedFill(st));
     } else {
         half = v;
         st.end = 0;
     }
     CommitColorHalf(st, half);
+}
+
+// Solid, gradient or progress, with as much of the colors there as it can keep.
+[[maybe_unused]] static void PickFill(ColorPickerState& st, PickerFill fill) {
+    if (fill == EditedFill(st)) return;
+    if (fill == FillSolid) {   // one color again: the end being edited
+        const std::wstring keep = EditedEnd(st);
+        st.end = 0;
+        CommitColorHalf(st, keep);
+        return;
+    }
+    auto parts = GradientParts(EditedHalf(st));
+    if (parts.size() == 1) {
+        const std::wstring second = parts[0] == L"-1 -1 -1" ? L"255 255 255" : L"-1 -1 -1";
+        // The new color is the one to pick. In a progress color it's what's played: the rest looks like before.
+        st.end = fill == FillProgress ? 0 : 1;
+        parts.insert(fill == FillProgress ? parts.begin() : parts.end(), second);
+    }
+    CommitColorHalf(st, JoinFill(parts, fill));
 }
 
 // The small number field used by sliders, pairs and short numeric rows: one
@@ -36384,28 +36563,15 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
     }
 
     if (st->gradientAllowed) {
-        // Fill, under the spectrum: one color or a gradient, and the gradient's editor.
+        // Fill, under the spectrum: one color, a gradient or the song's progress, and the editor for its colors.
         wuxc::StackPanel fill;
         fill.Spacing(8);
         fill.Children().Append(caption(L"Fill"));
         std::vector<wuxc::Border> segs;
-        const wchar_t* labels[] = { L"Solid", L"Gradient" };
-        for (int i = 0; i < 2; i++) {
-            auto seg = makeSegment(labels[i], [st, i] { return EditedIsGradient(*st) == (i == 1); });
-            seg.Tapped([st, i](auto const&, auto const&) {
-                const bool gradient = EditedIsGradient(*st);
-                if ((i == 1) == gradient) return;
-                if (i == 0) {   // one color again: the end being edited
-                    const std::wstring keep = EditedEnd(*st);
-                    st->end = 0;
-                    CommitColorHalf(*st, keep);
-                    return;
-                }
-                const std::wstring first = EditedHalf(*st);
-                const std::wstring second = first == L"-1 -1 -1" ? L"255 255 255" : L"-1 -1 -1";
-                st->end = 1;   // the new end is the one to pick
-                CommitColorHalf(*st, first + L">" + second);
-            });
+        const wchar_t* labels[] = { L"Solid", L"Gradient", L"Progress" };
+        for (int i = 0; i < (ShowsProgressItself(st->key) ? 2 : 3); i++) {
+            auto seg = makeSegment(labels[i], [st, i] { return EditedFill(*st) == i; });
+            seg.Tapped([st, i](auto const&, auto const&) { PickFill(*st, (PickerFill)i); });
             st->fillSegments.push_back(seg);
             segs.push_back(seg);
         }
@@ -36519,6 +36685,13 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
         }
         track.Children().Append(handles);
         editor.Children().Append(track);
+        wuxc::TextBlock hint;
+        hint.Text(hstring{ Loc(L"Left: what's played. Right: the rest.") });
+        hint.FontSize(12);
+        hint.Opacity(0.7);
+        hint.TextWrapping(wux::TextWrapping::Wrap);
+        editor.Children().Append(hint);
+        st->progressHint = hint;
         spectrumColumn.Children().Append(editor);
     }
 
@@ -41208,6 +41381,7 @@ static DWORD WINAPI ThreadProc(void*) {
     HMONITOR mon = MonitorFromPoint(pt, MONITOR_DEFAULTTOPRIMARY);
     MONITORINFO mi{ sizeof(mi) }; GetMonitorInfo(mon, &mi);
 
+    g_pictureThread = GetCurrentThreadId();
     const std::wstring windowTitle = L"Taskbar Fluent Media Player " + ModVersion();
     s_hostWnd = CreateWindowExW(WS_EX_APPWINDOW, s_windowClass, windowTitle.c_str(),
                              WS_OVERLAPPEDWINDOW, mi.rcWork.left, mi.rcWork.top, 100, 100,
@@ -41642,6 +41816,7 @@ void Wh_ModUninit() {
             try {
                 auto xr = GetTaskbarXamlRoot(static_cast<HWND>(w));
                 if (!xr) return;
+                MoveProgressBrushes(nullptr);   // lets go of them
                 if (const int left = SweepModElements(xr.Content(), L"FluentMedia"))
                     Wh_Log(L"Wh_ModUninit: removed %d leftover element(s)", left);
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
