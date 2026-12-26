@@ -464,11 +464,9 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       $name: Detached album art Mica/Mica Alt opacity (0-100)
     - albumArtDetachedBackgroundCornerRadius: "10%"
       #! $showIf: {showAlbumArt: true, albumArtDetached: true}
-      #! $hideIf: {albumArtDetachedBackgroundType: inherit}
       $name: Detached album art corner radius
     - albumArtDetachedBackgroundHoverEffect: "auto"
       #! $showIf: {showAlbumArt: true, albumArtDetached: true}
-      #! $hideIf: {albumArtDetachedBackgroundType: inherit}
       $name: Detached album art hover effect
       $options:
       - "auto":  "Auto (theme changes automatically)"
@@ -610,11 +608,9 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       $name: Detached info Mica/Mica Alt opacity (0-100)
     - infoDetachedBackgroundCornerRadius: "10%"
       #! $showIf: {infoDetached: true}
-      #! $hideIf: {infoDetachedBackgroundType: inherit}
       $name: Detached info corner radius
     - infoDetachedBackgroundHoverEffect: "auto"
       #! $showIf: {infoDetached: true}
-      #! $hideIf: {infoDetachedBackgroundType: inherit}
       $name: Detached info hover effect
       $options:
       - "auto":  "Auto (theme changes automatically)"
@@ -786,11 +782,9 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       $name: Detached buttons Mica/Mica Alt opacity (0-100)
     - buttonsDetachedBackgroundCornerRadius: "10%"
       #! $showIf: {showMediaButtons: true, buttonsDetached: true}
-      #! $hideIf: {buttonsDetachedBackgroundType: inherit}
       $name: Detached buttons corner radius
     - buttonsDetachedBackgroundHoverEffect: "auto"
       #! $showIf: {showMediaButtons: true, buttonsDetached: true}
-      #! $hideIf: {buttonsDetachedBackgroundType: inherit}
       $name: Detached buttons hover effect
       $options:
       - "auto":  "Auto (theme changes automatically)"
@@ -986,11 +980,9 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       $name: Detached visualizer Mica/Mica Alt opacity (0-100)
     - vizDetachedBackgroundCornerRadius: "10%"
       #! $showIf: {vizEnabled: true, vizDetached: true}
-      #! $hideIf: {vizDetachedBackgroundType: inherit}
       $name: Detached visualizer corner radius
     - vizDetachedBackgroundHoverEffect: "auto"
       #! $showIf: {vizEnabled: true, vizDetached: true}
-      #! $hideIf: {vizDetachedBackgroundType: inherit}
       $name: Detached visualizer hover effect
       $options:
       - "auto":  "Auto (theme changes automatically)"
@@ -1206,11 +1198,9 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       $name: Weather Mica/Mica Alt opacity (0-100)
     - weatherBackgroundCornerRadius: "10%"
       #! $showIf: {weatherEnabled: true}
-      #! $hideIf: {weatherBackgroundType: inherit}
       $name: Weather corner radius
     - weatherBackgroundHoverEffect: "auto"
       #! $showIf: {weatherEnabled: true}
-      #! $hideIf: {weatherBackgroundType: inherit}
       $name: Weather hover effect
       $options:
       - "auto":  "Auto (theme changes automatically)"
@@ -1386,11 +1376,9 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       $name: Clock Mica/Mica Alt opacity (0-100)
     - clockWidgetBackgroundCornerRadius: "10%"
       #! $showIf: {clockWidgetEnabled: true}
-      #! $hideIf: {clockWidgetBackgroundType: inherit}
       $name: Clock corner radius
     - clockWidgetBackgroundHoverEffect: "auto"
       #! $showIf: {clockWidgetEnabled: true}
-      #! $hideIf: {clockWidgetBackgroundType: inherit}
       $name: Clock hover effect
       $options:
       - "auto":  "Auto (theme changes automatically)"
@@ -1544,11 +1532,9 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       $name: Lyrics Mica/Mica Alt opacity (0-100)
     - lyricsBackgroundCornerRadius: "10%"
       #! $showIf: {lyricsEnabled: true, lyricsDetached: true}
-      #! $hideIf: {lyricsBackgroundType: inherit}
       $name: Lyrics corner radius
     - lyricsBackgroundHoverEffect: "auto"
       #! $showIf: {lyricsEnabled: true, lyricsDetached: true}
-      #! $hideIf: {lyricsBackgroundType: inherit}
       $name: Lyrics hover effect
       $options:
       - "auto":  "Auto (theme changes automatically)"
@@ -1661,11 +1647,9 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       $name: PC stats Mica/Mica Alt opacity (0-100)
     - statsWidgetBackgroundCornerRadius: "10%"
       #! $showIf: {statsWidgetEnabled: true}
-      #! $hideIf: {statsWidgetBackgroundType: inherit}
       $name: PC stats corner radius
     - statsWidgetBackgroundHoverEffect: "auto"
       #! $showIf: {statsWidgetEnabled: true}
-      #! $hideIf: {statsWidgetBackgroundType: inherit}
       $name: PC stats hover effect
       $options:
       - "auto":  "Auto (theme changes automatically)"
@@ -1779,11 +1763,9 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       $name: Battery Mica/Mica Alt opacity (0-100)
     - batteryWidgetBackgroundCornerRadius: "10%"
       #! $showIf: {batteryWidgetEnabled: true}
-      #! $hideIf: {batteryWidgetBackgroundType: inherit}
       $name: Battery corner radius
     - batteryWidgetBackgroundHoverEffect: "auto"
       #! $showIf: {batteryWidgetEnabled: true}
-      #! $hideIf: {batteryWidgetBackgroundType: inherit}
       $name: Battery hover effect
       $options:
       - "auto":  "Auto (theme changes automatically)"
@@ -1900,11 +1882,9 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       $name: Volume Mica/Mica Alt opacity (0-100)
     - volumeWidgetBackgroundCornerRadius: "10%"
       #! $showIf: {volumeWidgetEnabled: true}
-      #! $hideIf: {volumeWidgetBackgroundType: inherit}
       $name: Volume corner radius
     - volumeWidgetBackgroundHoverEffect: "auto"
       #! $showIf: {volumeWidgetEnabled: true}
-      #! $hideIf: {volumeWidgetBackgroundType: inherit}
       $name: Volume hover effect
       $options:
       - "auto":  "Auto (theme changes automatically)"
@@ -2035,11 +2015,9 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       $name: Time and text Mica/Mica Alt opacity (0-100)
     - utilityWidgetBackgroundCornerRadius: "10%"
       #! $showIf: {utilityWidgetEnabled: true}
-      #! $hideIf: {utilityWidgetBackgroundType: inherit}
       $name: Time and text corner radius
     - utilityWidgetBackgroundHoverEffect: "auto"
       #! $showIf: {utilityWidgetEnabled: true}
-      #! $hideIf: {utilityWidgetBackgroundType: inherit}
       $name: Time and text hover effect
       $options:
       - "auto":  "Auto (theme changes automatically)"
@@ -3036,6 +3014,10 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
   - barBackgroundCornerRadius: "12"
     #! $showIf: {barStyle: true, barShape: [floating, islands]}
     $name: Taskbar corner radius
+  - barMatchCorners: false
+    #! $showIf: {barStyle: true}
+    $name: Match the taskbar's corners
+    $description: The player and the widgets get the corners of the taskbar's background, instead of their own corner radius.
   - barLine: 1
     #! $showIf: {barStyle: true}
     $name: Edge line width (0-3)
@@ -4420,6 +4402,7 @@ struct ModSettings {
     int          barLineOpacity       = 20;
     BarButtons   barButtons           = BarButtons::Windows;
     bool         barHideIndicators    = false;
+    bool         barMatchCorners      = false;   // the player's and the parts' corners are the bar's
 
     bool         enableTreeDump       = false;
     bool         showDebugBorders     = false;
@@ -5083,6 +5066,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"TaskbarStyleSettings.barBackgroundAcrylicOpacity", 50),
     SIntRaw(L"TaskbarStyleSettings.barBackgroundMicaOpacity", 50),
     SStr(L"TaskbarStyleSettings.barBackgroundCornerRadius", L"12"),
+    SBool(L"TaskbarStyleSettings.barMatchCorners", &ModSettings::barMatchCorners),
     SInt(L"TaskbarStyleSettings.barLine", 0, 3, &ModSettings::barLine),
     SStr(L"TaskbarStyleSettings.barLineColor", L"0 0 0$255 255 255", &ModSettings::barLineColor),
     SInt(L"TaskbarStyleSettings.barLineOpacity", 0, 100, &ModSettings::barLineOpacity),
@@ -5224,6 +5208,16 @@ COLD_UNOPTIMIZED static void LoadSettings() {
     auto HoverMode = [&Str](const wchar_t* key) -> HoverEffect {
         return ParseSettingChoice(Str(key, L"auto"), HOVER_EFFECTS, HoverEffect::Auto);
     };
+    // "Match the taskbar's corners": the bar's own radius, for the player (g_settings) or a part's background.
+    bool matchBar = false;
+    auto LikeTheBar = [&](auto& s) {
+        const auto& bar = g_settings.barBg;
+        const bool square = g_settings.barShape == BarShape::Full;
+        s.cornerRadiusTL = square ? 0 : bar.cornerRadiusTL;
+        s.cornerRadiusTR = square ? 0 : bar.cornerRadiusTR;
+        s.cornerRadiusBR = square ? 0 : bar.cornerRadiusBR;
+        s.cornerRadiusBL = square ? 0 : bar.cornerRadiusBL;
+    };
     // Loads one detached part's own background — see DetachedBackgroundSettings.
     auto LoadDetachedBg = [&](const std::wstring& base) -> DetachedBackgroundSettings {
         // The settings are "<base>Type", "<base>Color"... for every part.
@@ -5240,6 +5234,7 @@ COLD_UNOPTIMIZED static void LoadSettings() {
         d.acrylicTintOpacity = Int(key(L"AcrylicOpacity"), 0, 100, 50);
         d.micaOpacity        = Int(key(L"MicaOpacity"), 0, 100, 50);
         ParseCornerRadius(key(L"CornerRadius"), L"10%", d.cornerRadiusTL, d.cornerRadiusTR, d.cornerRadiusBR, d.cornerRadiusBL);
+        if (matchBar) LikeTheBar(d);
         d.hoverEffectMode    = HoverMode(key(L"HoverEffect"));
         ParseMargin(key(L"Padding"), L"8 8", d.padX, d.padY);
         d.padX = std::clamp(d.padX, 0, 60);
@@ -5311,6 +5306,7 @@ COLD_UNOPTIMIZED static void LoadSettings() {
                 break;
         }
     }
+    matchBar = g_settings.barStyle && g_settings.barMatchCorners;   // both come from the table
 
     g_settings.monitor              = GetEffectiveMonitorSetting();
     PublishIgnoredApps(g_settings.ignoredProcesses, g_settings.allowedProcesses);
@@ -5378,6 +5374,7 @@ COLD_UNOPTIMIZED static void LoadSettings() {
     ParseCornerRadius(L"AppearanceSettings.BackgroundStyleSettings.cornerRadius", L"10%",
                       g_settings.cornerRadiusTL, g_settings.cornerRadiusTR,
                       g_settings.cornerRadiusBR, g_settings.cornerRadiusBL);
+    if (matchBar) LikeTheBar(g_settings);
     ParseCornerRadius(L"AppearanceSettings.AlbumArtDisplaySettings.albumArtCornerRadius", L"10%",
                       g_settings.albumArtCornerRadiusTL, g_settings.albumArtCornerRadiusTR,
                       g_settings.albumArtCornerRadiusBR, g_settings.albumArtCornerRadiusBL);
@@ -9220,6 +9217,44 @@ static Brush ColorSettingBrush(const std::wstring& value, BYTE alpha) {
         return brush;
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
     return MakeBrush(a);
+}
+
+// `to`, coming in from the colors `was` shows now, also halfway through the last blend: a
+// new song's colors flow over the old ones. `to` has its own colors all along and only
+// looks like the old ones at first, so there's nothing to finish or to undo.
+static Brush BlendedBrush(Brush const& was, Brush const& to) {
+    static constexpr int BLEND_MS = 900;
+    try {
+        const auto stops = to.try_as<LinearGradientBrush>();
+        const auto oldStops = was.try_as<LinearGradientBrush>();
+        const auto solid = to.try_as<SolidColorBrush>(), oldSolid = was.try_as<SolidColorBrush>();
+        Storyboard sb;
+        auto blend = [&](DependencyObject const& target, winrt::Windows::UI::Color from, winrt::Windows::UI::Color color) {
+            if (from == color) return;
+            CubicEase ease;
+            ease.EasingMode(EasingMode::EaseInOut);
+            ColorAnimation a;
+            a.From(from);
+            a.To(color);
+            a.Duration(DurationHelper::FromTimeSpan(AnimMs(BLEND_MS)));
+            a.EasingFunction(ease);
+            a.EnableDependentAnimation(true);
+            a.FillBehavior(FillBehavior::Stop);
+            Storyboard::SetTarget(a, target);
+            Storyboard::SetTargetProperty(a, L"Color");
+            sb.Children().Append(a);
+        };
+        if (solid && oldSolid) blend(solid, oldSolid.Color(), solid.Color());
+        else if (stops && (oldSolid || (oldStops && oldStops.GradientStops().Size() == stops.GradientStops().Size()))) {
+            uint32_t i = 0;
+            for (auto const& stop : stops.GradientStops()) {
+                blend(stop, oldSolid ? oldSolid.Color() : oldStops.GradientStops().GetAt(i).Color(), stop.Color());
+                i++;
+            }
+        }
+        if (sb.Children().Size() && winrt::Windows::UI::ViewManagement::UISettings().AnimationsEnabled()) sb.Begin();
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    return to;
 }
 
 // Two values joined into one gradient, theme half by theme half.
@@ -21526,7 +21561,7 @@ static void ApplyPaletteColors() {
         if (IsPaintedBackground(g_settings.backgroundType)) {
             if (auto bgFe = FindMediaChild(L"FluentMedia_Background")) {
                 if (auto bgBorder = bgFe.try_as<Border>()) {
-                    bgBorder.Background(MakeBackgroundBrush());
+                    bgBorder.Background(BlendedBrush(bgBorder.Background(), MakeBackgroundBrush()));
                 }
             }
         }
@@ -27417,7 +27452,7 @@ struct BarStyleOn {
     FrameworkElement frame{ nullptr };   // the whole taskbar, while its height is ours
     double frameWas = 0, frameSet = 0;   // Windows' height for it, and ours
     ULONGLONG frameSince = 0;       // when it became ours; 0: the taskbar's window has followed
-    int heightRefused = -1;         // the g_barStyleRevision whose height this Windows didn't follow
+    int heightRefused = 0;          // the height this Windows didn't follow
     int painted = -1;               // the g_barStyleRevision it was painted for
     int partsFor = -1;              // and the one the player and the parts moved for
     size_t shown = 0;
@@ -27682,9 +27717,8 @@ static void SetBarFrameSize(FrameworkElement const& frame, bool vertical, double
 static void GiveBackBarHeight(BarStyleOn& on) {
     if (!on.frame) return;
     try {
-        for (bool vertical : { false, true })   // the way it stood when it was set
-            if (!std::isnan(BarFrameSize(on.frame, vertical)) && std::isnan(BarFrameSize(on.frame, !vertical)))
-                SetBarFrameSize(on.frame, vertical, on.frameWas);
+        for (bool vertical : { false, true })   // unless Windows has set its own since
+            if (BarFrameSize(on.frame, vertical) == on.frameSet) SetBarFrameSize(on.frame, vertical, on.frameWas);
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
     on.frame = nullptr;
 }
@@ -27692,14 +27726,17 @@ static void GiveBackBarHeight(BarStyleOn& on) {
 // Each pass, as Windows sets its own again after some changes. Not from the layout handler.
 static void KeepBarHeight(BarStyleOn& on) {
     const int size = g_settings.barHeight;
-    if (size == WINDOWS_BAR_HEIGHT || on.heightRefused == g_barStyleRevision) { GiveBackBarHeight(on); return; }
+    if (size != on.heightRefused) on.heightRefused = 0;   // another height: another try
+    if (size == WINDOWS_BAR_HEIGHT || on.heightRefused) { GiveBackBarHeight(on); return; }
     FrameworkElement frame{ nullptr };
     for (DependencyObject el = on.rootGrid; el && !frame; el = VisualTreeHelper::GetParent(el))
         if (auto fe = el.try_as<FrameworkElement>(); fe && IsWinPart(fe, WinPart::Frame)) frame = fe;
-    if (!frame) return;
-    const bool vertical = std::isnan(frame.Height());
+    if (!frame || frame.ActualWidth() < 1 || frame.ActualHeight() < 1) return;
+    // By its real size: until something changes, newer builds may have set no height or
+    // width at all (NaN), and the frame just fills the taskbar's window.
+    const bool vertical = frame.ActualHeight() > frame.ActualWidth();
     const double now = BarFrameSize(frame, vertical);
-    if (std::isnan(now) || now > 100) return;   // sized another way, or at the side with the apps' names
+    if (now > 100 || (vertical ? frame.ActualWidth() : frame.ActualHeight()) > 100) return;   // at the side with the apps' names
     if (now != size) {
         if (!on.frame || now != on.frameSet) on.frameWas = now;
         Wh_Log(L"Taskbar style: height %.0f -> %d", now, size);
@@ -27715,8 +27752,9 @@ static void KeepBarHeight(BarStyleOn& on) {
     const int want = MulDiv(size, GetDpiForWindow(on.wnd), 96), is = vertical ? r.right - r.left : r.bottom - r.top;
     if (std::abs(is - want) <= 2) on.frameSince = 0;
     else if (GetTickCount64() - on.frameSince > 5000) {
-        Wh_Log(L"Taskbar style: the taskbar's window is %d px, not %d: this Windows doesn't follow, its own height is back", is, want);
-        on.heightRefused = g_barStyleRevision;
+        Wh_Log(L"Taskbar style: the taskbar's window is %d px, not %d, with a frame of %.0f: this Windows doesn't follow, its own height is back",
+               is, want, vertical ? frame.ActualWidth() : frame.ActualHeight());
+        on.heightRefused = size;
         GiveBackBarHeight(on);
     }
 }
@@ -27768,8 +27806,10 @@ static void PaintBarStyle(BarStyleOn& on, bool vertical) {
         }
     }
     if (vertical) bg.gradientAngle += 90;   // 0 runs along the bar at any edge
-    const Brush fill = ResolveDetachedBackgroundBrush(bg);
-    const Brush line = g_settings.barLine > 0 ? ColorSettingBrush(g_settings.barLineColor, OpacityByte(g_settings.barLineOpacity)) : nullptr;
+    const Border shown = on.pills.empty() ? nullptr : on.pills[0].box;   // they share their brushes
+    const Brush fill = BlendedBrush(shown ? shown.Background() : nullptr, ResolveDetachedBackgroundBrush(bg));
+    const Brush line = BlendedBrush(shown ? shown.BorderBrush() : nullptr,
+                                    g_settings.barLine > 0 ? ColorSettingBrush(g_settings.barLineColor, OpacityByte(g_settings.barLineOpacity)) : nullptr);
     const bool shade = BarNeedsShade(bg.backgroundType, bg.solidColor, bg.solidColor2);
 
     // Over the whole taskbar only the edge towards the screen has the line.
@@ -27896,9 +27936,6 @@ static BarPill MakeBarPill() {
     p.box.Child(Border());   // the shade
     p.at = TranslateTransform();
     p.box.RenderTransform(p.at);
-    BrushTransition fade;    // a new song's color comes in softly
-    fade.Duration(std::chrono::milliseconds(400));
-    p.box.BackgroundTransition(fade);
     return p;
 }
 
@@ -29522,6 +29559,7 @@ struct SettingRow {
     // Bool rows only: on stores 0. For settings stored as "hide X", shown as "show X".
     bool inverted = false;
     std::wstring glyph;   // a chip's icon (see SettingCard::chips)
+    std::wstring part;    // in a long card: the small heading its rows from here on sit under
 };
 
 static int FindPositionAnchorIndex(const std::vector<PositionAnchor>& anchors, const std::wstring& val) {
@@ -29687,6 +29725,12 @@ static SettingRow RowCornerRadius(const std::wstring& label, const std::wstring&
     r.sliderSuffix = L"%";
     return r;
 }
+// On each page with a corner radius it replaces.
+static SettingRow RowMatchCorners() {
+    SettingRow r = RowBool(L"Match the taskbar's corners", L"TaskbarStyleSettings.barMatchCorners");
+    r.description = L"The player and the widgets get the corners of the taskbar's background, instead of their own corner radius.";
+    return r;
+}
 // A row with a button on its right, for doing something rather than setting something.
 static SettingRow RowAction(const std::wstring& label, const std::wstring& actionLabel, const std::wstring& actionId) {
     SettingRow r;
@@ -29752,6 +29796,20 @@ static SettingRow RowCombo(const std::wstring& label, const std::wstring& key, c
 // RowPosition (the old single-row anchor-combo + Left/Right buttons) was
 // replaced by RowPositionRows' 3 cascading dropdowns — see there.
 
+// Custom widgets > All widgets: such a row writes "<widget>Background<name>" for each of them.
+static constexpr std::wstring_view ALL_WIDGETS_KEY = L"__allWidgets.";
+static constexpr const wchar_t* WIDGET_BASES[] = {
+    L"MainSettings.WeatherSetting.weather", L"MainSettings.ClockWidgetSetting.clockWidget",
+    L"MainSettings.StatsWidgetSetting.statsWidget", L"MainSettings.BatteryWidgetSetting.batteryWidget",
+    L"MainSettings.VolumeWidgetSetting.volumeWidget", L"MainSettings.UtilityWidgetSetting.utilityWidget",
+};
+static std::wstring WidgetKey(const wchar_t* base, const std::wstring& allKey) {
+    return base + (L"Background" + allKey.substr(ALL_WIDGETS_KEY.size()));
+}
+// What a row shows: its setting's value, and for all the widgets the first one's. Nothing is kept under their own key.
+static std::wstring RowValue(const std::wstring& key, const std::wstring& def = {}) {
+    return GetSettingOverride(key.starts_with(ALL_WIDGETS_KEY) ? WidgetKey(WIDGET_BASES[0], key) : key, def);
+}
 static void SetOverrideLive(const std::wstring& key, const std::wstring& value);
 
 static bool PositionAnchorIsOverlay(const PositionAnchor& a) {
@@ -30501,13 +30559,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             WithDesc(RowBool(L"Glow while playing", L"AppearanceSettings.BackgroundStyleSettings.playerGlow"),
                      L"An outline in the album's color that breathes while music plays."),
         };
-        SettingCard interaction;
-        interaction.section = L"Player";
-        interaction.rows = {
-            RowCornerRadius(L"Corner radius", L"AppearanceSettings.BackgroundStyleSettings.cornerRadius"),
-            WithDesc(RowCombo(L"Player hover effect", L"AppearanceSettings.BackgroundStyleSettings.enablePlayerHoverEffect", L"auto", hoverOptions),
-                     L"Highlight the player on mouse-over"),
-        };
+        bg.rows.push_back(RowCornerRadius(L"Corner radius", L"AppearanceSettings.BackgroundStyleSettings.cornerRadius"));
+        bg.rows.push_back(RowMatchCorners());
         const std::vector<ComboOption> progressBarPositionOptions = {
             {L"above_both", L"Above main container"}, {L"under_both", L"Below main container"},
             {L"under_album_art", L"Below album art"}, {L"under_info", L"Below info text"},
@@ -30555,28 +30608,38 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             WithDesc(RowBool(L"Only on hover", L"MainSettings.ProgressBarSettings.progressBarOnHover"),
                      L"Fades in while the pointer is over the player, ready to drag."),
         };
-        SettingCard animation;
-        animation.title = L"Animation";
-        animation.rows = {
+        SettingCard pointer;
+        pointer.title = L"Under the pointer";
+        pointer.rows = {
+            WithDesc(RowCombo(L"Player hover effect", L"AppearanceSettings.BackgroundStyleSettings.enablePlayerHoverEffect", L"auto", hoverOptions),
+                     L"Highlight the player on mouse-over"),
             WithDesc(RowBool(L"Smooth hover animation", L"AppearanceSettings.BackgroundStyleSettings.enableHoverAnimation"),
                      L"Fade the hover/press background in and out"),
-            RowBool(L"Smooth position animation", L"AnimationSettings.enableSmoothPositionAnimation"),
             WithDesc(RowSlider(L"Grow on hover (%)", L"MainSettings.PlayerSetting.playerHoverScale", L"100", 100, 115),
                      L"The player grows a little under the pointer. 100 = off."),
+            WithDesc(RowBool(L"Press light", L"AnimationSettings.pressLight"),
+                     L"A soft glow where you press a button."),
             WithDesc(RowBool(L"Show only the cover until hovered", L"MainSettings.PlayerSetting.playerPeek"),
                      L"Widens to show the text and buttons under the pointer. Album art has to come first."),
+        };
+        SettingCard newSong;
+        newSong.title = L"On a new song";
+        newSong.rows = {
+            WithDesc(RowBool(L"Smooth track changes", L"AnimationSettings.smoothTrackChange"),
+                     L"The text fades in and the player glides to its new width."),
             RowBool(L"Fade album art on track change", L"AnimationSettings.enableAlbumArtFade"),
             WithDesc(RowBool(L"Flip the album art on a new song", L"AnimationSettings.coverFlip"),
                      L"It turns over like a card, with the new cover on its other side, instead of fading."),
-            WithDesc(RowBool(L"Smooth track changes", L"AnimationSettings.smoothTrackChange"),
-                     L"The text fades in and the player glides to its new width."),
+        };
+        SettingCard animation;
+        animation.title = L"Animation";
+        animation.rows = {
             WithDesc(RowSlider(L"Animation speed (%)", L"AnimationSettings.animationSpeed", L"100", 25, 400),
                      L"100 is as designed. Higher is faster."),
-            WithDesc(RowBool(L"Press light", L"AnimationSettings.pressLight"),
-                     L"A soft glow where you press a button."),
+            RowBool(L"Smooth position animation", L"AnimationSettings.enableSmoothPositionAnimation"),
         };
 
-        cats.push_back(SettingCategory{ L"Appearance", L"\uE771", { bg, interaction, animation } });
+        cats.push_back(SettingCategory{ L"Appearance", L"\uE771", { bg, pointer, newSong, animation } });
 
         // The progress bar: its own page, its switch at the top. Rows are
         // picked by setting, so one taken out of the list above can't shift the rest.
@@ -30703,7 +30766,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             WithDesc(RowBoolInverted(L"Show the year", L"MainSettings.NativeWidgetsSetting.clockHideYear"), L"Off: 15/11/2026 shows as 15/11."),
         };
         SettingCard weatherWidget;
-        weatherWidget.title = L"Weather widget";
+        weatherWidget.title = L"Widgets button";
         weatherWidget.rows = {
             RowCombo(L"Hide on which screen", L"MainSettings.NativeWidgetsSetting.hideNativeWidgetsScope", L"both", hideWidgetsScopeOptions),
             WithDesc(RowBool(L"Show Widgets when nothing plays", L"MainSettings.NativeWidgetsSetting.showWidgetsWhenIdle"),
@@ -30730,6 +30793,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                               { { L"full", L"Whole taskbar" }, { L"floating", L"Floating bar" }, { L"islands", L"Islands" } }),
                      L"Islands: one behind each group of icons."),
             RowCornerRadius(L"Corner radius", bg + L"CornerRadius"),
+            RowMatchCorners(),
         };
         SettingCard apps;
         apps.title = L"App buttons";
@@ -30770,7 +30834,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowColorAlpha(L"Edge line color", L"TaskbarStyleSettings.barLineColor", L"0 0 0$255 255 255",
                           L"Edge line opacity", L"TaskbarStyleSettings.barLineOpacity"),
         };
-        cats.push_back(SettingCategory{ L"Taskbar style", L"\uE771", { onOff, looks, bar, size, back, apps } });
+        cats.push_back(SettingCategory{ L"Taskbar style", L"\uE90E", { onOff, looks, bar, size, back, apps } });
     }
 
     {
@@ -31086,11 +31150,12 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             };
             {
                 auto posRows = RowPositionRows(L"Position", positionKey, positionDef, positionAnchors);
+                posRows.push_back(RowMonitors(L"Monitor", monitorKey));
+                for (auto& r : posRows) r.part = L"Placement";
                 c.rows.insert(c.rows.end(), posRows.begin(), posRows.end());
             }
             {
                 std::vector<SettingRow> rest = {
-                    RowMonitors(L"Monitor", monitorKey),
                     RowCombo(L"Background type", bgBase + L"Type", L"inherit", detachedBgTypeOptions),
                     RowColorAlpha(L"Background color", bgBase + L"Color", L"35 35 35",
                                   L"Background opacity", bgBase + L"Opacity"),
@@ -31107,6 +31172,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                     WithDesc(RowPair(L"Size", bgBase + L"Size", L"0 0", L"Width", L"Height"),
                              L"Its background's width and height. 0 sizes it to what it shows, and the height to the player's."),
                 };
+                for (auto& r : rest) r.part = L"Background";
                 c.rows.insert(c.rows.end(), rest.begin(), rest.end());
             }
             return c;
@@ -31286,7 +31352,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         SettingCard preview;
         preview.title = L"Taskbar layout";
         preview.layoutPreview = true;
-        cats.push_back(SettingCategory{ L"Layout", L"\uE8A9", { preview, card, size, order, sidebarPlayerCard } });
+        cats.push_back(SettingCategory{ L"Layout", L"\uE8A9", { preview, card, order, size, sidebarPlayerCard } });
         // Where a part goes, on that part's page, first.
         for (auto [page, placement] : { std::pair{ L"Album art", &albumArtCard }, std::pair{ L"Info", &infoCard },
                                         std::pair{ L"Buttons", &buttonsCard }, std::pair{ L"Visualizer", &vizCard },
@@ -31295,6 +31361,15 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             for (auto& c : cats)
                 if (c.label == page) { c.cards.insert(c.cards.begin(), *placement); break; }
         }
+        SettingCard allWidgets;
+        allWidgets.title = L"All widgets";
+        allWidgets.rows = { RowCornerRadius(L"Corner radius", std::wstring(WIDGET_BASES[0]) + L"BackgroundCornerRadius"),
+                            RowCombo(L"Hover effect", std::wstring(WIDGET_BASES[0]) + L"BackgroundHoverEffect", L"auto", hoverOptions) };
+        for (auto& r : allWidgets.rows) {
+            r.description = L"For all the widgets here at once. Each has its own further down too.";
+            r.key = std::wstring(ALL_WIDGETS_KEY) + r.key.substr(wcslen(WIDGET_BASES[0]) + wcslen(L"Background"));
+        }
+        allWidgets.rows.insert(allWidgets.rows.begin() + 1, RowMatchCorners());
         std::vector<SettingCard> widgetCards;
         if (SettingNow(L"MainSettings.WeatherSetting.weatherSource", L"widgets") != L"openmeteo" && !WindowsWidgetsTurnedOn()) {
             SettingCard notice;
@@ -31304,6 +31379,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             };
             widgetCards.push_back(notice);
         }
+        widgetCards.push_back(allWidgets);
         widgetCards.push_back(weatherCard);
         for (const auto& card : { clockCard, statsCard, batteryCard, volumeCard, utilityCard }) widgetCards.push_back(card);
         cats.push_back(SettingCategory{ L"Custom widgets", L"\uECA5", widgetCards });
@@ -31361,9 +31437,12 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
     }
 
     {
-        SettingCard presets;
-        presets.title = L"Presets";
-        presets.looks = &PLAYER_GALLERY;
+        SettingCard playerLooks, taskbarLooks;
+        playerLooks.title = L"Player";
+        playerLooks.looks = &PLAYER_GALLERY;
+        taskbarLooks.title = L"Windows taskbar";
+        taskbarLooks.looks = &TASKBAR_GALLERY;
+        cats.push_back(SettingCategory{ L"Presets", L"\uE790", { playerLooks, taskbarLooks } });
         SettingCard tools;
         tools.title = L"Tools";
         tools.rows = {
@@ -31375,7 +31454,6 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         {
             tools.rows.push_back(WithDesc(RowAction(L"Report a bug", L"Report", L"report_bug"),
                                           L"Tell the developers what went wrong."));
-            tools.rows.push_back(RowBool(L"Report a bug button in the sidebar", L"SettingsWindowSettings.reportButtonInSidebar"));
         }
 
         SettingCard windowLook;
@@ -31431,6 +31509,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                      }),
                      L"Untranslated text stays in English."),
             RowBool(L"Sidebar icons above Save", L"SettingsWindowSettings.sidebarIconsAboveSave"),
+            RowBool(L"Report a bug button in the sidebar", L"SettingsWindowSettings.reportButtonInSidebar"),
             WithDesc(RowBool(L"Show success notification", L"NotificationSettings.showSuccessNotification"),
                      L"A small bubble over the player when the mod loads."),
             RowCombo(L"Notification sound", L"NotificationSettings.successSound", L"chime",
@@ -31452,7 +31531,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         SettingCard about;
         about.title = L"About";
         about.rows = { WithDesc(RowAction(L"Versions", L"Copy", L"copy_versions"), VersionsText()) };
-        cats.push_back(SettingCategory{ L"Other", L"\uE713", { presets, windowLook, general, tools, about, debug } });
+        cats.push_back(SettingCategory{ L"Other", L"\uE713", { general, windowLook, tools, about, debug } });
     }
 
     {
@@ -31494,7 +31573,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         }
 
         static const wchar_t* const NAV_ORDER[] = {
-            L"Overview",
+            L"Overview", L"Presets",
             L"Layout", L"Appearance", L"Album art", L"Info", L"Buttons", L"Visualizer", L"Lyrics", L"Progress bar", L"Behaviour & clicks",
             L"Mini player menu", L"Context menu", L"Custom widgets",
             L"Taskbar style", L"Windows buttons",
@@ -31511,7 +31590,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         // The sidebar's headings: where the player's own pages end and the rest begins.
         for (auto& c : cats) {
             const int r = rank(c.label);
-            c.group = r == 0 ? L"" : r <= 9 ? L"Player" : r <= 12 ? L"Around the player" : r <= 14 ? L"Windows taskbar" : L"App";
+            c.group = r <= 1 ? L"" : r <= 10 ? L"Player" : r <= 13 ? L"Around the player" : r <= 15 ? L"Windows taskbar" : L"App";
         }
     }
 
@@ -32154,7 +32233,9 @@ static bool HasUnsavedSettings() {
 static std::atomic<bool> g_settingsDraftDirty{false};
 
 static void SetOverrideLive(const std::wstring& key, const std::wstring& value) {
-    SetSettingOverrideRaw(key, value);
+    if (key.starts_with(ALL_WIDGETS_KEY))
+        for (const wchar_t* base : WIDGET_BASES) SetSettingOverrideRaw(WidgetKey(base, key), value);
+    else SetSettingOverrideRaw(key, value);
     g_settingsDraftDirty = true;
 }
 
@@ -33144,6 +33225,13 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"When the apps reach the player, only the cover and the play button stay. It grows back once there's room again.", L"Коли програми дістаються до плеєра, лишаються тільки обкладинка й кнопка відтворення. Він знову збільшується, щойно є місце.", L"Когда приложения доходят до плеера, остаются только обложка и кнопка воспроизведения. Он снова увеличится, как только появится место.", L"Erreichen die Apps den Player, bleiben nur das Cover und die Wiedergabetaste. Er wächst wieder, sobald Platz ist.", L"जब ऐप्स प्लेयर तक पहुँच जाते हैं, तो सिर्फ़ कवर और प्ले बटन रहते हैं। जगह मिलते ही यह फिर बड़ा हो जाता है।", L"当应用图标碰到播放器时，只保留封面和播放按钮。有空间后会恢复原来的大小。", L"當應用程式圖示碰到播放器時，只保留封面和播放按鈕。有空間後會恢復原來的大小。", L"Cuando las aplicaciones llegan al reproductor, solo quedan la carátula y el botón de reproducir. Vuelve a crecer cuando hay sitio.", L"Quand les applications atteignent le lecteur, il ne reste que la pochette et le bouton de lecture. Il s'agrandit dès qu'il y a de la place.", L"Quando os aplicativos chegam ao player, ficam só a capa e o botão de reproduzir. Ele volta a crescer quando há espaço.", L"Quando le app raggiungono il lettore, restano solo la copertina e il pulsante di riproduzione. Torna grande appena c'è spazio.", L"Gdy aplikacje dosięgną odtwarzacza, zostają tylko okładka i przycisk odtwarzania. Powiększa się znowu, gdy jest miejsce.", L"Uygulamalar oynatıcıya ulaşınca yalnızca kapak ve oynat düğmesi kalır. Yer açılınca yeniden büyür.", L"アプリがプレーヤーに届くと、カバーと再生ボタンだけが残ります。空きができると元の大きさに戻ります。", L"앱이 플레이어에 닿으면 커버와 재생 버튼만 남습니다. 자리가 생기면 다시 커집니다." },
     { L"Taskbar height", L"Висота панелі завдань", L"Высота панели задач", L"Höhe der Taskleiste", L"टास्कबार की ऊँचाई", L"任务栏高度", L"工作列高度", L"Altura de la barra de tareas", L"Hauteur de la barre des tâches", L"Altura da barra de tarefas", L"Altezza della barra delle applicazioni", L"Wysokość paska zadań", L"Görev çubuğu yüksekliği", L"タスクバーの高さ", L"작업 표시줄 높이" },
     { L"48 is Windows' own size. Maximized windows make room for it. On the side it's the width.", L"48 — розмір самої Windows. Розгорнуті вікна залишають для неї місце. Збоку це ширина.", L"48 — размер самой Windows. Развёрнутые окна оставляют для неё место. Сбоку это ширина.", L"48 ist die Größe von Windows. Maximierte Fenster lassen dafür Platz. An der Seite ist es die Breite.", L"48 Windows का अपना आकार है। बड़ी की गई विंडो इसके लिए जगह छोड़ती हैं। किनारे पर यह चौड़ाई है।", L"48 是 Windows 自带的大小。最大化的窗口会为它留出空间。在侧边时是宽度。", L"48 是 Windows 原本的大小。最大化的視窗會為它留出空間。在側邊時是寬度。", L"48 es el tamaño de Windows. Las ventanas maximizadas le dejan sitio. En el lateral es la anchura.", L"48 est la taille de Windows. Les fenêtres agrandies lui laissent la place. Sur le côté, c'est la largeur.", L"48 é o tamanho do Windows. As janelas maximizadas abrem espaço para ela. Na lateral, é a largura.", L"48 è la dimensione di Windows. Le finestre ingrandite le lasciano spazio. Di lato è la larghezza.", L"48 to rozmiar systemu Windows. Zmaksymalizowane okna robią na niego miejsce. Z boku to szerokość.", L"48, Windows'un kendi boyutudur. Ekranı kaplayan pencereler ona yer açar. Yanda genişliktir.", L"48 は Windows 標準のサイズです。最大化したウィンドウはその分の場所を空けます。横にある場合は幅です。", L"48은 Windows 기본 크기입니다. 최대화한 창이 그만큼 자리를 비웁니다. 옆에 있으면 너비입니다." },
+    { L"Match the taskbar's corners", L"Кути, як у панелі завдань", L"Углы, как у панели задач", L"Ecken wie bei der Taskleiste", L"टास्कबार जैसे कोने", L"圆角与任务栏一致", L"圓角與工作列一致", L"Igualar las esquinas de la barra de tareas", L"Mêmes coins que la barre des tâches", L"Cantos iguais aos da barra de tarefas", L"Angoli come la barra delle applicazioni", L"Narożniki jak na pasku zadań", L"Görev çubuğunun köşeleriyle eşleştir", L"角をタスクバーに合わせる", L"작업 표시줄 모서리에 맞추기" },
+    { L"The player and the widgets get the corners of the taskbar's background, instead of their own corner radius.", L"Програвач і віджети отримують такі ж кути, як тло панелі завдань, замість власного радіуса.", L"Плеер и виджеты получают такие же углы, как фон панели задач, вместо своего радиуса.", L"Player und Widgets bekommen die Ecken des Taskleisten-Hintergrunds statt ihres eigenen Eckenradius.", L"प्लेयर और विजेट को अपनी त्रिज्या के बजाय टास्कबार की पृष्ठभूमि जैसे कोने मिलते हैं।", L"播放器和小组件使用任务栏背景的圆角，而不是各自的圆角半径。", L"播放器和小工具使用工作列背景的圓角，而不是各自的圓角半徑。", L"El reproductor y los widgets toman las esquinas del fondo de la barra de tareas en lugar de su propio radio.", L"Le lecteur et les widgets prennent les coins de l'arrière-plan de la barre des tâches au lieu de leur propre rayon.", L"O player e os widgets ficam com os cantos do fundo da barra de tarefas, em vez do próprio raio.", L"Il player e i widget prendono gli angoli dello sfondo della barra invece del proprio raggio.", L"Odtwarzacz i widżety dostają narożniki tła paska zadań zamiast własnego promienia.", L"Oynatıcı ve widget'lar kendi yarıçapları yerine görev çubuğu arka planının köşelerini alır.", L"プレーヤーとウィジェットの角が、それぞれの半径ではなくタスクバーの背景と同じになります。", L"플레이어와 위젯이 자체 반경 대신 작업 표시줄 배경의 모서리를 따릅니다." },
+    { L"All widgets", L"Усі віджети", L"Все виджеты", L"Alle Widgets", L"सभी विजेट", L"所有小组件", L"所有小工具", L"Todos los widgets", L"Tous les widgets", L"Todos os widgets", L"Tutti i widget", L"Wszystkie widżety", L"Tüm widget'lar", L"すべてのウィジェット", L"모든 위젯" },
+    { L"For all the widgets here at once. Each has its own further down too.", L"Для всіх віджетів тут одразу. Нижче кожен має ще й власне.", L"Для всех виджетов здесь сразу. Ниже у каждого есть и своё.", L"Für alle Widgets hier auf einmal. Weiter unten hat jedes auch ein eigenes.", L"यहाँ के सभी विजेट के लिए एक साथ। नीचे हर एक का अपना भी है।", L"一次应用到这里的所有小组件。下面每个也有自己的设置。", L"一次套用到這裡的所有小工具。下方每個也有自己的設定。", L"Para todos los widgets de aquí a la vez. Más abajo, cada uno tiene también el suyo.", L"Pour tous les widgets ici à la fois. Chacun a aussi le sien plus bas.", L"Para todos os widgets daqui de uma vez. Cada um também tem o seu mais abaixo.", L"Per tutti i widget qui in una volta. Più in basso ognuno ha anche il suo.", L"Dla wszystkich widżetów tutaj naraz. Niżej każdy ma też własne.", L"Buradaki tüm widget'lar için birden. Aşağıda her birinin kendi ayarı da var.", L"ここのすべてのウィジェットにまとめて適用します。下に個別の設定もあります。", L"여기 있는 모든 위젯에 한 번에 적용됩니다. 아래에 위젯별 설정도 있습니다." },
+    { L"Under the pointer", L"Під вказівником", L"Под указателем", L"Unter dem Mauszeiger", L"पॉइंटर के नीचे", L"指针悬停时", L"指標停留時", L"Bajo el puntero", L"Sous le pointeur", L"Sob o ponteiro", L"Sotto il puntatore", L"Pod wskaźnikiem", L"İmlecin altında", L"ポインターを重ねたとき", L"포인터를 올렸을 때" },
+    { L"On a new song", L"Під час нової пісні", L"При новой песне", L"Bei einem neuen Song", L"नए गाने पर", L"切换到新歌曲时", L"切換到新歌曲時", L"Con una canción nueva", L"À une nouvelle chanson", L"Em uma nova música", L"Con un nuovo brano", L"Przy nowym utworze", L"Yeni şarkıda", L"曲が変わったとき", L"새 노래가 나올 때" },
+    { L"Widgets button", L"Кнопка віджетів", L"Кнопка виджетов", L"Widgets-Schaltfläche", L"विजेट बटन", L"小组件按钮", L"小工具按鈕", L"Botón de Widgets", L"Bouton Widgets", L"Botão Widgets", L"Pulsante Widget", L"Przycisk Widżety", L"Pencere Öğeleri düğmesi", L"ウィジェット ボタン", L"위젯 단추" },
     { L"Corner radius", L"Радіус заокруглення", L"Радиус скругления", L"Eckenradius", L"कोना त्रिज्या", L"圆角半径", L"圓角半徑", L"Radio de esquina", L"Rayon d'angle", L"Raio do canto", L"Raggio degli angoli", L"Promień narożników", L"Köşe yarıçapı", L"角の半径", L"모서리 반경" },
     { L"Position", L"Розташування", L"Расположение", L"Position", L"स्थिति", L"位置", L"位置", L"Posición", L"Position", L"Posição", L"Posizione", L"Położenie", L"Konum", L"位置", L"위치" },
     { L"Position style", L"Тип розташування", L"Тип расположения", L"Positionsart", L"स्थिति शैली", L"位置方式", L"位置方式", L"Estilo de posición", L"Style de position", L"Estilo da posição", L"Stile della posizione", L"Styl położenia", L"Konum stili", L"位置のスタイル", L"위치 스타일" },
@@ -33915,6 +34003,7 @@ static const RowRule ROW_RULES[] = {
     { L"TaskbarStyleSettings.barBackgroundMicaOpacity", 6511, false, L"TaskbarStyleSettings.barBackgroundType", L"mica|mica_alt" },
     { L"TaskbarStyleSettings.barBackgroundCornerRadius", 6512, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"TaskbarStyleSettings.barBackgroundCornerRadius", 6512, false, L"TaskbarStyleSettings.barShape", L"floating|islands" },
+    { L"TaskbarStyleSettings.barMatchCorners", 6523, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"TaskbarStyleSettings.barLine", 6513, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"TaskbarStyleSettings.barLineColor", 6514, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"TaskbarStyleSettings.barLineColor", 6514, false, L"TaskbarStyleSettings.barLine", L"true" },
@@ -33950,7 +34039,7 @@ static const PartBackground PART_BACKGROUNDS[] = {
     { L"MainSettings.UtilityWidgetSetting.utilityWidgetBackground", L"MainSettings.UtilityWidgetSetting.utilityWidgetEnabled", nullptr },
 };
 // Which background types a row is for; without them, any.
-struct PartBackgroundRow { const wchar_t* name; const wchar_t* types; bool hide = false; };
+struct PartBackgroundRow { const wchar_t* name; const wchar_t* types; };
 static const PartBackgroundRow PART_BACKGROUND_ROWS[] = {
     { L"Type", nullptr },
     { L"Color", L"solid|acrylic|mica|mica_alt" },
@@ -33961,8 +34050,8 @@ static const PartBackgroundRow PART_BACKGROUND_ROWS[] = {
     { L"GradientBalance", L"gradient" },
     { L"AcrylicOpacity", L"acrylic" },
     { L"MicaOpacity", L"mica|mica_alt" },
-    { L"CornerRadius", L"inherit", true },
-    { L"HoverEffect", L"inherit", true },
+    { L"CornerRadius", nullptr },
+    { L"HoverEffect", nullptr },
     { L"Padding", nullptr },
     { L"Size", nullptr },
 };
@@ -34015,6 +34104,11 @@ static bool RuleCovers(const RowRule& r, const std::wstring& key) {
     return key == r.key || (key.size() > n && key.compare(0, n, r.key) == 0 && key[n] == L'.');
 }
 
+// The player and the parts have the bar's corners now: their own radius does nothing.
+static bool CornersMatchTheBar() {
+    return RuleClauseHolds(L"TaskbarStyleSettings.barStyle", L"true", {}, {}) && RuleClauseHolds(L"TaskbarStyleSettings.barMatchCorners", L"true", {}, {});
+}
+
 static bool IsPartBackgroundRowShown(const std::wstring& key, const std::wstring& pageToggle, const std::wstring& cardToggle) {
     for (const auto& p : PART_BACKGROUNDS) {
         const size_t n = wcslen(p.base);
@@ -34023,7 +34117,7 @@ static bool IsPartBackgroundRowShown(const std::wstring& key, const std::wstring
             if (key.compare(n, std::wstring::npos, r.name) != 0) continue;
             return RuleClauseHolds(p.on, L"true", pageToggle, cardToggle) &&
                    (!p.detached || RuleClauseHolds(p.detached, L"true", pageToggle, cardToggle)) &&
-                   (!r.types || RuleClauseHolds((std::wstring(p.base) + L"Type").c_str(), r.types, pageToggle, cardToggle) != r.hide);
+                   (!r.types || RuleClauseHolds((std::wstring(p.base) + L"Type").c_str(), r.types, pageToggle, cardToggle));
         }
     }
     return true;
@@ -34043,6 +34137,9 @@ static bool IsRowShown(const std::wstring& rowKey, const std::wstring& pageToggl
     std::wstring key = rowKey, real;
     if (SplitPositionSubKey(rowKey, real) >= 0) key = real;
     if (!IsPartBackgroundRowShown(key, pageToggle, cardToggle)) return false;
+    // Not the bar's own, nor the cover's, buttons' and bars', which aren't backgrounds.
+    if ((key == L"AppearanceSettings.BackgroundStyleSettings.cornerRadius" || key.ends_with(L"BackgroundCornerRadius") || key == L"__allWidgets.CornerRadius") &&
+        !key.starts_with(L"TaskbarStyleSettings.") && CornersMatchTheBar()) return false;
     if (key == L"AppearanceSettings.BackgroundStyleSettings.acrylicStrength" && !AnyBackgroundIs(L"acrylic")) return false;
     if (key == L"AppearanceSettings.BackgroundStyleSettings.materialOpacity" && !AnyBackgroundIs(L"acrylic|mica|mica_alt|glass")) return false;
     for (size_t i = 0; i < ARRAYSIZE(ROW_RULES);) {
@@ -34067,6 +34164,7 @@ static void RelayoutIfNeeded(const std::wstring& key, UINT delayMs = 0) {
         affects = sw.key == key ||
                   std::find(sw.linkedKeys.begin(), sw.linkedKeys.end(), key) != sw.linkedKeys.end();
     }
+    affects = affects || key == L"TaskbarStyleSettings.barMatchCorners" || key.starts_with(ALL_WIDGETS_KEY);
     for (const auto& r : ROW_RULES) affects = affects || key == r.cond;
     for (const auto& p : PART_BACKGROUNDS)
         affects = affects || key == p.on || (p.detached && key == p.detached) || key == std::wstring(p.base) + L"Type";
@@ -35565,7 +35663,7 @@ COLD_UNOPTIMIZED static wux::FrameworkElement BuildControl(const SettingRow& row
     if (row.kind == RowKind::Slider) {
         const int lo = row.sliderMin, hi = row.sliderMax;
         int v = lo;
-        try { v = std::stoi(GetSettingOverride(key, std::to_wstring(lo))); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        try { v = std::stoi(RowValue(key, std::to_wstring(lo))); } catch (...) { LOG_IGNORED_EXCEPTION(); }
         v = std::clamp(v, lo, hi);
 
         wuxc::Grid track;
@@ -35729,20 +35827,21 @@ COLD_UNOPTIMIZED static wux::FrameworkElement BuildControl(const SettingRow& row
             scaleThumb(14.0);
             ScheduleApply();
         });
-        track.PointerCaptureLost([bubble, scaleThumb](auto const&, auto const&) {
+        track.PointerCaptureLost([bubble, scaleThumb, key](auto const&, auto const&) {
             s_sliderDragging = false;
             bubble.Visibility(wux::Visibility::Collapsed);
             scaleThumb(12.0);
             ScheduleApply();
+            if (key.starts_with(ALL_WIDGETS_KEY)) RelayoutIfNeeded(key);   // each widget's own slider
         });
 
-        auto commitTyped = [readoutW, curVal, push]() {
+        auto commitTyped = [readoutW, curVal, push, key]() {
             auto readout = readoutW.get();
             if (!readout) return;
             std::wstring t{ readout.Text() };
             int val = *curVal;
             try { if (!t.empty() && t != L"-") val = std::stoi(t); } catch (...) {}
-            if (val != *curVal) { push(val, true); ScheduleApply(); }
+            if (val != *curVal) { push(val, true); ScheduleApply(); if (key.starts_with(ALL_WIDGETS_KEY)) RelayoutIfNeeded(key, 300); }
             readout.Text(hstring{ std::to_wstring(*curVal) });  // shows the clamped value
         };
         readout.LostFocus([commitTyped](auto const&, auto const&) { commitTyped(); });
@@ -35782,7 +35881,7 @@ COLD_UNOPTIMIZED static wux::FrameworkElement BuildControl(const SettingRow& row
 
         std::wstring cur = isPositionSubRow
             ? GetPositionSubRowCurrentValue(key, row.anchors)
-            : GetSettingOverride(key, L"");
+            : RowValue(key);
         int sel = 0;
         std::vector<std::wstring> values, labels;
         if (row.kind == RowKind::Combo) {
@@ -36431,6 +36530,9 @@ static const wchar_t* const NEW_SETTINGS[] = {
     L"TaskbarStyleSettings.barPadRight",
     L"TaskbarStyleSettings.barIconSize",
     L"TaskbarStyleSettings.barHideIndicators",
+    L"TaskbarStyleSettings.barMatchCorners",
+    L"__allWidgets.CornerRadius",
+    L"__allWidgets.HoverEffect",
     L"MainSettings.PlayerSetting.playerMakeRoom",
     L"MainSettings.ProgressBarSettings.progressBarPosition",
     L"PlayerMenuSettings.miniPlayerSeekBarWave",
@@ -39730,6 +39832,15 @@ static void BuildPage(const SettingCategory& cat, bool animate = false) {
                 wuxc::Border div; div.Height(1);
                 div.Background(s_light ? Brush(14, 0, 0, 0) : Brush(18, 255, 255, 255));
                 rowsPanel.Children().Append(div);
+            }
+            if (!row.part.empty() && (ri == 0 || shown[ri - 1]->part != row.part)) {
+                wuxc::TextBlock head;
+                head.Text(hstring{ Loc(row.part) });
+                head.FontSize(12);
+                head.FontWeight(wut::FontWeights::SemiBold());
+                head.Foreground(s_light ? Brush(0x9E, 0, 0, 0) : Brush(0xC5, 255, 255, 255));
+                head.Margin(wux::Thickness{ 4, 14, 0, 2 });
+                rowsPanel.Children().Append(head);
             }
             auto rowGrid = MakeRow(row, ri > 0 || cardToggle.empty());   // the first of those has the chevron after it
             rowsPanel.Children().Append(rowGrid);

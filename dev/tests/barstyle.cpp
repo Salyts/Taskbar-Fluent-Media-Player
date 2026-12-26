@@ -259,19 +259,55 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
             HWND h = CreateWindowExW(WS_EX_TOOLWINDOW, L"lookt", L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, inst, nullptr);
             auto size = [&] { return vertical ? frame.Width() : frame.Height(); };
             auto follow = [&](double to) { const int px = MulDiv((int)to, GetDpiForWindow(h), 96); SetWindowPos(h, nullptr, 0, 0, vertical ? px : 700, vertical ? 700 : px, SWP_NOACTIVATE | SWP_NOZORDER); };
+            // Windows sizes its window after the frame's real size, so the stand-in does too.
+            frame.SizeChanged([&](auto&&, SizeChangedEventArgs const& e) { follow(vertical ? e.NewSize().Width : e.NewSize().Height); });
             follow(48); rev(); ApplyBarStyle(h, frame); Pump(60); Check(say("48 leaves the height alone").c_str(), size() == 48 && !state(h)->frame, size());
-            set(L"barHeight", L"60"); rev(); ApplyBarStyle(h, frame); Pump(60); follow(size());
+            set(L"barHeight", L"60"); rev(); ApplyBarStyle(h, frame); Pump(60); ApplyBarStyle(h, frame);
+            { RECT wr{}; GetWindowRect(h, &wr); Check(say("the window follows").c_str(), std::abs((vertical ? wr.right - wr.left : wr.bottom - wr.top) - MulDiv(60, GetDpiForWindow(h), 96)) <= 1 && !state(h)->frameSince); }
             Check(say("a taller bar").c_str(), size() == 60 && near1(vertical ? t.root.ActualWidth() : t.root.ActualHeight(), 60), size());
             Check(say("the background is as tall").c_str(), near1(vertical ? state(h)->canvas.ActualWidth() : state(h)->canvas.ActualHeight(), 60));
             vertical ? frame.Width(32) : frame.Height(32); ApplyBarStyle(h, frame); ApplyBarStyle(h, frame); Check(say("again after Windows set its own").c_str(), size() == 60 && state(h)->frameWas == 32 && !state(h)->frameSince, size());
             set(L"barHeight", L"40"); rev(); ApplyBarStyle(h, frame); follow(size()); ApplyBarStyle(h, frame); Check(say("a shorter one").c_str(), size() == 40 && state(h)->frameWas == 32, size());
             set(L"barHeight", L"48"); rev(); ApplyBarStyle(h, frame); Check(say("Windows' own again").c_str(), size() == 32 && !state(h)->frame, size());
-            set(L"barHeight", L"64"); rev(); ApplyBarStyle(h, frame); state(h)->frameSince -= 6000; ApplyBarStyle(h, frame); ApplyBarStyle(h, frame);
+            // A build that has set no height yet: the frame only fills its window
+            vertical ? frame.Width(std::nan("")) : frame.Height(std::nan("")); vertical ? page.Width(48) : page.Height(48); Pump(60);
+            set(L"barHeight", L"60"); rev(); ApplyBarStyle(h, frame); Pump(60); Check(say("no height from Windows: a taller bar all the same").c_str(), size() == 60, size());
+            set(L"barHeight", L"48"); rev(); ApplyBarStyle(h, frame); Check(say("and none again after").c_str(), std::isnan(size()) && !state(h)->frame, size());
+            vertical ? page.Width(std::nan("")) : page.Height(std::nan("")); vertical ? frame.Width(32) : frame.Height(32); Pump(60);
+            set(L"barHeight", L"64"); rev(); ApplyBarStyle(h, frame); SetWindowPos(h, nullptr, 0, 0, 10, 10, SWP_NOACTIVATE | SWP_NOZORDER); state(h)->frameSince -= 6000; ApplyBarStyle(h, frame); ApplyBarStyle(h, frame);
             Check(say("a Windows whose taskbar doesn't follow keeps its own").c_str(), size() == 32 && !state(h)->frame, size());
-            rev(); ApplyBarStyle(h, frame); follow(size()); ApplyBarStyle(h, frame); Check(say("another setting tries again").c_str(), size() == 64, size());
+            rev(); ApplyBarStyle(h, frame); Check(say("nor does a new song try it again").c_str(), size() == 32, size());
+            set(L"barHeight", L"56"); rev(); ApplyBarStyle(h, frame); Pump(60); ApplyBarStyle(h, frame); Check(say("another height does").c_str(), size() == 56, size());
             g_unloading = true; ApplyBarStyle(h, nullptr); g_unloading = false; Check(say("unload gives the height back").c_str(), size() == 32 && !state(h), size());
             if (vertical) { frame.Width(160); set(L"barHeight", L"60"); rev(); ApplyBarStyle(h, frame); Check("standing with the apps' names: left alone", size() == 160, size()); g_unloading = true; ApplyBarStyle(h, nullptr); g_unloading = false; }
             set(L"barHeight", L"48"); rev(); DestroyWindow(h);
+        }
+
+        // A new song: the background's colors flow into the next ones, and turn around halfway too
+        {
+            page.Children().Clear(); Bar t(false, 1000); page.Children().Append(t.root); Pump(100);
+            using C = winrt::Windows::UI::Color; auto alike = [](C a, C b, int by) { return std::abs(a.R - b.R) <= by && std::abs(a.G - b.G) <= by && std::abs(a.B - b.B) <= by; };
+            HWND h = CreateWindowExW(WS_EX_TOOLWINDOW, L"lookt", L"", WS_POPUP, 0, 0, 1000, 48, nullptr, nullptr, inst, nullptr);
+            auto song = [&](const wchar_t* gradient) { set(L"barBackgroundColor2", gradient); rev(); ApplyBarStyle(h, t.root); };
+            auto first = [&] { return state(h)->pills[0].box.Background().as<LinearGradientBrush>().GradientStops().GetAt(0).Color(); };
+            set(L"barStyle", L"1"); set(L"barBackgroundType", L"gradient"); set(L"barBackgroundOpacity", L"100"); set(L"barLine", L"1"); set(L"barLineColor", L"200 0 0>0 0 200"); set(L"barLineOpacity", L"100");
+            song(L"200 0 0>0 0 200"); Pump(100); Check("the first colors are there at once", alike(first(), { 255, 200, 0, 0 }, 3), first().R);
+            song(L"0 200 0>200 200 0"); Pump(30); Check("a new song starts from the old colors", first().R > 150 && first().G < 60, first().R);
+            Pump(420); const C mid = first(); Check("and is on its way halfway", mid.R > 20 && mid.R < 180 && mid.G > 20 && mid.G < 180, mid.R);
+            song(L"0 0 200>0 0 0"); Pump(20); Check("the next one starts from there", alike(first(), mid, 45), first().R);
+            Pump(1100); Check("and gets there", alike(first(), { 255, 0, 0, 200 }, 1), first().B);
+            auto edge = state(h)->pills[0].box.BorderBrush().try_as<LinearGradientBrush>(); Check("the edge line too", edge && alike(edge.GradientStops().GetAt(0).Color(), { 255, 200, 0, 0 }, 1));
+            g_unloading = true; ApplyBarStyle(h, nullptr); g_unloading = false; set(L"barBackgroundType", L"acrylic"); set(L"barLine", L"0"); rev(); DestroyWindow(h);
+        }
+
+        // "Match the taskbar's corners": the player and every part, at the bar's own radius
+        {
+            set(L"barStyle", L"1"); set(L"barShape", L"floating"); set(L"barBackgroundCornerRadius", L"30%"); set(L"weatherBackgroundCornerRadius", L"4"); set(L"cornerRadius", L"6"); LoadSettings();
+            const auto& c = g_settings; Check("own corners", c.cornerRadiusTL == 6 && c.weatherBg.cornerRadiusTL == 4, c.cornerRadiusTL);
+            set(L"barMatchCorners", L"1"); LoadSettings(); Check("the bar's corners", c.barBg.cornerRadiusTL == -30 && c.cornerRadiusTL == -30 && c.weatherBg.cornerRadiusBR == -30 && c.albumArtDetachedBg.cornerRadiusTR == -30, c.cornerRadiusTL);
+            set(L"barShape", L"full"); LoadSettings(); Check("square over the whole taskbar", c.cornerRadiusTL == 0 && c.weatherBg.cornerRadiusTL == 0, c.cornerRadiusTL);
+            set(L"barStyle", L"0"); LoadSettings(); Check("without the style, their own", c.cornerRadiusTL == 6 && c.weatherBg.cornerRadiusTL == 4, c.cornerRadiusTL);
+            set(L"barMatchCorners", L"0"); set(L"barStyle", L"1"); set(L"barShape", L"islands"); set(L"barBackgroundCornerRadius", L"12"); LoadSettings(); rev();
         }
 
         // "Reset all settings" gives Windows' taskbar back too, and everything else as it came

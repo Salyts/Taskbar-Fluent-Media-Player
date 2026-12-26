@@ -9,6 +9,8 @@
 - **Or make your own:** solid, gradient, Acrylic, Mica or Glass, corners, an edge line, app icons from 16 to 32 pixels (Windows loads them at that size, so they stay sharp), and square, rounded or round app buttons. The small lines under open apps can be hidden.
 - **Width and padding.** Make the bar shorter than the screen, and set the padding on the left and right (top and bottom when the taskbar is on the side). Windows' icons, the tray, the player and the widgets all move in with it, so nothing sits past the bar's ends. With nothing playing, the play icon starts where the cover would, so both ends look the same.
 - **Taskbar height**, from 32 to 72 (48 is Windows' own). Windows resizes the taskbar itself, so maximized windows make room for it, and the height goes back when you turn it off.
+- **Match the taskbar's corners:** one switch gives the player and the widgets the corners of the taskbar's background, instead of their own corner radius.
+- **A new song's colors flow in.** With the album's colors, the taskbar's background, its edge line and the player's own background change over from the old song's colors instead of jumping.
 - It's made for the bottom, top, left and right edges and for several monitors. Turning it off gives Windows' look back.
 - It waits while the Windows 11 Taskbar Styler mod is on, as two mods can't both draw the taskbar.
 
@@ -37,6 +39,7 @@ If you arranged the right-click menu yourself, tick Sleep timer and Find song un
   - **Battery:** this PC's battery and those of connected Bluetooth devices, where Windows knows them. The text turns red when one runs low, and the part goes away while there is none.
   - **Volume:** scroll over it to change it, middle-click to mute. A click lists the output devices, goes to the next one, or mutes.
   - **Time and text:** a timer, the week number, another city's time, the first two lines of a text file, or your own words. A click starts the timer, opens the calendar, or opens a program or link.
+- **All widgets at once.** Corner radius and hover effect for every widget in one place, at the top of the Custom widgets page. Each widget's own are there too, also with the "Inherit" background, where they were hidden before.
 - **Your own text in each.** Words between % signs become live values and | starts a second line: `CPU %cpu%|RAM %ram%`. Every word works in all four, and so do your own formats, like `%date:ddd d MMM%`.
 - **More words.**
   - Graphics card: `%gputemp%` (`%gputemp:f%` for Fahrenheit), `%vram%`, `%vramused%`, `%vramtotal%`.
@@ -53,6 +56,7 @@ If you arranged the right-click menu yourself, tick Sleep timer and Find song un
 
 ### Settings window
 
+- **Easier to find your way.** Presets has a page of its own, for the player and the taskbar. Appearance is sorted into the background, what happens under the pointer, on a new song, and animation. A widget's settings are grouped under what it shows, Placement and Background.
 - **"New" badges.** What a release added has a badge, and so does its page in the sidebar, until you've seen that page once.
 - **Click anywhere on a switch's row** to flip it, not only the switch. In a card that folds, the arrow opens and closes it. The settings inside such a card use its whole width now.
 - **Reset all settings** (Other page, Tools) puts everything back to how the mod came, Windows' taskbar too. Before, it copied Windhawk's Settings tab, so anything ever changed there came back.
@@ -204,7 +208,7 @@ If you arranged the right-click menu yourself, tick Sleep timer and Find song un
 
 - **Keeps its size.** The window opens at the size you closed it at (maximized too), and never bigger than the screen. Before, it always opened at 1000 x 720 times your scaling, which hung off the edges of smaller screens.
 - **Paste settings.** Other, Tools: settings copied with "Copy settings to clipboard", from your PC or shared by someone, go in as edits: only what they name changes (lists and click actions too), names this version doesn't know are skipped, and Save keeps them.
-- **Presets.** Other, Presets: ten looks (Default, Minimal, Full player, Glass, Album colors, Waveform, Sunset, Neon, Vinyl and Terminal), each drawn as a small player with the song that's playing. Click one to try it: colors, fonts and what the player shows change, and nothing of the look before stays behind; where the player sits, clicks and lyrics aren't touched. The one in use is marked, "Bring back my look" returns to what you had, and Save keeps it.
+- **Presets.** Ten looks (Default, Minimal, Full player, Glass, Album colors, Waveform, Sunset, Neon, Vinyl and Terminal), each drawn as a small player with the song that's playing. Click one to try it: colors, fonts and what the player shows change, and nothing of the look before stays behind; where the player sits, clicks and lyrics aren't touched. The one in use is marked, "Bring back my look" returns to what you had, and Save keeps it.
 - **Readable text on a blurred cover.** The "Blurred album cover" background has an overlay (None, Dark, Light or Auto, with a strength) so very bright or very dark covers don't swallow the text; Auto picks dark or light from the text's color and gets stronger the more the cover fights it. "Solid color under the blur" fills the player with the solid color and mixes the cover over it, so nothing behind the taskbar shows through.
 - Corner radius is a slider everywhere (player, detached parts, buttons, album art), so a typo can't bend the shapes.
 - **A nicer "loaded" notice.** "Show success notification" is a small card above the middle of the taskbar, drawn like the settings window's cards, with a check mark on the settings accent color. It slides in, fades away by itself, and shows every time the mod loads, even while the player is hidden. Before, it was a message box with an alert sound. Its sound: Windows' notification chime, none, or your own .wav file.

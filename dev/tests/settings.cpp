@@ -79,6 +79,18 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         fprintf(g_out, "%d switches, %d with a chevron\n", rows, folded); check(rows > 15, "rows were looked at"); page.Child(nullptr);
     }
     { std::lock_guard<std::mutex> lk(g_mediaMtx); g_media.hasMedia = false; g_media.thumbnailBytes.clear(); }
+    {   // Custom widgets > All widgets: one row sets all six, shows what they have, and keeps nothing itself
+        const auto had = values();
+        for (const wchar_t* v2 : { L"22%", L"7%" }) { SetOverrideLive(L"__allWidgets.CornerRadius", v2); check(RowValue(L"__allWidgets.CornerRadius") == v2, "the shared row shows the new value", v2);
+            for (auto base : WIDGET_BASES) check(GetSettingOverride(std::wstring(base) + L"BackgroundCornerRadius", L"") == v2, "each widget gets it", base); }
+        check(!HasSettingOverridePrefix(L"__allWidgets") && !g_editedOverrideKeys.contains(L"__allWidgets.CornerRadius"), "nothing of its own to save"); check(values() == had, "the player's look is untouched");
+        const std::wstring own = std::wstring(WIDGET_BASES[1]) + L"BackgroundCornerRadius", hover = std::wstring(WIDGET_BASES[1]) + L"BackgroundHoverEffect", bar = L"TaskbarStyleSettings.barBackgroundCornerRadius";
+        SetSettingOverrideRaw(std::wstring(WIDGET_BASES[1]) + L"Enabled", L"1"); SetSettingOverrideRaw(std::wstring(WIDGET_BASES[1]) + L"BackgroundType", L"inherit");
+        check(xs::IsRowShown(own, L"") && xs::IsRowShown(hover, L""), "a widget with the player's background has both");
+        SetSettingOverrideRaw(L"TaskbarStyleSettings.barMatchCorners", L"1"); SetSettingOverrideRaw(L"TaskbarStyleSettings.barStyle", L"0"); check(xs::IsRowShown(own, L""), "still there while the taskbar isn't styled");
+        SetSettingOverrideRaw(L"TaskbarStyleSettings.barStyle", L"1"); check(!xs::IsRowShown(own, L"") && !xs::IsRowShown(L"__allWidgets.CornerRadius", L"") && xs::IsRowShown(hover, L"") && xs::IsRowShown(bar, L""), "matching the taskbar hides the corner rows, not the taskbar's own");
+        SetSettingOverrideRaw(L"TaskbarStyleSettings.barMatchCorners", L"0"); SetSettingOverrideRaw(L"TaskbarStyleSettings.barStyle", L"0");
+    }
     {   // The sidebar in a short window: fades only at an end with more to scroll to
         Grid area; area.Width(232); area.Height(360); area.HorizontalAlignment(HorizontalAlignment::Left); xs::s_cats = CollectSettingsForDisplay();
         auto nav = xs::BuildNavList(); area.Children().Append(nav); xs::AddScrollFades(area, nav, 2, 4); page.Child(area); xs::NavSelect(3, false); xs::RefreshScrollFades(); Pump(300);
