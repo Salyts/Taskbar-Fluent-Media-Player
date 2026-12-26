@@ -15,7 +15,7 @@ OUT = os.path.join(HERE, "out")
 MOD = os.path.join(HERE, "..", "..", "taskbar-fluent-media-player.wh.cpp")
 WINDHAWK = r"C:\Program Files\Windhawk"
 CLANG = os.path.join(WINDHAWK, "Compiler", "bin", "clang++.exe")
-UI = ["taskbar", "barstyle", "outline", "widgets", "glow", "narrow", "glide", "peek", "room", "lyrics", "looks", "progress", "settings"]
+UI = ["taskbar", "barstyle", "outline", "widgets", "glow", "narrow", "glide", "peek", "room", "lyrics", "looks", "progress", "stack", "settings"]
 UNITS = ["compat", "cover"]
 # script: the last line it should print
 CHECKS = {"check_rules": "issues: 0", "check_defaults": "mismatches: 0", "check_settings": "problems: 3", "check_editor": "editor problems: 0"}
@@ -33,6 +33,10 @@ def write_mod():
     light = "static bool IsSystemLightTheme() {\n"
     swap(light, "static bool g_testLight = false;\n" + light + "    return g_testLight;\n")
     swap("m.hasSession = (g_currentSession != nullptr);", "m.hasSession = TEST_HAS_SESSION;")
+    taskbar = "slot.hasTaskbar = FindTaskbarWndForMonitor(handles[i]) != nullptr;"
+    swap(taskbar, taskbar[:-1] + " || g_testTaskbars;")
+    swap("static std::vector<MonitorSlot> ListMonitorSlots(int selected) {\n",
+         "static bool g_testTaskbars = false;\nstatic std::vector<MonitorSlot> ListMonitorSlots(int selected) {\n")
     folder = "static std::wstring KeptLyricsFolder() {\n"
     swap(folder, "static std::wstring g_testFolder;\n" + folder + "    if (!g_testFolder.empty()) return g_testFolder;\n")
     open(os.path.join(OUT, "mod.cpp"), "w", encoding="utf-8", newline="").write(s)

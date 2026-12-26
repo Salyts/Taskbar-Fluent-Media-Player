@@ -42,6 +42,7 @@ If you arranged the right-click menu yourself, tick Sleep timer and Find song un
   - **Volume:** scroll over it to change it, middle-click to mute. A click lists the output devices, goes to the next one, or mutes.
   - **Time and text:** a timer, the week number, another city's time, the first two lines of a text file, or your own words. A click starts the timer, opens the calendar, or opens a program or link.
 - **All widgets at once.** Corner radius and hover effect for every widget in one place, at the top of the Widgets page. Each widget's own are there too, also with the "Inherit" background, where they were hidden before.
+- **Stacks: several parts in one container.** The clock, weather, battery, album art or any other parts on their own can sit side by side on one background. Drop a part on another one in the taskbar copy (Position & size), or pick "Stack with" in its settings. The first one sets the place and the look, and one that hides leaves no gap. On a side taskbar they stand above each other.
 - **Your own text in each.** Words between % signs become live values and | starts a second line: `CPU %cpu%|RAM %ram%`. Every word works in all four, and so do your own formats, like `%date:ddd d MMM%`.
 - **More words.**
   - Graphics card: `%gputemp%` (`%gputemp:f%` for Fahrenheit), `%vram%`, `%vramused%`, `%vramtotal%`.

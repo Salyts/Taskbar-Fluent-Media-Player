@@ -89,6 +89,7 @@ Updating from an older version? Your settings are copied over the first time it 
 - Pull the album art, track info, buttons or visualizer out of the player and put each one somewhere else, with its own background and monitor.
 - Works on vertical taskbars: the text and album art turn to read along them (or stay upright) and the buttons stack up.
 - Drag the player and its parts around on a copy of your taskbar in the settings window.
+- Stack parts: put the clock, the weather, the battery or any other parts side by side in one container. Drop one on another, or pick "Stack with" in its settings.
 
 </details>
 

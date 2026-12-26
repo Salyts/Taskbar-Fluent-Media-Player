@@ -49,6 +49,7 @@ A look at what it does. There are many more layouts, modes and settings than we 
 - It comes in 15 languages and follows your Windows language by default.
 - Its background can be Mica, Acrylic, a blurred album cover or a color of your own, with adjustable transparency and blur.
 - The Position & size page has a copy of your taskbar: drag the player and its parts to where you want them.
+- Drop a part on another one there and they share one container.
 - Updating from an older version? Your settings are copied over the first time it runs, so you don't lose anything.
 
 ## New in 1.7.1
@@ -230,6 +231,10 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       #! $showIf: {settingsView: full}
       $name: Detached part order
       $description: "When detached parts share a spot, the order they're placed in: art, info, buttons, viz, weather, clock, lyrics, stats, battery, volume, text, and player for the player itself (first if not listed). The Layout page's drag and drop sets it."
+    - partStacks: ""
+      #! $showIf: {settingsView: full}
+      $name: Part stacks
+      $description: "Detached parts that share one container, side by side: clock+weather, stats+battery makes two. The first one of each sets its place and look. The words are those of Detached part order, without player. The Layout page's drag and drop sets it."
     - autoSwitchSession: true
       $name: Auto-switch to active media session
       $description: When enabled, the player automatically switches to whichever media session is currently playing. If the active session pauses and another session is already playing, the player will switch to it.
@@ -3463,9 +3468,15 @@ struct DetachedWidgetState {
     int              injectedPosition    = -1;
     // Its taskbar is vertical: g_sidebarMode only holds that while it's built.
     bool             vertical            = false;
+    // In a stack: the stack's own state. `grid` is then its box in there.
+    DetachedWidgetState* stack           = nullptr;
+    int              lead                = -1;   // a stack's: the part that sets its place and look
+    double           gap                 = 0;    // a stack's: the room between its parts
 
     // Out of the taskbar, or its taskbar is gone.
     void Forget() {
+        stack            = nullptr;
+        lead             = -1;
         grid             = nullptr;
         injectionParent  = nullptr;
         column           = -1;
@@ -3485,6 +3496,10 @@ struct DetachedWidgetState {
 [[clang::no_destroy]] static DetachedWidgetState g_detachedBattery{ .markerName = L"FluentMediaDetachedBattery" };
 [[clang::no_destroy]] static DetachedWidgetState g_detachedVolume{ .markerName = L"FluentMediaDetachedVolume" };
 [[clang::no_destroy]] static DetachedWidgetState g_detachedUtility{ .markerName = L"FluentMediaDetachedUtility" };
+// The parts' words in the settings, in DETACHED_PARTS order.
+static constexpr const wchar_t* PART_WORDS[] = { L"art", L"info", L"buttons", L"viz", L"weather", L"clock", L"lyrics",
+                                                 L"stats", L"battery", L"volume", L"text" };
+static constexpr int PART_COUNT = ARRAYSIZE(PART_WORDS);
 // Every part that can sit on the taskbar by itself. Lists of parts read this;
 // what each one is and how it's put in is DETACHED_PART_TABLE (Taskbar).
 static DetachedWidgetState* const DETACHED_PARTS[] = {
@@ -3492,6 +3507,18 @@ static DetachedWidgetState* const DETACHED_PARTS[] = {
     &g_detachedWeather, &g_detachedClock, &g_detachedLyrics,
     &g_detachedStats, &g_detachedBattery, &g_detachedVolume, &g_detachedUtility,
 };
+static_assert(ARRAYSIZE(DETACHED_PARTS) == PART_COUNT, "a part without its word");
+// The containers of the stacks there are: what's put on the taskbar for their parts.
+[[clang::no_destroy]] static DetachedWidgetState g_partStacks[PART_COUNT / 2] = {
+    { .markerName = L"FluentMediaDetachedStack1" }, { .markerName = L"FluentMediaDetachedStack2" },
+    { .markerName = L"FluentMediaDetachedStack3" }, { .markerName = L"FluentMediaDetachedStack4" },
+    { .markerName = L"FluentMediaDetachedStack5" },
+};
+// Every container the parts are in: each part's own and the stacks'.
+template <typename F> static void EachPartContainer(F f) {
+    for (DetachedWidgetState* d : DETACHED_PARTS) f(*d);
+    for (DetachedWidgetState& s : g_partStacks) f(s);
+}
 static bool WeatherAvailable();   // with the weather part, below
 static bool TextPartIsEmpty(const DetachedWidgetState* state);   // with the text widgets, below
 
@@ -3683,6 +3710,58 @@ static std::wstring GetIndexedSettingOverrideAware(const wchar_t* fmt, int i) {
     std::wstring r = p ? p : L"";
     Wh_FreeStringSetting(p);
     return r;
+}
+
+// ---- Stacks: parts of their own sharing one container, side by side ----
+// Kept as "clock+weather, stats+battery". The first of each sets its place and look.
+static constexpr const wchar_t* PART_STACKS_KEY = L"MainSettings.PlayerSetting.partStacks";
+using PartStacks = std::vector<std::vector<int>>;   // places in PART_WORDS
+
+// Words nobody knows, a part already in a stack and a stack of one are left out.
+static PartStacks ParsePartStacks(const std::wstring& text) {
+    PartStacks out(1);
+    bool used[PART_COUNT] = {};
+    std::wstring word;
+    for (size_t i = 0; i <= text.size(); i++) {
+        const wchar_t c = i < text.size() ? text[i] : L',';
+        if (c == L' ') continue;
+        if (c != L'+' && c != L',') { word += (wchar_t)towlower(c); continue; }
+        for (int p = 0; p < PART_COUNT; p++)
+            if (word == PART_WORDS[p] && !std::exchange(used[p], true)) out.back().push_back(p);
+        word.clear();
+        if (c == L',') out.emplace_back();
+    }
+    std::erase_if(out, [](const auto& stack) { return stack.size() < 2; });
+    return out;
+}
+
+// The part whose place and look `part` has: the first of its stack, or itself.
+static int PartLead(const PartStacks& stacks, int part) {
+    for (const auto& s : stacks)
+        if (std::find(s.begin(), s.end(), part) != s.end()) return s.front();
+    return part;
+}
+
+// `text` with `part` right after `onto` in its stack, or in none (-1). The first
+// one of a stack brings the others along when it goes onto another part.
+static std::wstring StackPart(const std::wstring& text, int part, int onto) {
+    PartStacks stacks = ParsePartStacks(text);
+    std::vector<int> moved{ part };
+    if (onto >= 0 && PartLead(stacks, onto) != part)
+        for (const auto& s : stacks) if (s.front() == part) moved = s;
+    for (auto& s : stacks) std::erase_if(s, [&](int p) { return std::find(moved.begin(), moved.end(), p) != moved.end(); });
+    if (onto >= 0 && onto != part) {
+        auto has = [&](const auto& s) { return std::find(s.begin(), s.end(), onto) != s.end(); };
+        auto to = std::find_if(stacks.begin(), stacks.end(), has);
+        if (to == stacks.end()) to = stacks.insert(to, { onto });
+        to->insert(std::find(to->begin(), to->end(), onto) + 1, moved.begin(), moved.end());
+    }
+    std::wstring out;
+    for (const auto& s : stacks) {
+        if (s.size() < 2) continue;
+        for (size_t i = 0; i < s.size(); i++) out += (i ? L"+" : out.empty() ? L"" : L", ") + std::wstring(PART_WORDS[s[i]]);
+    }
+    return out;
 }
 
 // Comma-list helpers for the two reorderable checklists (buttons, context
@@ -4155,6 +4234,7 @@ struct ModSettings {
     std::wstring playerOffsetValue;
     std::wstring monitorPositions;      // "1=position|offset;2=..."
     std::wstring partOrder            = L"art,info,buttons,viz";   // placing order on a shared spot; "player" may be in it
+    std::wstring partStacks;                                         // parts sharing a container (ParsePartStacks)
     bool         autoSwitchSession    = true;
     bool         fullHeightHitArea    = true;
     bool         sidebarEnabled       = true;
@@ -4729,6 +4809,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SStr(L"MainSettings.PlayerSetting.playerOffset", L"0 0", &ModSettings::playerOffsetValue),
     SBool(L"MainSettings.PlayerSetting.mirrorLayout", &ModSettings::mirrorLayout),
     SStr(L"MainSettings.PlayerSetting.partOrder", L"art,info,buttons,viz", &ModSettings::partOrder),
+    SStr(L"MainSettings.PlayerSetting.partStacks", L"", &ModSettings::partStacks),
     SBool(L"MainSettings.PlayerSetting.autoSwitchSession", &ModSettings::autoSwitchSession),
     SBool(L"MainSettings.PlayerSetting.fullHeightHitArea", &ModSettings::fullHeightHitArea),
     SBool(L"MainSettings.PlayerSetting.sidebarEnabled", &ModSettings::sidebarEnabled),
@@ -11444,13 +11525,13 @@ static void RefreshDetachedBlurs(bool force = false) {
     key = key * 31 + (uint64_t)g_settings.blurOpacity;
     if (!force && key == s_key) return;
     s_key = key;
-    for (DetachedWidgetState* dw : DETACHED_PARTS) {
-        if (!dw->grid) continue;
+    EachPartContainer([](DetachedWidgetState& dw) {
+        if (!dw.grid || dw.stack) return;
         try {
-            if (auto fe = FindChildByName(dw->grid, L"FluentMedia_DetachedBlur"))
+            if (auto fe = FindChildByName(dw.grid, L"FluentMedia_DetachedBlur"))
                 if (auto b = fe.try_as<Border>()) PaintDetachedBlur(b);
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    }
+    });
 }
 
 static FrameworkElement FindMediaChild(std::wstring_view name) {
@@ -21900,6 +21981,37 @@ static bool WeatherIdleNow() {
     return false;
 }
 
+// Shows or hides a part's container; hidden, the tray's column for it closes too.
+static void ShowPartContainer(DetachedWidgetState& dw, bool show) {
+    try {
+        dw.grid.Visibility(show ? Visibility::Visible : Visibility::Collapsed);
+        dw.grid.Opacity(show ? 1.0 : 0.0);
+        auto parent = dw.column >= 0 && dw.injectionParent ? dw.injectionParent.try_as<Grid>() : nullptr;
+        if (parent && dw.column < (int)parent.ColumnDefinitions().Size())
+            parent.ColumnDefinitions().GetAt(dw.column).Width(show ? GridLength{ 1.0, GridUnitType::Auto } : GridLength{ 0.0, GridUnitType::Pixel });
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+}
+// A stack shows while any of its parts does, with room between the ones showing
+// (the panel's own spacing also counts the hidden ones).
+static void ShowPartStacks() {
+    for (DetachedWidgetState& s : g_partStacks) {
+        if (!s.grid) continue;
+        bool any = false;
+        try {
+            auto in = std::find_if(std::begin(DETACHED_PARTS), std::end(DETACHED_PARTS), [&](auto* d) { return d->stack == &s; });
+            auto row = in == std::end(DETACHED_PARTS) ? nullptr : (*in)->injectionParent.try_as<StackPanel>();
+            for (uint32_t i = 0; row && i < row.Children().Size(); i++) {
+                auto part = row.Children().GetAt(i).try_as<FrameworkElement>();
+                if (!part || part.Visibility() != Visibility::Visible) continue;
+                const double room = any ? s.gap : 0;
+                part.Margin(row.Orientation() == Orientation::Vertical ? Thickness{ 0, room, 0, 0 } : Thickness{ room, 0, 0, 0 });
+                any = true;
+            }
+        } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        ShowPartContainer(s, any);
+    }
+}
+
 static bool IsTextPart(const DetachedWidgetState* dw) {
     return dw == &g_detachedStats || dw == &g_detachedBattery || dw == &g_detachedVolume || dw == &g_detachedUtility;
 }
@@ -22073,18 +22185,7 @@ static void UpdateVisibility() {
                                 : IsTextPart(dw)           ? (fullscreenHide || TextPartIsEmpty(dw))
                                 : dw == &g_detachedLyrics  ? (hide || LyricsPartHidden())
                                                            : (hide || (dw == &g_detachedInfo && !g_infoContainerShown));
-            try {
-                dw->grid.Visibility(hideThis ? Visibility::Collapsed : Visibility::Visible);
-                dw->grid.Opacity(hideThis ? 0.0 : 1.0);
-                if (dw->column >= 0 && dw->injectionParent) {
-                    if (auto targetGrid = dw->injectionParent.try_as<Grid>()) {
-                        if (dw->column < (int)targetGrid.ColumnDefinitions().Size()) {
-                            auto colDef = targetGrid.ColumnDefinitions().GetAt(dw->column);
-                            colDef.Width(hideThis ? GridLength{0.0, GridUnitType::Pixel} : GridLength{1.0, GridUnitType::Auto});
-                        }
-                    }
-                }
-            } catch (...) { LOG_IGNORED_EXCEPTION(); }
+            ShowPartContainer(*dw, !hideThis);
         }
 
         if (g_settings.vizEnabled) {
@@ -22119,6 +22220,8 @@ static void UpdateVisibility() {
                 }
             }
         }
+
+        ShowPartStacks();
 
         // Scrolling text nobody can see doesn't need its timer.
         const bool suspend = g_displayOff || hide || (hidePlayer && !g_settings.infoDetached);
@@ -23735,8 +23838,9 @@ static void KeepEdgeMargins(HWND hWnd) {
             std::abs(want.Right - now.Right) > 1 || std::abs(want.Bottom - now.Bottom) > 1) part.Margin(want);
     };
     if (g_playerInjectedOnWnd == hWnd) keep(g_playerGrid, g_injectionParent, g_playerInjectedPosition, IsVerticalTaskbarEdge(GetTaskbarEdgeForWnd(hWnd)));
-    for (DetachedWidgetState* dw : DETACHED_PARTS)
-        if (dw->injectedOnWnd == hWnd) keep(dw->grid, dw->injectionParent, dw->injectedPosition, dw->vertical);
+    EachPartContainer([&](DetachedWidgetState& dw) {
+        if (dw.injectedOnWnd == hWnd && !dw.stack) keep(dw.grid, dw.injectionParent, dw.injectedPosition, dw.vertical);
+    });
 }
 
 struct TaskbarPlacement {
@@ -24128,7 +24232,7 @@ static FrameworkElement WrapDetachedContent(FrameworkElement content, const Deta
 // Context for RunFromWindowThread (a plain function pointer, no captures).
 // XAML objects belong to the thread that made them, so the content is built
 // inside the marshaled callback, on the target taskbar's thread.
-using DetachedContentBuilderFn = FrameworkElement(*)();
+using DetachedContentBuilderFn = std::function<FrameworkElement(HWND)>;   // for this taskbar
 
 struct InjectDetachedWidgetCtx {
     DetachedContentBuilderFn buildContent;
@@ -24140,9 +24244,7 @@ struct InjectDetachedWidgetCtx {
     bool success = false;
 };
 
-static void InjectDetachedWidgetOnThread(void* p) {
-    auto* ctx = static_cast<InjectDetachedWidgetCtx*>(p);
-    ctx->success = false;
+static void PutDetachedWidgetIn(FrameworkElement const& root, InjectDetachedWidgetCtx* ctx) {
 
     // Taken by value, not by reference: sidebar mode rewrites it in place via
     // MapPositionForSidebar below, and the caller's copy must not change.
@@ -24161,18 +24263,12 @@ static void InjectDetachedWidgetOnThread(void* p) {
         return;
     }
 
-    FrameworkElement rawContent = ctx->buildContent();
+    FrameworkElement rawContent = ctx->buildContent(hWnd);
     if (!rawContent) return;
     FrameworkElement content = WrapDetachedContent(rawContent, *ctx->bg, ctx->containerTag);
     if (!content) return;
 
     try {
-        auto xamlRoot = GetTaskbarXamlRoot(hWnd);
-        if (!xamlRoot) return;
-
-        auto root = xamlRoot.Content().try_as<FrameworkElement>();
-        if (!root) return;
-
         // Same "real position first, translate only if unreachable" rule the
         // main player uses - see the comment there.
         InjectionTarget dt = ResolveTaskbarTarget(root, position, L"InjectDetachedWidget");
@@ -24239,6 +24335,12 @@ static void InjectDetachedWidgetOnThread(void* p) {
     }
 }
 
+static void InjectDetachedWidgetOnThread(void* p) {
+    auto* ctx = static_cast<InjectDetachedWidgetCtx*>(p);
+    auto xamlRoot = GetTaskbarXamlRoot(ctx->hWnd);
+    if (auto root = xamlRoot ? xamlRoot.Content().try_as<FrameworkElement>() : nullptr) PutDetachedWidgetIn(root, ctx);
+}
+
 // Resolves this part's own monitor (hopping back one at a time if missing)
 // and builds and inserts it on that taskbar's thread.
 static bool InjectDetachedWidget(DetachedContentBuilderFn buildContent, const DetachedBackgroundSettings& bg,
@@ -24248,21 +24350,15 @@ static bool InjectDetachedWidget(DetachedContentBuilderFn buildContent, const De
     HWND hWnd = FindTaskbarWndForMonitorWithHopBack(monitor);
     if (!hWnd) return false;
 
-    InjectDetachedWidgetCtx ctx{buildContent, &bg, containerTag, &position, &state, hWnd, false};
+    InjectDetachedWidgetCtx ctx{std::move(buildContent), &bg, containerTag, &position, &state, hWnd, false};
     RunFromWindowThread(hWnd, InjectDetachedWidgetOnThread, &ctx);
     return ctx.success;
 }
 
-struct RemoveDetachedWidgetCtx {
-    DetachedWidgetState* state;
-    const PlayerPosition* position;
-};
-
 static void RemoveDetachedWidgetOnThread(void* p) {
-    auto* ctx = static_cast<RemoveDetachedWidgetCtx*>(p);
-    DetachedWidgetState& state = *ctx->state;
+    DetachedWidgetState& state = *static_cast<DetachedWidgetState*>(p);
     // The position it went in with: the setting may already be the next one.
-    PlayerPosition position = state.injectedPosition >= 0 ? (PlayerPosition)state.injectedPosition : *ctx->position;
+    const auto position = (PlayerPosition)state.injectedPosition;
 
     try {
         DetachTrackingMember(state.grid);
@@ -24295,7 +24391,7 @@ static void RemoveDetachedWidgetOnThread(void* p) {
 
 // Runs on the taskbar the part is on now, which can differ from its monitor
 // setting during one apply.
-static void RemoveDetachedWidget(DetachedWidgetState& state, PlayerPosition position) {
+static void RemoveDetachedWidget(DetachedWidgetState& state) {
     if (!state.injectionParent) return;
 
     HWND hWnd = state.injectedOnWnd;
@@ -24307,13 +24403,12 @@ static void RemoveDetachedWidget(DetachedWidgetState& state, PlayerPosition posi
         return;
     }
 
-    RemoveDetachedWidgetCtx ctx{&state, &position};
-    RunFromWindowThread(hWnd, RemoveDetachedWidgetOnThread, &ctx);
+    RunFromWindowThread(hWnd, RemoveDetachedWidgetOnThread, &state);
 }
 
-// Gives a detached part the main player's look (its own background, radius,
-// hover). containerTag 0 art, 1 info, 2 buttons, 3 viz, for its progress bar.
-static FrameworkElement WrapDetachedContent(FrameworkElement content, const DetachedBackgroundSettings& bg, int containerTag) {
+// The part with the progress bar under it, when that's where the bar goes.
+// containerTag 0 art, 1 info, 2 buttons, 3 viz.
+static FrameworkElement WithProgressBarUnder(FrameworkElement content, int containerTag) {
     if (!content) return nullptr;
 
     if (g_settings.showProgressBar && g_settings.progressBarDisplayMode != ProgressBarDisplay::TextLine) {
@@ -24352,10 +24447,17 @@ static FrameworkElement WrapDetachedContent(FrameworkElement content, const Deta
                     content = barHost;
                 }
             } catch (...) {
-                Wh_Log(L"WrapDetachedContent: Exception adding progress bar");
+                Wh_Log(L"WithProgressBarUnder: Exception adding progress bar");
             }
         }
     }
+    return content;
+}
+
+// Gives a detached part (or a stack, tag -1) the main player's look: its own background, radius, hover.
+static FrameworkElement WrapDetachedContent(FrameworkElement content, const DetachedBackgroundSettings& bg, int containerTag) {
+    content = WithProgressBarUnder(content, containerTag);
+    if (!content) return nullptr;
 
     Grid wrapper;
     wrapper.Name(L"FluentMedia_DetachedBackground");
@@ -26833,15 +26935,14 @@ static FrameworkElement BuildLyricsContainer() {
 
 
 // ---- The parts of their own, in one table -----------------------------------
-// Each part that can sit on the taskbar by itself: its word in "partOrder", its
-// state, whether it's wanted on its own now, what it's built from, its
-// background, where it goes and on which monitor. Its place in the table is its
+// Each part that can sit on the taskbar by itself: its state, whether it's
+// wanted on its own now, what it's built from, its background, where it goes
+// and on which monitor. Its place in the table is its place in PART_WORDS and its
 // container tag (0 art, 1 info, 2 buttons, 3 viz: the progress bar can go under
 // those). Putting them in, taking them out, the monitor and tray checks and the
 // startup safety net all go through this: a new part is one more line here,
 // and its state in DETACHED_PARTS.
 struct DetachedPart {
-    const wchar_t* keyword;
     DetachedWidgetState* state;
     bool (*wanted)();
     FrameworkElement (*build)();
@@ -26850,94 +26951,156 @@ struct DetachedPart {
     int ModSettings::* monitor;
 };
 static const DetachedPart DETACHED_PART_TABLE[] = {
-    { L"art", &g_detachedAlbumArt,
+    { &g_detachedAlbumArt,
       [] { return g_settings.showAlbumArt && g_settings.albumArtDetached; },
       []() -> FrameworkElement { return WrapSidebarAlbumArt(BuildAlbumArtContainer()); },
       &ModSettings::albumArtDetachedBg, &ModSettings::albumArtDetachedPosition, &ModSettings::albumArtDetachedMonitor },
-    { L"info", &g_detachedInfo,
+    { &g_detachedInfo,
       [] { return (g_settings.showTrackTitle || g_settings.showTrackArtist) && g_settings.infoDetached; },
       []() -> FrameworkElement { return WrapSidebarText(BuildTextContainer()); },
       &ModSettings::infoDetachedBg, &ModSettings::infoDetachedPosition, &ModSettings::infoDetachedMonitor },
-    { L"buttons", &g_detachedButtons,
+    { &g_detachedButtons,
       [] { return g_settings.showMediaButtons && g_settings.buttonsDetached; },
       []() -> FrameworkElement { return BuildButtonsContainer(); },
       &ModSettings::buttonsDetachedBg, &ModSettings::buttonsDetachedPosition, &ModSettings::buttonsDetachedMonitor },
-    { L"viz", &g_detachedViz,
+    { &g_detachedViz,
       [] { return g_settings.vizEnabled && g_settings.vizDetached; },
       []() -> FrameworkElement { return BuildVisualizerElement(false, false); },
       &ModSettings::vizDetachedBg, &ModSettings::vizDetachedPosition, &ModSettings::vizDetachedMonitor },
-    { L"weather", &g_detachedWeather,
+    { &g_detachedWeather,
       [] { return g_settings.weatherEnabled; },
       []() -> FrameworkElement { return BuildWeatherContainer(); },
       &ModSettings::weatherBg, &ModSettings::weatherPosition, &ModSettings::weatherMonitor },
-    { L"clock", &g_detachedClock,
+    { &g_detachedClock,
       [] { return g_settings.clockWidgetEnabled; },
       []() -> FrameworkElement { return BuildClockContainer(); },
       &ModSettings::clockWidgetBg, &ModSettings::clockWidgetPosition, &ModSettings::clockWidgetMonitor },
-    { L"lyrics", &g_detachedLyrics,
+    { &g_detachedLyrics,
       [] { return g_settings.lyricsEnabled && g_settings.lyricsDetached && !IsSidebarMode(); },
       []() -> FrameworkElement { return BuildLyricsContainer(); },
       &ModSettings::lyricsBg, &ModSettings::lyricsPosition, &ModSettings::lyricsMonitor },
-    { L"stats", &g_detachedStats, [] { return g_settings.statsWidgetEnabled; }, [] { return BuildTextPart(TEXT_PART_STATS); },
+    { &g_detachedStats, [] { return g_settings.statsWidgetEnabled; }, [] { return BuildTextPart(TEXT_PART_STATS); },
       &ModSettings::statsWidgetBg, &ModSettings::statsWidgetPosition, &ModSettings::statsWidgetMonitor },
-    { L"battery", &g_detachedBattery, [] { return g_settings.batteryWidgetEnabled; }, [] { return BuildTextPart(TEXT_PART_BATTERY); },
+    { &g_detachedBattery, [] { return g_settings.batteryWidgetEnabled; }, [] { return BuildTextPart(TEXT_PART_BATTERY); },
       &ModSettings::batteryWidgetBg, &ModSettings::batteryWidgetPosition, &ModSettings::batteryWidgetMonitor },
-    { L"volume", &g_detachedVolume, [] { return g_settings.volumeWidgetEnabled; }, [] { return BuildTextPart(TEXT_PART_VOLUME); },
+    { &g_detachedVolume, [] { return g_settings.volumeWidgetEnabled; }, [] { return BuildTextPart(TEXT_PART_VOLUME); },
       &ModSettings::volumeWidgetBg, &ModSettings::volumeWidgetPosition, &ModSettings::volumeWidgetMonitor },
-    { L"text", &g_detachedUtility, [] { return g_settings.utilityWidgetEnabled; }, [] { return BuildTextPart(TEXT_PART_UTILITY); },
+    { &g_detachedUtility, [] { return g_settings.utilityWidgetEnabled; }, [] { return BuildTextPart(TEXT_PART_UTILITY); },
       &ModSettings::utilityWidgetBg, &ModSettings::utilityWidgetPosition, &ModSettings::utilityWidgetMonitor },
 };
 static_assert(ARRAYSIZE(DETACHED_PART_TABLE) == ARRAYSIZE(DETACHED_PARTS), "a part missing from one of the lists");
 
-// In "partOrder" first, then the rest. Parts sharing a spot line up in the order
-// they go in, and the player is in before this is called: parts listed before
-// "player" (on its spot) go in now, and the player again after them.
-static void InjectAllDetachedContainers() {
-    bool done[ARRAYSIZE(DETACHED_PART_TABLE)] = {};
-    auto run = [&](size_t i) {
-        if (done[i]) return;
-        done[i] = true;
+// The parts of a stack side by side, above each other on a side taskbar, each in
+// a box of its own: that box is the part's grid, so everything that shows, hides
+// or repaints a part finds it there. One that hides leaves no gap.
+static FrameworkElement BuildPartStack(const std::vector<int>& parts, DetachedWidgetState& stack, HWND hWnd) {
+    StackPanel row;
+    row.Orientation(IsSidebarMode() ? Orientation::Vertical : Orientation::Horizontal);
+    stack.gap = std::max(4, (g_settings.*DETACHED_PART_TABLE[stack.lead].bg).padX);   // set by ShowPartStacks
+    for (int i : parts) {
         const DetachedPart& p = DETACHED_PART_TABLE[i];
         try {
-            if (p.wanted())
-                InjectDetachedWidget(p.build, g_settings.*p.bg, (int)i, g_settings.*p.position, g_settings.*p.monitor, *p.state);
-        } catch (...) { Wh_Log(L"InjectAllDetachedContainers: Exception in %s", p.keyword); }
+            auto content = WithProgressBarUnder(p.build(), i);
+            if (!content) continue;
+            Grid box;
+            box.Children().Append(content);
+            row.Children().Append(box);
+            p.state->grid            = box;
+            p.state->injectionParent = row;
+            p.state->injectedOnWnd   = hWnd;
+            p.state->vertical        = g_sidebarMode;
+            p.state->stack           = &stack;
+        } catch (...) { Wh_Log(L"BuildPartStack: Exception in %s", PART_WORDS[i]); }
+    }
+    return row.Children().Size() ? row : nullptr;
+}
+
+// What goes on the taskbar as one thing: a part, or a stack with the parts of it that are on.
+struct PartGroup { int lead; std::vector<int> parts; bool stacked; };
+static std::vector<PartGroup> WantedPartGroups() {
+    const PartStacks stacks = ParsePartStacks(g_settings.partStacks);
+    std::vector<PartGroup> out;
+    for (const auto& s : stacks) out.push_back({ s.front(), s, true });
+    for (int i = 0; i < PART_COUNT; i++)
+        if (std::none_of(stacks.begin(), stacks.end(), [&](const auto& s) { return std::find(s.begin(), s.end(), i) != s.end(); }))
+            out.push_back({ i, { i }, false });
+    for (auto& g : out) std::erase_if(g.parts, [](int i) { return !DETACHED_PART_TABLE[i].wanted(); });
+    std::erase_if(out, [](const PartGroup& g) { return g.parts.empty(); });
+    return out;
+}
+
+static void InjectPartGroup(const PartGroup& g) {
+    const DetachedPart& look = DETACHED_PART_TABLE[g.lead];
+    auto inject = [&](DetachedContentBuilderFn build, int tag, DetachedWidgetState& state) {
+        return InjectDetachedWidget(std::move(build), g_settings.*look.bg, tag, g_settings.*look.position, g_settings.*look.monitor, state);
+    };
+    try {
+        if (!g.stacked) {
+            inject([&](HWND) { return look.build(); }, g.lead, *look.state);
+            return;
+        }
+        auto stack = std::find_if(std::begin(g_partStacks), std::end(g_partStacks), [](const auto& s) { return !s.grid; });
+        if (stack == std::end(g_partStacks)) return;
+        stack->lead = g.lead;
+        if (inject([&](HWND hWnd) { return BuildPartStack(g.parts, *stack, hWnd); }, -1, *stack)) return;
+        stack->Forget();
+        for (int i : g.parts) DETACHED_PART_TABLE[i].state->Forget();
+    } catch (...) { Wh_Log(L"InjectPartGroup: Exception in %s", PART_WORDS[g.lead]); }
+}
+
+// In "partOrder" first, then the rest; a stack goes where its first part is in it.
+// Parts sharing a spot line up in the order they go in, and the player is in before
+// this is called: parts listed before "player" (on its spot) go in now, and the
+// player again after them.
+static void InjectAllDetachedContainers() {
+    std::vector<PartGroup> groups = WantedPartGroups();
+    auto run = [&](const std::wstring& word, auto when) {
+        for (size_t i = 0; i < groups.size(); i++) {
+            if (word != PART_WORDS[groups[i].lead] || !when(groups[i])) continue;
+            const PartGroup g = groups[i];
+            groups.erase(groups.begin() + i);
+            InjectPartGroup(g);
+            return true;
+        }
+        return false;
     };
     const auto order = SplitCommaList(g_settings.partOrder);
     const auto playerAt = std::find(order.begin(), order.end(), L"player");
     if (playerAt != order.end() && g_playerGrid) {
         bool before = false;
         for (auto kw = order.begin(); kw != playerAt; ++kw)
-            for (size_t i = 0; i < ARRAYSIZE(DETACHED_PART_TABLE); i++) {
-                const DetachedPart& p = DETACHED_PART_TABLE[i];
-                if (*kw != p.keyword || !p.wanted() || g_settings.*p.position != g_settings.position) continue;
-                run(i);
-                before = true;
-            }
+            if (run(*kw, [](const PartGroup& g) { return g_settings.*DETACHED_PART_TABLE[g.lead].position == g_settings.position; })) before = true;
         if (before) InjectPlayerGrid();   // takes the one that's in out first
     }
-    for (const auto& kw : order)
-        for (size_t i = 0; i < ARRAYSIZE(DETACHED_PART_TABLE); i++)
-            if (kw == DETACHED_PART_TABLE[i].keyword) run(i);
-    for (size_t i = 0; i < ARRAYSIZE(DETACHED_PART_TABLE); i++) run(i);
+    for (const auto& kw : order) run(kw, [](const PartGroup&) { return true; });
+    for (const PartGroup& g : groups) InjectPartGroup(g);
 }
 
 static void RemoveAllDetachedContainers() {
+    EachPartContainer([](DetachedWidgetState& dw) {
+        // A stack's parts go with it.
+        try { if (dw.stack) dw.Forget(); else RemoveDetachedWidget(dw); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    });
+}
+
+// Each container that's on a taskbar now, with the part whose settings place it.
+template <typename F> static void EachPlacedPart(F f) {
     for (const DetachedPart& p : DETACHED_PART_TABLE)
-        try { RemoveDetachedWidget(*p.state, g_settings.*p.position); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+        if (p.state->grid && !p.state->stack) f(p, *p.state);
+    for (DetachedWidgetState& s : g_partStacks)
+        if (s.grid) f(DETACHED_PART_TABLE[s.lead], s);
 }
 
 // A monitor turned off/on or renumbered fires no hook; the timer compares
 // what each detached part is injected into with what its own monitor
 // setting resolves to now.
 static bool AnyDetachedWidgetMonitorMismatched() {
-    for (const DetachedPart& p : DETACHED_PART_TABLE) {
-        if (!p.state->injectionParent) continue;
-        HWND desired = FindTaskbarWndForMonitorWithHopBack(g_settings.*p.monitor);
-        if (!desired) continue;
-        if (desired != p.state->injectedOnWnd || !IsWindow(p.state->injectedOnWnd)) return true;
-    }
-    return false;
+    bool off = false;
+    EachPlacedPart([&](const DetachedPart& look, const DetachedWidgetState& at) {
+        const HWND desired = off ? nullptr : FindTaskbarWndForMonitorWithHopBack(g_settings.*look.monitor);
+        if (desired) off = desired != at.injectedOnWnd || !IsWindow(at.injectedOnWnd);
+    });
+    return off;
 }
 
 // Forgets every handle into the taskbar tree WITHOUT calling into it. An
@@ -26955,7 +27118,7 @@ static void ForgetInjectedTreeState() {
     g_miniPlayerFlyoutOpen = false;
     g_miniPlayerSeekDragging.store(false);
 
-    for (DetachedWidgetState* dw : DETACHED_PARTS) dw->Forget();
+    EachPartContainer([](DetachedWidgetState& dw) { dw.Forget(); });
 }
 
 // Cheap values that change whenever monitors come, go or move, the primary
@@ -28094,11 +28257,11 @@ static std::vector<BarSpot> BarSpots(BarStyleOn const& on, bool vertical) {
         if (bare && grid && wnd == on.wnd && parent == on.rootGrid) add(grid);
     };
     addOurs(g_playerGrid, g_playerInjectedOnWnd, g_injectionParent, barePlayer);
-    for (const DetachedPart& p : DETACHED_PART_TABLE) {
-        const BackgroundType type = (g_settings.*p.bg).backgroundType;
-        addOurs(p.state->grid, p.state->injectedOnWnd, p.state->injectionParent,
+    EachPlacedPart([&](const DetachedPart& look, const DetachedWidgetState& at) {
+        const BackgroundType type = (g_settings.*look.bg).backgroundType;
+        addOurs(at.grid, at.injectedOnWnd, at.injectionParent,
                 type == BackgroundType::None || (type == BackgroundType::Inherit && barePlayer));
-    }
+    });
     std::sort(items.begin(), items.end());
     const double apart = std::max(24, g_settings.barPadLeft + g_settings.barPadRight + 4);   // more than Windows leaves between two buttons
     std::vector<std::pair<double, double>> groups;
@@ -29427,8 +29590,9 @@ static void RecoverMissingPlayer(HWND hWnd) {
 
     // Nothing is missing when it's all been turned off on purpose: the monitor
     // set to off, or a vertical taskbar with "show on a vertical taskbar" off.
-    const bool partWanted = std::any_of(std::begin(DETACHED_PART_TABLE), std::end(DETACHED_PART_TABLE),
-        [](const DetachedPart& p) { return p.wanted() && g_settings.*p.monitor != MONITOR_OFF; });
+    const auto groups = WantedPartGroups();
+    const bool partWanted = std::any_of(groups.begin(), groups.end(),
+        [](const PartGroup& g) { return g_settings.*DETACHED_PART_TABLE[g.lead].monitor != MONITOR_OFF; });
     const bool mainWanted = GetEffectiveMonitorSetting() != MONITOR_OFF &&
         (g_settings.sidebarEnabled || !IsVerticalTaskbarEdge(GetTaskbarEdgeForWnd(hWnd)));
     if (!mainWanted && !partWanted) return;
@@ -29496,10 +29660,9 @@ static void KeepTrayPlacement(HWND hWnd) {
     s_nextCheck = now + (g_trayPlacementOkStreak >= 10 ? 15000 : 3000);
     if (g_unloading || g_applyingSettings) return;
     auto anchored = [](bool used, PlayerPosition p) { return used && TrayAnchorOf(p).part; };
-    if (!anchored((bool)g_playerGrid, g_settings.position) &&
-        std::none_of(std::begin(DETACHED_PART_TABLE), std::end(DETACHED_PART_TABLE),
-                     [&](const DetachedPart& p) { return anchored((bool)p.state->grid, g_settings.*p.position); }))
-        return;
+    bool any = anchored((bool)g_playerGrid, g_settings.position);
+    EachPlacedPart([&](const DetachedPart& look, const DetachedWidgetState&) { any = any || anchored(true, g_settings.*look.position); });
+    if (!any) return;
 
     RunFromWindowThread(hWnd, [](void*) {
         static int s_failedRepairs = 0;
@@ -29507,8 +29670,9 @@ static void KeepTrayPlacement(HWND hWnd) {
         bool off = false;
         try {
             off = TrayPlacementIsOff(g_playerGrid, g_settings.position);
-            for (const DetachedPart& p : DETACHED_PART_TABLE)
-                off = off || TrayPlacementIsOff(p.state->grid, g_settings.*p.position);
+            EachPlacedPart([&](const DetachedPart& look, const DetachedWidgetState& at) {
+                off = off || TrayPlacementIsOff(at.grid, g_settings.*look.position);
+            });
         } catch (...) { LOG_IGNORED_EXCEPTION(); return; }
         if (!off) { s_failedRepairs = 0; g_trayPlacementOkStreak++; return; }
         g_trayPlacementOkStreak = 0;
@@ -29541,7 +29705,7 @@ static void WINAPI TrayUI_StartTaskbar_Hook(void* pThis) {
     // bookkeeping (the hidden Widgets list too).
     ResetTrackingGroupsForTaskbarReinit();
     ForgetHiddenWidgetsBookkeeping();
-    for (DetachedWidgetState* dw : DETACHED_PARTS) dw->Forget();
+    EachPartContainer([](DetachedWidgetState& dw) { dw.Forget(); });
     g_taskbarWnd = hWnd;
 
     g_hookFailCount = 0;
@@ -30089,8 +30253,48 @@ static constexpr const wchar_t* WIDGET_BASES[] = {
 static std::wstring WidgetKey(const wchar_t* base, const std::wstring& allKey) {
     return base + (L"Background" + allKey.substr(ALL_WIDGETS_KEY.size()));
 }
-// What a row shows: its setting's value, and for all the widgets the first one's. Nothing is kept under their own key.
+// The parts' own backgrounds, "<base>Type", "<base>Color"...: the rows are the
+// same for every part, so a new part is one more line here. They show with
+// `on` and, for the parts that can sit in the player too, `detached`. In PART_WORDS order.
+struct PartBackground { const wchar_t* name; const wchar_t* base; const wchar_t* on; const wchar_t* detached; };
+static const PartBackground PART_BACKGROUNDS[] = {
+    { L"Album art", L"MainSettings.AlbumArtSetting.albumArtDetachedBackground", L"MainSettings.AlbumArtSetting.showAlbumArt", L"MainSettings.AlbumArtSetting.albumArtDetached" },
+    { L"Title & artist", L"MainSettings.TextAreaSetting.infoDetachedBackground", L"MainSettings.TextAreaSetting.infoDetached", nullptr },
+    { L"Buttons", L"MainSettings.MediaButtonsSettings.buttonsDetachedBackground", L"MainSettings.MediaButtonsSettings.showMediaButtons", L"MainSettings.MediaButtonsSettings.buttonsDetached" },
+    { L"Visualizer", L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackground", L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"MainSettings.VisualizerFunctionsSettings.vizDetached" },
+    { L"Weather", L"MainSettings.WeatherSetting.weatherBackground", L"MainSettings.WeatherSetting.weatherEnabled", nullptr },
+    { L"Clock", L"MainSettings.ClockWidgetSetting.clockWidgetBackground", L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", nullptr },
+    { L"Lyrics", L"MainSettings.LyricsSetting.lyricsBackground", L"MainSettings.LyricsSetting.lyricsEnabled", L"MainSettings.LyricsSetting.lyricsDetached" },
+    { L"PC stats", L"MainSettings.StatsWidgetSetting.statsWidgetBackground", L"MainSettings.StatsWidgetSetting.statsWidgetEnabled", nullptr },
+    { L"Battery", L"MainSettings.BatteryWidgetSetting.batteryWidgetBackground", L"MainSettings.BatteryWidgetSetting.batteryWidgetEnabled", nullptr },
+    { L"Volume", L"MainSettings.VolumeWidgetSetting.volumeWidgetBackground", L"MainSettings.VolumeWidgetSetting.volumeWidgetEnabled", nullptr },
+    { L"Time and text", L"MainSettings.UtilityWidgetSetting.utilityWidgetBackground", L"MainSettings.UtilityWidgetSetting.utilityWidgetEnabled", nullptr },
+};
+static_assert(ARRAYSIZE(PART_BACKGROUNDS) == PART_COUNT);
+
+// A part's "Stack with" row, "__stack.<its word>": the part it's in a stack with, out of partStacks.
+static constexpr std::wstring_view STACK_KEY = L"__stack.";
+static int PartOfWord(std::wstring_view word) {   // -1: none
+    for (int i = 0; i < PART_COUNT; i++) if (word == PART_WORDS[i]) return i;
+    return -1;
+}
+// "...clockWidgetBackground" and "Position": "...clockWidgetPosition".
+static std::wstring PartKey(int part, const wchar_t* name) {
+    const std::wstring_view base = PART_BACKGROUNDS[part].base;
+    return std::wstring(base.substr(0, base.size() - wcslen(L"Background"))) + name;
+}
+static int PartOfStackRow(const std::wstring& key) {
+    return key.starts_with(STACK_KEY) ? PartOfWord(std::wstring_view(key).substr(STACK_KEY.size())) : -1;
+}
+static std::wstring PartStacksNow() { return GetSettingOverride(PART_STACKS_KEY, RawFetchStrAllowEmpty(PART_STACKS_KEY)); }
+static int PartLeadNow(int part) { return PartLead(ParsePartStacks(PartStacksNow()), part); }
+
+// What a row shows: its setting's value, for all the widgets the first one's, and for a stack its first part.
 static std::wstring RowValue(const std::wstring& key, const std::wstring& def = {}) {
+    if (const int part = PartOfStackRow(key); part >= 0) {
+        const int lead = PartLeadNow(part);
+        return lead == part ? L"" : PART_WORDS[lead];
+    }
     return GetSettingOverride(key.starts_with(ALL_WIDGETS_KEY) ? WidgetKey(WIDGET_BASES[0], key) : key, def);
 }
 static void SetOverrideLive(const std::wstring& key, const std::wstring& value);
@@ -31401,6 +31605,17 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             {L"solid", L"Solid color"}, {L"gradient", L"Gradient"},
             {L"acrylic", L"Acrylic"}, {L"mica", L"Mica"}, {L"mica_alt", L"Mica Alt"}, {L"glass", L"Glass"}
         };
+        auto stackRow = [](const std::wstring& bgBase) {
+            SettingRow r;
+            r.label = L"Stack with";
+            r.kind = RowKind::Combo;
+            r.options = { {L"", L"Nothing"} };
+            for (int i = 0; i < PART_COUNT; i++) {
+                if (bgBase == PART_BACKGROUNDS[i].base) r.key = std::wstring(STACK_KEY) + PART_WORDS[i];
+                else r.options.push_back({ PART_WORDS[i], PART_BACKGROUNDS[i].name });
+            }
+            return WithDesc(r, L"Sits in that part's container, side by side. That part sets the place and the look.");
+        };
         auto BuildDetachedContainerCard = [&](const std::wstring& title, const std::wstring& detachKey,
                                                const std::wstring& positionKey, const std::wstring& monitorKey,
                                                const std::wstring& bgBase,
@@ -31416,6 +31631,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             {
                 auto posRows = RowPositionRows(L"Position", positionKey, positionDef, positionAnchors);
                 posRows.push_back(RowMonitors(L"Monitor", monitorKey));
+                posRows.insert(posRows.begin(), stackRow(bgBase));
                 for (auto& r : posRows) r.part = L"Placement";
                 c.rows.insert(c.rows.end(), posRows.begin(), posRows.end());
             }
@@ -32521,6 +32737,8 @@ static std::atomic<bool> g_settingsDraftDirty{false};
 static void SetOverrideLive(const std::wstring& key, const std::wstring& value) {
     if (key.starts_with(ALL_WIDGETS_KEY))
         for (const wchar_t* base : WIDGET_BASES) SetSettingOverrideRaw(WidgetKey(base, key), value);
+    else if (const int part = PartOfStackRow(key); part >= 0)
+        SetSettingOverrideRaw(PART_STACKS_KEY, StackPart(PartStacksNow(), part, PartOfWord(value)));
     else SetSettingOverrideRaw(key, value);
     g_settingsDraftDirty = true;
 }
@@ -33511,6 +33729,9 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Start and the apps. At the side, left is the top.", L"Пуск і програми. Збоку «ліворуч» означає вгорі.", L"Пуск и приложения. Сбоку «слева» означает сверху.", L"Start und die Apps. An der Seite ist links oben.", L"स्टार्ट और ऐप्स। किनारे पर, बायाँ मतलब ऊपर।", L"“开始”和应用。任务栏在侧边时，左即为上。", L"「開始」和應用程式。工作列在側邊時，左即為上。", L"Inicio y las aplicaciones. En el lateral, izquierda es arriba.", L"Démarrer et les applications. Sur le côté, gauche veut dire en haut.", L"Iniciar e os aplicativos. Na lateral, esquerda é em cima.", L"Start e le app. Di lato, sinistra è in alto.", L"Start i aplikacje. Z boku lewa strona to góra.", L"Başlat ve uygulamalar. Kenarda sol, üst demektir.", L"スタートとアプリ。横に置いたときは左が上です。", L"시작과 앱. 옆에 있을 때 왼쪽은 위쪽입니다." },
     { L"Progress", L"Прогрес", L"Прогресс", L"Fortschritt", L"प्रगति", L"进度", L"進度", L"Progreso", L"Progression", L"Progresso", L"Avanzamento", L"Postęp", L"İlerleme", L"進行状況", L"진행률" },
     { L"Left: what's played. Right: the rest.", L"Ліворуч: зігране. Праворуч: решта.", L"Слева: сыгранное. Справа: остальное.", L"Links: was gespielt ist. Rechts: der Rest.", L"बाएँ: जो बज चुका है। दाएँ: बाकी।", L"左：已播放。右：剩余部分。", L"左：已播放。右：剩餘部分。", L"Izquierda: lo reproducido. Derecha: el resto.", L"À gauche : la partie jouée. À droite : le reste.", L"Esquerda: o que já tocou. Direita: o resto.", L"A sinistra: la parte riprodotta. A destra: il resto.", L"Po lewej: odtworzone. Po prawej: reszta.", L"Sol: çalınan kısım. Sağ: kalanı.", L"左：再生済み。右：残り。", L"왼쪽: 재생된 부분. 오른쪽: 나머지." },
+    { L"Stack with", L"Разом із", L"Вместе с", L"Stapeln mit", L"इसके साथ रखें", L"合并到", L"合併到", L"Agrupar con", L"Regrouper avec", L"Agrupar com", L"Raggruppa con", L"Połącz z", L"Şununla birleştir", L"まとめる相手", L"함께 묶기" },
+    { L"Sits in that part's container, side by side. That part sets the place and the look.", L"Стоїть поруч у контейнері тієї частини. Вона задає місце й вигляд.", L"Стоит рядом в контейнере той части. Она задаёт место и вид.", L"Sitzt neben diesem Teil in dessen Container. Dieser Teil bestimmt Platz und Aussehen.", L"उस हिस्से के कंटेनर में, साथ-साथ रहता है। जगह और रूप वही हिस्सा तय करता है।", L"与该部件并排放在它的容器中，位置和外观由它决定。", L"與該部件並排放在它的容器中，位置和外觀由它決定。", L"Se pone al lado en el contenedor de esa parte, que decide el lugar y el aspecto.", L"Se place à côté, dans le conteneur de cet élément, qui décide de l'emplacement et de l'apparence.", L"Fica ao lado, no contêiner dessa parte, que define o lugar e a aparência.", L"Sta accanto, nel contenitore di quella parte, che decide posizione e aspetto.", L"Stoi obok, w kontenerze tamtej części. To ona ustala miejsce i wygląd.", L"O parçanın kapsayıcısında yan yana durur. Yeri ve görünümü o parça belirler.", L"そのパーツの枠の中に並びます。場所と見た目はそのパーツに従います。", L"그 부분의 컨테이너 안에 나란히 놓입니다. 위치와 모양은 그 부분을 따릅니다." },
+    { L"Drop a part on another one to stack them.", L"Перетягніть частину на іншу, щоб об'єднати їх.", L"Перетащите часть на другую, чтобы объединить их.", L"Lege einen Teil auf einen anderen, um sie zu stapeln.", L"किसी हिस्से को दूसरे पर छोड़ें ताकि दोनों साथ रहें।", L"把一个部件拖到另一个上即可合并。", L"把一個部件拖到另一個上即可合併。", L"Suelta una parte sobre otra para agruparlas.", L"Déposez un élément sur un autre pour les regrouper.", L"Solte uma parte sobre outra para agrupá-las.", L"Rilascia una parte su un'altra per raggrupparle.", L"Upuść część na inną, aby je połączyć.", L"Birleştirmek için bir parçayı diğerinin üzerine bırakın.", L"パーツを別のパーツの上に置くとまとまります。", L"한 부분을 다른 부분 위에 놓으면 묶입니다." },
     { L"Corner radius", L"Радіус заокруглення", L"Радиус скругления", L"Eckenradius", L"कोना त्रिज्या", L"圆角半径", L"圓角半徑", L"Radio de esquina", L"Rayon d'angle", L"Raio do canto", L"Raggio degli angoli", L"Promień narożników", L"Köşe yarıçapı", L"角の半径", L"모서리 반경" },
     { L"Position", L"Розташування", L"Расположение", L"Position", L"स्थिति", L"位置", L"位置", L"Posición", L"Position", L"Posição", L"Posizione", L"Położenie", L"Konum", L"位置", L"위치" },
     { L"Position style", L"Тип розташування", L"Тип расположения", L"Positionsart", L"स्थिति शैली", L"位置方式", L"位置方式", L"Estilo de posición", L"Style de position", L"Estilo da posição", L"Stile della posizione", L"Styl położenia", L"Konum stili", L"位置のスタイル", L"위치 스타일" },
@@ -34297,23 +34518,6 @@ static const RowRule ROW_RULES[] = {
     { L"AppearanceSettings.AlbumArtDisplaySettings.albumArtCornerRadius", 6408, true, L"AppearanceSettings.AlbumArtDisplaySettings.albumArtDisc", L"true" },
 };
 
-// The parts' own backgrounds, "<base>Type", "<base>Color"...: the rows are the
-// same for every part, so a new part is one more line here. They show with
-// `on` and, for the parts that can sit in the player too, `detached`.
-struct PartBackground { const wchar_t* base; const wchar_t* on; const wchar_t* detached; };
-static const PartBackground PART_BACKGROUNDS[] = {
-    { L"MainSettings.AlbumArtSetting.albumArtDetachedBackground", L"MainSettings.AlbumArtSetting.showAlbumArt", L"MainSettings.AlbumArtSetting.albumArtDetached" },
-    { L"MainSettings.TextAreaSetting.infoDetachedBackground", L"MainSettings.TextAreaSetting.infoDetached", nullptr },
-    { L"MainSettings.MediaButtonsSettings.buttonsDetachedBackground", L"MainSettings.MediaButtonsSettings.showMediaButtons", L"MainSettings.MediaButtonsSettings.buttonsDetached" },
-    { L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackground", L"MainSettings.VisualizerFunctionsSettings.vizEnabled", L"MainSettings.VisualizerFunctionsSettings.vizDetached" },
-    { L"MainSettings.WeatherSetting.weatherBackground", L"MainSettings.WeatherSetting.weatherEnabled", nullptr },
-    { L"MainSettings.ClockWidgetSetting.clockWidgetBackground", L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", nullptr },
-    { L"MainSettings.LyricsSetting.lyricsBackground", L"MainSettings.LyricsSetting.lyricsEnabled", L"MainSettings.LyricsSetting.lyricsDetached" },
-    { L"MainSettings.StatsWidgetSetting.statsWidgetBackground", L"MainSettings.StatsWidgetSetting.statsWidgetEnabled", nullptr },
-    { L"MainSettings.BatteryWidgetSetting.batteryWidgetBackground", L"MainSettings.BatteryWidgetSetting.batteryWidgetEnabled", nullptr },
-    { L"MainSettings.VolumeWidgetSetting.volumeWidgetBackground", L"MainSettings.VolumeWidgetSetting.volumeWidgetEnabled", nullptr },
-    { L"MainSettings.UtilityWidgetSetting.utilityWidgetBackground", L"MainSettings.UtilityWidgetSetting.utilityWidgetEnabled", nullptr },
-};
 // Which background types a row is for; without them, any.
 struct PartBackgroundRow { const wchar_t* name; const wchar_t* types; };
 static const PartBackgroundRow PART_BACKGROUND_ROWS[] = {
@@ -34414,9 +34618,29 @@ static int PickedOption(const SettingRow& row) {
 }
 
 // main switch and `cardToggle` its expander card's: they dim instead of hiding.
+static bool PartIsOnItsOwn(int part) {
+    const PartBackground& p = PART_BACKGROUNDS[part];
+    return RuleClauseHolds(p.on, L"true", {}, {}) && (!p.detached || RuleClauseHolds(p.detached, L"true", {}, {}));
+}
+// Whether "Stack with" offers `word`: nothing, the part it's with now, and every other
+// part that's on its own and not itself in another one's container.
+static bool StackOffers(int part, const std::wstring& word) {
+    const int other = PartOfWord(word);
+    return other < 0 || other == PartLeadNow(part) || (PartIsOnItsOwn(other) && PartLeadNow(other) == other);
+}
+
 static bool IsRowShown(const std::wstring& rowKey, const std::wstring& pageToggle, const std::wstring& cardToggle = {}) {
     std::wstring key = rowKey, real;
     if (SplitPositionSubKey(rowKey, real) >= 0) key = real;
+    if (const int part = PartOfStackRow(key); part >= 0) {   // with the part's place, once there's another to pick
+        bool any = false;
+        for (int i = 0; i < PART_COUNT; i++) any = any || (i != part && StackOffers(part, PART_WORDS[i]));
+        if (!any) return false;
+        key = PartKey(part, L"Position");
+    } else for (int i = 0; i < PART_COUNT; i++) {   // in another part's container: that one sets its place and look
+        if ((key.starts_with(PART_BACKGROUNDS[i].base) || key == PartKey(i, L"Position") || key == PartKey(i, L"Monitor")) &&
+            PartLeadNow(i) != i) return false;
+    }
     if (!IsPartBackgroundRowShown(key, pageToggle, cardToggle)) return false;
     if ((key.ends_with(L"BackgroundCornerRadius") || key == L"__allWidgets.CornerRadius" || key.ends_with(L".albumArtCornerRadius") ||
          key.ends_with(L".buttonCornerRadius") || key.starts_with(L"TaskbarStyleSettings.barButton")) &&
@@ -34445,7 +34669,7 @@ static void RelayoutIfNeeded(const std::wstring& key, UINT delayMs = 0) {
         affects = sw.key == key ||
                   std::find(sw.linkedKeys.begin(), sw.linkedKeys.end(), key) != sw.linkedKeys.end();
     }
-    affects = affects || key == CORNERS_FOR_ALL_KEY || key.starts_with(ALL_WIDGETS_KEY);
+    affects = affects || key == CORNERS_FOR_ALL_KEY || key.starts_with(ALL_WIDGETS_KEY) || key.starts_with(STACK_KEY);
     for (const auto& r : ROW_RULES) affects = affects || key == r.cond;
     for (const auto& p : PART_BACKGROUNDS)
         affects = affects || key == p.on || (p.detached && key == p.detached) || key == std::wstring(p.base) + L"Type";
@@ -36220,10 +36444,12 @@ COLD_UNOPTIMIZED static wux::FrameworkElement BuildControl(const SettingRow& row
         int sel = 0;
         std::vector<std::wstring> values, labels;
         if (row.kind == RowKind::Combo) {
-            for (size_t i = 0; i < row.options.size(); i++) {
-                labels.push_back(Loc(row.options[i].label));
-                values.push_back(row.options[i].value);
-                if (row.options[i].value == cur) sel = (int)i;
+            const int part = PartOfStackRow(key);
+            for (const auto& option : row.options) {
+                if (part >= 0 && !StackOffers(part, option.value)) continue;
+                if (option.value == cur) sel = (int)values.size();
+                labels.push_back(Loc(option.label));
+                values.push_back(option.value);
             }
         } else {
             for (size_t i = 0; i < row.anchors.size(); i++) {
@@ -36849,6 +37075,7 @@ static wuxc::Border MakeColorPickerPanel(const std::wstring& key, wuxc::Button c
 // What this release added: each shows a badge until the window was opened once
 // more after its page was seen. A release replaces the list with its own.
 static const wchar_t* const NEW_SETTINGS[] = {
+    L"__stack.weather", L"__stack.clock", L"__stack.stats", L"__stack.battery", L"__stack.volume", L"__stack.text",
     L"MainSettings.StatsWidgetSetting.statsWidgetEnabled",
     L"MainSettings.BatteryWidgetSetting.batteryWidgetEnabled",
     L"MainSettings.VolumeWidgetSetting.volumeWidgetEnabled",
@@ -37506,8 +37733,9 @@ static int LpStackDir(PlayerPosition p) {
     }
 }
 
-static const wchar_t* const LP_PART_KEYWORDS[] = { L"", L"art", L"info", L"buttons", L"viz", L"weather", L"clock", L"lyrics", L"stats", L"battery", L"volume", L"text" };
-static_assert(ARRAYSIZE(LP_PART_KEYWORDS) == ARRAYSIZE(LP_PARTS));
+static const wchar_t* LpWord(int part) { return part ? PART_WORDS[part - 1] : L"player"; }
+// The part whose spot `part` has: the first of its stack, or itself.
+static int LpLead(int part) { return part ? PartLeadNow(part - 1) + 1 : 0; }
 
 // The order that puts `moved` on `right ? the right : the left` of `besidePart`.
 // False when it can't: the player always goes in first.
@@ -37520,13 +37748,13 @@ static bool LpOrderFor(const LpSlot& slot, int moved, std::wstring& outOrder) {
     v.insert(slot.besideRight ? at + 1 : at, moved);
     if (slot.dir < 0) std::reverse(v.begin(), v.end());
     std::vector<std::wstring> order;
-    for (int p : v) order.push_back(p ? LP_PART_KEYWORDS[p] : L"player");
+    for (int p : v) order.push_back(LpWord(p));
     const std::wstring cur = GetSettingOverride(L"MainSettings.PlayerSetting.partOrder",
         RawFetchStr(L"MainSettings.PlayerSetting.partOrder", L"art,info,buttons,viz"));
     for (const auto& kw : SplitCommaList(cur))
         if (std::find(order.begin(), order.end(), kw) == order.end()) order.push_back(kw);
     for (int p = 1; p < (int)ARRAYSIZE(LP_PARTS); p++)
-        if (std::find(order.begin(), order.end(), LP_PART_KEYWORDS[p]) == order.end()) order.push_back(LP_PART_KEYWORDS[p]);
+        if (std::find(order.begin(), order.end(), LpWord(p)) == order.end()) order.push_back(LpWord(p));
     outOrder = JoinCommaList(order);
     return true;
 }
@@ -37850,10 +38078,11 @@ struct LpStrip {
     double gapFrom = 1e9, gapW = 0;
     double V(double x) const { return (gapW > 0 && x >= gapFrom - 1 && Section(x) == Section(gapFrom - 1)) ? x - gapW : x; }
     winrt::weak_ref<winrt::Windows::UI::Xaml::Shapes::Rectangle> dropBox;   // dashed outline where it would land
-    struct Mover { winrt::weak_ref<wux::FrameworkElement> el; double x, w; bool floats = false; double off = 0; bool group = false; };   // off: where it's slid to; group: in the icon group
+    struct Mover { winrt::weak_ref<wux::FrameworkElement> el; double x, w; bool floats = false; double off = 0; bool group = false; int part = 0; };   // off: where it's slid to; group: in the icon group; part: which of ours, 0 any other
     bool centered = true;    // the icon group is centered (else at the left)
     double boxX = 0;         // where the dashed outline goes, from the layout pass
     std::vector<Mover> movers;   // what slides aside to make room
+    std::vector<winrt::weak_ref<wuxc::Border>> frames;   // around each stack
 };
 struct LpDrag {
     std::vector<LpStrip> strips;
@@ -37867,7 +38096,7 @@ struct LpDrag {
     winrt::Windows::Foundation::Point start{}, grab{};
     wuxc::Border ghost{ nullptr };
     winrt::weak_ref<wuxc::Border> source;
-    int tStrip = -1, tSlot = -1, tZone = -1;   // zone 0 a taskbar spot, 1 in the player, 2 hidden
+    int tStrip = -1, tSlot = -1, tZone = -1;   // zone 0 a taskbar spot, 1 in the player, 2 hidden, 3 stacked with a part (tSlot)
     int lastClickPart = -1, pressWhere = 0;
     ULONGLONG lastClickAt = 0;
     wuxm::TranslateTransform ghostTr{ nullptr };
@@ -37878,7 +38107,7 @@ struct LpDrag {
     double srcX = 0, srcW = 0;
 };
 
-static void LpCommit(int part, int zone, int monitor, const std::wstring& position) {
+static void LpCommit(int part, int zone, int monitor, const std::wstring& position, int onto = 0) {
     const LpPart& p = LP_PARTS[part];
     if (zone == 1 && part != 0 && !p.detachKey) return;   // widgets never go inside the player
     Wh_Log(L"LayoutPreview: drop %s zone=%d monitor=%d position=%s", p.label, zone, monitor, position.c_str());
@@ -37892,6 +38121,9 @@ static void LpCommit(int part, int zone, int monitor, const std::wstring& positi
         } else {
             SetOverrideLive(p.monitorKey, std::to_wstring(MONITOR_OFF));   // the player: off on every monitor
         }
+    } else if (zone == 3) {
+        if (p.detachKey) SetOverrideLive(p.detachKey, L"1");
+        SetOverrideLive(PART_STACKS_KEY, StackPart(PartStacksNow(), part - 1, onto - 1));
     } else {
         if (p.detachKey) SetOverrideLive(p.detachKey, L"1");
         SetOverrideLive(p.positionKey, position);
@@ -38002,6 +38234,15 @@ static void LpShowMarkers(LpDrag& st, bool on) {
     }
     for (auto& p : st.players)
         if (auto b = p.get()) b.BorderThickness(on && st.tZone == 1 && st.part != 0 ? wux::Thickness{ 2, 2, 2, 2 } : wux::Thickness{ 1, 1, 1, 1 });
+
+    for (size_t si = 0; si < st.strips.size(); si++) {
+        for (auto& mv : st.strips[si].movers) {
+            auto b = mv.part ? mv.el.get().try_as<wuxc::Border>() : nullptr;
+            const double line = on && st.tZone == 3 && (int)si == st.tStrip && mv.part == st.tSlot ? 2 : 1;
+            if (b && b.BorderThickness().Left != line) b.BorderThickness(wux::Thickness{ line, line, line, line });
+        }
+        for (auto& f : st.strips[si].frames) if (auto b = f.get()) b.Opacity(on ? 0 : 1);   // what's in it slides aside
+    }
 
     // Made again only when the target changes, so moving within one spot doesn't restart it.
     const long long key = on ? (long long)st.tZone * 1000000 + (long long)st.tStrip * 1000 + st.tSlot : -1;
@@ -38118,6 +38359,19 @@ static void LpShowMarkers(LpDrag& st, bool on) {
     }
 }
 
+// The part `dragged` would share a container with, dropped at `at`: the one whose
+// middle is there (0: none). Measured where the parts were drawn, not where they've
+// slid to, or the target would run from the pointer. `was` keeps it a little longer.
+static int LpStackTarget(const LpStrip& strip, int dragged, winrt::Windows::Foundation::Point at, int was) {
+    if (dragged == 0 || at.Y < strip.y0 || at.Y > strip.y0 + strip.ih) return 0;
+    for (const auto& mv : strip.movers) {
+        if (!mv.part || mv.part == dragged || LpLead(mv.part) == dragged) continue;
+        const double x = at.X - (mv.floats ? mv.x : strip.V(mv.x)), edge = mv.w * (mv.part == was ? 0.1 : 0.25);
+        if (x >= edge && x <= mv.w - edge) return mv.part;
+    }
+    return 0;
+}
+
 // `where`: 0 on a taskbar copy, 1 in the "In the player" box, 2 in "Hidden".
 static void WireLpDrag(wuxc::Border const& el, int part, std::shared_ptr<LpDrag> st, int where = 0) {
     using PtrArgs = wux::Input::PointerRoutedEventArgs;
@@ -38174,6 +38428,12 @@ static void WireLpDrag(wuxc::Border const& el, int part, std::shared_ptr<LpDrag>
             for (auto& p : st->players) if (inside(p)) st->tZone = 1;
         }
         if (st->tZone < 0 && inside(st->hiddenZone)) st->tZone = 2;
+        for (size_t si = 0; si < st->strips.size() && st->tZone < 0; si++) {
+            auto cv = st->strips[si].canvas.get();
+            const int under = cv ? LpStackTarget(st->strips[si], st->part, e.GetCurrentPoint(cv).Position(),
+                                                 prevZone == 3 && prevStrip == (int)si ? prevSlot : 0) : 0;
+            if (under) { st->tZone = 3; st->tStrip = (int)si; st->tSlot = under; }
+        }
         double best = 1e9;
         for (size_t si = 0; si < st->strips.size() && st->tZone < 0; si++) {
             auto cv = st->strips[si].canvas.get();
@@ -38206,6 +38466,7 @@ static void WireLpDrag(wuxc::Border const& el, int part, std::shared_ptr<LpDrag>
                        L" \u00B7 " + Loc(slot.overlay ? L"Floats over the taskbar" : L"Makes room on the taskbar");
             } else if (st->tZone == 1) text = Loc(L"In the player");  // the box or the player itself
             else if (st->tZone == 2) text = Loc(L"Hidden");
+            else if (st->tZone == 3) text = Loc(L"Stack with") + L" \u00B7 " + Loc(LP_PARTS[st->tSlot].label);
             cap.Text(winrt::hstring{ text });
         }
         e.Handled(true);
@@ -38263,7 +38524,10 @@ static void WireLpDrag(wuxc::Border const& el, int part, std::shared_ptr<LpDrag>
                 Wh_Log(L"LayoutPreview: part order %s", order.c_str());
                 SetOverrideLive(L"MainSettings.PlayerSetting.partOrder", order);
             }
+            // Out of its stack. The first part of one takes the others along: they're where it is.
+            if (LpLead(st->part) != st->part) SetOverrideLive(PART_STACKS_KEY, StackPart(PartStacksNow(), st->part - 1, -1));
         }
+        const int onto = zone == 3 ? st->tSlot : 0;
         // Where it glides to: the outline on a copy, or into the box.
         winrt::Windows::Foundation::Point to{};
         bool haveTo = false;
@@ -38271,16 +38535,22 @@ static void WireLpDrag(wuxc::Border const& el, int part, std::shared_ptr<LpDrag>
             if (auto ov = st->overlay.get()) {
                 if (zone == 0) {
                     if (auto box = st->strips[st->tStrip].dropBox.get()) { to = box.TransformToVisual(ov).TransformPoint({ 0, 0 }); haveTo = true; }
+                } else if (zone == 3) {
+                    for (const auto& mv : st->strips[st->tStrip].movers)
+                        if (auto el = mv.part == onto ? mv.el.get() : nullptr) {
+                            to = el.TransformToVisual(ov).TransformPoint({ (float)mv.w, 0 });
+                            haveTo = true;
+                        }
                 } else if (auto z = (zone == 1 ? st->attachZone : st->hiddenZone).get()) {
                     to = z.TransformToVisual(ov).TransformPoint({ 10, 26 }); haveTo = true;
                 }
             }
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
-        auto land = [st, removeGhost, part = st->part, zone, monitor, position]() {
+        auto land = [st, removeGhost, part = st->part, zone, monitor, position, onto]() {
             removeGhost();
             st->landing = false;
             LpShowMarkers(*st, false);
-            LpCommit(part, zone, monitor, position);
+            LpCommit(part, zone, monitor, position, onto);
         };
         st->landing = true;
         wma::Storyboard sb{ nullptr };
@@ -38461,7 +38731,8 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
     using winrt::hstring;
     namespace wsh = winrt::Windows::UI::Xaml::Shapes;
     auto st = std::make_shared<LpDrag>();
-    st->hint = Loc(L"Drag the player or a part onto a taskbar or into a box. Double-click a part to move it into the player, or out of it into Hidden.");
+    st->hint = Loc(L"Drag the player or a part onto a taskbar or into a box. Double-click a part to move it into the player, or out of it into Hidden.") + L" " +
+               Loc(L"Drop a part on another one to stack them.");
 
     wuxc::Grid host;
     wuxc::StackPanel stack;
@@ -38482,7 +38753,7 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
     const auto zoneLine = s_light ? Brush(60, 0, 0, 0) : Brush(60, 255, 255, 255);
 
     // Where each part is now: a taskbar spot, in the player, or hidden.
-    struct Placed { int part; int monitor; std::wstring position; int zone; };
+    struct Placed { int part; int monitor; std::wstring position; int zone; int lead = 0; };   // lead: the first of its stack, or itself
     std::vector<Placed> placed;
     std::vector<MonitorSlot> monitors;
     for (const MonitorSlot& m : ListMonitorSlots(0))
@@ -38495,7 +38766,8 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
         const LpPart& p = LP_PARTS[i];
         if (!LpPartOn(p)) { placed.push_back({ i, 0, L"", 2 }); continue; }
         if (p.detachKey && !LpOn(p.detachKey)) { placed.push_back({ i, 0, L"", 1 }); continue; }
-        int mon = LpMonitor(p);
+        const int lead = LpLead(i);
+        int mon = LpMonitor(LP_PARTS[lead]);
         if (mon == MONITOR_OFF) { placed.push_back({ i, mon, L"", 2 }); continue; }
         if (!onStrip(mon)) {
             // Not connected: it shows on the monitor it falls back to.
@@ -38506,8 +38778,16 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
             if (!shown) { placed.push_back({ i, mon, L"", 2 }); continue; }
             mon = shown;
         }
-        placed.push_back({ i, mon, LpPosition(p), 0 });
+        placed.push_back({ i, mon, LpPosition(LP_PARTS[lead]), 0, lead });
     }
+    // A stack's parts next to each other, in its order.
+    const PartStacks stacks = ParsePartStacks(PartStacksNow());
+    auto rank = [&](const Placed& p) {
+        for (const auto& s : stacks)
+            if (auto at = std::find(s.begin(), s.end(), p.part - 1); p.zone == 0 && at != s.end()) return p.lead * 100 + (int)(at - s.begin());
+        return p.part * 100;
+    };
+    std::stable_sort(placed.begin(), placed.end(), [&](const Placed& a, const Placed& b) { return rank(a) < rank(b); });
 
     for (const MonitorSlot& m : monitors) {
         LpSnap snap;
@@ -38559,7 +38839,12 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
                     for (const auto& sl : snap.slots)
                         if (!sl.overlay && pl.position == sl.value) { order = sl.x - 0.5 + 0.01 * (double)ours.size(); break; }
                 if (order < 0) order = snap.width / 2;
-                boxes.push_back({ spotSection(pl.position, order), order, o.w, -1, (int)ours.size() });
+                int section = spotSection(pl.position, order);
+                if (!ours.empty() && ours.back().pl->lead == pl.lead) {   // right after the one before it in its stack
+                    order = boxes.back().order + 1e-6;
+                    section = boxes.back().section;
+                }
+                boxes.push_back({ section, order, o.w, -1, (int)ours.size() });
             }
             ours.push_back(o);
         }
@@ -38710,7 +38995,7 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
         }
 
         // Ours: where the layout put them; floating ones over their end or middle.
-        struct Beside { int part; double x, w; const wchar_t* value; };
+        struct Beside { int part; double x, w; const wchar_t* value; int lead; };
         std::vector<Beside> beside;
         struct Spot { const Placed* pl; double x, w; bool live; };
         std::vector<Spot> spots;
@@ -38726,6 +39011,21 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
             else for (const auto& box : boxes) if (box.part == (int)k) { x = box.x; w = box.w; }
             spots.push_back({ o.pl, x, w, o.live });
         }
+        for (size_t from = 0, to; from < spots.size(); from = to) {   // one frame around each stack
+            for (to = from + 1; to < spots.size() && spots[to].pl->lead == spots[from].pl->lead;) to++;
+            if (to - from < 2) continue;
+            const auto ac = AccentTargetColor();
+            wuxc::Border frame;
+            frame.Width(spots[to - 1].x + spots[to - 1].w - spots[from].x + 6);
+            frame.Height(ih + 6);
+            frame.CornerRadius(wux::CornerRadius{ 7, 7, 7, 7 });
+            frame.Background(Brush(0x30, ac.R, ac.G, ac.B));
+            frame.IsHitTestVisible(false);
+            wuxc::Canvas::SetLeft(frame, spots[from].x - 3);
+            wuxc::Canvas::SetTop(frame, y0 - 3);
+            cv.Children().Append(frame);
+            strip.frames.push_back(winrt::make_weak(frame));
+        }
         for (const Spot& sp : spots) {
             const Placed& pl = *sp.pl;
             const double x = sp.x, w = sp.w;
@@ -38738,10 +39038,10 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
             ph.RenderTransform(wuxm::TranslateTransform());
             cv.Children().Append(ph);
             const PlayerPosition pos = ParseSettingChoice(pl.position, PLAYER_POSITIONS, PlayerPosition::TrayLeft);
-            strip.movers.push_back({ winrt::make_weak(ph.as<wux::FrameworkElement>()), x, w, IsEdgePosition(pos), 0, LpIsGroupPosition(PositionKey(pos)) });
+            strip.movers.push_back({ winrt::make_weak(ph.as<wux::FrameworkElement>()), x, w, IsEdgePosition(pos), 0, LpIsGroupPosition(PositionKey(pos)), pl.part });
             if (!IsTaskbarPosition(pos)) strip.trayX = std::min(strip.trayX, x);
             if (LpIsGroupPosition(PositionKey(pos))) strip.groupX = std::min(strip.groupX, x);   // part of the icon group
-            if (!IsEdgePosition(pos)) beside.push_back({ pl.part, x, w, PositionKey(pos) });
+            if (!IsEdgePosition(pos)) beside.push_back({ pl.part, x, w, PositionKey(pos), pl.lead });
         }
 
         // Next to ours: parts sharing a spot line up side by side, so either
@@ -38756,6 +39056,8 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
             for (bool right : { false, true }) {
                 const double bx = right ? b.x + b.w + 3 : b.x - 3;
                 if (bx < pad || bx > W - pad) continue;
+                const auto at = std::find(group.begin(), group.end(), b.part) - group.begin() + (right ? 1 : -1);
+                if (at >= 0 && at < (long long)mates.size() && mates[at]->lead == b.lead) continue;   // inside a stack
                 LpSlot beside{ b.value, bx, false, b.part, right, group, dir };
                 LpSlot* same = nullptr;
                 for (auto& o : strip.slots)
