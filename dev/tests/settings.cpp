@@ -57,7 +57,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         for (auto k : { L"albumArtDetached", L"lyricsEnabled" }) SetSettingOverrideRaw(WholeSettingKey(k), L"1");
         StackPanel body; page.Child(body); page.Height(NAN); xs::s_pagePanel = body; int rows = 0, folded = 0;
         for (const auto& cat : CollectSettingsForDisplay()) {
-            if (cat.label != L"Settings & tools" && cat.label != L"Album art" && cat.label != L"Lyrics") continue;
+            if (cat.label != L"Settings" && cat.label != L"Media" && cat.label != L"Lyrics") continue;
             for (auto const& card : cat.cards) if (card.folded) xs::s_expanderOpen[L"__fold:" + card.title] = true;
             body.Children().Clear(); xs::BuildPage(cat); Pump(300);
             std::function<void(DependencyObject const&)> walk = [&](DependencyObject const& at) {
@@ -74,7 +74,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
                         for (auto const& el : VisualTreeHelper::FindElementsInHostCoordinates(winrt::Windows::Foundation::Point{ (float)(origin.X + px), (float)(origin.Y + ry + row.ActualHeight() / 2) }, page)) found = found || el == row;
                         check(found, "the row takes the click", (cat.label + L" at " + std::to_wstring(px)).c_str()); }
                 } };
-            walk(body); Shot(page, (cat.label == L"Settings & tools" ? std::wstring(L"rows_other") : cat.label == L"Lyrics" ? L"rows_lyrics" : L"rows_art").append(L ? L"_light.bmp" : L"_dark.bmp").c_str()); Pump(5000, true);
+            walk(body); Shot(page, (cat.label == L"Settings" ? std::wstring(L"rows_other") : cat.label == L"Lyrics" ? L"rows_lyrics" : L"rows_art").append(L ? L"_light.bmp" : L"_dark.bmp").c_str()); Pump(5000, true);
         }
         fprintf(g_out, "%d switches, %d with a chevron\n", rows, folded); check(rows > 15, "rows were looked at"); page.Child(nullptr);
     }

@@ -48,7 +48,7 @@ A look at what it does. There are many more layouts, modes and settings than we 
 - Changes show up on the player while you make them, and **Save** keeps them.
 - It comes in 15 languages and follows your Windows language by default.
 - Its background can be Mica, Acrylic, a blurred album cover or a color of your own, with adjustable transparency and blur.
-- The Position & size page has a copy of your taskbar: drag the player and its parts to where you want them.
+- The Layout page has a copy of your taskbar: drag the player and its parts to where you want them.
 - Drop a part on another one there and they share one container.
 - Updating from an older version? Your settings are copied over the first time it runs, so you don't lose anything.
 
@@ -140,7 +140,7 @@ A look at what it does. There are many more layouts, modes and settings than we 
 
 - **Where settings are kept:** in the mod's own storage, which also works with portable Windhawk. Windhawk's Settings tab doesn't show what you save in the settings window, so it can show older values. A setting you change and save on that tab still comes in, even while the mod is off.
 - **After a Windows update:** if the mod can't start or can't reach the taskbar, a message says so. If Explorer closes twice right after the mod starts, the mod stays off until you turn it off and on in Windhawk, or until the mod or Windows is updated.
-- **If something goes wrong:** use **Reset all settings** on the Settings & tools page of the settings window. The player, the widgets and Windows' taskbar all go back to how the mod came. The storage is in the registry under `HKEY_LOCAL_MACHINE\SOFTWARE\Windhawk\Engine\ModsWritable\taskbar-fluent-media-player\LocalStorage` (portable Windhawk keeps it in its own data folder), and deleting that key starts over from Windhawk's Settings tab.
+- **If something goes wrong:** use **Reset all settings** on the Settings page of the settings window. The player, the widgets and Windows' taskbar all go back to how the mod came. The storage is in the registry under `HKEY_LOCAL_MACHINE\SOFTWARE\Windhawk\Engine\ModsWritable\taskbar-fluent-media-player\LocalStorage` (portable Windhawk keeps it in its own data folder), and deleting that key starts over from Windhawk's Settings tab.
 - **Hex colors in Windhawk's code view:** put quotes around them (`'#1ED760'`), since YAML reads a bare `#` as a comment.
 
 Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
@@ -31081,7 +31081,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowBool(L"Smooth position animation", L"AnimationSettings.enableSmoothPositionAnimation"),
         };
 
-        cats.push_back(SettingCategory{ L"Look", L"\uE771", { bg, edges, pointer, newSong, animation } });
+        cats.push_back(SettingCategory{ L"Appearance", L"\uE771", { bg, edges, pointer, newSong, animation } });
 
         {
             const std::wstring pb = L"MainSettings.ProgressBarSettings.", bars = pb + L"progressBarViz";
@@ -31376,7 +31376,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowCombo(L"Font style", L"AppearanceSettings.ArtistTextStyleSettings.artistFontStyle", L"", fontStyleOptions),
             RowText(L"Character spacing", L"AppearanceSettings.ArtistTextStyleSettings.artistCharacterSpacing", L"0", true),
         };
-        cats.push_back(SettingCategory{ L"Title & artist", L"\uE8D2", { textArea, ownText, fallback, titleStyle, artistStyle, textSize, scrolling } });
+        cats.push_back(SettingCategory{ L"Info", L"\uE8D2", { textArea, ownText, fallback, titleStyle, artistStyle, textSize, scrolling } });
         cats.back().enabledRow = RowBool(L"Show title & artist", L"MainSettings.TextAreaSetting.showTrackTitle");
         cats.back().enabledRow.linkedKeys = { L"MainSettings.TextAreaSetting.showTrackArtist" };
     }
@@ -31436,7 +31436,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowColorAlpha(L"Icon color", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconColor", L"140 140 140",
                           L"Icon opacity", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconOpacity"),
         };
-        cats.push_back(SettingCategory{ L"Album art", L"\uE8B9", { display, card, pauseCard, appIconCard, emptyCard } });
+        cats.push_back(SettingCategory{ L"Media", L"\uE8B9", { display, card, pauseCard, appIconCard, emptyCard } });
         cats.back().enabledRow = RowBool(L"Show album art", L"MainSettings.AlbumArtSetting.showAlbumArt");
     }
 
@@ -31845,9 +31845,9 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         SettingCard preview;
         preview.title = L"Taskbar layout";
         preview.layoutPreview = true;
-        cats.push_back(SettingCategory{ L"Position & size", L"\uE8A9", { preview, card, order, when, size, sidebarPlayerCard } });
+        cats.push_back(SettingCategory{ L"Layout", L"\uE8A9", { preview, card, order, when, size, sidebarPlayerCard } });
         // Where a part goes, on that part's page, last: most keep it in the player.
-        for (auto [page, placement] : { std::pair{ L"Album art", &albumArtCard }, std::pair{ L"Title & artist", &infoCard },
+        for (auto [page, placement] : { std::pair{ L"Media", &albumArtCard }, std::pair{ L"Info", &infoCard },
                                         std::pair{ L"Buttons", &buttonsCard }, std::pair{ L"Visualizer", &vizCard },
                                         std::pair{ L"Lyrics", &lyricsPlacement } }) {
             placement->title = L"Placement";
@@ -32033,7 +32033,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         SettingCard about;
         about.title = L"About";
         about.rows = { WithDesc(RowAction(L"Versions", L"Copy", L"copy_versions"), VersionsText()) };
-        cats.push_back(SettingCategory{ L"Settings & tools", L"\uE713", { general, windowLook, tools, about, debug } });
+        cats.push_back(SettingCategory{ L"Settings", L"\uE713", { general, windowLook, tools, about, debug } });
     }
 
     {
@@ -32055,8 +32055,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             around.title = L"Extras";
             around.overview = true;
             struct Part { const wchar_t* page; const wchar_t* desc; SettingCard* card; };
-            for (const Part& p : { Part{ L"Album art", L"The cover of the song playing.", &parts },
-                                   Part{ L"Title & artist", L"The title and artist.", &parts },
+            for (const Part& p : { Part{ L"Media", L"The cover of the song playing.", &parts },
+                                   Part{ L"Info", L"The title and artist.", &parts },
                                    Part{ L"Buttons", L"Previous, play and next.", &parts },
                                    Part{ L"Visualizer", L"Bars that move with the music.", &parts },
                                    Part{ L"Lyrics", L"The song's lyrics, line by line, from LRCLIB.", &parts },
@@ -32076,10 +32076,10 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
 
         static const wchar_t* const NAV_ORDER[] = {
             L"Overview", L"Presets",
-            L"Position & size", L"Look", L"Album art", L"Title & artist", L"Buttons", L"Visualizer", L"Lyrics", L"Progress bar", L"Controls",
+            L"Layout", L"Appearance", L"Media", L"Info", L"Buttons", L"Visualizer", L"Lyrics", L"Progress bar", L"Controls",
             L"Mini player", L"Right-click menu", L"Widgets",
             L"Taskbar", L"Windows buttons",
-            L"Settings & tools",
+            L"Settings",
         };
         auto rank = [](const std::wstring& label) {
             for (size_t i = 0; i < ARRAYSIZE(NAV_ORDER); i++)
@@ -33719,11 +33719,9 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Below 0 sits closer to what's next to them.", L"Менше 0: ближче до сусідніх частин.", L"Меньше 0: ближе к соседним частям.", L"Unter 0 rückt er näher an die Nachbarn.", L"0 से नीचे होने पर पास की चीज़ों के और करीब।", L"小于 0 会更靠近旁边的内容。", L"小於 0 會更靠近旁邊的內容。", L"Menos de 0 la acerca a lo que tiene al lado.", L"En dessous de 0, elles se rapprochent de leurs voisins.", L"Abaixo de 0 fica mais perto do que está ao lado.", L"Sotto 0 si avvicina a ciò che ha accanto.", L"Poniżej 0 jest bliżej sąsiednich części.", L"0'ın altı yanındakilere yaklaştırır.", L"0より小さいと隣に近づきます。", L"0보다 작으면 옆 요소에 더 가까워집니다." },
     { L"0 fits the taskbar.", L"0: за розміром панелі завдань.", L"0: по размеру панели задач.", L"0 passt zur Taskleiste.", L"0 टास्कबार के अनुसार रहता है।", L"0 为适应任务栏。", L"0 為配合工作列。", L"0 se ajusta a la barra de tareas.", L"0 s'adapte à la barre des tâches.", L"0 se ajusta à barra de tarefas.", L"0 si adatta alla barra delle applicazioni.", L"0 dopasowuje do paska zadań.", L"0, görev çubuğuna uyar.", L"0でタスクバーに合わせます。", L"0이면 작업 표시줄에 맞춥니다." },
     { L"Text length", L"Довжина тексту", L"Длина текста", L"Textlänge", L"टेक्स्ट की लंबाई", L"文字长度", L"文字長度", L"Largo del texto", L"Longueur du texte", L"Comprimento do texto", L"Lunghezza del testo", L"Długość tekstu", L"Metin uzunluğu", L"テキストの長さ", L"텍스트 길이" },
-    { L"Position & size", L"Розташування й розмір", L"Положение и размер", L"Position & Größe", L"स्थिति और आकार", L"位置和大小", L"位置和大小", L"Posición y tamaño", L"Position et taille", L"Posição e tamanho", L"Posizione e dimensioni", L"Położenie i rozmiar", L"Konum ve boyut", L"位置とサイズ", L"위치 및 크기" },
     { L"Words for the text", L"Слова для тексту", L"Слова для текста", L"Wörter für den Text", L"टेक्स्ट के लिए शब्द", L"文字可用的词", L"文字可用的詞", L"Palabras para el texto", L"Mots pour le texte", L"Palavras para o texto", L"Parole per il testo", L"Słowa do tekstu", L"Metin için sözcükler", L"テキストに使える語", L"텍스트에 쓸 수 있는 단어" },
     { L"Put these between % signs", L"Пишіть їх між знаками %", L"Пишите их между знаками %", L"Zwischen %-Zeichen setzen", L"इन्हें % चिह्नों के बीच लिखें", L"写在两个 % 之间", L"寫在兩個 % 之間", L"Escríbelas entre signos %", L"À mettre entre deux signes %", L"Coloque entre sinais de %", L"Mettile tra segni %", L"Wpisz je między znakami %", L"Bunları % işaretleri arasına yazın", L"% で囲んで使います", L"% 기호 사이에 넣으세요" },
     { L"Right-click menu", L"Меню правої кнопки", L"Меню правой кнопки", L"Rechtsklickmenü", L"राइट-क्लिक मेनू", L"右键菜单", L"右鍵選單", L"Menú del clic derecho", L"Menu du clic droit", L"Menu do botão direito", L"Menu del clic destro", L"Menu prawego przycisku", L"Sağ tık menüsü", L"右クリックメニュー", L"오른쪽 클릭 메뉴" },
-    { L"Settings & tools", L"Налаштування й інструменти", L"Настройки и инструменты", L"Einstellungen & Werkzeuge", L"सेटिंग्स और टूल", L"设置和工具", L"設定和工具", L"Ajustes y herramientas", L"Paramètres et outils", L"Ajustes e ferramentas", L"Impostazioni e strumenti", L"Ustawienia i narzędzia", L"Ayarlar ve araçlar", L"設定とツール", L"설정 및 도구" },
     { L"Extras", L"Додатково", L"Дополнительно", L"Extras", L"अतिरिक्त", L"附加功能", L"附加功能", L"Extras", L"Extras", L"Extras", L"Extra", L"Dodatki", L"Ekstralar", L"その他の機能", L"추가 기능" },
     { L"This mod", L"Цей мод", L"Этот мод", L"Dieser Mod", L"यह मॉड", L"此模组", L"此模組", L"Este mod", L"Ce mod", L"Este mod", L"Questo mod", L"Ten mod", L"Bu mod", L"このMod", L"이 모드" },
     { L"Start and the apps. At the side, left is the top.", L"Пуск і програми. Збоку «ліворуч» означає вгорі.", L"Пуск и приложения. Сбоку «слева» означает сверху.", L"Start und die Apps. An der Seite ist links oben.", L"स्टार्ट और ऐप्स। किनारे पर, बायाँ मतलब ऊपर।", L"“开始”和应用。任务栏在侧边时，左即为上。", L"「開始」和應用程式。工作列在側邊時，左即為上。", L"Inicio y las aplicaciones. En el lateral, izquierda es arriba.", L"Démarrer et les applications. Sur le côté, gauche veut dire en haut.", L"Iniciar e os aplicativos. Na lateral, esquerda é em cima.", L"Start e le app. Di lato, sinistra è in alto.", L"Start i aplikacje. Z boku lewa strona to góra.", L"Başlat ve uygulamalar. Kenarda sol, üst demektir.", L"スタートとアプリ。横に置いたときは左が上です。", L"시작과 앱. 옆에 있을 때 왼쪽은 위쪽입니다." },
@@ -33732,6 +33730,8 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Stack with", L"Разом із", L"Вместе с", L"Stapeln mit", L"इसके साथ रखें", L"合并到", L"合併到", L"Agrupar con", L"Regrouper avec", L"Agrupar com", L"Raggruppa con", L"Połącz z", L"Şununla birleştir", L"まとめる相手", L"함께 묶기" },
     { L"Sits in that part's container, side by side. That part sets the place and the look.", L"Стоїть поруч у контейнері тієї частини. Вона задає місце й вигляд.", L"Стоит рядом в контейнере той части. Она задаёт место и вид.", L"Sitzt neben diesem Teil in dessen Container. Dieser Teil bestimmt Platz und Aussehen.", L"उस हिस्से के कंटेनर में, साथ-साथ रहता है। जगह और रूप वही हिस्सा तय करता है।", L"与该部件并排放在它的容器中，位置和外观由它决定。", L"與該部件並排放在它的容器中，位置和外觀由它決定。", L"Se pone al lado en el contenedor de esa parte, que decide el lugar y el aspecto.", L"Se place à côté, dans le conteneur de cet élément, qui décide de l'emplacement et de l'apparence.", L"Fica ao lado, no contêiner dessa parte, que define o lugar e a aparência.", L"Sta accanto, nel contenitore di quella parte, che decide posizione e aspetto.", L"Stoi obok, w kontenerze tamtej części. To ona ustala miejsce i wygląd.", L"O parçanın kapsayıcısında yan yana durur. Yeri ve görünümü o parça belirler.", L"そのパーツの枠の中に並びます。場所と見た目はそのパーツに従います。", L"그 부분의 컨테이너 안에 나란히 놓입니다. 위치와 모양은 그 부분을 따릅니다." },
     { L"Drop a part on another one to stack them.", L"Перетягніть частину на іншу, щоб об'єднати їх.", L"Перетащите часть на другую, чтобы объединить их.", L"Lege einen Teil auf einen anderen, um sie zu stapeln.", L"किसी हिस्से को दूसरे पर छोड़ें ताकि दोनों साथ रहें।", L"把一个部件拖到另一个上即可合并。", L"把一個部件拖到另一個上即可合併。", L"Suelta una parte sobre otra para agruparlas.", L"Déposez un élément sur un autre pour les regrouper.", L"Solte uma parte sobre outra para agrupá-las.", L"Rilascia una parte su un'altra per raggrupparle.", L"Upuść część na inną, aby je połączyć.", L"Birleştirmek için bir parçayı diğerinin üzerine bırakın.", L"パーツを別のパーツの上に置くとまとまります。", L"한 부분을 다른 부분 위에 놓으면 묶입니다." },
+    { L"Appearance", L"Зовнішній вигляд", L"Внешний вид", L"Darstellung", L"दिखावट", L"外观", L"外觀", L"Apariencia", L"Apparence", L"Aparência", L"Aspetto", L"Wygląd", L"Görünüm", L"外観", L"모양" },
+    { L"Media", L"Медіа", L"Медиа", L"Medien", L"मीडिया", L"媒体", L"媒體", L"Multimedia", L"Médias", L"Mídia", L"Contenuti", L"Multimedia", L"Medya", L"メディア", L"미디어" },
     { L"Corner radius", L"Радіус заокруглення", L"Радиус скругления", L"Eckenradius", L"कोना त्रिज्या", L"圆角半径", L"圓角半徑", L"Radio de esquina", L"Rayon d'angle", L"Raio do canto", L"Raggio degli angoli", L"Promień narożników", L"Köşe yarıçapı", L"角の半径", L"모서리 반경" },
     { L"Position", L"Розташування", L"Расположение", L"Position", L"स्थिति", L"位置", L"位置", L"Posición", L"Position", L"Posição", L"Posizione", L"Położenie", L"Konum", L"位置", L"위치" },
     { L"Position style", L"Тип розташування", L"Тип расположения", L"Positionsart", L"स्थिति शैली", L"位置方式", L"位置方式", L"Estilo de posición", L"Style de position", L"Estilo da posição", L"Stile della posizione", L"Styl położenia", L"Konum stili", L"位置のスタイル", L"위치 스타일" },
@@ -38177,7 +38177,7 @@ static void LpOnDoubleClick(wux::UIElement const& el, std::function<void(wux::UI
         })), true);
 }
 
-// Hides or shows a Windows button from the Position & size page, and redraws the page.
+// Hides or shows a Windows button from the Layout page, and redraws the page.
 static void LpSetNativeHidden(const std::wstring& key, bool hidden) {
     SetOverrideLive(key, hidden ? L"1" : L"0");
     ApplySettingsLiveNow();
