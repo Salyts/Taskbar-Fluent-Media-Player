@@ -29725,12 +29725,6 @@ static SettingRow RowCornerRadius(const std::wstring& label, const std::wstring&
     r.sliderSuffix = L"%";
     return r;
 }
-// On each page with a corner radius it replaces.
-static SettingRow RowMatchCorners() {
-    SettingRow r = RowBool(L"Match the taskbar's corners", L"TaskbarStyleSettings.barMatchCorners");
-    r.description = L"The player and the widgets get the corners of the taskbar's background, instead of their own corner radius.";
-    return r;
-}
 // A row with a button on its right, for doing something rather than setting something.
 static SettingRow RowAction(const std::wstring& label, const std::wstring& actionLabel, const std::wstring& actionId) {
     SettingRow r;
@@ -30560,7 +30554,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                      L"An outline in the album's color that breathes while music plays."),
         };
         bg.rows.push_back(RowCornerRadius(L"Corner radius", L"AppearanceSettings.BackgroundStyleSettings.cornerRadius"));
-        bg.rows.push_back(RowMatchCorners());
+        bg.rows.push_back(WithDesc(RowBool(L"Match the taskbar's corners", L"TaskbarStyleSettings.barMatchCorners"),
+                                   L"The player and the widgets get the corners of the taskbar's background, instead of their own corner radius."));
         const std::vector<ComboOption> progressBarPositionOptions = {
             {L"above_both", L"Above main container"}, {L"under_both", L"Below main container"},
             {L"under_album_art", L"Below album art"}, {L"under_info", L"Below info text"},
@@ -30793,7 +30788,6 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                               { { L"full", L"Whole taskbar" }, { L"floating", L"Floating bar" }, { L"islands", L"Islands" } }),
                      L"Islands: one behind each group of icons."),
             RowCornerRadius(L"Corner radius", bg + L"CornerRadius"),
-            RowMatchCorners(),
         };
         SettingCard apps;
         apps.title = L"App buttons";
@@ -31369,7 +31363,6 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             r.description = L"For all the widgets here at once. Each has its own further down too.";
             r.key = std::wstring(ALL_WIDGETS_KEY) + r.key.substr(wcslen(WIDGET_BASES[0]) + wcslen(L"Background"));
         }
-        allWidgets.rows.insert(allWidgets.rows.begin() + 1, RowMatchCorners());
         std::vector<SettingCard> widgetCards;
         if (SettingNow(L"MainSettings.WeatherSetting.weatherSource", L"widgets") != L"openmeteo" && !WindowsWidgetsTurnedOn()) {
             SettingCard notice;

@@ -9,7 +9,7 @@
 - **Or make your own:** solid, gradient, Acrylic, Mica or Glass, corners, an edge line, app icons from 16 to 32 pixels (Windows loads them at that size, so they stay sharp), and square, rounded or round app buttons. The small lines under open apps can be hidden.
 - **Width and padding.** Make the bar shorter than the screen, and set the padding on the left and right (top and bottom when the taskbar is on the side). Windows' icons, the tray, the player and the widgets all move in with it, so nothing sits past the bar's ends. With nothing playing, the play icon starts where the cover would, so both ends look the same.
 - **Taskbar height**, from 32 to 72 (48 is Windows' own). Windows resizes the taskbar itself, so maximized windows make room for it, and the height goes back when you turn it off.
-- **Match the taskbar's corners:** one switch gives the player and the widgets the corners of the taskbar's background, instead of their own corner radius.
+- **Match the taskbar's corners** (Appearance page): one switch gives the player and the widgets the corners of the taskbar's background, instead of their own corner radius.
 - **A new song's colors flow in.** With the album's colors, the taskbar's background, its edge line and the player's own background change over from the old song's colors instead of jumping.
 - It's made for the bottom, top, left and right edges and for several monitors. Turning it off gives Windows' look back.
 - It waits while the Windows 11 Taskbar Styler mod is on, as two mods can't both draw the taskbar.
