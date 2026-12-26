@@ -66,7 +66,7 @@ A look at what it does. There are many more layouts, modes and settings than we 
 - **Clock:** the time over the date as a part of its own, in your Windows format, with or without the year, in your colors.
 - **PC stats, battery, volume, and time and text:** four more parts for the taskbar. CPU, memory, graphics and network; this PC's and Bluetooth devices' batteries; the volume with a list of output devices; and a timer, week number, another city's time, a text file or your own words.
 - **"New" badges:** in the settings window, on what a release added, until you've seen its page once.
-- **Taskbar style:** Windows' taskbar as a floating bar or islands behind each group of icons, with eight looks to start from and your own height, width, padding, icon size, colors, corners and edge line. Off by default.
+- **Taskbar style:** Windows' taskbar as a floating bar or islands behind each group of icons, with eight looks to start from and your own height, width, padding, icon size, colors, corners and edge line, and the icons on the left, in the middle or on the right. Off by default.
 - **Shrink when the taskbar is full:** when the apps reach the player, only the cover and the play button stay, until there's room again. Off by default.
 - **Hide Windows' own buttons:** Start, Search, Task View, Widgets, and in the tray the hidden icons arrow, network and volume, language, the clock and Show desktop. You can also hide the year on the clock.
 - **Smooth song changes:** the text fades in and the player glides to its new width.
@@ -3032,6 +3032,15 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
     #! $showIf: {barStyle: true}
     $name: Taskbar height (32-72)
     $description: 48 is Windows' own size and leaves the height alone. On a taskbar at the side it's the width.
+  - barApps: "windows"
+    #! $showIf: {barStyle: true}
+    $name: App icons
+    $description: Where Start and the apps sit. On a taskbar at the side, left is the top and right the bottom.
+    $options:
+    - "windows": "As in Windows"
+    - "left": "Left"
+    - "middle": "Middle"
+    - "right": "Right"
   - barIconSize: 24
     #! $showIf: {barStyle: true}
     $name: App icon size (16-32)
@@ -3967,6 +3976,13 @@ static constexpr SettingChoice<BarShape> BAR_SHAPES[] = {
     {L"floating", BarShape::Floating},
     {L"islands",  BarShape::Islands},
 };
+enum class BarApps { Windows, Left, Middle, Right };
+static constexpr SettingChoice<BarApps> BAR_APPS[] = {
+    {L"windows", BarApps::Windows},
+    {L"left",    BarApps::Left},
+    {L"middle",  BarApps::Middle},
+    {L"right",   BarApps::Right},
+};
 enum class BarButtons { Windows, Square, Rounded, Round, Player, Custom };
 static constexpr SettingChoice<BarButtons> BAR_BUTTONS[] = {
     {L"windows", BarButtons::Windows},
@@ -4407,6 +4423,7 @@ struct ModSettings {
     int          barLine              = 1;
     std::wstring barLineColor         = L"0 0 0$255 255 255";
     int          barLineOpacity       = 20;
+    BarApps      barApps              = BarApps::Windows;
     BarButtons   barButtons           = BarButtons::Windows;
     double       barButtonTL = 8, barButtonTR = 8, barButtonBR = 8, barButtonBL = 8;   // for Custom, and Player once loaded
     bool         barHideIndicators    = false;
@@ -5080,6 +5097,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SInt(L"TaskbarStyleSettings.barLineOpacity", 0, 100, &ModSettings::barLineOpacity),
     SInt(L"TaskbarStyleSettings.barHeight", 32, 72, &ModSettings::barHeight),
     SInt(L"TaskbarStyleSettings.barIconSize", 16, 32, &ModSettings::barIconSize),
+    SStr(L"TaskbarStyleSettings.barApps", L"windows"),
     SStr(L"TaskbarStyleSettings.barButtons", L"windows"),
     SStr(L"TaskbarStyleSettings.barButtonCornerRadius", L"8"),
     SBool(L"TaskbarStyleSettings.barHideIndicators", &ModSettings::barHideIndicators),
@@ -5256,6 +5274,7 @@ COLD_UNOPTIMIZED static void LoadSettings() {
 
     // Choice settings the table only exports (see "Typed choice settings").
     g_settings.barShape = ParseSettingChoice(Str(L"TaskbarStyleSettings.barShape", L"floating"), BAR_SHAPES, BarShape::Floating);
+    g_settings.barApps = ParseSettingChoice(Str(L"TaskbarStyleSettings.barApps", L"windows"), BAR_APPS, BarApps::Windows);
     g_settings.barButtons = ParseSettingChoice(Str(L"TaskbarStyleSettings.barButtons", L"windows"), BAR_BUTTONS, BarButtons::Windows);
     g_settings.progressBarPosition = ParseSettingChoice(Str(L"MainSettings.ProgressBarSettings.progressBarPosition", L"under_both"),
         PROGRESS_BAR_POSITIONS, ProgressBarPosition::UnderBoth);
@@ -23106,6 +23125,7 @@ static bool WindowsWidgetsTurnedOn() {
 }
 
 static bool TaskbarIconsCentered() {
+    if (BarStyleActive() && g_settings.barApps != BarApps::Windows) return g_settings.barApps != BarApps::Left;   // on the right the start is free too
     DWORD v = 1, size = sizeof(v);
     if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
                      L"TaskbarAl", RRF_RT_REG_DWORD, nullptr, &v, &size) != ERROR_SUCCESS) return true;
@@ -27461,6 +27481,9 @@ struct BarStyleOn {
     std::vector<Moved> moved;       // the icons and the tray, with their own margin
     BarRooms rooms;
     bool centered = false;          // Windows' icons are in the middle
+    BarApps apps = BarApps::Windows;   // where the icons were asked to be
+    double appsMiddle = 0, appsEnd = 1e9;   // the middle between the paddings, and a tray of its own, in their list
+    int appMoves = 0;               // like moves, for the icons alone
     int moves = 0;
     ULONGLONG movesSince = 0;
     bool leaveContent = false;      // it didn't settle: Windows' own places
@@ -27554,7 +27577,7 @@ static BarRooms FirstBarItems(BarStyleOn const& on, FrameworkElement const& tray
     }
     if (!widgets.el || widgets.from > icon.from) return icon.el ? BarRooms{ { icon.el, room } } : BarRooms{};
     BarRooms out{ { widgets.el, room } };
-    if (!on.centered || !icon.el) return out;
+    if (!on.centered || !icon.el || g_settings.barApps != BarApps::Windows) return out;   // PlaceBarApps counts it in
     // Windows counts the room as part of the icons: half of it moves them. Next to a wide
     // Widgets they need less, and two more apps always fit, or Windows would hide some for it.
     double has = 0;
@@ -27573,6 +27596,57 @@ static FrameworkElement TrayItemOf(FrameworkElement const& list, FrameworkElemen
         el = up;
     }
     return nullptr;
+}
+
+// Windows lays its icons out from the left or in the middle, and has no other place for
+// them. Once it has, inside the same layout pass (TaskbarLayout_ArrangeOverride_Hook), Start
+// and the apps are laid out again further along, all by the same amount. Their sizes and
+// margins stay as they are, so what Windows counts and hides for want of room does too.
+// Returns whether they weren't in place; `move` puts them there.
+static std::atomic<bool> g_barAppsHooked{ false };
+static bool PlaceBarApps(BarStyleOn const& on, bool move) {
+    const BarApps where = g_settings.barApps;
+    if (where == BarApps::Windows || on.appMoves > 12 || on.leaveContent || !on.buttonList || !on.canvas || !BarStyleActive()) return false;
+    const bool vertical = on.canvas.ActualHeight() > on.canvas.ActualWidth();
+    const auto trayItem = TrayItemOf(on.buttonList, on.tray);
+    using Info = winrt::Windows::UI::Xaml::Controls::Primitives::LayoutInformation;
+    struct Item { FrameworkElement el; winrt::Windows::Foundation::Rect slot; double from, to; };
+    std::vector<Item> apps, others;   // Widgets stays where Windows has it, unless it's between the apps
+    double from = 1e9, to = 0, lead = 0, start = 0, end = std::min(on.appsEnd, vertical ? on.buttonList.ActualHeight() : on.buttonList.ActualWidth());
+    for (int i = 0, n = VisualTreeHelper::GetChildrenCount(on.buttonList); i < n; i++) {
+        auto el = VisualTreeHelper::GetChild(on.buttonList, i).try_as<FrameworkElement>();
+        if (!el || el.Visibility() != Visibility::Visible) continue;
+        const auto slot = Info::GetLayoutSlot(el);
+        const double at = vertical ? slot.Y : slot.X, size = vertical ? slot.Height : slot.Width;
+        if (at < -1 || size < 1) continue;   // parked, or not shown
+        if (el == trayItem) { end = std::min(end, at); continue; }
+        const Item item{ el, slot, at, at + size };
+        if (IsWinPart(el, WinPart::Widgets) || IsTrayExtensionElement(el)) { others.push_back(item); continue; }
+        if (at < from) {
+            from = at;
+            lead = 0;
+            for (auto const& r : on.rooms) if (r.first == el) lead = r.second;
+        }
+        to = std::max(to, at + size);
+        apps.push_back(item);
+    }
+    if (apps.empty()) return false;
+    for (auto const& o : others) {
+        if (o.from > from && o.to < to) apps.push_back(o);
+        else if (o.from <= from) start = std::max(start, o.to);
+        else end = std::min(end, o.from);
+    }
+    const double size = to - from;
+    double want = where == BarApps::Left ? start : where == BarApps::Right ? end - size : on.appsMiddle - (size - lead) / 2 - lead;
+    want = std::max(start, std::min(want, end - size));
+    const double by = std::round(want - from);
+    if (std::abs(by) < 1) return false;
+    if (move)
+        for (auto& a : apps) {
+            (vertical ? a.slot.Y : a.slot.X) += (float)by;
+            a.el.Arrange(a.slot);
+        }
+    return true;
 }
 
 // Whether the player, `grow` longer than it is now, has no room. At an edge and in the
@@ -27697,7 +27771,11 @@ static void InsetBarContent(BarStyleOn& on, bool vertical) {
         el.Margin(want);
         on.moves++;
     };
-    if (const ULONGLONG now = GetTickCount64(); now - on.movesSince > 1000) { on.movesSince = now; on.moves = 0; }
+    if (const ULONGLONG now = GetTickCount64(); now - on.movesSince > 1000) {
+        on.movesSince = now;
+        on.moves = 0;
+        if (on.appMoves <= 12) on.appMoves = 0;
+    }
     for (auto& m : on.moved) m.used = false;
     const FrameworkElement trayItem = TrayItemOf(on.buttonList, on.tray);
     // Past the bar's end, never past the screen's.
@@ -27713,6 +27791,22 @@ static void InsetBarContent(BarStyleOn& on, bool vertical) {
         if (!m.used) GiveBack(m.el, FrameworkElement::MarginProperty(), m.was);
         return !m.used;
     });
+    auto along = [&](FrameworkElement const& el) {
+        double x = 0, y = 0;
+        LayoutOffsetWithin(el, nullptr, x, y);   // all the way up
+        return vertical ? y : x;
+    };
+    const double listAt = along(on.buttonList), length = vertical ? on.canvas.ActualHeight() : on.canvas.ActualWidth();
+    const double middle = along(on.canvas) + (in.start + length - in.end) / 2 - listAt, trayAt = !trayItem && on.tray ? along(on.tray) - listAt : 1e9;
+    const bool other = on.apps != g_settings.barApps ||
+                       (on.apps != BarApps::Windows && (std::abs(middle - on.appsMiddle) >= 1 || std::abs(trayAt - on.appsEnd) >= 1));
+    on.apps = g_settings.barApps;
+    on.appsMiddle = middle;
+    on.appsEnd = trayAt;
+    if (g_barAppsHooked && on.appMoves <= 12 && (other || PlaceBarApps(on, false))) {   // another pass, by Windows, puts them right
+        on.buttonList.InvalidateArrange();
+        if (++on.appMoves > 12) Wh_Log(L"Taskbar style: the icons don't stay where they're put on taskbar %p, leaving them where Windows has them", on.wnd);
+    }
     if (on.moves > 12) {
         Wh_Log(L"Taskbar style: the icons didn't settle on taskbar %p, leaving them where Windows has them", on.wnd);
         GiveBackBarContent(on);
@@ -27788,6 +27882,7 @@ static void TakeBarStyleOff(BarStyleOn& on) {
     GiveBackBarIcons(on);
     GiveBackBarLines(on);
     GiveBackBarContent(on);
+    if (on.apps != BarApps::Windows && on.buttonList) try { on.buttonList.InvalidateArrange(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
     on.pills.clear();
 }
 
@@ -28064,7 +28159,7 @@ static void HideBarLines(BarStyleOn& on) {
 static void FitBarStyle(BarStyleOn& on, bool glide) {
     if (!on.canvas || on.canvas.ActualWidth() < 1 || on.canvas.ActualHeight() < 1) return;
     const bool vertical = on.canvas.ActualHeight() > on.canvas.ActualWidth();
-    if (on.painted != g_barStyleRevision) { on.moves = 0; on.leaveContent = false; }   // other settings: another try
+    if (on.painted != g_barStyleRevision) { on.moves = on.appMoves = 0; on.leaveContent = false; }   // other settings: another try
     InsetBarContent(on, vertical);
     const auto spots = BarSpots(on, vertical);
     if (spots.size() != on.shown) glide = false;   // islands joined or split: nothing to glide between
@@ -29117,7 +29212,7 @@ static void ApplySettings() {
         // Every rebuild comes through here, and each one can mean a new Widgets
         // button, so the hide state is re-applied here.
         // Off this thread: the symbols may have to be downloaded first.
-        if (g_settings.hideNativeWidgetsButton) SpawnTrackedWorker([]() { HookTaskbarViewIfWanted(); });
+        if (g_settings.hideNativeWidgetsButton || g_settings.barApps != BarApps::Windows) SpawnTrackedWorker([]() { HookTaskbarViewIfWanted(); });
         try { EnsureWidgetsHideStateApplied(); } catch (...) { Wh_Log(L"ApplySettings: Exception in EnsureWidgetsHideStateApplied"); }
         // The text may have moved to another taskbar's thread.
         if (g_settings.enableTitleScrolling || g_settings.enableArtistScrolling) StartScrollTimer();
@@ -29451,6 +29546,24 @@ static void WINAPI RepeatButton_Width_Hook(void* pThis, double width) {
     }
 }
 
+// Windows' layout of the taskbar's icon list. Size has constructors, so it comes back
+// through a pointer the caller passes after `this`, on x64 and ARM64 alike.
+using TaskbarLayout_ArrangeOverride_t = void*(WINAPI*)(void* pThis, void* result, const void* context, const void* finalSize);
+static TaskbarLayout_ArrangeOverride_t TaskbarLayout_ArrangeOverride_Original = nullptr;
+static void* WINAPI TaskbarLayout_ArrangeOverride_Hook(void* pThis, void* result, const void* context, const void* finalSize) {
+    void* ret = TaskbarLayout_ArrangeOverride_Original(pThis, result, context, finalSize);
+    if (g_unloading || g_settings.barApps == BarApps::Windows) return ret;
+    try {
+        std::vector<std::shared_ptr<BarStyleOn>> mine;
+        {
+            std::lock_guard<std::mutex> lk(g_barStylesMtx);
+            for (auto const& [wnd, on] : *g_barStyles) if (on->thread == GetCurrentThreadId()) mine.push_back(on);
+        }
+        for (auto const& on : mine) PlaceBarApps(*on, true);   // the other taskbars' are in place already
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    return ret;
+}
+
 static HMODULE FindTaskbarViewModule() {
     HMODULE h = GetModuleHandleW(L"Taskbar.View.dll");
     if (!h) h = GetModuleHandleW(L"ExplorerExtensions.dll");
@@ -29472,12 +29585,19 @@ static bool HookTaskbarViewDllSymbols(HMODULE h) {
             RepeatButton_Width_Hook,
             true,
         },
+        {
+            {LR"(public: struct winrt::Windows::Foundation::Size __cdecl winrt::Taskbar::implementation::TaskbarCollapsibleLayoutBase<struct winrt::Taskbar::implementation::TaskbarCollapsibleLayoutXamlTraits>::ArrangeOverride(struct winrt::Microsoft::UI::Xaml::Controls::VirtualizingLayoutContext const &,struct winrt::Windows::Foundation::Size const &))"},
+            &TaskbarLayout_ArrangeOverride_Original,
+            TaskbarLayout_ArrangeOverride_Hook,
+            true,
+        },
     };
 
     if (!WindhawkUtils::HookSymbols(h, taskbarViewHooks, ARRAYSIZE(taskbarViewHooks))) {
         Wh_Log(L"HookTaskbarViewDllSymbols: HookSymbols failed");
         return FALSE;
     }
+    if (!TaskbarLayout_ArrangeOverride_Original) Wh_Log(L"HookTaskbarViewDllSymbols: this Windows lays its icons out another way, they stay where it has them");
     return AugmentedEntryPointButton_UpdateButtonPadding_Original != nullptr;
 }
 
@@ -29488,14 +29608,16 @@ static std::atomic<bool> g_beforeUninit{false};   // set by Wh_ModBeforeUninit: 
 using LoadLibraryExW_t = decltype(&LoadLibraryExW);
 static LoadLibraryExW_t LoadLibraryExW_Original = nullptr;
 
+static bool WantsTaskbarView() { return g_settings.hideNativeWidgetsButton || (BarStyleActive() && g_settings.barApps != BarApps::Windows); }
 static void HookTaskbarViewNow(HMODULE h, bool afterInit) {
     if (g_beforeUninit || g_unloading) return;   // Windhawk forbids hooking once the unload has begun
-    if (!h || !g_settings.hideNativeWidgetsButton || g_taskbarViewHooked.exchange(true)) return;
+    if (!h || !WantsTaskbarView() || g_taskbarViewHooked.exchange(true)) return;
     if (!HookTaskbarViewDllSymbols(h)) {
         Wh_Log(L"HookTaskbarViewNow: hooking failed (native Widgets hiding unavailable)");
         return;
     }
     if (afterInit && !g_beforeUninit) Wh_ApplyHookOperations();
+    g_barAppsHooked = TaskbarLayout_ArrangeOverride_Original != nullptr;   // the next look at the style sees to them
 }
 
 static HMODULE WINAPI LoadLibraryExW_Hook(LPCWSTR name, HANDLE file, DWORD flags) {
@@ -29510,7 +29632,7 @@ static HMODULE WINAPI LoadLibraryExW_Hook(LPCWSTR name, HANDLE file, DWORD flags
 
 // The setting can be turned on after the mod started.
 static void HookTaskbarViewIfWanted() {
-    if (g_settings.hideNativeWidgetsButton && !g_taskbarViewHooked) HookTaskbarViewNow(FindTaskbarViewModule(), true);
+    if (WantsTaskbarView() && !g_taskbarViewHooked) HookTaskbarViewNow(FindTaskbarViewModule(), true);
 }
 
 // ============================================================================
@@ -30366,7 +30488,7 @@ static constexpr wchar_t BAR_LOOK_BASE[] =
     L"barStyle=1; barShape=floating; barWidth=100; barEnds=8; barGap=4; barPadLeft=10; barPadRight=10; barBackgroundType=acrylic; "
     L"barBackgroundColor=255 255 255$32 32 32; barBackgroundColor2=-2 -2 -2>-5 -5 -5; barBackgroundOpacity=100; "
     L"barBackgroundGradientAngle=0; barBackgroundAcrylicOpacity=50; barBackgroundCornerRadius=12; "
-    L"barLine=1; barLineColor=0 0 0$255 255 255; barLineOpacity=20; barHeight=48; barIconSize=24; barButtons=windows; barButtonCornerRadius=8";
+    L"barLine=1; barLineColor=0 0 0$255 255 255; barLineOpacity=20; barHeight=48; barApps=windows; barIconSize=24; barButtons=windows; barButtonCornerRadius=8";
 static constexpr SettingsPreset BAR_LOOKS[] = {
     { L"Windows", L"barStyle=0" },
     { L"Islands", L"barShape=islands; barGap=3; barPadLeft=6; barPadRight=6; barBackgroundCornerRadius=14; barBackgroundAcrylicOpacity=60; barButtons=rounded" },
@@ -30794,6 +30916,9 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         SettingCard apps;
         apps.title = L"App icons";
         apps.rows = {
+            WithDesc(RowCombo(L"Position", L"TaskbarStyleSettings.barApps", L"windows",
+                              { { L"windows", L"As in Windows" }, { L"left", L"Left" }, { L"middle", L"Middle" }, { L"right", L"Right" } }),
+                     L"Start and the apps. At the side, left is the top."),
             WithDesc(RowSlider(L"Icon size", L"TaskbarStyleSettings.barIconSize", L"24", 16, 32), L"24 is Windows' own size."),
             WithDesc(RowCombo(L"Corners", L"TaskbarStyleSettings.barButtons", L"windows",
                               { { L"windows", L"As in Windows" }, { L"player", L"Same as the player" }, { L"custom", L"Your own" },
@@ -33259,6 +33384,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Settings & tools", L"Налаштування й інструменти", L"Настройки и инструменты", L"Einstellungen & Werkzeuge", L"सेटिंग्स और टूल", L"设置和工具", L"設定和工具", L"Ajustes y herramientas", L"Paramètres et outils", L"Ajustes e ferramentas", L"Impostazioni e strumenti", L"Ustawienia i narzędzia", L"Ayarlar ve araçlar", L"設定とツール", L"설정 및 도구" },
     { L"Extras", L"Додатково", L"Дополнительно", L"Extras", L"अतिरिक्त", L"附加功能", L"附加功能", L"Extras", L"Extras", L"Extras", L"Extra", L"Dodatki", L"Ekstralar", L"その他の機能", L"추가 기능" },
     { L"This mod", L"Цей мод", L"Этот мод", L"Dieser Mod", L"यह मॉड", L"此模组", L"此模組", L"Este mod", L"Ce mod", L"Este mod", L"Questo mod", L"Ten mod", L"Bu mod", L"このMod", L"이 모드" },
+    { L"Start and the apps. At the side, left is the top.", L"Пуск і програми. Збоку «ліворуч» означає вгорі.", L"Пуск и приложения. Сбоку «слева» означает сверху.", L"Start und die Apps. An der Seite ist links oben.", L"स्टार्ट और ऐप्स। किनारे पर, बायाँ मतलब ऊपर।", L"“开始”和应用。任务栏在侧边时，左即为上。", L"「開始」和應用程式。工作列在側邊時，左即為上。", L"Inicio y las aplicaciones. En el lateral, izquierda es arriba.", L"Démarrer et les applications. Sur le côté, gauche veut dire en haut.", L"Iniciar e os aplicativos. Na lateral, esquerda é em cima.", L"Start e le app. Di lato, sinistra è in alto.", L"Start i aplikacje. Z boku lewa strona to góra.", L"Başlat ve uygulamalar. Kenarda sol, üst demektir.", L"スタートとアプリ。横に置いたときは左が上です。", L"시작과 앱. 옆에 있을 때 왼쪽은 위쪽입니다." },
     { L"Corner radius", L"Радіус заокруглення", L"Радиус скругления", L"Eckenradius", L"कोना त्रिज्या", L"圆角半径", L"圓角半徑", L"Radio de esquina", L"Rayon d'angle", L"Raio do canto", L"Raggio degli angoli", L"Promień narożników", L"Köşe yarıçapı", L"角の半径", L"모서리 반경" },
     { L"Position", L"Розташування", L"Расположение", L"Position", L"स्थिति", L"位置", L"位置", L"Posición", L"Position", L"Posição", L"Posizione", L"Położenie", L"Konum", L"位置", L"위치" },
     { L"Position style", L"Тип розташування", L"Тип расположения", L"Positionsart", L"स्थिति शैली", L"位置方式", L"位置方式", L"Estilo de posición", L"Style de position", L"Estilo da posição", L"Stile della posizione", L"Styl położenia", L"Konum stili", L"位置のスタイル", L"위치 스타일" },
@@ -34030,6 +34156,7 @@ static const RowRule ROW_RULES[] = {
     { L"TaskbarStyleSettings.barLineColor", 6514, false, L"TaskbarStyleSettings.barLine", L"true" },
     { L"TaskbarStyleSettings.barLineOpacity", 6515, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"TaskbarStyleSettings.barLineOpacity", 6515, false, L"TaskbarStyleSettings.barLine", L"true" },
+    { L"TaskbarStyleSettings.barApps", 6826, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"TaskbarStyleSettings.barIconSize", 6519, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"TaskbarStyleSettings.barButtons", 6516, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"TaskbarStyleSettings.barButtonCornerRadius", 6825, false, L"TaskbarStyleSettings.barStyle", L"true" },
@@ -36565,6 +36692,7 @@ static const wchar_t* const NEW_SETTINGS[] = {
     L"TaskbarStyleSettings.barWidth",
     L"TaskbarStyleSettings.barPadLeft",
     L"TaskbarStyleSettings.barPadRight",
+    L"TaskbarStyleSettings.barApps",
     L"TaskbarStyleSettings.barIconSize",
     L"TaskbarStyleSettings.barButtons",
     L"TaskbarStyleSettings.barHideIndicators",
@@ -38221,13 +38349,13 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
         const double ih = std::round(H * 0.74);
         const double y0 = std::round((H - ih) / 2);
 
-        const bool centered = TaskbarIconsCentered();
+        const bool centered = TaskbarIconsCentered(), right = BarStyleActive() && g_settings.barApps == BarApps::Right;
         double groupEnd = 0;
         for (const auto& it : snap.items)
             if (LpIsGroupKind(it.kind) || it.kind == LpApp) groupEnd = std::max(groupEnd, it.x + it.w);
         auto sectionAt = [&](bool tray, bool group, double order) {
             if (tray) return 2;
-            if (group) return centered ? 1 : 0;
+            if (group) return right ? 2 : centered ? 1 : 0;
             return !centered && order > groupEnd ? 2 : 0;   // left-aligned: Widgets sit by the tray
         };
         auto spotSection = [&](const std::wstring& position, double order) {
