@@ -4,42 +4,42 @@
 
 ### New: Taskbar style
 
-- **Your own look for Windows' taskbar** (Taskbar style page, off by default): the whole taskbar, a floating bar, or islands behind each group of icons. Islands grow and shrink with a glide as apps open and close.
+- **Your own look for Windows' taskbar** (Taskbar page, off by default): the whole taskbar, a floating bar, or islands behind each group of icons. Islands grow and shrink with a glide as apps open and close.
 - **Eight looks to start from:** Windows, Islands, Glass, Now playing (the album cover's colors), Aurora, Outline, Ink and See-through. Each is drawn as a small taskbar, and one click takes you back.
-- **Or make your own:** solid, gradient, Acrylic, Mica or Glass, corners, an edge line, app icons from 16 to 32 pixels (Windows loads them at that size, so they stay sharp), and square, rounded or round app buttons. The small lines under open apps can be hidden.
+- **Or make your own:** solid, gradient, Acrylic, Mica or Glass, corners, an edge line, app icons from 16 to 32 pixels (Windows loads them at that size, so they stay sharp), and app buttons with a corner radius of your own, the player's, square, rounded or round. The small lines under open apps can be hidden.
 - **Width and padding.** Make the bar shorter than the screen, and set the padding on the left and right (top and bottom when the taskbar is on the side). Windows' icons, the tray, the player and the widgets all move in with it, so nothing sits past the bar's ends. With nothing playing, the play icon starts where the cover would, so both ends look the same.
 - **Taskbar height**, from 32 to 72 (48 is Windows' own). Windows resizes the taskbar itself, so maximized windows make room for it, and the height goes back when you turn it off.
-- **Match the taskbar's corners** (Appearance page): one switch gives the player and the widgets the corners of the taskbar's background, instead of their own corner radius.
+- **Use the player's corners everywhere** (Look page): one switch gives the album art, the buttons, the widgets, the taskbar and its app buttons the player's corner radius, instead of their own.
 - **A new song's colors flow in.** With the album's colors, the taskbar's background, its edge line and the player's own background change over from the old song's colors instead of jumping.
 - It's made for the bottom, top, left and right edges and for several monitors. Turning it off gives Windows' look back.
 - It waits while the Windows 11 Taskbar Styler mod is on, as two mods can't both draw the taskbar.
 
 ### New: karaoke, sleep timer and more
 
-- **Shrink when the taskbar is full** (Behaviour & Clicks, off by default). When the apps reach the player, only the cover and the play button stay, and it grows back once there's room again (#153, #137).
+- **Smaller when the taskbar is full** (Position & size, When it shows, off by default). When the apps reach the player, only the cover and the play button stay, and it grows back once there's room again (#153, #137).
 - **The progress bar as the player's outline.** Progress bar page, Position: "Around the player, as its outline". The outline fills clockwise from the top as the song plays, in the bar's color, gradient and thickness (up to 6 px), with any look. It takes the place of the glow, and is for looking at: it can't be dragged.
 - **Karaoke lyrics.** "Light up the words as they're sung" (Lyrics page) lights the line letter by letter, on the taskbar and in the mini player. LRCLIB knows the time of each word for many songs. Where your version of a song has none, the times come from another version of it, found by the words themselves. Otherwise they're estimated from what's sung, breaths at commas and the pace of the lines around.
 - **Lyrics kept on this PC** (on by default). Lyrics found once show at once the next time, also without internet. Up to 25 MB in the mod's own folder, only on this PC, looked up again after 90 days. "Keep lyrics on this PC" off deletes them.
 - **Extra timing on Bluetooth.** Its own timing for the lyrics while the sound plays on a Bluetooth device (Lyrics page).
 - **Sleep timer** in the right-click menu: pauses everything after 15, 30, 45, 60 or 90 minutes, or at the end of the song. The menu shows the time left.
 - **Find song** in the right-click menu: looks the song up on YouTube, YouTube Music or Spotify, or copies its name.
-- **Pause when headphones disconnect** (Behaviour & Clicks), for Bluetooth speakers too. Off by default.
+- **Pause when headphones disconnect** (Controls), for Bluetooth speakers too. Off by default.
 - **Switch output device** as a wheel action, and "Next output device" as a click action.
-- **Wavy seek bar** in the mini player: the played part is a wave that runs along while music plays and lies flat while it's paused.
-- **Flip the album art on a new song** (Appearance, Animation): the cover turns over like a card.
+- **Seek bar style** in the mini player: a line, a wave, or bars that move with the music. With the wave, the played part is a wave that runs along while music plays and lies flat while it's paused.
+- **Flip the album art on a new song** (Look, On a new song): the cover turns over like a card.
 - **Weather forecast:** daylight, today's chance of rain and the moon.
 - **More words for the text widgets:** `%mic%` and `%camera%` name the apps using the microphone and the camera, `%moon%` shows the moon.
 
-If you arranged the right-click menu yourself, tick Sleep timer and Find song under Context menu.
+If you arranged the right-click menu yourself, tick Sleep timer and Find song under Right-click menu.
 
 ### Text widgets
 
-- **PC stats, battery, volume, and time and text.** Four more parts on the Custom widgets page, off by default, placed anywhere like the clock, each with its own monitor, font size, color and background.
+- **PC stats, battery, volume, and time and text.** Four more parts on the Widgets page, off by default, placed anywhere like the clock, each with its own monitor, font size, color and background.
   - **PC stats:** CPU, memory, graphics and network use. Click it for Task Manager.
   - **Battery:** this PC's battery and those of connected Bluetooth devices, where Windows knows them. The text turns red when one runs low, and the part goes away while there is none.
   - **Volume:** scroll over it to change it, middle-click to mute. A click lists the output devices, goes to the next one, or mutes.
   - **Time and text:** a timer, the week number, another city's time, the first two lines of a text file, or your own words. A click starts the timer, opens the calendar, or opens a program or link.
-- **All widgets at once.** Corner radius and hover effect for every widget in one place, at the top of the Custom widgets page. Each widget's own are there too, also with the "Inherit" background, where they were hidden before.
+- **All widgets at once.** Corner radius and hover effect for every widget in one place, at the top of the Widgets page. Each widget's own are there too, also with the "Inherit" background, where they were hidden before.
 - **Your own text in each.** Words between % signs become live values and | starts a second line: `CPU %cpu%|RAM %ram%`. Every word works in all four, and so do your own formats, like `%date:ddd d MMM%`.
 - **More words.**
   - Graphics card: `%gputemp%` (`%gputemp:f%` for Fahrenheit), `%vram%`, `%vramused%`, `%vramtotal%`.
@@ -56,17 +56,19 @@ If you arranged the right-click menu yourself, tick Sleep timer and Find song un
 
 ### Settings window
 
-- **Easier to find your way.** Presets has a page of its own, for the player and the taskbar. Appearance is sorted into the background, what happens under the pointer, on a new song, and animation. A widget's settings are grouped under what it shows, Placement and Background.
+- **Tidied up.** Every page is sorted into short cards with room between them, and the names are shorter. What decides when the player shows, its place and its size is on one page (Position & size), and so is everything for a taskbar on the side. Presets has a page of its own.
+- **One dropdown instead of switches that cancel each other:** the seek bar's style, what shows on a new song, what the second line shows, what scrolls, when a widget shows, and more. Your settings carry over.
+- **Page names:** Layout is Position & size, Appearance is Look, Info is Title & artist, Behaviour & Clicks is Controls, Context menu is Right-click menu, Custom widgets is Widgets, Mini player menu is Mini player, and Other is Settings & tools.
 - **"New" badges.** What a release added has a badge, and so does its page in the sidebar, until you've seen that page once.
 - **Click anywhere on a switch's row** to flip it, not only the switch. In a card that folds, the arrow opens and closes it. The settings inside such a card use its whole width now.
-- **Reset all settings** (Other page, Tools) puts everything back to how the mod came, Windows' taskbar too. Before, it copied Windhawk's Settings tab, so anything ever changed there came back.
+- **Reset all settings** (Settings & tools) puts everything back to how the mod came, Windows' taskbar too. Before, it copied Windhawk's Settings tab, so anything ever changed there came back.
 - The sidebar fades out at the top and bottom while there's more to scroll to, like the pages.
 - "Acrylic strength" and "Material opacity" also show when only the lyrics use such a background.
 
 ### Fixed
 
 - **Windows 11 21H2.** The mod never showed up on builds that lack one of Windows' internal functions (#148). It finds the taskbar's element another way there.
-- **At the edge of a dock.** With a theme that makes the taskbar shorter, "Left edge", "Right edge" and "Center" follow the visible bar instead of the whole screen (#134). If you moved the player there with "Player offset", set that back to 0.
+- **At the edge of a dock.** With a theme that makes the taskbar shorter, "Left edge", "Right edge" and "Center" follow the visible bar instead of the whole screen (#134). If you moved the player there with "Player offset" (now "Nudge"), set that back to 0.
 - **Skip 5 seconds** back or forward could land in the wrong place, or at the start of the song, as it counted from the media app's last report. It counts from where the song is now.
 - **Lyrics and the progress bar at another speed.** With a video or podcast at 1.25× or 2× they fell behind. They follow the playback speed now, and so does the sleep timer's "end of the song".
 - **A long title after a short one** stayed cut to the short one's width in a player with a maximum width.
@@ -85,18 +87,18 @@ If you arranged the right-click menu yourself, tick Sleep timer and Find song un
 - Minimizing the media app works on it alone, also when several of its windows are open (thanks to VitalityV1nT), and no longer waits for an app that hangs.
 - A setting changed while the player was being rebuilt could be lost.
 - **Less work with the screen off** or while another Windows user is signed in on it.
-- **Pasted settings** leave out what opens a program or plays a sound file: "App to open when nothing is playing", the text widget's program or link, and the custom sound. Set those yourself. A custom sound has to be on a local drive.
+- **Pasted settings** leave out what opens a program or plays a sound file: "Open when nothing plays", the text widget's program or link, and the custom sound. Set those yourself. A custom sound has to be on a local drive.
 
 ### Buttons
 
-- **Vertical offset.** Moves the player's buttons up or down (Buttons page), for layouts that tuck them under the title.
+- **Up or down.** Moves the player's buttons up or down (Buttons page), for layouts that tuck them under the title.
 
 ### Weather
 
-- **Weather from Open-Meteo.** "Weather source" (Custom widgets, Weather): Windows' Widgets button as before, or Open-Meteo (open-meteo.com, free, no account) for the city or coordinates in "Location". It works with Widgets turned off, or when the Widgets button shows news, and fetches every 20 minutes; only the location is sent. Units follow Windows' region, or pick Celsius or Fahrenheit.
+- **Weather from Open-Meteo.** "Weather source" (Widgets, Weather): Windows' Widgets button as before, or Open-Meteo (open-meteo.com, free, no account) for the city or coordinates in "Location". It works with Widgets turned off, or when the Widgets button shows news, and fetches every 20 minutes; only the location is sent. Units follow Windows' region, or pick Celsius or Fahrenheit.
 - **Forecast on click.** With Open-Meteo, clicking the weather opens a forecast in the mini player's card, sliding up out of the taskbar like it: the place and when it was updated, the temperature with feels like, high and low, then humidity, wind, UV index, sunrise, sunset and air quality (US AQI, PM2.5, PM10, ozone, NO2), the next 8 hours, and the next 6 days with each day's range on the week's scale. When there's no weather yet, the part shows a dash and the forecast says why (no city typed, location not found, can't reach Open-Meteo).
 - **Icon only.** "What it shows" for the weather part: icon, temperature and condition; icon and temperature; or just the icon, with the rest when you hover it.
-- **Weather part.** Settings, Custom widgets: the icon, temperature and condition from the Windows Widgets button as a part of its own, placed anywhere like the other parts, on any monitor, with its own background. Click it to open Widgets. It reads what the Widgets button shows, so nothing goes online; Widgets has to be on in Windows, and the Custom widgets page has an Open Windows Settings button when it isn't (the mod never changes that Windows setting itself). On a vertical taskbar the icon sits on top and the text turns like the player's.
+- **Weather part.** Settings, Widgets: the icon, temperature and condition from the Windows Widgets button as a part of its own, placed anywhere like the other parts, on any monitor, with its own background. Click it to open Widgets. It reads what the Widgets button shows, so nothing goes online; Widgets has to be on in Windows, and the Widgets page has an Open Windows Settings button when it isn't (the mod never changes that Windows setting itself). On a vertical taskbar the icon sits on top and the text turns like the player's.
 - **Weather only when nothing plays.** The weather part hides while music plays and comes back when it stops.
 - **Weather takes the player's place.** While nothing plays (for 2.5 seconds, so a skip doesn't count), the player hides and the weather shows in its spot; music brings the player back. It uses the player's position and monitor.
 - **Widgets when nothing plays.** "Show Widgets when nothing plays" (Windows Buttons page) does the same with Windows' own Widgets button: the player hides when nothing is playing and Widgets comes back in its place. Detached parts stay where they are.
@@ -104,7 +106,7 @@ If you arranged the right-click menu yourself, tick Sleep timer and Find song un
 
 ### Clock
 
-- **Clock part.** Settings, Custom widgets: the time over the date (17:50 over 26/11) as a part of its own, in Windows' own time and date format, placed anywhere like the other parts. It's drawn like Windows' own clock, read from the taskbar: the same font and size, fixed-width digits, the same spacing and box. Show both, the time only or the date only (one line alone is drawn bigger), with or without the year, left, centered or right, each in its own color and weight. Click it to open the calendar; hover shows the full date.
+- **Clock part.** Settings, Widgets: the time over the date (17:50 over 26/11) as a part of its own, in Windows' own time and date format, placed anywhere like the other parts. It's drawn like Windows' own clock, read from the taskbar: the same font and size, fixed-width digits, the same spacing and box. Show both, the time only or the date only (one line alone is drawn bigger), with or without the year, left, centered or right, each in its own color and weight. Click it to open the calendar; hover shows the full date.
 - Like the weather, it can show only when nothing plays or take the player's place, and has its own monitor, background, corner radius and hover effect.
 
 ### Lyrics
@@ -115,11 +117,11 @@ If you arranged the right-click menu yourself, tick Sleep timer and Find song un
 - **Arabic and Persian read right to left.** A title, artist or lyrics line in the Arabic script that's too long for its room starts at its right end, where it begins, and scrolls the other way; before, it showed its last words first.
 - Lyrics are found for more YouTube videos: a channel name like "JohnNewmanVEVO" or "Rammstein Official" is looked up as the artist without "VEVO" or "Official", and "Artist - Song" titles try the song alone last.
 - **Lyrics from LRCLIB.** "Get lyrics from LRCLIB" looks each song up on lrclib.net, a free lyrics site (with permission from Windhawk's owner), only while lyrics are shown somewhere, up to three lookups per song. Only the song's title and artist are sent (in a browser, the tab's media title); turn it off and the mod never goes online for lyrics. Video titles like "Artist - Song (Official Video)" are cleaned up first. A match has to have the same title and, when the player gives one, the same artist, and of those the version closest to the song's length wins, picked again once the song's real length is known (some versions have a longer intro).
-- **Lyrics page.** The lyrics have a page of their own after Visualizer, since they are a part of the player like the visualizer: Placement first (in the player or on their own), then what they show. Overview links to it with the player's other parts; it used to be a card on Custom widgets.
+- **Lyrics page.** The lyrics have a page of their own after Visualizer, since they are a part of the player like the visualizer: how they show, where they come from, and Placement (in the player or on their own). Overview links to it with the player's other parts; it used to be a card on Widgets.
 - **Lyrics part.** Settings, Lyrics: the line being sung, in big text, in the player right after the title, or with "Lyrics on their own" as a part of its own, placed anywhere like the other parts, with its own monitor and background. The old line slides up and out as the new one comes up from below ("Roll to the next line"). It's as wide as the song's widest line, up to "Lyrics width" (120 to 1600 px), sized once a song so the taskbar doesn't shift with every line. A line too long for it scrolls once to its end, timed to get there before the next line, with the title's soft ends; "Scroll the title" off ends it in "..." instead.
 - **Hide when there are no lyrics** (on by default): the lyrics part goes away while nothing plays or the song has no synced lyrics, and comes back with the next song that has them, without blinking at every song change. Off, it says why there are none in one dim line.
 - **Lyrics text style.** Lyrics page, Text style: color, opacity, font, size, weight, style and character spacing for the line being sung, like the Info's. The line's height and its roll follow the size.
-- **Lyrics in the player's order.** Lyrics are a part in "In the player, in this order" (Layout page): drag them anywhere among album art, info, buttons and the visualizer. Until you move them they stay right after the info.
+- **Lyrics in the player's order.** Lyrics are a part in "In the player, in this order" (Position & size page): drag them anywhere among album art, info, buttons and the visualizer. Until you move them they stay right after the info.
 - **Lyrics timing.** Moves the lyrics earlier or later when they don't match the song (Lyrics card).
 - **Lyrics margin and offset.** Space left and right of the lyrics part, and a nudge in X and Y without moving anything else (Lyrics card), for spots like "Tray - Left of Hidden icons" where it sat too close.
 - **Lyrics in the mini player.** A lyrics button in the mini player's icons shows or hides the lyrics on any layout: beside the player in Full, Poster and Cover (as tall as the player, like Spotify's and Apple Music's lyrics view), under it in the wide ones. The line being sung is bright and kept in view, the rest fade out toward the top and bottom, and a click on a line jumps there. Songs with only plain lyrics show them to scroll through.
@@ -133,22 +135,22 @@ If you arranged the right-click menu yourself, tick Sleep timer and Find song un
 ### Layout
 
 - **Padding and size for parts on their own.** Each part on its own (album art, info, buttons, visualizer, weather, clock, lyrics) has its own padding around what it shows, and its own width and height, or 0 to fit what it shows as before.
-- **Drag to place.** Settings, Layout page: a copy of the taskbar on each monitor with the player and its parts on it. Drag one to a spot and it moves there right away, on any monitor. Drop a part on "In the player" to put it back inside the player, or on "Hidden" to hide it. Double-click a part to move it in or out.
+- **Drag to place.** Settings, Position & size page: a copy of the taskbar on each monitor with the player and its parts on it. Drag one to a spot and it moves there right away, on any monitor. Drop a part on "In the player" to put it back inside the player, or on "Hidden" to hide it. Double-click a part to move it in or out.
 - **A clearer copy of your taskbar.** It shows things in their real order with your parts at set sizes: the player says Name and Artist, lyrics are one note, and the clock and Widgets look like Windows' own. Boxes never overlap, and a part that isn't showing right now still keeps its place.
-- **A position for each monitor.** Turn on "A position for each monitor" (Context menu page) and moving the player to another monitor from its context menu puts it where it last was on that monitor, position and offset, so it can sit on the left on one and the right on another.
+- **A position for each monitor.** Turn on "A position for each monitor" (Right-click menu page) and moving the player to another monitor from its context menu puts it where it last was on that monitor, position and offset, so it can sit on the left on one and the right on another.
 - **Open Windhawk and Move to monitor are context menu items.** They sit in "Items shown" with the others, turned on to start with, so you can turn them off or drag them anywhere in the menu; the separate "Show" switches are gone. Settings is always the last item and can't be turned off. If you had "Open Windhawk" switched off, it stays off.
-- **Move to monitor style** (Context menu page), the same two choices as Repeat and Shuffle: a pop-out of the monitors with the current one bright, or a one-click toggle that moves the player to the next monitor, round to the first.
+- **Move to monitor style** (Right-click menu page), the same two choices as Repeat and Shuffle: a pop-out of the monitors with the current one bright, or a one-click toggle that moves the player to the next monitor, round to the first.
 - **Corner radius by size.** The corner radius sliders (player and part backgrounds, album art, media buttons) go from 0 to 50%, a share of the shorter side, so 50% is fully round at any size. Values set before stay pixels until you move the slider; in Windhawk, write 25% or 4 (pixels), or four values for each corner. The new default is 10%.
 - **Hidden Windows buttons** show in a box of their own under the taskbar copy. Double-click a Windows button on the copy to hide it, and double-click it in the box to show it again.
 - **The left corner is a real spot.** With Widgets turned off in Windows (or a button hidden), parts set next to that button go to the start of the taskbar side by side, each taking its own room. Before, they landed on top of each other.
 
 ### Animation
 
-- **Animation speed (%).** The mod's own animations, slower or faster (Appearance, Animation).
+- **Animation speed (%).** The mod's own animations, slower or faster (Look, Animation).
 - **Press light.** A soft glow blooms where you press a player or mini player button and fades, in the icons' color. (After Island Media Controls' feedback lighting.)
 - **Menu shadow.** How deep the mini player's shadow is, or none.
 - **A shake when the app says no.** Previous, play and next give a short shake (on the taskbar, a detached button row and the mini player) when the app turns the press down, like next at the end of a playlist, instead of looking ignored. Off with Windows' animation effects. (An idea from Island Media Controls by usho, MIT.)
-- **Smooth track changes.** On a new song the text fades in and the player glides to its new width instead of jumping (Appearance, Animation; on by default).
+- **Smooth track changes.** On a new song the text fades in and the player glides to its new width instead of jumping (Look, Animation; on by default).
 - **Morph album art between shapes.** When the cover changes shape (a square cover, then a wide video thumbnail), the new cover fades in first, then the art stretches into its shape, and back the same way. Album Art page, off by default.
 
 ### Playback, clicks and album art
@@ -166,17 +168,17 @@ If you arranged the right-click menu yourself, tick Sleep timer and Find song un
 - **Glass background.** A clear, lightly frosted background with light catching its top edge.
 - **Spin like a record.** The album art turns round, with a hole in the middle, and spins slowly while music plays and stops where it is when paused (Album Art page). Only the cover turns: the play/pause icon and the app icon stay still, the outline is round, and the corner radius and morph settings are hidden while it spins.
 - **Glow while playing.** An outline in the album's color that softly breathes while music plays.
-- **Show only the cover until hovered.** The player sits as just its album cover and widens to show the text and buttons under the pointer, then shrinks back a moment after you move away (Appearance, Animation). Everything but the cover fades out while it's closed, the progress bar included. The album art has to come first in the player.
-- **Grow on hover.** The player grows a little under the pointer (Appearance, Animation; 100% = off).
+- **Show only the cover until hovered.** The player sits as just its album cover and widens to show the text and buttons under the pointer, then shrinks back a moment after you move away (Look, Animation). Everything but the cover fades out while it's closed, the progress bar included. The album art has to come first in the player.
+- **Grow on hover.** The player grows a little under the pointer (Look, Animation; 100% = off).
 - **Progress bar as a line of the text.** New display mode "In the text, as its own line": the bar sits under the title like a second line, so the title and the bar are centered together. Turn the artist off and the bar takes its place.
 - **Progress bar as visualizer.** The player's progress bar can be drawn as bars that move with the music, like the mini player's seek bar: the played part in full color, the rest dimmed, with its own bar height. Click or drag to seek as before.
 - **Album gradient progress bar.** The bar runs from the album's first color to its second across its whole length, so the played part changes color as the song goes. Works for the line and the visualizer.
 - **Seek bars, your colors.** The progress bar and the mini player's seek bar can be a gradient between two colors of your choice, and as visualizers their unplayed bars take their own color (the progress bar's background color, or the mini player's new "Unplayed color"). The bar the song is in fills smoothly across instead of whole bars switching one at a time, and the number of bars follows the room, so a short title still gets them.
 - **Progress bar options.** A taller bar on hover so it's easier to grab, its own background color, "Hide when nothing is playing", and "Only on hover": the bar fades in while you hover the player, ready to drag.
-- **Text alignment** for the title and artist: left, center or right (Info page).
+- **Text alignment** for the title and artist: left, center or right (Title & artist page).
 - **Upright text on a vertical taskbar.** "Turn the text" (Info, Vertical taskbar) can be turned off for a wide vertical taskbar.
 - **Blurred album cover background with the album art off.** It no longer needs the art on the player.
-- **A double-click doesn't run the single click too.** New option (Behaviour & Clicks) for when a button has both (#115).
+- **A double-click doesn't run the single click too.** New option (Controls) for when a button has both (#115).
 
 ### Mini player
 
@@ -213,12 +215,12 @@ If you arranged the right-click menu yourself, tick Sleep timer and Find song un
 - Corner radius is a slider everywhere (player, detached parts, buttons, album art), so a typo can't bend the shapes.
 - **A nicer "loaded" notice.** "Show success notification" is a small card above the middle of the taskbar, drawn like the settings window's cards, with a check mark on the settings accent color. It slides in, fades away by itself, and shows every time the mod loads, even while the player is hidden. Before, it was a message box with an alert sound. Its sound: Windows' notification chime, none, or your own .wav file.
 - **Unsaved changes.** Closing the settings window with changes not yet saved asks in a dialog of the window's own look, instead of a Windows message box: Save and close, Discard, or Cancel. Esc cancels, Enter saves.
-- The taskbar copy on the Layout page shows your tray's real app icons instead of gray squares, photographed from the taskbar while the window is open.
+- The taskbar copy on the Position & size page shows your tray's real app icons instead of gray squares, photographed from the taskbar while the window is open.
 - **Gradients in every color picker.** Pick Gradient under Fill: a bar from one color to the other with a dot at each end; click a dot and pick its color as usual (presets, spectrum or typed). Text, icons, the progress bar, the seek bar, the visualizer, backgrounds and the clock all draw it; the settings window's own colors, which Windows draws, stay one color. A gradient can have a middle color too ("Add a middle color"). In Windhawk a gradient is written first>second, like 255 0 0>0 0 255, or first>middle>last. This replaces the separate Album gradient, Two colors and Second color rows, the visualizer's Custom gradient mode and the backgrounds' two gradient colors (Gradient keeps its angle and balance), and settings that used them carry over. The unplayed bars of a visualizer seek bar take a gradient too.
 - **Examples in the empty boxes.** The settings window's text boxes show what could go in them (an app, a title format, a sound file path) while they're empty, and the sound file box is full width.
 - **A clearer color picker.** On the left: the color square with a darker/lighter bar standing beside it (click, drag or scroll it), then Fill (Solid or Gradient) and the gradient's editor: the gradient itself on a thin bar, like a slider, with a handle on it for each color; click one to change it. A "+" on the bar between the two handles adds a middle color, and the "x" that shows on the middle handle under the pointer takes it out. On the right: Applies to (both themes, light or dark), the album's five colors with Middle in the middle, Other (album, the Windows accent, settings, white, black; gradients are made with Fill) and Custom color: the color written "255, 128, 0" (special ones too, like Album right, as what they are right now) with its hex code beside it; type into either, in any form. The accent's lighter and darker shades are no longer presets; ones already set keep working. The dot by the typed color now follows what you pick. Applies to and Fill are switches: the green pill slides to what you pick. The square fills its side beside a wider darker/lighter bar, and the two boxes are tagged RGB and HEX.
 - **Album colors from five spots.** Every color picker's Album row offers the cover's color in its middle and along its top, bottom, left and right, each the strongest color in that part of the cover. The main album color sits under Other.
-- **Reorganised.** The sidebar is grouped (Player, Around the player, Windows taskbar, App) and starts on a new **Overview** page with every part's switch (the lyrics with the player's parts) and a way to its page. Each part's page opens with its **Placement** (on its own: where, which monitor, what background), which used to sit on Layout. The progress bar has a page of its own.
+- **Reorganised.** The sidebar is grouped (Player, Extras, Windows taskbar, This mod) and starts on a new **Overview** page with every part's switch (the lyrics with the player's parts) and a way to its page. Each part's page opens with its **Placement** (on its own: where, which monitor, what background), which used to sit on Layout. The progress bar has a page of its own.
 - **Find a setting.** A search box above the pages lists every matching setting under its page and card, ready to change.
 - **Windows buttons as chips.** Start, Search, Task View, Widgets and the tray items are tiles: lit is shown, with Shown or Hidden in words.
 - The order of the parts in the player is a list you drag, each with its switch, instead of four 1-4 boxes.
@@ -267,7 +269,7 @@ If you arranged the right-click menu yourself, tick Sleep timer and Find song un
 - Lyrics with "Album color" (or a gradient ending in it) stayed the Windows accent color: they now repaint once the cover's colors are worked out, like the title.
 - Lyrics stopped after a YouTube video on repeat started over. The restart is now seen, and the lyrics follow it.
 - **"Left/Right of Search" on build 26300.** There the tray sits in the taskbar's app list like Search does, and the player went next to the tray instead of Search. Search is now told apart from the tray, and hiding Search can no longer hide the tray.
-- **Safer unload and update.** The song-change glide, the album art morph, the peek animation, the mini player's close slide, the settle and hover timers, and the tray icon photos on the Layout page are stopped before the mod's code is removed, so turning the mod off or updating it while a song changes can't crash Explorer. Part of the taskbar can be rebuilt under the player without leaving a stale layout handler behind, and nothing is attached to Windows' own weather picture any more.
+- **Safer unload and update.** The song-change glide, the album art morph, the peek animation, the mini player's close slide, the settle and hover timers, and the tray icon photos on the Position & size page are stopped before the mod's code is removed, so turning the mod off or updating it while a song changes can't crash Explorer. Part of the taskbar can be rebuilt under the player without leaving a stale layout handler behind, and nothing is attached to Windows' own weather picture any more.
 - Windows' own buttons you hide (Start, Search, hidden icons arrow, language, Show desktop and the rest) come back exactly as they were, and a button Windows keeps collapsed on its own (the hidden icons arrow with nothing hidden, Show desktop with its corner option off) stays collapsed when the switch is turned off.
 - Turning lyrics off while a song's lookup is still waiting cancels the request. A reply from lrclib.net made of nothing but nested brackets is refused instead of overflowing a stack.
 - The app's icon as album art ("Album art shows: the app's icon") no longer comes out with red and blue swapped when Windows' large icon isn't available.
@@ -340,11 +342,11 @@ If you arranged the right-click menu yourself, tick Sleep timer and Find song un
 - "Hide when no media" hides the player 2.5 seconds after the media goes away. Before, it never hid while an app kept its session open.
 - With the player off on every monitor, detached parts still update.
 - Mini player: clicking a session in the list switches to the right one after the list changes. It opens on the monitor you clicked on, and the seek bar doesn't stay stuck after closing mid-drag.
-- Layout page: double-clicks work on the first try.
+- Position & size page: double-clicks work on the first try.
 - Explorer could crash on the next mouse move after the mod was updated or turned off, if a copy of the player had been left on a taskbar. Unloading now clears anything of the mod's from every taskbar, and there is never a second player.
 - A media app that took more than a twentieth of a second to answer was treated as an error, so its album art or song details could go missing, and play, skip, repeat or shuffle might not update. This was also in 1.7.0. Slow apps are now waited for, and one that doesn't answer for 10 seconds is given up on.
 - A part moved between panels can't leave an old copy of itself on the taskbar.
-- Layout page: the player can be dropped on either side of a part that shares its spot (before, it was always pushed to the far side of it), and the spot dots move with the boxes while you drag.
+- Position & size page: the player can be dropped on either side of a part that shares its spot (before, it was always pushed to the far side of it), and the spot dots move with the boxes while you drag.
 - Turning the mod off or updating it while the mini player's bars were moving, or just after a part moved or the pointer left a grown player, could crash Explorer. Those timers now stop first.
 - The bar-style seek bar no longer redraws while it's hidden, and follows "On battery" like the visualizer.
 - Settings window: Placement mode shows the real default, and Animation speed and Lyrics timing go as far as the mod accepts.

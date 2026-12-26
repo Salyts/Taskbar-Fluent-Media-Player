@@ -48,7 +48,7 @@ A look at what it does. There are many more layouts, modes and settings than we 
 - Changes show up on the player while you make them, and **Save** keeps them.
 - It comes in 15 languages and follows your Windows language by default.
 - Its background can be Mica, Acrylic, a blurred album cover or a color of your own, with adjustable transparency and blur.
-- The Layout page has a copy of your taskbar: drag the player and its parts to where you want them.
+- The Position & size page has a copy of your taskbar: drag the player and its parts to where you want them.
 - Updating from an older version? Your settings are copied over the first time it runs, so you don't lose anything.
 
 ## New in 1.7.1
@@ -139,7 +139,7 @@ A look at what it does. There are many more layouts, modes and settings than we 
 
 - **Where settings are kept:** in the mod's own storage, which also works with portable Windhawk. Windhawk's Settings tab doesn't show what you save in the settings window, so it can show older values. A setting you change and save on that tab still comes in, even while the mod is off.
 - **After a Windows update:** if the mod can't start or can't reach the taskbar, a message says so. If Explorer closes twice right after the mod starts, the mod stays off until you turn it off and on in Windhawk, or until the mod or Windows is updated.
-- **If something goes wrong:** use **Reset all settings** on the Other page of the settings window. The player, the widgets and Windows' taskbar all go back to how the mod came. The storage is in the registry under `HKEY_LOCAL_MACHINE\SOFTWARE\Windhawk\Engine\ModsWritable\taskbar-fluent-media-player\LocalStorage` (portable Windhawk keeps it in its own data folder), and deleting that key starts over from Windhawk's Settings tab.
+- **If something goes wrong:** use **Reset all settings** on the Settings & tools page of the settings window. The player, the widgets and Windows' taskbar all go back to how the mod came. The storage is in the registry under `HKEY_LOCAL_MACHINE\SOFTWARE\Windhawk\Engine\ModsWritable\taskbar-fluent-media-player\LocalStorage` (portable Windhawk keeps it in its own data folder), and deleting that key starts over from Windhawk's Settings tab.
 - **Hex colors in Windhawk's code view:** put quotes around them (`'#1ED760'`), since YAML reads a bare `#` as a comment.
 
 Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
@@ -2153,6 +2153,9 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
     - cornerRadius: "10%"
       $name: Media player corner radius
       $description: "A share of the shorter side, like '25%' (50% is fully round at any size), or pixels, like '4'. Four values (e.g., '20% 20% 0 0') set each corner."
+    - cornersForAll: false
+      $name: Use the player's corners everywhere
+      $description: Album art, buttons, widgets, the taskbar and its app buttons get the player's corner radius instead of their own.
     - enablePlayerHoverEffect: "auto"
       $name: Player hover effect
       $options:
@@ -2787,7 +2790,7 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
 - PlayerMenuSettings:
   - miniPlayerEnabled: true
     $name: Mini player menu
-    $description: 'Off turns the mini player off: clicks set to "Open mini player menu" do nothing. Pick another action for them in Behaviour & Clicks.'
+    $description: 'Off turns the mini player off: clicks set to "Open mini player menu" do nothing. Pick another action for them in Controls.'
   - miniPlayerHotkey: ""
     $name: Keyboard shortcut
     $description: A shortcut that opens and closes the mini player menu, like Ctrl+Alt+M. Needs a modifier (Ctrl, Alt, Shift or Win). Windows keeps some for itself, Win+W among them. Empty is off.
@@ -3014,10 +3017,6 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
   - barBackgroundCornerRadius: "12"
     #! $showIf: {barStyle: true, barShape: [floating, islands]}
     $name: Taskbar corner radius
-  - barMatchCorners: false
-    #! $showIf: {barStyle: true}
-    $name: Match the taskbar's corners
-    $description: The player and the widgets get the corners of the taskbar's background, instead of their own corner radius.
   - barLine: 1
     #! $showIf: {barStyle: true}
     $name: Edge line width (0-3)
@@ -3045,6 +3044,12 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
     - "square": "Square"
     - "rounded": "Rounded"
     - "round": "Round"
+    - "player": "Same as the player"
+    - "custom": "Your own"
+  - barButtonCornerRadius: "8"
+    #! $showIf: {barStyle: true, barButtons: custom}
+    $name: App button corner radius
+    $description: Pixels, or a share of the button like '50%', which is fully round.
   - barHideIndicators: false
     #! $showIf: {barStyle: true}
     $name: Hide the lines under open apps
@@ -3962,12 +3967,14 @@ static constexpr SettingChoice<BarShape> BAR_SHAPES[] = {
     {L"floating", BarShape::Floating},
     {L"islands",  BarShape::Islands},
 };
-enum class BarButtons { Windows, Square, Rounded, Round };
+enum class BarButtons { Windows, Square, Rounded, Round, Player, Custom };
 static constexpr SettingChoice<BarButtons> BAR_BUTTONS[] = {
     {L"windows", BarButtons::Windows},
     {L"square",  BarButtons::Square},
     {L"rounded", BarButtons::Rounded},
     {L"round",   BarButtons::Round},
+    {L"player",  BarButtons::Player},
+    {L"custom",  BarButtons::Custom},
 };
 
 // Inline gives the bar a row of its own; overlay draws it over the content.
@@ -4401,8 +4408,9 @@ struct ModSettings {
     std::wstring barLineColor         = L"0 0 0$255 255 255";
     int          barLineOpacity       = 20;
     BarButtons   barButtons           = BarButtons::Windows;
+    double       barButtonTL = 8, barButtonTR = 8, barButtonBR = 8, barButtonBL = 8;   // for Custom, and Player once loaded
     bool         barHideIndicators    = false;
-    bool         barMatchCorners      = false;   // the player's and the parts' corners are the bar's
+    bool         cornersForAll        = false;   // the parts' and the taskbar's corners are the player's
 
     bool         enableTreeDump       = false;
     bool         showDebugBorders     = false;
@@ -5066,13 +5074,14 @@ static constexpr SettingSpec SETTINGS[] = {
     SIntRaw(L"TaskbarStyleSettings.barBackgroundAcrylicOpacity", 50),
     SIntRaw(L"TaskbarStyleSettings.barBackgroundMicaOpacity", 50),
     SStr(L"TaskbarStyleSettings.barBackgroundCornerRadius", L"12"),
-    SBool(L"TaskbarStyleSettings.barMatchCorners", &ModSettings::barMatchCorners),
+    SBool(L"AppearanceSettings.BackgroundStyleSettings.cornersForAll", &ModSettings::cornersForAll),
     SInt(L"TaskbarStyleSettings.barLine", 0, 3, &ModSettings::barLine),
     SStr(L"TaskbarStyleSettings.barLineColor", L"0 0 0$255 255 255", &ModSettings::barLineColor),
     SInt(L"TaskbarStyleSettings.barLineOpacity", 0, 100, &ModSettings::barLineOpacity),
     SInt(L"TaskbarStyleSettings.barHeight", 32, 72, &ModSettings::barHeight),
     SInt(L"TaskbarStyleSettings.barIconSize", 16, 32, &ModSettings::barIconSize),
     SStr(L"TaskbarStyleSettings.barButtons", L"windows"),
+    SStr(L"TaskbarStyleSettings.barButtonCornerRadius", L"8"),
     SBool(L"TaskbarStyleSettings.barHideIndicators", &ModSettings::barHideIndicators),
     SBool(L"DebugSettings.enableTreeDump", &ModSettings::enableTreeDump),
     SBool(L"DebugSettings.showDebugBorders", &ModSettings::showDebugBorders),
@@ -5208,15 +5217,15 @@ COLD_UNOPTIMIZED static void LoadSettings() {
     auto HoverMode = [&Str](const wchar_t* key) -> HoverEffect {
         return ParseSettingChoice(Str(key, L"auto"), HOVER_EFFECTS, HoverEffect::Auto);
     };
-    // "Match the taskbar's corners": the bar's own radius, for the player (g_settings) or a part's background.
-    bool matchBar = false;
-    auto LikeTheBar = [&](auto& s) {
-        const auto& bar = g_settings.barBg;
-        const bool square = g_settings.barShape == BarShape::Full;
-        s.cornerRadiusTL = square ? 0 : bar.cornerRadiusTL;
-        s.cornerRadiusTR = square ? 0 : bar.cornerRadiusTR;
-        s.cornerRadiusBR = square ? 0 : bar.cornerRadiusBR;
-        s.cornerRadiusBL = square ? 0 : bar.cornerRadiusBL;
+    // The player's corners first: "Use the player's corners everywhere" gives them to every other background.
+    ParseCornerRadius(L"AppearanceSettings.BackgroundStyleSettings.cornerRadius", L"10%",
+                      g_settings.cornerRadiusTL, g_settings.cornerRadiusTR,
+                      g_settings.cornerRadiusBR, g_settings.cornerRadiusBL);
+    auto LikeThePlayer = [&](double& tl, double& tr, double& br, double& bl) {
+        tl = g_settings.cornerRadiusTL;
+        tr = g_settings.cornerRadiusTR;
+        br = g_settings.cornerRadiusBR;
+        bl = g_settings.cornerRadiusBL;
     };
     // Loads one detached part's own background — see DetachedBackgroundSettings.
     auto LoadDetachedBg = [&](const std::wstring& base) -> DetachedBackgroundSettings {
@@ -5234,7 +5243,7 @@ COLD_UNOPTIMIZED static void LoadSettings() {
         d.acrylicTintOpacity = Int(key(L"AcrylicOpacity"), 0, 100, 50);
         d.micaOpacity        = Int(key(L"MicaOpacity"), 0, 100, 50);
         ParseCornerRadius(key(L"CornerRadius"), L"10%", d.cornerRadiusTL, d.cornerRadiusTR, d.cornerRadiusBR, d.cornerRadiusBL);
-        if (matchBar) LikeTheBar(d);
+        if (g_settings.cornersForAll) LikeThePlayer(d.cornerRadiusTL, d.cornerRadiusTR, d.cornerRadiusBR, d.cornerRadiusBL);
         d.hoverEffectMode    = HoverMode(key(L"HoverEffect"));
         ParseMargin(key(L"Padding"), L"8 8", d.padX, d.padY);
         d.padX = std::clamp(d.padX, 0, 60);
@@ -5248,7 +5257,6 @@ COLD_UNOPTIMIZED static void LoadSettings() {
     // Choice settings the table only exports (see "Typed choice settings").
     g_settings.barShape = ParseSettingChoice(Str(L"TaskbarStyleSettings.barShape", L"floating"), BAR_SHAPES, BarShape::Floating);
     g_settings.barButtons = ParseSettingChoice(Str(L"TaskbarStyleSettings.barButtons", L"windows"), BAR_BUTTONS, BarButtons::Windows);
-    g_settings.barBg = LoadDetachedBg(L"TaskbarStyleSettings.barBackground");
     g_settings.progressBarPosition = ParseSettingChoice(Str(L"MainSettings.ProgressBarSettings.progressBarPosition", L"under_both"),
         PROGRESS_BAR_POSITIONS, ProgressBarPosition::UnderBoth);
     g_settings.progressBarDisplayMode = ParseSettingChoice(Str(L"MainSettings.ProgressBarSettings.progressBarDisplayMode", L"inline"),
@@ -5306,7 +5314,12 @@ COLD_UNOPTIMIZED static void LoadSettings() {
                 break;
         }
     }
-    matchBar = g_settings.barStyle && g_settings.barMatchCorners;   // both come from the table
+    g_settings.barBg = LoadDetachedBg(L"TaskbarStyleSettings.barBackground");
+    if (g_settings.cornersForAll) g_settings.barButtons = BarButtons::Player;
+    ParseCornerRadius(L"TaskbarStyleSettings.barButtonCornerRadius", L"8",
+                      g_settings.barButtonTL, g_settings.barButtonTR, g_settings.barButtonBR, g_settings.barButtonBL);
+    if (g_settings.barButtons == BarButtons::Player)
+        LikeThePlayer(g_settings.barButtonTL, g_settings.barButtonTR, g_settings.barButtonBR, g_settings.barButtonBL);
 
     g_settings.monitor              = GetEffectiveMonitorSetting();
     PublishIgnoredApps(g_settings.ignoredProcesses, g_settings.allowedProcesses);
@@ -5371,16 +5384,18 @@ COLD_UNOPTIMIZED static void LoadSettings() {
     g_settings.backgroundType       = ParseSettingChoice(Str(L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"none"),
                                                          BACKGROUND_TYPES, BackgroundType::None);
     if (g_settings.backgroundType == BackgroundType::Inherit) g_settings.backgroundType = BackgroundType::None;
-    ParseCornerRadius(L"AppearanceSettings.BackgroundStyleSettings.cornerRadius", L"10%",
-                      g_settings.cornerRadiusTL, g_settings.cornerRadiusTR,
-                      g_settings.cornerRadiusBR, g_settings.cornerRadiusBL);
-    if (matchBar) LikeTheBar(g_settings);
     ParseCornerRadius(L"AppearanceSettings.AlbumArtDisplaySettings.albumArtCornerRadius", L"10%",
                       g_settings.albumArtCornerRadiusTL, g_settings.albumArtCornerRadiusTR,
                       g_settings.albumArtCornerRadiusBR, g_settings.albumArtCornerRadiusBL);
     ParseCornerRadius(L"AppearanceSettings.MediaButtonsStyleSettings.buttonCornerRadius", L"10%",
                       g_settings.buttonCornerRadiusTL, g_settings.buttonCornerRadiusTR,
                       g_settings.buttonCornerRadiusBR, g_settings.buttonCornerRadiusBL);
+    if (g_settings.cornersForAll) {
+        LikeThePlayer(g_settings.albumArtCornerRadiusTL, g_settings.albumArtCornerRadiusTR,
+                      g_settings.albumArtCornerRadiusBR, g_settings.albumArtCornerRadiusBL);
+        LikeThePlayer(g_settings.buttonCornerRadiusTL, g_settings.buttonCornerRadiusTR,
+                      g_settings.buttonCornerRadiusBR, g_settings.buttonCornerRadiusBL);
+    }
     g_settings.titleFont            = MapFontName(Str(L"AppearanceSettings.TitleTextStyleSettings.titleFont", L"segoe_ui_variable"));
     g_settings.artistFont           = MapFontName(Str(L"AppearanceSettings.ArtistTextStyleSettings.artistFont", L"segoe_ui_variable"));
     g_settings.lyricsFont           = MapFontName(Str(L"AppearanceSettings.LyricsTextStyleSettings.lyricsFont", L"segoe_ui_variable"));
@@ -27942,16 +27957,25 @@ static BarPill MakeBarPill() {
 static void RoundBarButtons(BarStyleOn& on) {
     const BarButtons look = g_settings.barButtons;
     if (look == BarButtons::Windows) { if (!on.buttons.empty()) GiveBackBarButtons(on); return; }
-    const double r = look == BarButtons::Square ? 0 : look == BarButtons::Rounded ? 8 : 20;
+    // Shares are of what the button lights up, 4 px smaller than the button.
+    auto corners = [&](double w, double h) -> CornerRadius {
+        if (look == BarButtons::Player || look == BarButtons::Custom)
+            return { CornerPx(g_settings.barButtonTL, w - 4, h - 4), CornerPx(g_settings.barButtonTR, w - 4, h - 4),
+                     CornerPx(g_settings.barButtonBR, w - 4, h - 4), CornerPx(g_settings.barButtonBL, w - 4, h - 4) };
+        const double r = look == BarButtons::Square ? 0 : look == BarButtons::Rounded ? 8 : 20;
+        return { r, r, r, r };
+    };
     if (!on.buttonList) return;
     std::erase_if(on.buttons, [](auto const& b) { return !b.first.get(); });
     for (int i = 0, n = VisualTreeHelper::GetChildrenCount(on.buttonList); i < n; i++) {
         auto c = VisualTreeHelper::GetChild(on.buttonList, i).try_as<Control>();
-        if (!c || c.CornerRadius().TopLeft == r) continue;
+        if (!c) continue;
+        const CornerRadius want = corners(c.ActualWidth(), c.ActualHeight());
+        if (c.CornerRadius() == want) continue;
         if (std::wstring_view{ winrt::get_class_name(c) }.find(L"Button") == std::wstring_view::npos) continue;   // not the tray or the search box
         if (std::none_of(on.buttons.begin(), on.buttons.end(), [&](auto const& b) { return b.first.get() == c; }))
             on.buttons.push_back({ winrt::make_weak(c), c.ReadLocalValue(Control::CornerRadiusProperty()) });
-        c.CornerRadius({ r, r, r, r });
+        c.CornerRadius(want);
     }
 }
 
@@ -29542,6 +29566,7 @@ struct SettingRow {
     int sliderMax = 100;                // Slider only
     std::wstring sliderSuffix;          // Slider only: written after the number ("%")
     std::vector<ComboOption> options;  // Combo only
+    std::vector<std::vector<std::pair<std::wstring, std::wstring>>> sets;   // Combo only: what each option stores (RowPick)
     std::vector<PositionAnchor> anchors; // the position rows' choices (RowPositionRows)
     std::wstring pairLeftLabel = L"Left";   // Pair only: label of the left box
     std::wstring pairRightLabel = L"Right"; // Pair only: label of the right box
@@ -29586,7 +29611,7 @@ struct SettingCard {
     bool foldedWhenOff = false;  // starts folded while off (long cards)
     // Two-column layout hint for the XAML page: -1 = full width (default);
     // 0 = left column, 1 = right column. Used to put click actions next to
-    // mouse-wheel actions in Behaviour & Clicks.
+    // mouse-wheel actions in Controls.
     int column = -1;
     bool layoutPreview = false;  // the drag-and-drop taskbar sketch (BuildLayoutPreview)
     // Overview tiles: each row is a part's on/off switch, its actionId the page
@@ -29787,10 +29812,28 @@ static SettingRow RowCombo(const std::wstring& label, const std::wstring& key, c
     SettingRow r; r.label = label; r.key = key; r.kind = RowKind::Combo; r.options = std::move(opts);
     return r;
 }
+// Switches that rule each other out, as one dropdown: each option stores its own
+// {key, value} pairs, and the first whose pairs all hold is the one shown. `key` is
+// the one of them the row shows, hides and gets its "New" badge by.
+struct PickOption { const wchar_t* label; std::vector<std::pair<std::wstring, std::wstring>> sets; };
+static SettingRow RowPick(const std::wstring& label, const std::wstring& key, const std::vector<PickOption>& options) {
+    SettingRow r; r.label = label; r.key = key; r.kind = RowKind::Combo;
+    for (const auto& o : options) {
+        for (const auto& [k, v] : o.sets) {
+            CheckRowAgainstSettings(k, nullptr);
+            const SettingSpec* spec = FindSettingSpec(k);
+            const bool text = spec && (spec->kind == SettingKind::Str);
+            SeedSettingOverride(k, text ? RawFetchStr(k.c_str(), spec->def) : RawFetchInt(k.c_str()) ? L"1" : L"0");
+        }
+        r.options.push_back({ std::to_wstring(r.options.size()), o.label });
+        r.sets.push_back(o.sets);
+    }
+    return r;
+}
 // RowPosition (the old single-row anchor-combo + Left/Right buttons) was
 // replaced by RowPositionRows' 3 cascading dropdowns — see there.
 
-// Custom widgets > All widgets: such a row writes "<widget>Background<name>" for each of them.
+// Widgets > All widgets: such a row writes "<widget>Background<name>" for each of them.
 static constexpr std::wstring_view ALL_WIDGETS_KEY = L"__allWidgets.";
 static constexpr const wchar_t* WIDGET_BASES[] = {
     L"MainSettings.WeatherSetting.weather", L"MainSettings.ClockWidgetSetting.clockWidget",
@@ -30043,7 +30086,7 @@ static void RemoveIndexedActionCard(const std::vector<const wchar_t*>& fieldFmts
     return false;
 }
 
-// Behaviour & Clicks is its own function: Add/Remove rebuilds just this
+// Controls is its own function: Add/Remove rebuilds just this
 // category, without invalidating the other categories' rows.
 COLD_UNOPTIMIZED static SettingCategory BuildBehaviorClicksCategory() {
     const std::vector<ComboOption> objectOptions = {
@@ -30076,45 +30119,32 @@ COLD_UNOPTIMIZED static SettingCategory BuildBehaviorClicksCategory() {
         {L"output_device", L"Switch output device"}
     };
 
-    // Only real behaviour here; each vertical-taskbar row lives in its own
-    // container's page, in a "Vertical taskbar" card.
-    SettingCard general;
-    general.rows = {
-        RowBool(L"Auto-switch to active media session", L"MainSettings.PlayerSetting.autoSwitchSession"),
-        RowBool(L"Full-height invisible hit area", L"MainSettings.PlayerSetting.fullHeightHitArea"),
-        WithDesc(RowBool(L"Shrink when the taskbar is full", L"MainSettings.PlayerSetting.playerMakeRoom"),
-                 L"When the apps reach the player, only the cover and the play button stay. It grows back once there's room again."),
+    SettingCard clicking;
+    clicking.title = L"Clicking";
+    clicking.rows = {
         RowBoolInverted(L"Clickable album art", L"BehaviorSettings.disableAlbumArtClick"),
-        WithDesc(RowBool(L"A double-click doesn't run the single click too", L"BehaviorSettings.separateDoubleClick"),
-                 L"Single clicks then wait a moment for a second click."),
-        WithDesc(WithExample(RowTextAllowEmpty(L"App to open when nothing is playing", L"BehaviorSettings.defaultMediaApp"), L"spotify:"),
-                 L"Opens on click when nothing is playing (app, path or link)."),
-        WithDesc(RowBool(L"Pause when headphones disconnect", L"BehaviorSettings.pauseOnHeadphonesOff"),
-                 L"Pauses everything that plays when headphones or a Bluetooth speaker disconnect, so it doesn't go on through the PC's speakers."),
-    };
-
-    SettingCard hiding;
-    hiding.title = L"When to hide";
-    hiding.rows = {
-        RowBool(L"Hide when no media", L"BehaviorSettings.hideWhenNoMedia"),
-        RowBool(L"Hide in fullscreen", L"BehaviorSettings.hideFullscreen"),
-        WithDesc(RowText(L"Hide while paused after (seconds, 0 = never)", L"BehaviorSettings.idleHideSeconds", L"0", true),
-                 L"Hides the player until something plays again."),
+        WithDesc(RowBool(L"Clicks count at any height", L"MainSettings.PlayerSetting.fullHeightHitArea"),
+                 L"Above and below the player too, up to the taskbar's edges."),
+        WithDesc(RowBool(L"Wait for a double-click", L"BehaviorSettings.separateDoubleClick"),
+                 L"A double-click doesn't run the single click too. Single clicks take a moment longer."),
     };
 
     SettingCard apps;
-    apps.title = L"Which apps";
+    apps.title = L"Media apps";
     apps.rows = {
-        WithDesc(WithExample(RowTextAllowEmpty(L"Only show these apps (separate with ;)", L"DebugSettings.allowedProcesses"), L"spotify;vlc"),
-                 L"Empty shows every app."),
-        WithDesc(WithExample(RowTextAllowEmpty(L"Ignored processes (separate with ;)", L"DebugSettings.ignoredProcesses"), L"chrome;msedge"),
-                 L"App names are enough, e.g. spotify;chrome"),
+        WithDesc(RowBool(L"Follow what's playing", L"MainSettings.PlayerSetting.autoSwitchSession"),
+                 L"The player switches to the app that starts playing."),
+        WithDesc(RowBool(L"Pause when headphones disconnect", L"BehaviorSettings.pauseOnHeadphonesOff"),
+                 L"Bluetooth speakers too, so nothing goes on through the PC's speakers."),
+        WithDesc(WithExample(RowTextAllowEmpty(L"Open when nothing plays", L"BehaviorSettings.defaultMediaApp"), L"spotify:"),
+                 L"What a click opens: an app, a path or a link."),
+        WithDesc(WithExample(RowTextAllowEmpty(L"Only these apps", L"DebugSettings.allowedProcesses"), L"spotify;vlc"),
+                 L"Separate with ; Empty is every app."),
+        WithDesc(WithExample(RowTextAllowEmpty(L"Never these apps", L"DebugSettings.ignoredProcesses"), L"chrome;msedge"),
+                 L"Separate with ;"),
     };
 
     std::vector<SettingCard> allCards;
-    allCards.push_back(general);
-    allCards.push_back(hiding);
-    allCards.push_back(apps);
 
     int numClick = std::clamp(g_svNumClickActionCards, 1, 20);
     int numWheel = std::clamp(g_svNumWheelActionCards, 1, 20);
@@ -30144,76 +30174,59 @@ COLD_UNOPTIMIZED static SettingCategory BuildBehaviorClicksCategory() {
         wheels.rows.push_back(RowIdxCombo(L"Action", L"BehaviorSettings.MouseWheelActionSettings[%d].action", i, L"none", wheelActionOptions));
     }
     allCards.push_back(wheels);
+    allCards.push_back(clicking);
+    allCards.push_back(apps);
 
     SettingCategory cat;
-    cat.label = L"Behaviour & clicks";
+    cat.label = L"Controls";
     cat.badge = L"";
     cat.cards = allCards;
     return cat;
 }
 
 COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
-    SettingCard general;
-    general.title = L"General";
-    general.rows = {
-        WithDesc(WithExample(RowTextAllowEmpty(L"Keyboard shortcut", L"PlayerMenuSettings.miniPlayerHotkey"), L"Ctrl+Alt+M"),
-                 L"Opens and closes the mini player menu. Needs Ctrl, Alt, Shift or Win with a key. Windows keeps some for itself, Win+W among them. Empty is off."),
-        RowCombo(L"Placement mode", L"PlayerMenuSettings.placementMode", L"near",
-                 { {L"near", L"Near the media player"}, {L"screen", L"Fixed on the screen"} }),
-        RowBool(L"Keep menu open on click-outside", L"PlayerMenuSettings.keepMiniPlayerOpen"),
-    };
-
-    SettingCard nearCard;
-    nearCard.title = L"Near the media player";
-    nearCard.rows = {
-        RowText(L"Horizontal offset", L"PlayerMenuSettings.PlayerMenuSettingsNear.miniPlayerHorizontalOffsetNear", L"0", true),
-        RowCombo(L"Vertical placement", L"PlayerMenuSettings.PlayerMenuSettingsNear.miniPlayerVerticalPlacementNear", L"top",
-                 { {L"top", L"Top"}, {L"bottom", L"Bottom"} }),
-    };
-
-    SettingCard screenCard;
-    screenCard.title = L"Fixed on the screen";
-    screenCard.rows = {
-        RowCombo(L"Horizontal placement", L"PlayerMenuSettings.PlayerMenuSettingsScreen.miniPlayerHorizontalPlacement", L"right",
-                 { {L"left", L"Left"}, {L"center", L"Center"}, {L"right", L"Right"} }),
-        RowText(L"Distance from the side edge", L"PlayerMenuSettings.PlayerMenuSettingsScreen.horizontalDistanceFromScreenEdge", L"0", true),
-        RowCombo(L"Vertical placement", L"PlayerMenuSettings.PlayerMenuSettingsScreen.miniPlayerVerticalPlacement", L"bottom",
-                 { {L"top", L"Top"}, {L"center", L"Center"}, {L"bottom", L"Bottom"} }),
-        RowText(L"Distance from the top/bottom edge", L"PlayerMenuSettings.PlayerMenuSettingsScreen.verticalDistanceFromScreenEdge", L"0", true),
-        RowCombo(L"Appearance animation", L"PlayerMenuSettings.PlayerMenuSettingsScreen.miniPlayerAnimation", L"auto",
-                 { {L"auto", L"Automatic"}, {L"top", L"From top"}, {L"bottom", L"From bottom"}, {L"left", L"From left"}, {L"right", L"From right"} }),
-    };
-
-    SettingCard contents;
-    contents.title = L"Contents";
-    contents.rows = {
-        RowBoolInverted(L"Show media sessions list", L"PlayerMenuSettings.hideMediaSessionsList"),
-        RowBoolInverted(L"Show icon tray", L"PlayerMenuSettings.hideMiniPlayerIconTray"),
-        WithDesc(RowBool(L"Hide the cover area without a cover", L"PlayerMenuSettings.miniPlayerHideEmptyArt"),
-                 L"The cover's square folds away when a song has none."),
-        WithDesc(RowCombo(L"Mini player layout", L"PlayerMenuSettings.miniPlayerLayout", L"full",
+    const std::wstring pm = L"PlayerMenuSettings.";
+    SettingCard layout;
+    layout.title = L"Layout";
+    layout.rows = {
+        WithDesc(RowCombo(L"Layout", pm + L"miniPlayerLayout", L"full",
                           { {L"full", L"Full"}, {L"poster", L"Poster"}, {L"cover", L"Cover"},
                             {L"compact", L"Compact"}, {L"tile", L"Tile"}, {L"tile_small", L"Small tile"},
                             {L"bar", L"Bar"}, {L"pill", L"Pill"}, {L"wave", L"Wave"} }),
-                 L"Tall: Full, Poster (play in a circle), Cover (the buttons on and beside the cover). Wide: Compact, Tile, Small tile, Bar (one row). Pill has a round cover; Wave a large waveform seek bar."),
-        WithDesc(RowBool(L"Seek bar as visualizer", L"PlayerMenuSettings.miniPlayerSeekViz"),
-                 L"Bars that move with the music. The played part is in full color; drag it to seek."),
-        WithDesc(RowBool(L"Visualizer in the mini player", L"PlayerMenuSettings.miniPlayerVisualizer"),
-                 L"Bars under the buttons that move with the music."),
-        WithDesc(RowSlider(L"Menu shadow", L"PlayerMenuSettings.miniPlayerShadow", L"50", 0, 100),
-                 L"0 is none."),
-        WithDesc(RowSlider(L"Menu width", L"PlayerMenuSettings.miniPlayerWidth", L"0", 0, 800),
+                 L"The first three are tall, the rest are wide."),
+        WithDesc(RowSlider(L"Width", pm + L"miniPlayerWidth", L"0", 0, 800),
                  L"0 keeps each layout's own width."),
-        WithDesc(RowSlider(L"Lyrics width beside the player", L"PlayerMenuSettings.miniPlayerLyricsWidth", L"380", 200, 800),
-                 L"Added to the menu for the lyrics beside the player, so the player keeps its own width."),
-        WithDesc(RowBool(L"Seek bar knob", L"PlayerMenuSettings.miniPlayerSeekBarKnob"),
-                 L"The round handle on the seek bar. Off, the bar is a plain line."),
-        WithDesc(RowBool(L"Wavy seek bar", L"PlayerMenuSettings.miniPlayerSeekBarWave"),
-                 L"The played part is a wave that runs along while music plays and lies flat while it's paused."),
-        WithDesc(RowSlider(L"Seek bar thickness", L"PlayerMenuSettings.miniPlayerSeekBarThickness", L"0", 0, 10),
-                 L"0 is Windows' own."),
-        WithDesc(RowBool(L"Bouncy opening", L"PlayerMenuSettings.miniPlayerBounce"),
-                 L"Overshoots a little and settles as it opens."),
+        WithDesc(RowSlider(L"Room for the lyrics", pm + L"miniPlayerLyricsWidth", L"380", 200, 800),
+                 L"Added to the width while they show beside the player."),
+    };
+
+    SettingCard shows;
+    shows.title = L"What it shows";
+    shows.rows = {
+        WithDesc(RowBoolInverted(L"App list", pm + L"hideMediaSessionsList"), L"The other apps that play something."),
+        WithDesc(RowBoolInverted(L"Icon row", pm + L"hideMiniPlayerIconTray"), L"Lyrics, output device, sleep timer and more."),
+        WithDesc(RowBool(L"Visualizer", pm + L"miniPlayerVisualizer"),
+                 L"Bars under the buttons that move with the music."),
+        WithDesc(RowBool(L"Fold away an empty cover", pm + L"miniPlayerHideEmptyArt"),
+                 L"The cover's square folds away when a song has none."),
+    };
+
+    // One dropdown over the switches: the wave is a slider's, the bars take its place.
+    const std::wstring bars = pm + L"miniPlayerSeekViz", wave = pm + L"miniPlayerSeekBarWave";
+    SettingCard seek;
+    seek.title = L"Seek bar";
+    seek.rows = {
+        WithDesc(RowPick(L"Style", bars, { { L"Line", { { bars, L"0" }, { wave, L"0" } } },
+                                           { L"Wave", { { bars, L"0" }, { wave, L"1" } } },
+                                           { L"Bars that move with the music", { { bars, L"1" } } } }),
+                 L"Click or drag any of them to seek. The wave lies flat while paused."),
+        WithDesc(RowBool(L"Round handle", pm + L"miniPlayerSeekBarKnob"), L"At the song's place on the line."),
+        WithDesc(RowSlider(L"Thickness", pm + L"miniPlayerSeekBarThickness", L"0", 0, 10), L"0 is Windows' own."),
+        RowColorAlpha(L"Color", pm + L"miniPlayerSeekBarColor", L"-3 -3 -3", L"Seek bar opacity", pm + L"miniPlayerSeekBarOpacity"),
+        WithDesc(RowColorAlpha(L"Unplayed color", pm + L"miniPlayerSeekBarTrackColor", L"-2 -2 -2",
+                               L"Unplayed opacity", pm + L"miniPlayerSeekBarTrackOpacity", L"28"),
+                 L"The bars still to play."),
+        WithDesc(RowBool(L"Lighter under the pointer", pm + L"miniPlayerSeekBarHoverEffect"), L"Off keeps the exact color on hover."),
     };
 
     const std::vector<ComboOption> miniPlayerIconStyleOptions = {
@@ -30222,36 +30235,54 @@ COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
         {L"mdl2_filled", L"Segoe MDL2 Assets (Filled)"}
     };
     SettingCard style;
-    style.title = L"Style";
+    style.title = L"Look";
     style.rows = {
-        WithDesc(RowCombo(L"Icon style", L"PlayerMenuSettings.miniPlayerIconStyle", L"fluent_filled", miniPlayerIconStyleOptions),
-                 L"For the menu's own buttons."),
-        RowSlider(L"Menu corner radius", L"PlayerMenuSettings.miniPlayerCornerRadius", L"6", 0, 24),
-        WithDesc(RowCombo(L"Menu background", L"PlayerMenuSettings.miniPlayerBackground", L"acrylic",
+        WithDesc(RowCombo(L"Background", pm + L"miniPlayerBackground", L"acrylic",
                           { {L"acrylic", L"Acrylic"}, {L"solid", L"Solid color"},
                             {L"album_gradient", L"Album colors gradient"}, {L"album_art_blur", L"Blurred album cover"},
                             {L"mica", L"Mica"}, {L"mica_alt", L"Mica Alt"} }),
                  L"Album modes fall back to acrylic without a cover."),
-        WithDesc(RowColorAlpha(L"Menu background color", L"PlayerMenuSettings.miniPlayerBackgroundColor", L"242 242 242$36 36 36",
-                               L"Menu background opacity", L"PlayerMenuSettings.miniPlayerBackgroundOpacity"),
-                 L"For \"Solid color\"."),
-        WithDesc(RowSlider(L"Menu transparency", L"PlayerMenuSettings.miniPlayerMaterialTransparency", L"0", 0, 100),
-                 L"For Acrylic and Mica. 0 is Windows' own look."),
-        WithDesc(RowBool(L"Seek bar hover effect", L"PlayerMenuSettings.miniPlayerSeekBarHoverEffect"),
-                 L"Off keeps the exact color on hover."),
-        RowColorAlpha(L"Seek bar color", L"PlayerMenuSettings.miniPlayerSeekBarColor", L"-3 -3 -3",
-                      L"Seek bar opacity", L"PlayerMenuSettings.miniPlayerSeekBarOpacity"),
-        WithDesc(RowColorAlpha(L"Unplayed color", L"PlayerMenuSettings.miniPlayerSeekBarTrackColor", L"-2 -2 -2",
-                               L"Unplayed opacity", L"PlayerMenuSettings.miniPlayerSeekBarTrackOpacity", L"28"),
-                 L"The bars still to play, when the seek bar is a visualizer."),
+        RowColorAlpha(L"Background color", pm + L"miniPlayerBackgroundColor", L"242 242 242$36 36 36",
+                      L"Background opacity", pm + L"miniPlayerBackgroundOpacity"),
+        WithDesc(RowSlider(L"Transparency", pm + L"miniPlayerMaterialTransparency", L"0", 0, 100), L"0 = Windows' own look."),
+        RowSlider(L"Corner radius", pm + L"miniPlayerCornerRadius", L"6", 0, 24),
+        WithDesc(RowSlider(L"Shadow", pm + L"miniPlayerShadow", L"50", 0, 100), L"0 is none."),
+        RowCombo(L"Icon style", pm + L"miniPlayerIconStyle", L"fluent_filled", miniPlayerIconStyleOptions),
+    };
+
+    SettingCard opening;
+    opening.title = L"Where it opens";
+    opening.rows = {
+        RowCombo(L"Place", pm + L"placementMode", L"near",
+                 { {L"near", L"Near the media player"}, {L"screen", L"Fixed on the screen"} }),
+        RowText(L"Horizontal offset", pm + L"PlayerMenuSettingsNear.miniPlayerHorizontalOffsetNear", L"0", true),
+        RowCombo(L"Vertical placement", pm + L"PlayerMenuSettingsNear.miniPlayerVerticalPlacementNear", L"top",
+                 { {L"top", L"Top"}, {L"bottom", L"Bottom"} }),
+        RowCombo(L"Horizontal placement", pm + L"PlayerMenuSettingsScreen.miniPlayerHorizontalPlacement", L"right",
+                 { {L"left", L"Left"}, {L"center", L"Center"}, {L"right", L"Right"} }),
+        RowText(L"Distance from the side edge", pm + L"PlayerMenuSettingsScreen.horizontalDistanceFromScreenEdge", L"0", true),
+        RowCombo(L"Vertical placement", pm + L"PlayerMenuSettingsScreen.miniPlayerVerticalPlacement", L"bottom",
+                 { {L"top", L"Top"}, {L"center", L"Center"}, {L"bottom", L"Bottom"} }),
+        RowText(L"Distance from the top/bottom edge", pm + L"PlayerMenuSettingsScreen.verticalDistanceFromScreenEdge", L"0", true),
+    };
+    SettingCard how;
+    how.title = L"How it opens";
+    how.rows = {
+        WithDesc(WithExample(RowTextAllowEmpty(L"Keyboard shortcut", pm + L"miniPlayerHotkey"), L"Ctrl+Alt+M"),
+                 L"Ctrl, Alt, Shift or Win and a key. Windows keeps some, like Win+W. Empty is off."),
+        RowCombo(L"Slides in", pm + L"PlayerMenuSettingsScreen.miniPlayerAnimation", L"auto",
+                 { {L"auto", L"Automatic"}, {L"top", L"From top"}, {L"bottom", L"From bottom"}, {L"left", L"From left"}, {L"right", L"From right"} }),
+        WithDesc(RowBool(L"Bounce", pm + L"miniPlayerBounce"),
+                 L"Overshoots a little and settles as it opens."),
+        WithDesc(RowBool(L"Stay open", pm + L"keepMiniPlayerOpen"), L"A click somewhere else doesn't close it."),
     };
 
     SettingCategory cat;
-    cat.label = L"Mini player menu";
+    cat.label = L"Mini player";
     cat.badge = L"\uE8D6";
-    cat.cards = { general, nearCard, screenCard, contents, style };
-    cat.enabledRow = WithDesc(RowBool(L"Mini player menu", L"PlayerMenuSettings.miniPlayerEnabled"),
-                              L"Off: \"Open mini player menu\" clicks do nothing.");
+    cat.cards = { layout, shows, seek, style, opening, how };
+    cat.enabledRow = WithDesc(RowBool(L"Show the mini player", L"PlayerMenuSettings.miniPlayerEnabled"),
+                              L"The menu with the cover and buttons that a click on the player opens.");
     return cat;
 }
 
@@ -30335,7 +30366,7 @@ static constexpr wchar_t BAR_LOOK_BASE[] =
     L"barStyle=1; barShape=floating; barWidth=100; barEnds=8; barGap=4; barPadLeft=10; barPadRight=10; barBackgroundType=acrylic; "
     L"barBackgroundColor=255 255 255$32 32 32; barBackgroundColor2=-2 -2 -2>-5 -5 -5; barBackgroundOpacity=100; "
     L"barBackgroundGradientAngle=0; barBackgroundAcrylicOpacity=50; barBackgroundCornerRadius=12; "
-    L"barLine=1; barLineColor=0 0 0$255 255 255; barLineOpacity=20; barHeight=48; barIconSize=24; barButtons=windows";
+    L"barLine=1; barLineColor=0 0 0$255 255 255; barLineOpacity=20; barHeight=48; barIconSize=24; barButtons=windows; barButtonCornerRadius=8";
 static constexpr SettingsPreset BAR_LOOKS[] = {
     { L"Windows", L"barStyle=0" },
     { L"Islands", L"barShape=islands; barGap=3; barPadLeft=6; barPadRight=6; barBackgroundCornerRadius=14; barBackgroundAcrylicOpacity=60; barButtons=rounded" },
@@ -30524,7 +30555,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
     };
     {
         SettingCard bg;
-        bg.section = L"Background";
+        bg.title = L"Background";
         bg.rows = {
             WithDesc(RowCombo(L"Background type", L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"none", backgroundTypeOptions),
                      L"Surface style drawn behind the player"),
@@ -30534,10 +30565,10 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                           L"Solid opacity", L"AppearanceSettings.BackgroundStyleSettings.solidOpacity"),
             RowSlider(L"Gradient angle", L"AppearanceSettings.BackgroundStyleSettings.gradientAngle", L"50", 0, 360),
             RowSlider(L"Gradient balance", L"AppearanceSettings.BackgroundStyleSettings.gradientBalance", L"50", 0, 100),
-            WithDesc(RowSlider(L"Acrylic tint opacity", L"AppearanceSettings.BackgroundStyleSettings.acrylicTintOpacity", L"50", 0, 100),
+            WithDesc(RowSlider(L"Tint", L"AppearanceSettings.BackgroundStyleSettings.acrylicTintOpacity", L"50", 0, 100),
                      L"How much of the color covers the Acrylic."),
-            WithDesc(RowSlider(L"Acrylic strength", L"AppearanceSettings.BackgroundStyleSettings.acrylicStrength", L"40", 0, 100),
-                     L"How frosted the Acrylic is. 0 lets the blur show through."),
+            WithDesc(RowSlider(L"Frost", L"AppearanceSettings.BackgroundStyleSettings.acrylicStrength", L"40", 0, 100),
+                     L"0 lets the blur show through."),
             WithDesc(RowSlider(L"Background opacity", L"AppearanceSettings.BackgroundStyleSettings.materialOpacity", L"100", 0, 100),
                      L"How see-through Acrylic, Mica and Glass are."),
             WithDesc(RowSlider(L"Mica strength", L"AppearanceSettings.BackgroundStyleSettings.micaOpacity", L"50", 0, 100),
@@ -30550,12 +30581,16 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             WithDesc(RowBool(L"Solid color under the blur", L"AppearanceSettings.BackgroundStyleSettings.blurOverSolid"),
                      L"The solid color fills the player and the cover is mixed over it, so nothing behind shows through."),
             RowSlider(L"Blur radius", L"AppearanceSettings.BackgroundStyleSettings.blurRadius", L"11", 0, 50),
+        };
+        SettingCard edges;
+        edges.title = L"Edges";
+        edges.rows = {
+            RowCornerRadius(L"Corner radius", L"AppearanceSettings.BackgroundStyleSettings.cornerRadius"),
+            WithDesc(RowBool(L"Use the player's corners everywhere", L"AppearanceSettings.BackgroundStyleSettings.cornersForAll"),
+                     L"Album art, buttons, widgets, the taskbar and its app buttons get the player's corner radius instead of their own."),
             WithDesc(RowBool(L"Glow while playing", L"AppearanceSettings.BackgroundStyleSettings.playerGlow"),
                      L"An outline in the album's color that breathes while music plays."),
         };
-        bg.rows.push_back(RowCornerRadius(L"Corner radius", L"AppearanceSettings.BackgroundStyleSettings.cornerRadius"));
-        bg.rows.push_back(WithDesc(RowBool(L"Match the taskbar's corners", L"TaskbarStyleSettings.barMatchCorners"),
-                                   L"The player and the widgets get the corners of the taskbar's background, instead of their own corner radius."));
         const std::vector<ComboOption> progressBarPositionOptions = {
             {L"above_both", L"Above main container"}, {L"under_both", L"Below main container"},
             {L"under_album_art", L"Below album art"}, {L"under_info", L"Below info text"},
@@ -30567,64 +30602,26 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             {L"overlay", L"Overlay (on top, no extra height)"},
             {L"text_line", L"In the text, as its own line"}
         };
-        SettingCard progressBar;
-        progressBar.title = L"Progress bar";
-        progressBar.expander = true;
-        progressBar.rows = {
-            RowBool(L"Show progress bar", L"MainSettings.ProgressBarSettings.showProgressBar"),
-            RowBool(L"Click or drag to seek", L"MainSettings.ProgressBarSettings.progressBarSeekable"),
-            WithDesc(RowCombo(L"Position", L"MainSettings.ProgressBarSettings.progressBarPosition", L"under_both", progressBarPositionOptions),
-                     L"Around the player, the outline fills as the song plays. It takes the place of the glow."),
-            RowCombo(L"Display mode", L"MainSettings.ProgressBarSettings.progressBarDisplayMode", L"inline", progressBarDisplayModeOptions),
-            WithDesc(RowSlider(L"Overlay vertical offset (px)", L"MainSettings.ProgressBarSettings.progressBarOverlayOffsetY", L"0", -100, 100),
-                     L"Only used when display mode is Overlay. Positive = lower."),
-            WithDesc(RowText(L"Width (px, 0 = full width)", L"MainSettings.ProgressBarSettings.progressBarWidth", L"0", true),
-                     L"0 = full width of what it's under."),
-            RowSlider(L"Height", L"MainSettings.ProgressBarSettings.progressBarHeight", L"2", 1, 20),
-            WithDesc(RowSlider(L"Height on hover", L"MainSettings.ProgressBarSettings.progressBarHoverHeight", L"0", 0, 20),
-                     L"Grows to this while you hover the player. 0 = same."),
-            RowColorAlpha(L"Color", L"MainSettings.ProgressBarSettings.progressBarColor", L"-1 -1 -1",
-                          L"Progress bar opacity", L"MainSettings.ProgressBarSettings.progressBarOpacity"),
-            WithDesc(RowColorAlpha(L"Background color", L"MainSettings.ProgressBarSettings.progressBarTrackColor", L"128 128 128",
-                                   L"Background opacity", L"MainSettings.ProgressBarSettings.progressBarTrackOpacity"),
-                     L"The part of the bar that isn't filled yet."),
-            WithDesc(RowBool(L"As a visualizer", L"MainSettings.ProgressBarSettings.progressBarViz"),
-                     L"Bars that move with the music, the played part in full color. Click or drag to seek."),
-            RowSlider(L"Visualizer bar height", L"MainSettings.ProgressBarSettings.progressBarVizHeight", L"12", 4, 40),
-            RowSlider(L"Bar width", L"MainSettings.ProgressBarSettings.progressBarVizBarWidth", L"3", 2, 10),
-            RowSlider(L"Bar gap", L"MainSettings.ProgressBarSettings.progressBarVizGap", L"2", 1, 8),
-            RowSlider(L"Roundness", L"MainSettings.ProgressBarSettings.progressBarVizRound", L"1", 0, 5),
-            RowCombo(L"Bars grow from", L"MainSettings.ProgressBarSettings.progressBarVizAnchor", L"middle",
-                     { {L"middle", L"Middle"}, {L"bottom", L"Bottom"}, {L"top", L"Top"} }),
-            WithDesc(RowSlider(L"Sensitivity (%)", L"MainSettings.ProgressBarSettings.progressBarVizSensitivity", L"140", 50, 300),
-                     L"How far the bars jump at the same loudness."),
-            WithDesc(RowBool(L"Hide when nothing is playing", L"MainSettings.ProgressBarSettings.progressBarHideIdle"),
-                     L"No empty bar without a song."),
-            WithDesc(RowBool(L"Only on hover", L"MainSettings.ProgressBarSettings.progressBarOnHover"),
-                     L"Fades in while the pointer is over the player, ready to drag."),
-        };
         SettingCard pointer;
         pointer.title = L"Under the pointer";
         pointer.rows = {
-            WithDesc(RowCombo(L"Player hover effect", L"AppearanceSettings.BackgroundStyleSettings.enablePlayerHoverEffect", L"auto", hoverOptions),
-                     L"Highlight the player on mouse-over"),
+            RowCombo(L"Hover effect", L"AppearanceSettings.BackgroundStyleSettings.enablePlayerHoverEffect", L"auto", hoverOptions),
             WithDesc(RowBool(L"Smooth hover animation", L"AppearanceSettings.BackgroundStyleSettings.enableHoverAnimation"),
                      L"Fade the hover/press background in and out"),
             WithDesc(RowSlider(L"Grow on hover (%)", L"MainSettings.PlayerSetting.playerHoverScale", L"100", 100, 115),
                      L"The player grows a little under the pointer. 100 = off."),
             WithDesc(RowBool(L"Press light", L"AnimationSettings.pressLight"),
                      L"A soft glow where you press a button."),
-            WithDesc(RowBool(L"Show only the cover until hovered", L"MainSettings.PlayerSetting.playerPeek"),
-                     L"Widens to show the text and buttons under the pointer. Album art has to come first."),
         };
+        const std::wstring flip = L"AnimationSettings.coverFlip", fade = L"AnimationSettings.enableAlbumArtFade";
         SettingCard newSong;
         newSong.title = L"On a new song";
         newSong.rows = {
+            RowPick(L"The cover", flip, { { L"Changes at once", { { flip, L"0" }, { fade, L"0" } } },
+                                          { L"Fades", { { flip, L"0" }, { fade, L"1" } } },
+                                          { L"Turns over like a card", { { flip, L"1" } } } }),
             WithDesc(RowBool(L"Smooth track changes", L"AnimationSettings.smoothTrackChange"),
                      L"The text fades in and the player glides to its new width."),
-            RowBool(L"Fade album art on track change", L"AnimationSettings.enableAlbumArtFade"),
-            WithDesc(RowBool(L"Flip the album art on a new song", L"AnimationSettings.coverFlip"),
-                     L"It turns over like a card, with the new cover on its other side, instead of fading."),
         };
         SettingCard animation;
         animation.title = L"Animation";
@@ -30634,48 +30631,55 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowBool(L"Smooth position animation", L"AnimationSettings.enableSmoothPositionAnimation"),
         };
 
-        cats.push_back(SettingCategory{ L"Appearance", L"\uE771", { bg, pointer, newSong, animation } });
+        cats.push_back(SettingCategory{ L"Look", L"\uE771", { bg, edges, pointer, newSong, animation } });
 
-        // The progress bar: its own page, its switch at the top. Rows are
-        // picked by setting, so one taken out of the list above can't shift the rest.
         {
-            auto row = [&](const wchar_t* name) {
-                const std::wstring key = std::wstring(L"MainSettings.ProgressBarSettings.") + name;
-                for (const auto& x : progressBar.rows) if (x.key == key) return x;
-                Wh_Log(L"Progress bar page: no row for %s", key.c_str());
-                return SettingRow{};
+            const std::wstring pb = L"MainSettings.ProgressBarSettings.", bars = pb + L"progressBarViz";
+            SettingCard look, where, when;
+            look.title = L"Look";
+            look.rows = {
+                RowPick(L"Style", bars, { { L"Line", { { bars, L"0" } } }, { L"Bars that move with the music", { { bars, L"1" } } } }),
+                RowSlider(L"Height", pb + L"progressBarHeight", L"2", 1, 20),
+                WithDesc(RowSlider(L"Height on hover", pb + L"progressBarHoverHeight", L"0", 0, 20),
+                         L"Grows to this while you hover the player. 0 = same."),
+                RowSlider(L"Bar height", pb + L"progressBarVizHeight", L"12", 4, 40),
+                RowSlider(L"Bar width", pb + L"progressBarVizBarWidth", L"3", 2, 10),
+                RowSlider(L"Bar gap", pb + L"progressBarVizGap", L"2", 1, 8),
+                RowSlider(L"Roundness", pb + L"progressBarVizRound", L"1", 0, 5),
+                RowCombo(L"Bars grow from", pb + L"progressBarVizAnchor", L"middle",
+                         { {L"middle", L"Middle"}, {L"bottom", L"Bottom"}, {L"top", L"Top"} }),
+                WithDesc(RowSlider(L"Sensitivity (%)", pb + L"progressBarVizSensitivity", L"140", 50, 300),
+                         L"How far the bars jump at the same loudness."),
+                RowColorAlpha(L"Color", pb + L"progressBarColor", L"-1 -1 -1", L"Progress bar opacity", pb + L"progressBarOpacity"),
+                WithDesc(RowColorAlpha(L"Unplayed color", pb + L"progressBarTrackColor", L"128 128 128",
+                                       L"Unplayed opacity", pb + L"progressBarTrackOpacity"),
+                         L"The part of the bar that isn't filled yet."),
             };
-            auto rows = [&](std::initializer_list<const wchar_t*> names) {
-                std::vector<SettingRow> out;
-                for (const wchar_t* n : names) if (auto x = row(n); !x.key.empty()) out.push_back(std::move(x));
-                return out;
-            };
-            SettingCard where, look, viz, when;
             where.title = L"Where it shows";
-            where.rows = rows({ L"progressBarPosition", L"progressBarDisplayMode", L"progressBarOverlayOffsetY", L"progressBarWidth" });
-            look.title = L"Appearance";
-            look.rows = rows({ L"progressBarHeight", L"progressBarColor", L"progressBarTrackColor" });
-            viz.title = L"Visualizer";
-            viz.rows = rows({ L"progressBarViz", L"progressBarVizHeight", L"progressBarVizBarWidth", L"progressBarVizGap",
-                              L"progressBarVizRound", L"progressBarVizAnchor", L"progressBarVizSensitivity" });
-            viz.expander = true;
-            viz.foldedWhenOff = true;
+            where.rows = {
+                WithDesc(RowCombo(L"Position", pb + L"progressBarPosition", L"under_both", progressBarPositionOptions),
+                         L"Around the player, the outline fills as the song plays. It takes the place of the glow."),
+                RowCombo(L"Display mode", pb + L"progressBarDisplayMode", L"inline", progressBarDisplayModeOptions),
+                WithDesc(RowSlider(L"Up or down", pb + L"progressBarOverlayOffsetY", L"0", -100, 100), L"Above 0 is lower."),
+                WithDesc(RowText(L"Width", pb + L"progressBarWidth", L"0", true), L"0 = full width of what it's under."),
+            };
             when.title = L"When it shows";
-            when.rows = rows({ L"progressBarSeekable", L"progressBarHideIdle", L"progressBarOnHover", L"progressBarHoverHeight" });
-            cats.push_back(SettingCategory{ L"Progress bar", L"\uE916", { where, look, viz, when } });
-            cats.back().enabledRow = WithDesc(row(L"showProgressBar"), L"A line that fills as the song plays. Click or drag it to seek.");
+            when.rows = {
+                WithDesc(RowBool(L"Only on hover", pb + L"progressBarOnHover"),
+                         L"Fades in while the pointer is over the player, ready to drag."),
+                WithDesc(RowBool(L"Hide when nothing plays", pb + L"progressBarHideIdle"), L"No empty bar without a song."),
+                RowBool(L"Click or drag to seek", pb + L"progressBarSeekable"),
+            };
+            cats.push_back(SettingCategory{ L"Progress bar", L"\uE916", { look, where, when } });
+            cats.back().enabledRow = WithDesc(RowBool(L"Show progress bar", pb + L"showProgressBar"), L"A line that fills as the song plays. Click or drag it to seek.");
         }
     }
 
     {
-        SettingCard buttons;
-        buttons.rows.push_back(RowPair(L"Margin", L"MainSettings.MediaButtonsSettings.mediaButtonsMargin", L"2 2"));
-        buttons.rows.push_back(WithDesc(RowSlider(L"Vertical offset (px)", L"MainSettings.MediaButtonsSettings.mediaButtonsOffsetY", L"0", -50, 50),
-                                        L"Moves the buttons down, or up below 0."));
-        buttons.rows.push_back(RowSlider(L"Button size", L"MainSettings.MediaButtonsSettings.buttonSize", L"28", 16, 48));
-        buttons.rows.push_back(WithDesc(RowBool(L"Hide unsupported buttons", L"MainSettings.MediaButtonsSettings.hideUnsupportedButtons"),
-                                        L"Buttons the app can't use right now go away instead of graying out. Buttons picked under \"Buttons shown when unsupported are hidden\" show instead while that lasts."));
-
+        SettingCard unsupported;
+        unsupported.title = L"Buttons the app can't use";
+        unsupported.rows = { WithDesc(RowBool(L"Hide them", L"MainSettings.MediaButtonsSettings.hideUnsupportedButtons"),
+                                      L"Off grays them out.") };
         struct { const wchar_t* kw; const wchar_t* label; } mediaBtnLabels[] = {
             {L"prev", L"Previous Track"}, {L"play", L"Play/Pause"}, {L"next", L"Next Track"},
             {L"rewind", L"Rewind 5s"}, {L"forward", L"Forward 5s"}, {L"shuffle", L"Toggle Shuffle"},
@@ -30707,29 +30711,30 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             return card;
         };
         SettingCard picker = buttonPicker(L"MainSettings.MediaButtonsSettings.mediaButtons", L"Buttons shown");
-        SettingCard pickerWhenHidden = buttonPicker(L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden", L"Buttons shown when unsupported are hidden");
+        SettingCard pickerWhenHidden = buttonPicker(L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden", L"Shown in their place");
 
-        SettingCard style;
-        style.title = L"Buttons style";
-        style.rows = {
-            RowCombo(L"Icon style", L"AppearanceSettings.MediaButtonsStyleSettings.iconStyle", L"fluent_outline", mediaIconStyleOptions),
+        SettingCard buttons;
+        buttons.title = L"Size & spacing";
+        buttons.rows = {
+            RowSlider(L"Button size", L"MainSettings.MediaButtonsSettings.buttonSize", L"28", 16, 48),
+            RowSlider(L"Icon size", L"AppearanceSettings.MediaButtonsStyleSettings.buttonIconSize", L"12", 8, 32),
             RowText(L"Button spacing", L"AppearanceSettings.MediaButtonsStyleSettings.buttonSpacing", L"0", true),
             WithDesc(RowCombo(L"Button alignment", L"AppearanceSettings.MediaButtonsStyleSettings.buttonsAlign", L"auto",
                               { {L"auto", L"Auto"}, {L"left", L"Left"}, {L"center", L"Center"}, {L"right", L"Right"} }),
                      L"Where the buttons sit when their area is wider than they are. Auto is right, or left with Mirror layout."),
-            RowSlider(L"Button icon size", L"AppearanceSettings.MediaButtonsStyleSettings.buttonIconSize", L"12", 8, 32),
-            RowCornerRadius(L"Button corner radius", L"AppearanceSettings.MediaButtonsStyleSettings.buttonCornerRadius"),
-            RowCombo(L"Media buttons hover effect", L"AppearanceSettings.BackgroundStyleSettings.enableMediaButtonsHoverEffect", L"auto", hoverOptions),
+            RowPair(L"Margin", L"MainSettings.MediaButtonsSettings.mediaButtonsMargin", L"2 2"),
+            WithDesc(RowSlider(L"Up or down", L"MainSettings.MediaButtonsSettings.mediaButtonsOffsetY", L"0", -50, 50), L"Above 0 is lower."),
+        };
+        SettingCard style;
+        style.title = L"Style";
+        style.rows = {
+            RowCombo(L"Icon style", L"AppearanceSettings.MediaButtonsStyleSettings.iconStyle", L"fluent_outline", mediaIconStyleOptions),
             RowColorAlpha(L"Button color", L"AppearanceSettings.MediaButtonsStyleSettings.buttonColor", L"0 0 0$255 255 255",
                           L"Button color opacity", L"AppearanceSettings.MediaButtonsStyleSettings.buttonColorOpacity"),
+            RowCornerRadius(L"Corner radius", L"AppearanceSettings.MediaButtonsStyleSettings.buttonCornerRadius"),
+            RowCombo(L"Hover effect", L"AppearanceSettings.BackgroundStyleSettings.enableMediaButtonsHoverEffect", L"auto", hoverOptions),
         };
-        SettingCard sidebarButtonsCard;
-        sidebarButtonsCard.title = L"Vertical taskbar";
-        sidebarButtonsCard.rows = {
-            WithDesc(RowBool(L"Stack buttons vertically", L"MainSettings.PlayerSetting.sidebarStackButtons"),
-                     L"Stacks the buttons so they fit the strip."),
-        };
-        cats.push_back(SettingCategory{ L"Buttons", L"\uE8FC", { buttons, picker, pickerWhenHidden, style, sidebarButtonsCard } });
+        cats.push_back(SettingCategory{ L"Buttons", L"\uE8FC", { picker, unsupported, pickerWhenHidden, buttons, style } });
         cats.back().enabledRow = RowBool(L"Show buttons", L"MainSettings.MediaButtonsSettings.showMediaButtons");
     }
 
@@ -30772,9 +30777,6 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
 
     {
         const std::wstring bg = L"TaskbarStyleSettings.barBackground";
-        SettingCard looks;
-        looks.title = L"Looks";
-        looks.looks = &TASKBAR_GALLERY;
         SettingCard onOff;
         onOff.rows = {
             WithDesc(RowBool(L"Style the taskbar", L"TaskbarStyleSettings.barStyle"),
@@ -30790,18 +30792,21 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowCornerRadius(L"Corner radius", bg + L"CornerRadius"),
         };
         SettingCard apps;
-        apps.title = L"App buttons";
+        apps.title = L"App icons";
         apps.rows = {
             WithDesc(RowSlider(L"Icon size", L"TaskbarStyleSettings.barIconSize", L"24", 16, 32), L"24 is Windows' own size."),
-            RowCombo(L"App button corners", L"TaskbarStyleSettings.barButtons", L"windows",
-                     { { L"windows", L"As in Windows" }, { L"square", L"Square" }, { L"rounded", L"Rounded" }, { L"round", L"Round" } }),
+            WithDesc(RowCombo(L"Corners", L"TaskbarStyleSettings.barButtons", L"windows",
+                              { { L"windows", L"As in Windows" }, { L"player", L"Same as the player" }, { L"custom", L"Your own" },
+                                { L"square", L"Square" }, { L"rounded", L"Rounded" }, { L"round", L"Round" } }),
+                     L"Of an app's button, as it lights up."),
+            RowCornerRadius(L"Corner radius", L"TaskbarStyleSettings.barButtonCornerRadius"),
             WithDesc(RowBool(L"Hide the lines under open apps", L"TaskbarStyleSettings.barHideIndicators"),
                      L"The small lines Windows draws under the icons of running apps."),
         };
         SettingCard size;
         size.title = L"Size & spacing";
         size.rows = {
-            WithDesc(RowSlider(L"Taskbar height", L"TaskbarStyleSettings.barHeight", L"48", 32, 72),
+            WithDesc(RowSlider(L"Height", L"TaskbarStyleSettings.barHeight", L"48", 32, 72),
                      L"48 is Windows' own size. Maximized windows make room for it. On the side it's the width."),
             WithDesc(RowSlider(L"Width (%)", L"TaskbarStyleSettings.barWidth", L"100", 40, 100),
                      L"Of the screen. On the side it's the height. The icons and the tray move in with it."),
@@ -30828,52 +30833,64 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowColorAlpha(L"Edge line color", L"TaskbarStyleSettings.barLineColor", L"0 0 0$255 255 255",
                           L"Edge line opacity", L"TaskbarStyleSettings.barLineOpacity"),
         };
-        cats.push_back(SettingCategory{ L"Taskbar style", L"\uE90E", { onOff, looks, bar, size, back, apps } });
+        cats.push_back(SettingCategory{ L"Taskbar", L"\uE90E", { onOff, bar, size, apps, back } });
     }
 
     {
         SettingCard textArea;
+        const std::wstring ta = L"MainSettings.TextAreaSetting.";
+        const std::wstring title = ta + L"showTrackTitle", artist = ta + L"showTrackArtist", time = ta + L"showArtistAsTime",
+                           line2 = ta + L"artistLineContent", scrollTitle = ta + L"enableTitleScrolling", scrollArtist = ta + L"enableArtistScrolling";
+        textArea.title = L"What it shows";
         textArea.rows = {
-            RowBool(L"Show track title", L"MainSettings.TextAreaSetting.showTrackTitle"),
-            RowBool(L"Show track artist", L"MainSettings.TextAreaSetting.showTrackArtist"),
-            WithDesc(RowBool(L"Show playback time instead of artist", L"MainSettings.TextAreaSetting.showArtistAsTime"),
-                     L"Shows 2:02/4:24 while playing."),
-            RowCombo(L"Second line shows", L"MainSettings.TextAreaSetting.artistLineContent", L"artist",
-                     { {L"artist", L"Artist"}, {L"album", L"Album name"}, {L"album_if_no_art", L"Album name when there's no album art"} }),
-            WithDesc(RowCombo(L"Text alignment", L"MainSettings.TextAreaSetting.infoTextAlign", L"auto",
+            RowPick(L"Lines", artist, { { L"Title and artist", { { title, L"1" }, { artist, L"1" } } },
+                                        { L"Title only", { { title, L"1" }, { artist, L"0" } } },
+                                        { L"Artist only", { { title, L"0" }, { artist, L"1" } } } }),
+            RowPick(L"Second line shows", line2, { { L"Artist", { { time, L"0" }, { line2, L"artist" } } },
+                                                   { L"Album name", { { time, L"0" }, { line2, L"album" } } },
+                                                   { L"Album name when there's no album art", { { time, L"0" }, { line2, L"album_if_no_art" } } },
+                                                   { L"Time played, like 2:02/4:24", { { time, L"1" } } } }),
+            WithDesc(RowCombo(L"Text alignment", ta + L"infoTextAlign", L"auto",
                               { {L"auto", L"Auto"}, {L"left", L"Left"}, {L"center", L"Center"}, {L"right", L"Right"} }),
                      L"Auto is left, or right with Mirror layout."),
-            WithDesc(WithExample(RowTextAllowEmpty(L"Title format", L"MainSettings.TextAreaSetting.titleFormat"), L"%title% - %album%"),
-                     L"Empty = track title. %title%, %artist%, %album%, %artist_or_album%. Add :20 to cut one short (%album:20%), or :clean to drop a trailing (Deluxe Edition)."),
-            WithDesc(WithExample(RowTextAllowEmpty(L"Second line format", L"MainSettings.TextAreaSetting.artistFormat"), L"%artist% - %album%"),
-                     L"Empty = \"Second line shows\". Same placeholders."),
-            RowBool(L"Swap title / artist", L"MainSettings.TextAreaSetting.swapTitleArtist"),
+            RowBool(L"Artist above the title", ta + L"swapTitleArtist"),
             RowBool(L"Show full title on hover", L"BehaviorSettings.showFullTitleOnHover"),
+        };
+        SettingCard ownText;
+        ownText.folded = true;
+        ownText.title = L"Your own text";
+        ownText.rows = {
+            WithDesc(WithExample(RowTextAllowEmpty(L"Title format", ta + L"titleFormat"), L"%title% - %album%"),
+                     L"%title%, %artist%, %album%, %artist_or_album%. Add :20 to cut one short, or :clean to drop a trailing (Deluxe Edition). Empty is the plain title."),
+            WithDesc(WithExample(RowTextAllowEmpty(L"Second line format", ta + L"artistFormat"), L"%artist% - %album%"),
+                     L"The same words. Empty is what's picked above."),
         };
         SettingCard textSize;
         textSize.title = L"Size & spacing";
         textSize.rows = {
-            RowPair(L"Text area width (min / max)", L"MainSettings.TextAreaSetting.textAreaWidth", L"0 120", L"Min", L"Max"),
-            RowPair(L"Text area height (min / max)", L"MainSettings.TextAreaSetting.textAreaHeight", L"0 0", L"Min", L"Max"),
-            RowPair(L"Text area margin", L"MainSettings.TextAreaSetting.textAreaMargin", L"5 5"),
-            RowText(L"Text spacing", L"MainSettings.TextAreaSetting.textSpacing", L"-1", true),
+            RowPair(L"Width", L"MainSettings.TextAreaSetting.textAreaWidth", L"0 120", L"Min", L"Max"),
+            RowPair(L"Height", L"MainSettings.TextAreaSetting.textAreaHeight", L"0 0", L"Min", L"Max"),
+            RowPair(L"Margin", L"MainSettings.TextAreaSetting.textAreaMargin", L"5 5"),
+            RowText(L"Space between the lines", L"MainSettings.TextAreaSetting.textSpacing", L"-1", true),
         };
         SettingCard scrolling;
         scrolling.title = L"Scrolling";
         scrolling.rows = {
-            RowBool(L"Title scrolling", L"MainSettings.TextAreaSetting.enableTitleScrolling"),
-            RowBool(L"Artist scrolling", L"MainSettings.TextAreaSetting.enableArtistScrolling"),
+            RowPick(L"Scroll when it's too long", scrollTitle, { { L"Off", { { scrollTitle, L"0" }, { scrollArtist, L"0" } } },
+                                                                 { L"The title", { { scrollTitle, L"1" }, { scrollArtist, L"0" } } },
+                                                                 { L"The artist", { { scrollTitle, L"0" }, { scrollArtist, L"1" } } },
+                                                                 { L"Both", { { scrollTitle, L"1" }, { scrollArtist, L"1" } } } }),
             RowSlider(L"Scroll speed (1-10)", L"MainSettings.TextAreaSetting.scrollSpeed", L"1", 1, 10),
             RowText(L"Scroll pause duration (ms)", L"MainSettings.TextAreaSetting.scrollPauseDuration", L"1000", true),
             RowCombo(L"Scroll mode", L"MainSettings.TextAreaSetting.scrollMode", L"bounce", scrollModeOptions),
             RowSlider(L"Loop gap (px)", L"MainSettings.TextAreaSetting.loopGap", L"40", 0, 500),
-            WithDesc(RowBool(L"Fade the ends of scrolling text", L"MainSettings.TextAreaSetting.scrollEdgeFade"),
+            WithDesc(RowBool(L"Fade the ends", L"MainSettings.TextAreaSetting.scrollEdgeFade"),
                      L"Letters fade in and out at the edges instead of being cut off."),
             RowSlider(L"Fade width (px)", L"MainSettings.TextAreaSetting.scrollFadeWidth", L"14", 2, 60),
         };
         SettingCard fallback;
         fallback.folded = true;
-        fallback.title = L"Fallback text";
+        fallback.title = L"When there's nothing to show";
         fallback.rows = {
             WithDesc(RowBool(L"Hide text when nothing is playing", L"MainSettings.TextAreaSetting.hideTextWhenNoMedia"),
                      L"Removes the text area when nothing is playing."),
@@ -30906,94 +30923,84 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowCombo(L"Font style", L"AppearanceSettings.ArtistTextStyleSettings.artistFontStyle", L"", fontStyleOptions),
             RowText(L"Character spacing", L"AppearanceSettings.ArtistTextStyleSettings.artistCharacterSpacing", L"0", true),
         };
-        SettingCard sidebarInfoCard;
-        sidebarInfoCard.title = L"Vertical taskbar";
-        sidebarInfoCard.rows = {
-            WithDesc(RowBool(L"Turn the text", L"MainSettings.PlayerSetting.sidebarRotateText"),
-                     L"Off keeps it horizontal, for a wide vertical taskbar."),
-            WithDesc(RowText(L"Text length (px)", L"MainSettings.PlayerSetting.sidebarTextLength", L"120", true),
-                     L"How long the turned text runs along the strip."),
-            WithDesc(RowBool(L"Text reads top-to-bottom", L"MainSettings.PlayerSetting.sidebarFlipTextDirection"),
-                     L"Reads top to bottom instead of bottom to top."),
-        };
-        cats.push_back(SettingCategory{ L"Info", L"\uE8D2", { textArea, titleStyle, artistStyle, textSize, scrolling, fallback, sidebarInfoCard } });
-        cats.back().enabledRow = RowBool(L"Show info", L"MainSettings.TextAreaSetting.showTrackTitle");
+        cats.push_back(SettingCategory{ L"Title & artist", L"\uE8D2", { textArea, ownText, fallback, titleStyle, artistStyle, textSize, scrolling } });
+        cats.back().enabledRow = RowBool(L"Show title & artist", L"MainSettings.TextAreaSetting.showTrackTitle");
         cats.back().enabledRow.linkedKeys = { L"MainSettings.TextAreaSetting.showTrackArtist" };
     }
 
     {
         SettingCard card;
+        card.title = L"Size & spacing";
         card.rows = {
-            RowPair(L"Album art width (min / max)", L"MainSettings.AlbumArtSetting.albumArtWidth", L"32 64", L"Min", L"Max"),
-            RowPair(L"Album art height (min / max)", L"MainSettings.AlbumArtSetting.albumArtHeight", L"32 32", L"Min", L"Max"),
-            RowPair(L"Album art margin", L"MainSettings.AlbumArtSetting.albumArtMargin", L"0 0"),
+            RowPair(L"Width", L"MainSettings.AlbumArtSetting.albumArtWidth", L"32 64", L"Min", L"Max"),
+            RowPair(L"Height", L"MainSettings.AlbumArtSetting.albumArtHeight", L"32 32", L"Min", L"Max"),
+            RowPair(L"Margin", L"MainSettings.AlbumArtSetting.albumArtMargin", L"0 0"),
         };
         SettingCard display;
         display.title = L"Display";
         display.rows = {
             WithDesc(RowCombo(L"Album art shows", L"AppearanceSettings.AlbumArtDisplaySettings.albumArtSource", L"cover",
                               { {L"cover", L"The cover"}, {L"app_icon", L"The app's icon"}, {L"icon", L"An icon"} }),
-                     L"\"An icon\" is the one set under \"No album art\"."),
-            RowCombo(L"Album art quality", L"AppearanceSettings.AlbumArtDisplaySettings.albumArtQuality", L"medium", albumArtQualityOptions),
+                     L"\"An icon\" is the one set under \"Without a cover\"."),
+            RowCombo(L"Quality", L"AppearanceSettings.AlbumArtDisplaySettings.albumArtQuality", L"medium", albumArtQualityOptions),
             WithDesc(RowBool(L"Spin like a record while playing", L"AppearanceSettings.AlbumArtDisplaySettings.albumArtDisc"),
                      L"Round, with a hole in the middle, turning slowly while music plays."),
             WithDesc(RowBool(L"Morph album art between shapes", L"AppearanceSettings.AlbumArtDisplaySettings.morphArtShape"),
                      L"A square cover stretches into a wide thumbnail and back."),
-            RowSlider(L"Album art opacity", L"AppearanceSettings.AlbumArtDisplaySettings.albumArtOpacity", L"100", 0, 100),
-            RowCornerRadius(L"Album art corner radius", L"AppearanceSettings.AlbumArtDisplaySettings.albumArtCornerRadius"),
+            RowSlider(L"Opacity", L"AppearanceSettings.AlbumArtDisplaySettings.albumArtOpacity", L"100", 0, 100),
+            RowCornerRadius(L"Corner radius", L"AppearanceSettings.AlbumArtDisplaySettings.albumArtCornerRadius"),
         };
         SettingCard pauseCard;
-        pauseCard.title = L"Pause overlay";
+        const std::wstring whilePaused = L"AppearanceSettings.AlbumArtDisplaySettings.showPauseOverlay",
+                           whileHovered = L"AppearanceSettings.AlbumArtDisplaySettings.showPlayPauseOnHover";
+        pauseCard.title = L"Play and pause icon";
         pauseCard.rows = {
-            RowBool(L"Show pause overlay", L"AppearanceSettings.AlbumArtDisplaySettings.showPauseOverlay"),
-            RowBool(L"Show play/pause icon on hover", L"AppearanceSettings.AlbumArtDisplaySettings.showPlayPauseOnHover"),
-            RowSlider(L"Pause overlay icon size", L"AppearanceSettings.AlbumArtDisplaySettings.pauseOverlayIconSize", L"16", 1, 256),
-            RowSlider(L"Pause overlay opacity", L"AppearanceSettings.AlbumArtDisplaySettings.pauseOverlayOpacity", L"60", 0, 100),
+            RowPick(L"Shows on the cover", whilePaused, { { L"Never", { { whilePaused, L"0" }, { whileHovered, L"0" } } },
+                                                          { L"While paused", { { whilePaused, L"1" }, { whileHovered, L"0" } } },
+                                                          { L"While hovered", { { whilePaused, L"0" }, { whileHovered, L"1" } } },
+                                                          { L"While paused or hovered", { { whilePaused, L"1" }, { whileHovered, L"1" } } } }),
+            RowSlider(L"Icon size", L"AppearanceSettings.AlbumArtDisplaySettings.pauseOverlayIconSize", L"16", 1, 256),
+            WithDesc(RowSlider(L"Dim the cover", L"AppearanceSettings.AlbumArtDisplaySettings.pauseOverlayOpacity", L"60", 0, 100),
+                     L"How dark it gets behind the icon."),
         };
         SettingCard appIconCard;
-        appIconCard.expander = true;   // its switch heads the rest
         appIconCard.title = L"App icon";
-        appIconCard.expander = true;
+        appIconCard.expander = true;   // its switch heads the rest
         appIconCard.rows = {
             RowBool(L"Show app icon", L"AppearanceSettings.AlbumArtDisplaySettings.showAppIcon"),
-            RowCombo(L"App icon corner", L"AppearanceSettings.AlbumArtDisplaySettings.appIconCorner", L"bottom_right", appIconCornerOptions),
-            RowSlider(L"App icon size", L"AppearanceSettings.AlbumArtDisplaySettings.appIconSize", L"12", 8, 32),
+            RowCombo(L"Corner", L"AppearanceSettings.AlbumArtDisplaySettings.appIconCorner", L"bottom_right", appIconCornerOptions),
+            RowSlider(L"Icon size", L"AppearanceSettings.AlbumArtDisplaySettings.appIconSize", L"12", 8, 32),
         };
         SettingCard emptyCard;
-        emptyCard.title = L"No album art";
+        emptyCard.title = L"Without a cover";
         emptyCard.rows = {
-            RowCombo(L"Empty behavior", L"AppearanceSettings.AlbumArtDisplaySettings.albumArtEmptyBehavior", L"show", albumArtEmptyBehaviorOptions),
+            RowCombo(L"Shows", L"AppearanceSettings.AlbumArtDisplaySettings.albumArtEmptyBehavior", L"show", albumArtEmptyBehaviorOptions),
             WithDesc(RowBool(L"Made covers for browsers", L"AppearanceSettings.AlbumArtDisplaySettings.browserMadeCovers"),
                      L"A cover made from the song instead of a video frame or a site's logo."),
-            WithExample(RowText(L"Empty icon glyph (hex)", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconGlyph", L"E189"), L"E189"),
-            RowSlider(L"Empty icon size", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconSize", L"16", 1, 256),
-            RowCombo(L"Empty icon font", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconFont", L"segoe_fluent", emptyIconFontOptions),
-            RowColorAlpha(L"Empty icon color", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconColor", L"140 140 140",
-                          L"Empty icon opacity", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconOpacity"),
+            WithExample(RowText(L"Icon code (hex)", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconGlyph", L"E189"), L"E189"),
+            RowSlider(L"Icon size", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconSize", L"16", 1, 256),
+            RowCombo(L"Icon font", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconFont", L"segoe_fluent", emptyIconFontOptions),
+            RowColorAlpha(L"Icon color", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconColor", L"140 140 140",
+                          L"Icon opacity", L"AppearanceSettings.AlbumArtDisplaySettings.emptyIconOpacity"),
         };
-        SettingCard sidebarArtCard;
-        sidebarArtCard.title = L"Vertical taskbar";
-        sidebarArtCard.rows = {
-            WithDesc(RowBool(L"Rotate album art", L"MainSettings.PlayerSetting.sidebarRotateAlbumArt"),
-                     L"Turns the art with the text (shows on non-square art)."),
-        };
-        cats.push_back(SettingCategory{ L"Album art", L"\uE8B9", { card, display, pauseCard, appIconCard, emptyCard, sidebarArtCard } });
+        cats.push_back(SettingCategory{ L"Album art", L"\uE8B9", { display, card, pauseCard, appIconCard, emptyCard } });
         cats.back().enabledRow = RowBool(L"Show album art", L"MainSettings.AlbumArtSetting.showAlbumArt");
     }
 
     {
         SettingCard where;
         where.title = L"Where it shows";
+        const std::wstring vf = L"MainSettings.VisualizerFunctionsSettings.", place = vf + L"vizPlacement", behind = vf + L"vizBehindPlayer";
         where.rows = {
-            WithDesc(RowCombo(L"Placement", L"MainSettings.VisualizerFunctionsSettings.vizPlacement", L"player",
-                              { {L"player", L"In the player"}, {L"artist", L"Micro, next to the artist text"} }),
-                     L"Micro shows small bars before the artist name."),
-            WithDesc(RowBool(L"Behind the whole player", L"MainSettings.VisualizerFunctionsSettings.vizBehindPlayer"),
-                     L"Fills the player's background. Text and buttons stay on top."),
-            RowSlider(L"Strength behind the player", L"MainSettings.VisualizerFunctionsSettings.vizBehindOpacity", L"35", 0, 100),
+            WithDesc(RowPick(L"Place", place, { { L"In the player", { { place, L"player" }, { behind, L"0" } } },
+                                                { L"Behind the whole player", { { place, L"player" }, { behind, L"1" } } },
+                                                { L"Micro, next to the artist text", { { place, L"artist" } } } }),
+                     L"Behind the player, the text and buttons stay on top."),
+            RowSlider(L"Strength", vf + L"vizBehindOpacity", L"35", 0, 100),
+            RowBool(L"Hide when nothing plays", vf + L"vizHideWhenPaused"),
         };
         SettingCard look;
-        look.title = L"Appearance";
+        look.title = L"Look";
         look.rows = {
             WithDesc(RowCombo(L"Style", L"MainSettings.VisualizerFunctionsSettings.vizStyle", L"bars",
                               { {L"bars", L"Bars"}, {L"line", L"Line"}, {L"dots", L"Dots"}, {L"blocks", L"Blocks"} }),
@@ -31004,7 +31011,6 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                      L"How the bars are coloured"),
             RowColorAlpha(L"Color", L"AppearanceSettings.VisualizerStyleSettings.vizColor", L"0 0 0$255 255 255",
                           L"Bar opacity", L"AppearanceSettings.VisualizerStyleSettings.vizColorOpacity"),
-            RowBool(L"Hide when nothing is playing", L"MainSettings.VisualizerFunctionsSettings.vizHideWhenPaused"),
         };
         SettingCard perf;
         perf.title = L"Performance";
@@ -31022,9 +31028,9 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         bars.rows = {
             RowPair(L"Bar count / gap", L"MainSettings.VisualizerFunctionsSettings.vizBarCountGap", L"7 5", L"Count", L"Gap"),
             RowPair(L"Bar size (width / idle height)", L"MainSettings.VisualizerFunctionsSettings.vizBarSize", L"5 3", L"Width", L"Height"),
-            WithDesc(RowText(L"Max bar height (px, 0 = auto)", L"MainSettings.VisualizerFunctionsSettings.vizMaxBarHeight", L"0", true),
+            WithDesc(RowText(L"Tallest bar", L"MainSettings.VisualizerFunctionsSettings.vizMaxBarHeight", L"0", true),
                      L"0 = match the player's height."),
-            RowSlider(L"Bar corner radius", L"AppearanceSettings.VisualizerStyleSettings.vizBarCornerRadius", L"3", 0, 50),
+            RowSlider(L"Corner radius", L"AppearanceSettings.VisualizerStyleSettings.vizBarCornerRadius", L"3", 0, 50),
             WithDesc(RowCombo(L"Bar orientation", L"MainSettings.VisualizerFunctionsSettings.vizBarOrientation", L"auto", vizOrientationOptions),
                      L"\"Auto\" turns the bars on a vertical taskbar."),
             RowPair(L"Padding", L"MainSettings.VisualizerFunctionsSettings.vizPadding", L"0 0"),
@@ -31059,12 +31065,13 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             RowSlider(L"Band 6 (6-14 kHz)", L"MainSettings.VisualizerFunctionsSettings.vizBand6Sensitivity", L"100", 0, 300),
             RowSlider(L"Band 7 (14-20 kHz)", L"MainSettings.VisualizerFunctionsSettings.vizBand7Sensitivity", L"100", 0, 300),
         };
-        cats.push_back(SettingCategory{ L"Visualizer", L"\uE9D9", { where, look, bars, sound, perf, bandSens } });
+        cats.push_back(SettingCategory{ L"Visualizer", L"\uE9D9", { where, look, bars, sound, bandSens, perf } });
         cats.back().enabledRow = RowBool(L"Show visualizer", L"MainSettings.VisualizerFunctionsSettings.vizEnabled");
     }
 
     {
         SettingCard card;
+        card.title = L"Where it shows";
         card.rows = {
             RowMonitors(L"Monitor", L"MainSettings.PlayerSetting.monitor"),
         };
@@ -31074,20 +31081,35 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         }
         {
             std::vector<SettingRow> rest = {
-                RowBool(L"Mirror layout", L"MainSettings.PlayerSetting.mirrorLayout"),
-                WithDesc(RowPair(L"Player offset", L"MainSettings.PlayerSetting.playerOffset", L"0 0", L"X", L"Y"),
+                WithDesc(RowBool(L"A position for each monitor", L"ContextMenuSettings.positionPerMonitor"),
+                         L"Moving the player to another monitor from its context menu puts it where it last was there."),
+                WithDesc(RowBool(L"Mirror layout", L"MainSettings.PlayerSetting.mirrorLayout"), L"The parts in the player from right to left."),
+                WithDesc(RowPair(L"Nudge", L"MainSettings.PlayerSetting.playerOffset", L"0 0", L"X", L"Y"),
                          L"Moves the player without resizing the taskbar."),
             };
             card.rows.insert(card.rows.end(), rest.begin(), rest.end());
         }
+        const std::wstring peek = L"MainSettings.PlayerSetting.playerPeek", room = L"MainSettings.PlayerSetting.playerMakeRoom";
+        SettingCard when;
+        when.title = L"When it shows";
+        when.rows = {
+            WithDesc(RowPick(L"On the taskbar", peek, { { L"The whole player", { { peek, L"0" }, { room, L"0" } } },
+                                                        { L"Smaller when the taskbar is full", { { peek, L"0" }, { room, L"1" } } },
+                                                        { L"Only the cover, until hovered", { { peek, L"1" } } } }),
+                     L"Smaller is the cover and the play button. For only the cover, album art has to come first."),
+            RowBool(L"Hide when nothing plays", L"BehaviorSettings.hideWhenNoMedia"),
+            RowBool(L"Hide in fullscreen", L"BehaviorSettings.hideFullscreen"),
+            WithDesc(RowText(L"Hide after a pause", L"BehaviorSettings.idleHideSeconds", L"0", true),
+                     L"Seconds, until something plays again. 0 never hides."),
+        };
         SettingCard size;
         size.title = L"Size & spacing";
         size.rows = {
-            RowPair(L"Player width (min / max)", L"MainSettings.PlayerSetting.playerWidth", L"0 0", L"Min", L"Max"),
-            RowPair(L"Player height (min / max)", L"MainSettings.PlayerSetting.playerHeight", L"40 40", L"Min", L"Max"),
-            WithDesc(RowPair(L"Player margin", L"MainSettings.PlayerSetting.playerMargin", L"0 0"),
+            RowPair(L"Width", L"MainSettings.PlayerSetting.playerWidth", L"0 0", L"Min", L"Max"),
+            RowPair(L"Height", L"MainSettings.PlayerSetting.playerHeight", L"40 40", L"Min", L"Max"),
+            WithDesc(RowPair(L"Margin", L"MainSettings.PlayerSetting.playerMargin", L"0 0"),
                      L"0 = flush with its neighbour, like taskbar icons."),
-            WithDesc(RowPair(L"Player margin (top / bottom)", L"MainSettings.PlayerSetting.playerMarginVertical", L"0 0", L"Top", L"Bottom"),
+            WithDesc(RowPair(L"Margin, top and bottom", L"MainSettings.PlayerSetting.playerMarginVertical", L"0 0", L"Top", L"Bottom"),
                      L"Insets the background from the taskbar's edges."),
         };
         // The parts in the player, left to right: drag to reorder, each with its
@@ -31099,7 +31121,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             struct Part { const wchar_t* label; const wchar_t* kw; const wchar_t* showKey; const wchar_t* orderKey; };
             static const Part PARTS[] = {
                 { L"Album art",  L"art",     L"MainSettings.AlbumArtSetting.showAlbumArt",             L"MainSettings.AlbumArtSetting.albumArtOrder" },
-                { L"Info",       L"info",    L"MainSettings.TextAreaSetting.showTrackTitle",           L"MainSettings.TextAreaSetting.infoOrder" },
+                { L"Title & artist", L"info",    L"MainSettings.TextAreaSetting.showTrackTitle",           L"MainSettings.TextAreaSetting.infoOrder" },
                 { L"Lyrics",     L"lyrics",  L"MainSettings.LyricsSetting.lyricsEnabled",              L"MainSettings.LyricsSetting.lyricsOrder" },
                 { L"Buttons",    L"buttons", L"MainSettings.MediaButtonsSettings.showMediaButtons",    L"MainSettings.MediaButtonsSettings.buttonsOrder" },
                 { L"Visualizer", L"viz",     L"MainSettings.VisualizerFunctionsSettings.vizEnabled",    L"MainSettings.VisualizerFunctionsSettings.vizOrder" },
@@ -31201,9 +31223,10 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             c.rows = { sw };
             c.rows.insert(c.rows.end(), look.begin(), look.end());
             if (swapDesc) {
-                c.rows.push_back(WithDesc(RowBool(L"Take the player's place when nothing plays", base + L"ReplacesPlayer"), swapDesc));
-                c.rows.push_back(WithDesc(RowBool(L"Only when nothing plays", base + L"OnlyWhenIdle"),
-                                          L"Hides while music plays, so it and the player take turns."));
+                const std::wstring swap = base + L"ReplacesPlayer", idle = base + L"OnlyWhenIdle";
+                c.rows.push_back(WithDesc(RowPick(L"When it shows", swap, { { L"Always", { { swap, L"0" }, { idle, L"0" } } },
+                                                                            { L"Only when nothing plays", { { swap, L"0" }, { idle, L"1" } } },
+                                                                            { L"When nothing plays, in the player's place", { { swap, L"1" } } } }), swapDesc));
             }
             c.rows.insert(c.rows.end(), all.rows.begin() + 1, all.rows.end());   // rows[0] is the detach switch
             return c;
@@ -31211,7 +31234,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         SettingCard weatherCard = widgetCard(L"Weather", L"MainSettings.WeatherSetting.weather",
             WithDesc(RowBool(L"Show weather", L"MainSettings.WeatherSetting.weatherEnabled"),
                      L"The weather, placed anywhere. Click it for Widgets, or for a forecast with Open-Meteo."),
-            L"The player hides and the weather shows in its spot until music plays again.",
+            L"In the player's place, the player hides until music plays again.",
             { WithDesc(RowCombo(L"Weather source", L"MainSettings.WeatherSetting.weatherSource", L"widgets",
                                 { {L"widgets", L"Windows Widgets button"}, {L"openmeteo", L"Open-Meteo (online)"} }),
                        L"Open-Meteo works without Widgets: the mod gets the weather for your location from open-meteo.com every 20 minutes."),
@@ -31226,7 +31249,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         SettingCard clockCard = widgetCard(L"Clock", L"MainSettings.ClockWidgetSetting.clockWidget",
             WithDesc(RowBool(L"Show clock", L"MainSettings.ClockWidgetSetting.clockWidgetEnabled"),
                      L"The time and date in Windows' own format, placed anywhere. Click it to open the calendar."),
-            L"The player hides and the clock shows in its spot until music plays again.",
+            L"In the player's place, the player hides until music plays again.",
             {
                 RowCombo(L"What it shows", L"MainSettings.ClockWidgetSetting.clockWidgetShow", L"both",
                          { {L"both", L"Time and date"}, {L"time", L"Time only"}, {L"date", L"Date only"} }),
@@ -31249,8 +31272,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                             const wchar_t* text, std::vector<SettingRow> own) {
             std::vector<SettingRow> rows = {
                 WithDesc(RowText(L"Text", base + L"Format", text),
-                         Loc(L"Words between % signs are filled in, and | starts a second line:") + L" " + TEXT_PART_WORDS + L". " +
-                         Loc(L"Your own formats work too:") + L" %time:HH:mm:ss%, %date:ddd d MMM%, %zone:Tokyo:ddd HH:mm%, %down:mbit%, %gputemp:f%."),
+                         L"Words like %cpu% are filled in, and | starts a second line. The full list is at the bottom of this page."),
             };
             rows.insert(rows.end(), own.begin(), own.end());
             rows.push_back(RowSlider(L"Font size", base + L"FontSize", L"12", 8, 40));
@@ -31285,36 +31307,40 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             L"MainSettings.LyricsSetting.lyricsPosition", L"MainSettings.LyricsSetting.lyricsMonitor",
             L"MainSettings.LyricsSetting.lyricsBackground", L"tray_left");
         {
-            SettingCard lyricsCard;
-            lyricsCard.title = L"What it shows";
-            lyricsCard.rows = {
-                WithDesc(RowBool(L"Get lyrics from LRCLIB", L"MainSettings.LyricsSetting.lyricsOnline"),
-                         L"Looks the song up on lrclib.net, a free lyrics site. Only its title and artist are sent."),
-                WithDesc(RowCombo(L"Lyrics in", L"MainSettings.LyricsSetting.lyricsScript", L"any",
+            const std::wstring ly = L"MainSettings.LyricsSetting.";
+            SettingCard lyricsSource, lyricsCard, lyricsTiming, lyricsSize;
+            lyricsSource.title = L"Where they come from";
+            lyricsSource.rows = {
+                WithDesc(RowBool(L"Look lyrics up online", ly + L"lyricsOnline"),
+                         L"On lrclib.net, a free lyrics site. Only the song's title and artist are sent."),
+                WithDesc(RowBool(L"Keep lyrics on this PC", ly + L"lyricsKeep"),
+                         L"They show at once the next time, also without internet. Up to 25 MB in the mod's own folder. Turning it off deletes them."),
+                WithDesc(RowCombo(L"Lyrics in", ly + L"lyricsScript", L"any",
                                   { {L"any", L"Either"}, {L"original", L"Original script"}, {L"latin", L"Latin letters (romaji)"} }),
-                         L"When LRCLIB has a song both ways, as for many Japanese songs: the original script or romaji."),
-                WithDesc(RowBool(L"Hide when there are no lyrics", L"MainSettings.LyricsSetting.lyricsHideWhenNone"),
-                         L"Gone while nothing plays or the song has no synced lyrics (instrumentals too), and back with the next song that has them. Off, it says why there are none."),
-                WithDesc(RowBool(L"Hide while paused", L"MainSettings.LyricsSetting.lyricsHideWhenPaused"),
-                         L"The lyrics go away while the song is paused and come back when it plays."),
-                WithDesc(RowBool(L"Fade the ends", L"MainSettings.LyricsSetting.lyricsFadeEnds"),
-                         L"A line too long for the lyrics fades out at its ends instead of ending in \"...\", while it scrolls too."),
-                WithDesc(RowBool(L"Light up the words as they're sung", L"MainSettings.LyricsSetting.lyricsKaraoke"),
-                         L"Like karaoke, on the taskbar and in the mini player. LRCLIB knows the time of each word for many songs; for the others it's estimated."),
-                WithDesc(RowBool(L"Roll to the next line", L"MainSettings.LyricsSetting.lyricsRoll"),
-                         L"The old line slides up and out as the new one comes up from below. Off, lines change in place."),
-                WithDesc(RowSlider(L"Lyrics width", L"MainSettings.LyricsSetting.lyricsWidth", L"260", 120, 1600),
-                         L"Up to 1600 for a wide or big monitor; a long line scrolls in whatever room it has."),
-                WithDesc(RowPair(L"Lyrics margin", L"MainSettings.LyricsSetting.lyricsMargin", L"0 0"),
-                         L"Room left and right of the lyrics. Minus takes room away, to sit closer to what's next to them."),
-                WithDesc(RowPair(L"Lyrics offset", L"MainSettings.LyricsSetting.lyricsShift", L"0 0", L"X", L"Y"),
+                         L"For songs that have both, like many Japanese ones."),
+            };
+            lyricsCard.title = L"How they show";
+            lyricsCard.rows = {
+                WithDesc(RowBool(L"Light up the words as they're sung", ly + L"lyricsKaraoke"),
+                         L"In the mini player too. Where a song has no word times, they're estimated."),
+                WithDesc(RowBool(L"Roll to the next line", ly + L"lyricsRoll"), L"Off, lines change in place."),
+                WithDesc(RowBool(L"Fade the ends", ly + L"lyricsFadeEnds"), L"Of a line that's too long, instead of \"...\"."),
+                WithDesc(RowBool(L"Hide when there are no lyrics", ly + L"lyricsHideWhenNone"), L"Off, it says why there are none."),
+                RowBool(L"Hide while paused", ly + L"lyricsHideWhenPaused"),
+            };
+            lyricsTiming.title = L"Timing";
+            lyricsTiming.rows = {
+                WithDesc(RowSlider(L"Earlier or later", ly + L"lyricsOffset", L"0", -10000, 10000),
+                         L"Milliseconds. Below 0 is earlier."),
+                WithDesc(RowSlider(L"Extra on Bluetooth", ly + L"lyricsOffsetBluetooth", L"0", -5000, 5000),
+                         L"Milliseconds, added while the sound plays on a Bluetooth device. Try 200."),
+            };
+            lyricsSize.title = L"Size & spacing";
+            lyricsSize.rows = {
+                WithDesc(RowSlider(L"Width", ly + L"lyricsWidth", L"260", 120, 1600), L"A longer line scrolls."),
+                WithDesc(RowPair(L"Margin", ly + L"lyricsMargin", L"0 0"), L"Below 0 sits closer to what's next to them."),
+                WithDesc(RowPair(L"Nudge", ly + L"lyricsShift", L"0 0", L"X", L"Y"),
                          L"Moves the lyrics without changing the room they take."),
-                WithDesc(RowSlider(L"Lyrics timing (ms)", L"MainSettings.LyricsSetting.lyricsOffset", L"0", -10000, 10000),
-                         L"Minus shows the lyrics earlier, plus later, for when they don't match the song."),
-                WithDesc(RowSlider(L"Extra timing on Bluetooth (ms)", L"MainSettings.LyricsSetting.lyricsOffsetBluetooth", L"0", -5000, 5000),
-                         L"Added to the timing while the sound plays on a Bluetooth device, which plays it a little late. Try 200."),
-                WithDesc(RowBool(L"Keep lyrics on this PC", L"MainSettings.LyricsSetting.lyricsKeep"),
-                         L"Lyrics found once show at once the next time, also without internet. Up to 25 MB in the mod's own folder, only on this PC. Turning it off deletes them."),
             };
             SettingCard lyricsStyle;
             lyricsStyle.title = L"Text style";
@@ -31328,32 +31354,40 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                 RowCombo(L"Font style", L"AppearanceSettings.LyricsTextStyleSettings.lyricsFontStyle", L"", fontStyleOptions),
                 RowText(L"Character spacing", L"AppearanceSettings.LyricsTextStyleSettings.lyricsCharacterSpacing", L"0", true),
             };
-            cats.push_back(SettingCategory{ L"Lyrics", L"\uE8BD", { lyricsCard, lyricsStyle } });
+            cats.push_back(SettingCategory{ L"Lyrics", L"\uE8BD", { lyricsCard, lyricsTiming, lyricsSource, lyricsSize, lyricsStyle } });
             cats.back().enabledRow = WithDesc(RowBool(L"Show lyrics", L"MainSettings.LyricsSetting.lyricsEnabled"),
                 L"The line being sung, with the next one under it, in the player after the title, or anywhere as a part of its own.");
         }
 
         SettingCard sidebarPlayerCard;
-        sidebarPlayerCard.expander = true;
         sidebarPlayerCard.title = L"Vertical taskbar";
         sidebarPlayerCard.expander = true;
         sidebarPlayerCard.rows = {
             WithDesc(RowBool(L"Show the player on a vertical taskbar", L"MainSettings.PlayerSetting.sidebarEnabled"),
                      L"Off hides the player on a left/right taskbar."),
-            WithDesc(RowSlider(L"Player thickness (px, 0 = fit taskbar)", L"MainSettings.PlayerSetting.sidebarThickness", L"0", 0, 400),
-                     L"Player width on a vertical taskbar. 0 = full."),
+            WithDesc(RowSlider(L"Thickness", L"MainSettings.PlayerSetting.sidebarThickness", L"0", 0, 400), L"0 fits the taskbar."),
+            WithDesc(RowBool(L"Turn the text", L"MainSettings.PlayerSetting.sidebarRotateText"),
+                     L"Off keeps it horizontal, for a wide vertical taskbar."),
+            WithDesc(RowText(L"Text length", L"MainSettings.PlayerSetting.sidebarTextLength", L"120", true),
+                     L"How long the turned text runs along the strip."),
+            WithDesc(RowBool(L"Text reads top-to-bottom", L"MainSettings.PlayerSetting.sidebarFlipTextDirection"),
+                     L"Reads top to bottom instead of bottom to top."),
+            WithDesc(RowBool(L"Rotate album art", L"MainSettings.PlayerSetting.sidebarRotateAlbumArt"),
+                     L"Turns the art with the text (shows on non-square art)."),
+            WithDesc(RowBool(L"Stack buttons vertically", L"MainSettings.PlayerSetting.sidebarStackButtons"),
+                     L"Stacks the buttons so they fit the strip."),
         };
         SettingCard preview;
         preview.title = L"Taskbar layout";
         preview.layoutPreview = true;
-        cats.push_back(SettingCategory{ L"Layout", L"\uE8A9", { preview, card, order, size, sidebarPlayerCard } });
-        // Where a part goes, on that part's page, first.
-        for (auto [page, placement] : { std::pair{ L"Album art", &albumArtCard }, std::pair{ L"Info", &infoCard },
+        cats.push_back(SettingCategory{ L"Position & size", L"\uE8A9", { preview, card, order, when, size, sidebarPlayerCard } });
+        // Where a part goes, on that part's page, last: most keep it in the player.
+        for (auto [page, placement] : { std::pair{ L"Album art", &albumArtCard }, std::pair{ L"Title & artist", &infoCard },
                                         std::pair{ L"Buttons", &buttonsCard }, std::pair{ L"Visualizer", &vizCard },
                                         std::pair{ L"Lyrics", &lyricsPlacement } }) {
             placement->title = L"Placement";
             for (auto& c : cats)
-                if (c.label == page) { c.cards.insert(c.cards.begin(), *placement); break; }
+                if (c.label == page) { c.cards.push_back(*placement); break; }
         }
         SettingCard allWidgets;
         allWidgets.title = L"All widgets";
@@ -31375,7 +31409,18 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         widgetCards.push_back(allWidgets);
         widgetCards.push_back(weatherCard);
         for (const auto& card : { clockCard, statsCard, batteryCard, volumeCard, utilityCard }) widgetCards.push_back(card);
-        cats.push_back(SettingCategory{ L"Custom widgets", L"\uECA5", widgetCards });
+        SettingCard words;
+        words.folded = true;
+        words.title = L"Words for the text";
+        SettingRow list;   // only to read
+        list.label = L"Put these between % signs";
+        list.kind = RowKind::Button;
+        list.key = L"__info.words";
+        list.description = std::wstring(TEXT_PART_WORDS) + L". " +
+                           Loc(L"Your own formats work too:") + L" %time:HH:mm:ss%, %date:ddd d MMM%, %zone:Tokyo:ddd HH:mm%, %down:mbit%, %gputemp:f%.";
+        words.rows = { list };
+        widgetCards.push_back(words);
+        cats.push_back(SettingCategory{ L"Widgets", L"\uECA5", widgetCards });
     }
 
     cats.push_back(BuildBehaviorClicksCategory());
@@ -31416,17 +31461,16 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         }
 
         SettingCard card;
+        card.title = L"Style";
         card.rows = {
             RowCombo(L"Repeat style", L"ContextMenuSettings.repeatStyle", L"submenu", repeatStyleOptions),
             RowCombo(L"Shuffle style", L"ContextMenuSettings.shuffleStyle", L"toggle", shuffleStyleOptions),
             RowCombo(L"Move to monitor style", L"ContextMenuSettings.monitorStyle", L"submenu", monitorStyleOptions),
-            WithDesc(RowBool(L"A position for each monitor", L"ContextMenuSettings.positionPerMonitor"),
-                     L"Moving the player to another monitor from its context menu puts it where it last was there."),
             RowCombo(L"Icon style", L"ContextMenuSettings.contextMenuIconStyle", L"as_media_buttons", contextMenuIconStyleOptions),
             RowColorAlpha(L"Icon color", L"ContextMenuSettings.contextMenuIconColor", L"",
                           L"Icon opacity", L"ContextMenuSettings.contextMenuIconOpacity"),
         };
-        cats.push_back(SettingCategory{ L"Context menu", L"\uE700", { picker, card } });
+        cats.push_back(SettingCategory{ L"Right-click menu", L"\uE700", { picker, card } });
     }
 
     {
@@ -31524,7 +31568,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         SettingCard about;
         about.title = L"About";
         about.rows = { WithDesc(RowAction(L"Versions", L"Copy", L"copy_versions"), VersionsText()) };
-        cats.push_back(SettingCategory{ L"Other", L"\uE713", { general, windowLook, tools, about, debug } });
+        cats.push_back(SettingCategory{ L"Settings & tools", L"\uE713", { general, windowLook, tools, about, debug } });
     }
 
     {
@@ -31543,22 +31587,22 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             SettingCard parts, around;
             parts.title = L"The player";
             parts.overview = true;
-            around.title = L"Around the player";
+            around.title = L"Extras";
             around.overview = true;
             struct Part { const wchar_t* page; const wchar_t* desc; SettingCard* card; };
             for (const Part& p : { Part{ L"Album art", L"The cover of the song playing.", &parts },
-                                   Part{ L"Info", L"The title and artist.", &parts },
+                                   Part{ L"Title & artist", L"The title and artist.", &parts },
                                    Part{ L"Buttons", L"Previous, play and next.", &parts },
                                    Part{ L"Visualizer", L"Bars that move with the music.", &parts },
                                    Part{ L"Lyrics", L"The song's lyrics, line by line, from LRCLIB.", &parts },
                                    Part{ L"Progress bar", L"How far the song is.", &parts },
-                                   Part{ L"Mini player menu", L"Opens when you click the player.", &around } })
+                                   Part{ L"Mini player", L"Opens when you click the player.", &around } })
                 if (auto* c = find(p.page); c && !c->enabledRow.key.empty())
                     p.card->rows.push_back(tile(c->enabledRow, p.page, p.desc));
-            if (auto* w = find(L"Custom widgets"))
+            if (auto* w = find(L"Widgets"))
                 for (const auto& card : w->cards)
                     if (card.expander && !card.rows.empty())
-                        around.rows.push_back(tile(card.rows[0], L"Custom widgets",
+                        around.rows.push_back(tile(card.rows[0], L"Widgets",
                             card.title == L"Clock"   ? L"The time and date, anywhere on the taskbar."
                           : card.title == L"Weather" ? L"The weather from Windows' Widgets button."
                                                      : card.rows[0].description.c_str()));
@@ -31567,10 +31611,10 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
 
         static const wchar_t* const NAV_ORDER[] = {
             L"Overview", L"Presets",
-            L"Layout", L"Appearance", L"Album art", L"Info", L"Buttons", L"Visualizer", L"Lyrics", L"Progress bar", L"Behaviour & clicks",
-            L"Mini player menu", L"Context menu", L"Custom widgets",
-            L"Taskbar style", L"Windows buttons",
-            L"Other",
+            L"Position & size", L"Look", L"Album art", L"Title & artist", L"Buttons", L"Visualizer", L"Lyrics", L"Progress bar", L"Controls",
+            L"Mini player", L"Right-click menu", L"Widgets",
+            L"Taskbar", L"Windows buttons",
+            L"Settings & tools",
         };
         auto rank = [](const std::wstring& label) {
             for (size_t i = 0; i < ARRAYSIZE(NAV_ORDER); i++)
@@ -31583,7 +31627,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         // The sidebar's headings: where the player's own pages end and the rest begins.
         for (auto& c : cats) {
             const int r = rank(c.label);
-            c.group = r <= 1 ? L"" : r <= 10 ? L"Player" : r <= 13 ? L"Around the player" : r <= 15 ? L"Windows taskbar" : L"App";
+            c.group = r <= 1 ? L"" : r <= 10 ? L"Player" : r <= 13 ? L"Extras" : r <= 15 ? L"Windows taskbar" : L"This mod";
         }
     }
 
@@ -32285,7 +32329,6 @@ struct LocRow {
 //                 English, Ukrainian, Russian, German, Hindi, Chinese (Simplified), Chinese (Traditional),
 //                 Spanish, French, Portuguese (Brazil), Italian, Polish, Turkish, Japanese, Korean
 static constexpr LocRow LOC_TABLE[] = {
-    { L"App names are enough, e.g. spotify;chrome", L"Достатньо назв програм, напр. spotify;chrome", L"Достаточно названий приложений, напр. spotify;chrome", L"App-Namen reichen, z. B. spotify;chrome", L"ऐप के नाम काफ़ी हैं, जैसे spotify;chrome", L"填写应用名称即可，例如 spotify;chrome", L"填寫應用程式名稱即可，例如 spotify;chrome", L"Basta con el nombre de la app, p. ej. spotify;chrome", L"Le nom de l'appli suffit, ex. spotify;chrome", L"Basta o nome do app, ex. spotify;chrome", L"Basta il nome dell'app, es. spotify;chrome", L"Wystarczą nazwy aplikacji, np. spotify;chrome", L"Uygulama adları yeterli, ör. spotify;chrome", L"アプリ名だけで OK (例: spotify;chrome)", L"앱 이름이면 됩니다. 예: spotify;chrome" },
     { L"Unsaved changes", L"Незбережені зміни", L"Несохранённые изменения", L"Nicht gespeicherte Änderungen", L"सहेजे न गए परिवर्तन", L"未保存的更改", L"未儲存的變更", L"Cambios sin guardar", L"Modifications non enregistrées", L"Alterações não salvas", L"Modifiche non salvate", L"Niezapisane zmiany", L"Kaydedilmemiş değişiklikler", L"未保存の変更", L"저장되지 않은 변경 사항" },
     { L"0 = flush with its neighbour, like taskbar icons.", L"0 = впритул до сусіда, як значки панелі задач.", L"0 = вплотную к соседу, как значки панели задач.", L"0 = bündig am Nachbarn, wie Taskleisten-Symbole.", L"0 = पड़ोसी से सटा हुआ, टास्कबार आइकनों जैसा।", L"0 = 与相邻项紧贴，如任务栏图标。", L"0 = 與相鄰項目緊貼，如工作列圖示。", L"0 = pegado al vecino, como los iconos de la barra.", L"0 = collé à son voisin, comme les icônes de la barre.", L"0 = encostado no vizinho, como os ícones da barra.", L"0 = a filo con il vicino, come le icone della barra.", L"0 = tuż przy sąsiedzie, jak ikony paska zadań.", L"0 = komşusuna bitişik, görev çubuğu simgeleri gibi.", L"0 = タスクバーのアイコンのように隣にぴったり。", L"0 = 작업 표시줄 아이콘처럼 옆에 딱 붙음." },
     { L"\"Auto\" turns the bars on a vertical taskbar.", L"«Авто» повертає смуги на вертикальній панелі задач.", L"«Авто» поворачивает полосы на вертикальной панели задач.", L"\"Auto\" dreht die Balken auf einer vertikalen Taskleiste.", L"\"ऑटो\" वर्टिकल टास्कबार पर बार घुमा देता है।", L"“自动”会在垂直任务栏上旋转条形。", L"「自動」會在直向工作列上旋轉長條。", L"\"Auto\" gira las barras en una barra de tareas vertical.", L"« Auto » tourne les barres sur une barre verticale.", L"\"Auto\" gira as barras numa barra de tarefas vertical.", L"\"Auto\" ruota le barre su una barra verticale.", L"„Auto” obraca słupki na pionowym pasku zadań.", L"\"Otomatik\" dikey görev çubuğunda çubukları döndürür.", L"「自動」は縦のタスクバーでバーを回転します。", L"'자동'은 세로 작업 표시줄에서 막대를 돌립니다." },
@@ -32293,7 +32336,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Insets the background from the taskbar's edges.", L"Відступ фону від країв панелі задач.", L"Отступ фона от краёв панели задач.", L"Rückt den Hintergrund von den Taskleistenrändern ein.", L"पृष्ठभूमि को टास्कबार के किनारों से अंदर करता है।", L"使背景与任务栏边缘内缩。", L"使背景與工作列邊緣內縮。", L"Separa el fondo de los bordes de la barra.", L"Écarte le fond des bords de la barre.", L"Afasta o fundo das bordas da barra.", L"Distanzia lo sfondo dai bordi della barra.", L"Odsuwa tło od krawędzi paska zadań.", L"Arka planı görev çubuğu kenarlarından içeri çeker.", L"背景をタスクバーの端から内側に寄せます。", L"배경을 작업 표시줄 가장자리에서 안쪽으로 들입니다." },
     { L"Stacks the buttons so they fit the strip.", L"Ставить кнопки стовпчиком, щоб вмістилися.", L"Ставит кнопки столбиком, чтобы поместились.", L"Stapelt die Tasten, damit sie passen.", L"बटनों को ऊपर-नीचे रखता है ताकि वे फ़िट हों।", L"竖向排列按钮以适应窄条。", L"直向排列按鈕以適應窄條。", L"Apila los botones para que quepan.", L"Empile les boutons pour qu'ils tiennent.", L"Empilha os botões para caberem.", L"Impila i pulsanti perché ci stiano.", L"Układa przyciski w kolumnę, by się zmieściły.", L"Düğmeleri sığması için alt alta dizer.", L"ボタンを縦に並べて収めます。", L"버튼을 세로로 쌓아 공간에 맞춥니다." },
     { L"Reads top to bottom instead of bottom to top.", L"Читається згори вниз, а не знизу вгору.", L"Читается сверху вниз, а не снизу вверх.", L"Liest von oben nach unten statt umgekehrt.", L"नीचे से ऊपर की जगह ऊपर से नीचे पढ़ा जाता है।", L"改为从上往下读。", L"改為從上往下讀。", L"Se lee de arriba abajo en vez de al revés.", L"Se lit de haut en bas au lieu de bas en haut.", L"Lê de cima para baixo em vez do contrário.", L"Si legge dall'alto in basso invece del contrario.", L"Czyta się z góry na dół zamiast z dołu do góry.", L"Aşağıdan yukarı yerine yukarıdan aşağı okunur.", L"下から上ではなく上から下に読みます。", L"아래에서 위가 아니라 위에서 아래로 읽힙니다." },
-    { L"Shows 2:02/4:24 while playing.", L"Показує 2:02/4:24 під час відтворення.", L"Показывает 2:02/4:24 во время воспроизведения.", L"Zeigt beim Abspielen 2:02/4:24.", L"चलते समय 2:02/4:24 दिखाता है।", L"播放时显示 2:02/4:24。", L"播放時顯示 2:02/4:24。", L"Muestra 2:02/4:24 durante la reproducción.", L"Affiche 2:02/4:24 pendant la lecture.", L"Mostra 2:02/4:24 durante a reprodução.", L"Mostra 2:02/4:24 durante la riproduzione.", L"Pokazuje 2:02/4:24 podczas odtwarzania.", L"Çalarken 2:02/4:24 gösterir.", L"再生中は 2:02/4:24 のように表示します。", L"재생 중 2:02/4:24처럼 표시합니다." },
     { L"Show Widgets when nothing plays", L"Показувати віджети, коли нічого не грає", L"Показывать виджеты, когда ничего не играет", L"Widgets zeigen, wenn nichts läuft", L"कुछ न चलने पर विजेट्स दिखाएँ", L"没有播放时显示小组件", L"沒有播放時顯示小工具", L"Mostrar Widgets cuando no suena nada", L"Afficher les Widgets quand rien ne joue", L"Mostrar Widgets quando nada estiver tocando", L"Mostra i Widget quando non suona niente", L"Pokaż widżety, gdy nic nie gra", L"Hiçbir şey çalmazken Pencere Öğelerini göster", L"何も再生していないときはウィジェットを表示", L"재생 중이 아닐 때 위젯 표시" },
     { L"The player hides when nothing is playing and the Widgets button (with the weather) shows in its place.", L"Плеєр ховається, коли нічого не грає, а на його місці з'являється кнопка віджетів (з погодою).", L"Плеер скрывается, когда ничего не играет, а на его месте появляется кнопка виджетов (с погодой).", L"Der Player verschwindet, wenn nichts läuft, und an seiner Stelle erscheint die Widgets-Schaltfläche (mit dem Wetter).", L"कुछ न चलने पर प्लेयर छिप जाता है और उसकी जगह विजेट्स बटन (मौसम के साथ) दिखता है।", L"没有播放时隐藏播放器，并在原位置显示小组件按钮（含天气）。", L"沒有播放時隱藏播放器，並在原位置顯示小工具按鈕（含天氣）。", L"El reproductor se oculta cuando no suena nada y en su lugar aparece el botón de Widgets (con el tiempo).", L"Le lecteur se masque quand rien ne joue et le bouton Widgets (avec la météo) apparaît à sa place.", L"O player some quando nada está tocando e o botão de Widgets (com o clima) aparece no lugar.", L"Il player si nasconde quando non suona niente e al suo posto compare il pulsante Widget (con il meteo).", L"Odtwarzacz chowa się, gdy nic nie gra, a w jego miejscu pojawia się przycisk widżetów (z pogodą).", L"Hiçbir şey çalmazken oynatıcı gizlenir ve yerine Pencere Öğeleri düğmesi (hava durumuyla) gelir.", L"何も再生していないときはプレーヤーを隠し、代わりにウィジェット ボタン（天気付き）を表示します。", L"재생 중인 것이 없으면 플레이어를 숨기고 그 자리에 위젯 버튼(날씨 포함)을 표시합니다." },
     { L"Hides the Windows Widgets button completely.", L"Повністю ховає кнопку віджетів Windows.", L"Полностью скрывает кнопку виджетов Windows.", L"Blendet die Windows-Widgets-Schaltfläche ganz aus.", L"Windows विजेट्स बटन को पूरी तरह छिपाता है।", L"完全隐藏 Windows 小组件按钮。", L"完全隱藏 Windows 小工具按鈕。", L"Oculta por completo el botón de Widgets de Windows.", L"Masque complètement le bouton Widgets de Windows.", L"Oculta totalmente o botão de Widgets do Windows.", L"Nasconde del tutto il pulsante Widget di Windows.", L"Całkowicie ukrywa przycisk widżetów Windows.", L"Windows Pencere Öğeleri düğmesini tamamen gizler.", L"Windows のウィジェット ボタンを完全に隠します。", L"Windows 위젯 버튼을 완전히 숨깁니다." },
@@ -32319,13 +32361,10 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Segoe MDL2 Assets (Outline)", L"Segoe MDL2 Assets (контур)", L"Segoe MDL2 Assets (контур)", L"Segoe MDL2 Assets (Umriss)", L"Segoe MDL2 Assets (आउटलाइन)", L"Segoe MDL2 Assets（轮廓）", L"Segoe MDL2 Assets（外框）", L"Segoe MDL2 Assets (contorno)", L"Segoe MDL2 Assets (contour)", L"Segoe MDL2 Assets (contorno)", L"Segoe MDL2 Assets (contorno)", L"Segoe MDL2 Assets (kontur)", L"Segoe MDL2 Assets (dış çizgi)", L"Segoe MDL2 Assets (アウトライン)", L"Segoe MDL2 Assets (윤곽선)" },
     { L"Segoe MDL2 Assets (Filled)", L"Segoe MDL2 Assets (заливка)", L"Segoe MDL2 Assets (заливка)", L"Segoe MDL2 Assets (gefüllt)", L"Segoe MDL2 Assets (भरा)", L"Segoe MDL2 Assets（填充）", L"Segoe MDL2 Assets（填滿）", L"Segoe MDL2 Assets (relleno)", L"Segoe MDL2 Assets (plein)", L"Segoe MDL2 Assets (preenchido)", L"Segoe MDL2 Assets (pieno)", L"Segoe MDL2 Assets (wypełnione)", L"Segoe MDL2 Assets (dolu)", L"Segoe MDL2 Assets (塗りつぶし)", L"Segoe MDL2 Assets (채우기)" },
     { L"Surface style drawn behind the player", L"Стиль поверхні за програвачем", L"Стиль поверхности за плеером", L"Oberflächenstil hinter dem Player", L"प्लेयर के पीछे की सतह शैली", L"播放器背后的表面样式", L"播放器背後的表面樣式", L"Estilo de superficie dibujado detrás del reproductor", L"Style de surface dessiné derrière le lecteur", L"Estilo de superfície desenhado atrás do player", L"Stile della superficie disegnata dietro il player", L"Styl powierzchni rysowanej za odtwarzaczem", L"Oynatıcının arkasına çizilen yüzey stili", L"プレーヤーの背後に描画するサーフェスのスタイル", L"플레이어 뒤에 그려지는 표면 스타일" },
-    { L"Highlight the player on mouse-over", L"Підсвічувати програвач при наведенні", L"Подсвечивать плеер при наведении", L"Player beim Überfahren hervorheben", L"माउस आने पर प्लेयर हाइलाइट करें", L"鼠标悬停时高亮播放器", L"滑鼠暫留時強調播放器", L"Resaltar el reproductor al pasar el cursor", L"Mettre le lecteur en évidence au survol", L"Destacar o player ao passar o mouse", L"Evidenzia il player al passaggio del mouse", L"Podświetlaj odtwarzacz po najechaniu", L"Üzerine gelince oynatıcıyı vurgula", L"マウスオーバーでプレーヤーを強調表示", L"마우스를 올리면 플레이어 강조" },
     { L"How the bars are coloured", L"Як розфарбовуються смуги", L"Как окрашиваются полосы", L"Wie die Balken gefärbt werden", L"बार कैसे रंगे जाते हैं", L"柱状图的着色方式", L"長條的著色方式", L"Cómo se colorean las barras", L"Mode de coloration des barres", L"Como as barras são coloridas", L"Come vengono colorate le barre", L"Sposób kolorowania pasków", L"Çubukların nasıl renklendirileceği", L"バーの色の付け方", L"막대 색상 지정 방식" },
-    { L"Only used when display mode is Overlay. Positive = lower.", L"Лише в режимі «Поверх». Додатне = нижче.", L"Только в режиме «Поверх». Положительное = ниже.", L"Nur im Overlay-Modus. Positiv = tiefer.", L"केवल ओवरले मोड में। धनात्मक = नीचे।", L"仅在覆盖模式下使用。正值 = 更低。", L"僅在覆蓋模式下使用。正值 = 更低。", L"Solo se usa cuando el modo de visualización es Superpuesto. Positivo = más abajo.", L"Utilisé uniquement quand le mode d'affichage est Superposé. Positif = plus bas.", L"Usado apenas quando o modo de exibição é Sobreposto. Positivo = mais abaixo.", L"Usato solo quando la modalità di visualizzazione è Sovrapposta. Positivo = più in basso.", L"Używane tylko, gdy tryb wyświetlania to Nakładka. Dodatnie = niżej.", L"Yalnızca görüntüleme modu Kaplama olduğunda kullanılır. Pozitif = daha aşağı.", L"表示モードがオーバーレイのときのみ使用。正の値 = 下へ。", L"표시 모드가 오버레이일 때만 사용됩니다. 양수 = 아래로." },
     { L"0 = full width of what it's under.", L"0 = на всю ширину того, під чим вона.", L"0 = на всю ширину того, под чем она.", L"0 = volle Breite des Elements darüber.", L"0 = जिसके नीचे है उसकी पूरी चौड़ाई।", L"0 = 与所附元素同宽。", L"0 = 與所附元素同寬。", L"0 = el ancho de lo que tiene encima.", L"0 = la largeur de ce qu'elle suit.", L"0 = a largura do que está acima.", L"0 = la larghezza di ciò che ha sopra.", L"0 = pełna szerokość elementu nad nim.", L"0 = altında olduğu öğenin tam genişliği.", L"0 = 上にある要素の幅いっぱい。", L"0 = 위에 있는 요소의 전체 너비." },
     { L"Untranslated text stays in English.", L"Неперекладений текст лишається англійською.", L"Непереведённый текст остаётся на английском.", L"Nicht Übersetztes bleibt Englisch.", L"अनुवाद न हुआ टेक्स्ट अंग्रेज़ी में रहता है।", L"未翻译的文字保持英文。", L"未翻譯的文字保持英文。", L"Lo no traducido queda en inglés.", L"Ce qui n'est pas traduit reste en anglais.", L"O que não foi traduzido fica em inglês.", L"Ciò che non è tradotto resta in inglese.", L"Nieprzetłumaczony tekst zostaje po angielsku.", L"Çevrilmeyen metin İngilizce kalır.", L"未翻訳の部分は英語のままです。", L"번역되지 않은 텍스트는 영어로 남습니다." },
     { L"How long the turned text runs along the strip.", L"Довжина поверненого тексту вздовж смуги.", L"Длина повёрнутого текста вдоль полосы.", L"Wie lang der gedrehte Text an der Leiste läuft.", L"घूमा टेक्स्ट पट्टी पर कितना लंबा चलता है।", L"旋转后的文字沿竖条的长度。", L"旋轉後的文字沿直條的長度。", L"Largo del texto girado a lo largo de la barra.", L"Longueur du texte tourné le long de la barre.", L"Comprimento do texto girado ao longo da barra.", L"Lunghezza del testo ruotato lungo la barra.", L"Długość obróconego tekstu wzdłuż paska.", L"Döndürülmüş metnin şerit boyunca uzunluğu.", L"回転したテキストの長さ。", L"돌린 텍스트의 길이입니다." },
-    { L"Player width on a vertical taskbar. 0 = full.", L"Ширина програвача на вертикальній панелі. 0 = повна.", L"Ширина плеера на вертикальной панели. 0 = полная.", L"Player-Breite auf vertikaler Taskleiste. 0 = voll.", L"वर्टिकल टास्कबार पर प्लेयर की चौड़ाई। 0 = पूरी।", L"垂直任务栏上的播放器宽度。0 = 满宽。", L"直向工作列上的播放器寬度。0 = 滿寬。", L"Ancho del reproductor en barra vertical. 0 = completo.", L"Largeur du lecteur sur barre verticale. 0 = pleine.", L"Largura do player na barra vertical. 0 = total.", L"Larghezza del player su barra verticale. 0 = piena.", L"Szerokość odtwarzacza na pionowym pasku. 0 = pełna.", L"Dikey görev çubuğunda oynatıcı genişliği. 0 = tam.", L"縦のタスクバーでの幅。0 = いっぱい。", L"세로 작업 표시줄에서의 너비. 0 = 꽉 채움." },
     { L"Margin", L"Відступ", L"Отступ", L"Abstand", L"मार्जिन", L"边距", L"邊距", L"Margen", L"Marge", L"Margem", L"Margine", L"Margines", L"Kenar boşluğu", L"余白", L"여백" },
     { L"Padding", L"Заповнення", L"Заполнение", L"Innenabstand", L"पैडिंग", L"内边距", L"內邊距", L"Relleno", L"Remplissage", L"Preenchimento", L"Spaziatura interna", L"Dopełnienie", L"İç boşluk", L"内側の余白", L"안쪽 여백" },
     { L"Color", L"Колір", L"Цвет", L"Farbe", L"रंग", L"颜色", L"顏色", L"Color", L"Couleur", L"Cor", L"Colore", L"Kolor", L"Renk", L"色", L"색상" },
@@ -32344,7 +32383,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Hidden", L"Приховано", L"Скрыто", L"Ausgeblendet", L"छिपा हुआ", L"已隐藏", L"已隱藏", L"Oculto", L"Masqué", L"Oculto", L"Nascosto", L"Ukryte", L"Gizli", L"非表示", L"숨김" },
     { L"In the player", L"У програвачі", L"В плеере", L"Im Player", L"प्लेयर में", L"在播放器中", L"在播放器中", L"En el reproductor", L"Dans le lecteur", L"No player", L"Nel player", L"W odtwarzaczu", L"Oynatıcıda", L"プレーヤー内", L"플레이어 안" },
     { L"Micro, next to the artist text", L"Мікро, біля імені виконавця", L"Микро, рядом с именем исполнителя", L"Mikro, neben dem Interpreten", L"माइक्रो, कलाकार के नाम के पास", L"微型，位于艺术家文字旁", L"微型，位於藝人文字旁", L"Micro, junto al artista", L"Micro, à côté de l'artiste", L"Micro, ao lado do artista", L"Micro, accanto all'artista", L"Mikro, obok wykonawcy", L"Mikro, sanatçı adının yanında", L"マイクロ、アーティスト名の横", L"마이크로, 아티스트 이름 옆" },
-    { L"Micro shows small bars before the artist name.", L"«Мікро» показує маленькі смуги перед виконавцем.", L"«Микро» показывает маленькие полосы перед исполнителем.", L"\"Mikro\" zeigt kleine Balken vor dem Interpreten.", L"\"माइक्रो\" कलाकार के नाम से पहले छोटे बार दिखाता है।", L"“微型”在艺术家名称前显示小条形。", L"「微型」在藝人名稱前顯示小長條。", L"\"Micro\" muestra barras pequeñas antes del artista.", L"« Micro » affiche de petites barres avant l'artiste.", L"\"Micro\" mostra barras pequenas antes do artista.", L"\"Micro\" mostra piccole barre prima dell'artista.", L"„Mikro” pokazuje małe słupki przed wykonawcą.", L"\"Mikro\" sanatçı adının önünde küçük çubuklar gösterir.", L"「マイクロ」はアーティスト名の前に小さなバーを表示します。", L"'마이크로'는 아티스트 이름 앞에 작은 막대를 표시합니다." },
     { L"Bars", L"Смуги", L"Полосы", L"Balken", L"बार", L"条形", L"長條", L"Barras", L"Barres", L"Barras", L"Barre", L"Słupki", L"Çubuklar", L"バー", L"막대" },
     { L"Line", L"Лінія", L"Линия", L"Linie", L"रेखा", L"线条", L"線條", L"Línea", L"Ligne", L"Linha", L"Linea", L"Linia", L"Çizgi", L"ライン", L"선" },
     { L"Line draws one thin stroke, like the taskbar's icons.", L"«Лінія» малює одну тонку лінію, як значки панелі задач.", L"«Линия» рисует одну тонкую линию, как значки панели задач.", L"\"Linie\" zeichnet einen dünnen Strich wie die Taskleisten-Symbole.", L"\"रेखा\" टास्कबार आइकनों जैसी एक पतली रेखा बनाती है।", L"“线条”绘制一条细线，与任务栏图标风格一致。", L"「線條」繪製一條細線，與工作列圖示風格一致。", L"\"Línea\" dibuja un trazo fino, como los iconos de la barra.", L"« Ligne » trace un trait fin, comme les icônes de la barre.", L"\"Linha\" desenha um traço fino, como os ícones da barra.", L"\"Linea\" disegna un tratto sottile, come le icone della barra.", L"„Linia” rysuje cienką kreskę jak ikony paska zadań.", L"\"Çizgi\" görev çubuğu simgeleri gibi ince bir çizgi çizer.", L"「ライン」はタスクバーのアイコンのような細い線を描きます。", L"'선'은 작업 표시줄 아이콘처럼 가는 선을 그립니다." },
@@ -32362,8 +32400,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Bar orientation", L"Орієнтація смуг", L"Ориентация полос", L"Balkenausrichtung", L"बार दिशा", L"柱状方向", L"長條方向", L"Orientación de las barras", L"Orientation des barres", L"Orientação das barras", L"Orientamento delle barre", L"Orientacja pasków", L"Çubuk yönü", L"バーの向き", L"막대 방향" },
     { L"Bar count / gap", L"Кількість / проміжок", L"Количество / промежуток", L"Anzahl / Abstand", L"बार संख्या / अंतर", L"柱数 / 间距", L"長條數 / 間距", L"Número de barras / separación", L"Nombre de barres / écart", L"Quantidade de barras / espaço", L"Numero di barre / spazio", L"Liczba pasków / odstęp", L"Çubuk sayısı / aralık", L"バーの数 / 間隔", L"막대 수 / 간격" },
     { L"Bar size (width / idle height)", L"Розмір смуги (ширина / спокій)", L"Размер полосы (ширина / покой)", L"Balkengröße (Breite / Ruhe)", L"बार आकार (चौड़ाई / निष्क्रिय)", L"柱大小（宽度 / 静止高度）", L"長條大小（寬度 / 靜止高度）", L"Tamaño de barra (ancho / altura en reposo)", L"Taille des barres (largeur / hauteur au repos)", L"Tamanho da barra (largura / altura em repouso)", L"Dimensione barra (larghezza / altezza a riposo)", L"Rozmiar paska (szerokość / wysokość spoczynkowa)", L"Çubuk boyutu (genişlik / boşta yükseklik)", L"バーのサイズ (幅 / 待機時の高さ)", L"막대 크기 (너비 / 대기 높이)" },
-    { L"Max bar height (px, 0 = auto)", L"Макс. висота смуги (px, 0 = авто)", L"Макс. высота полосы (px, 0 = авто)", L"Max. Balkenhöhe (px, 0 = automatisch)", L"अधिकतम बार ऊँचाई (px, 0 = स्वचालित)", L"最大柱高度（px，0 = 自动）", L"最大長條高度（px，0 = 自動）", L"Altura máx. de barra (px, 0 = auto)", L"Hauteur max. des barres (px, 0 = auto)", L"Altura máx. da barra (px, 0 = auto)", L"Altezza max barra (px, 0 = auto)", L"Maks. wysokość paska (px, 0 = auto)", L"Maks. çubuk yüksekliği (px, 0 = otomatik)", L"バーの最大の高さ (px、0 = 自動)", L"최대 막대 높이 (px, 0 = 자동)" },
-    { L"Bar corner radius", L"Заокруглення смуг", L"Скругление полос", L"Balken-Eckenradius", L"बार कोना त्रिज्या", L"柱圆角半径", L"長條圓角半徑", L"Radio de esquina de las barras", L"Rayon d'angle des barres", L"Raio do canto das barras", L"Raggio angoli delle barre", L"Promień narożników pasków", L"Çubuk köşe yarıçapı", L"バーの角の半径", L"막대 모서리 반경" },
     { L"Gradient color 1", L"Колір градієнта 1", L"Цвет градиента 1", L"Verlaufsfarbe 1", L"ग्रेडिएंट रंग 1", L"渐变色 1", L"漸層色 1", L"Color de degradado 1", L"Couleur du dégradé 1", L"Cor do gradiente 1", L"Colore sfumatura 1", L"Kolor gradientu 1", L"Gradyan rengi 1", L"グラデーションの色 1", L"그라데이션 색상 1" },
     { L"Gradient color 2", L"Колір градієнта 2", L"Цвет градиента 2", L"Verlaufsfarbe 2", L"ग्रेडिएंट रंग 2", L"渐变色 2", L"漸層色 2", L"Color de degradado 2", L"Couleur du dégradé 2", L"Cor do gradiente 2", L"Colore sfumatura 2", L"Kolor gradientu 2", L"Gradyan rengi 2", L"グラデーションの色 2", L"그라데이션 색상 2" },
     { L"Gradient angle", L"Кут градієнта", L"Угол градиента", L"Verlaufswinkel", L"ग्रेडिएंट कोण", L"渐变角度", L"漸層角度", L"Ángulo del degradado", L"Angle du dégradé", L"Ângulo do gradiente", L"Angolo della sfumatura", L"Kąt gradientu", L"Gradyan açısı", L"グラデーションの角度", L"그라데이션 각도" },
@@ -32376,17 +32412,8 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Blur radius", L"Радіус розмиття", L"Радиус размытия", L"Unschärferadius", L"ब्लर त्रिज्या", L"模糊半径", L"模糊半徑", L"Radio de desenfoque", L"Rayon du flou", L"Raio do desfoque", L"Raggio sfocatura", L"Promień rozmycia", L"Bulanıklık yarıçapı", L"ぼかしの半径", L"흐림 반경" },
     { L"Background color", L"Колір фону", L"Цвет фона", L"Hintergrundfarbe", L"पृष्ठभूमि रंग", L"背景颜色", L"背景顏色", L"Color de fondo", L"Couleur d'arrière-plan", L"Cor de fundo", L"Colore di sfondo", L"Kolor tła", L"Arka plan rengi", L"背景色", L"배경색" },
     { L"Background opacity", L"Непрозорість фону", L"Непрозрачность фона", L"Hintergrund-Deckkraft", L"पृष्ठभूमि अपारदर्शिता", L"背景不透明度", L"背景不透明度", L"Opacidad del fondo", L"Opacité de l'arrière-plan", L"Opacidade do fundo", L"Opacità dello sfondo", L"Krycie tła", L"Arka plan opaklığı", L"背景の不透明度", L"배경 불투명도" },
-    { L"Player hover effect", L"Ефект наведення на програвач", L"Эффект наведения на плеер", L"Player-Hover-Effekt", L"प्लेयर होवर प्रभाव", L"播放器悬停效果", L"播放器暫留效果", L"Efecto al pasar el cursor sobre el reproductor", L"Effet de survol du lecteur", L"Efeito ao passar o mouse no player", L"Effetto al passaggio sul player", L"Efekt najechania na odtwarzacz", L"Oynatıcı üzerine gelme efekti", L"プレーヤーのホバー効果", L"플레이어 마우스 오버 효과" },
-    { L"Media buttons hover effect", L"Ефект наведення на кнопки", L"Эффект наведения на кнопки", L"Hover-Effekt der Schaltflächen", L"बटन होवर प्रभाव", L"按钮悬停效果", L"按鈕暫留效果", L"Efecto al pasar el cursor sobre los botones", L"Effet de survol des boutons multimédias", L"Efeito ao passar o mouse nos botões de mídia", L"Effetto al passaggio sui pulsanti multimediali", L"Efekt najechania na przyciski multimediów", L"Medya düğmeleri üzerine gelme efekti", L"メディア ボタンのホバー効果", L"미디어 버튼 마우스 오버 효과" },
     { L"Smooth hover animation", L"Плавна анімація наведення", L"Плавная анимация наведения", L"Weiche Hover-Animation", L"स्मूद होवर एनिमेशन", L"平滑悬停动画", L"平滑暫留動畫", L"Animación suave al pasar el cursor", L"Animation de survol fluide", L"Animação suave ao passar o mouse", L"Animazione fluida al passaggio del mouse", L"Płynna animacja najechania", L"Yumuşak üzerine gelme animasyonu", L"なめらかなホバー アニメーション", L"부드러운 마우스 오버 애니메이션" },
     { L"Smooth position animation", L"Плавна анімація позиції", L"Плавная анимация позиции", L"Weiche Positionsanimation", L"स्मूद स्थिति एनिमेशन", L"平滑位置动画", L"平滑位置動畫", L"Animación suave de posición", L"Animation de position fluide", L"Animação suave de posição", L"Animazione fluida della posizione", L"Płynna animacja położenia", L"Yumuşak konum animasyonu", L"なめらかな位置アニメーション", L"부드러운 위치 애니메이션" },
-    { L"Player width (min / max)", L"Ширина програвача (мін / макс)", L"Ширина плеера (мин / макс)", L"Player-Breite (min / max)", L"प्लेयर चौड़ाई (न्यून / अधि)", L"播放器宽度（最小 / 最大）", L"播放器寬度（最小 / 最大）", L"Ancho del reproductor (mín. / máx.)", L"Largeur du lecteur (min / max)", L"Largura do player (mín. / máx.)", L"Larghezza del player (min / max)", L"Szerokość odtwarzacza (min / maks)", L"Oynatıcı genişliği (min / maks)", L"プレーヤーの幅 (最小 / 最大)", L"플레이어 너비 (최소 / 최대)" },
-    { L"Player height (min / max)", L"Висота програвача (мін / макс)", L"Высота плеера (мин / макс)", L"Player-Höhe (min / max)", L"प्लेयर ऊँचाई (न्यून / अधि)", L"播放器高度（最小 / 最大）", L"播放器高度（最小 / 最大）", L"Altura del reproductor (mín. / máx.)", L"Hauteur du lecteur (min / max)", L"Altura do player (mín. / máx.)", L"Altezza del player (min / max)", L"Wysokość odtwarzacza (min / maks)", L"Oynatıcı yüksekliği (min / maks)", L"プレーヤーの高さ (最小 / 最大)", L"플레이어 높이 (최소 / 최대)" },
-    { L"Player margin", L"Відступ програвача", L"Отступ плеера", L"Player-Abstand", L"प्लेयर मार्जिन", L"播放器边距", L"播放器邊距", L"Margen del reproductor", L"Marge du lecteur", L"Margem do player", L"Margine del player", L"Margines odtwarzacza", L"Oynatıcı kenar boşluğu", L"プレーヤーの余白", L"플레이어 여백" },
-    { L"Player margin (top / bottom)", L"Відступ програвача (зверху / знизу)", L"Отступ плеера (сверху / снизу)", L"Player-Abstand (oben / unten)", L"प्लेयर मार्जिन (ऊपर / नीचे)", L"播放器边距（上 / 下）", L"播放器邊距（上 / 下）", L"Margen del reproductor (arriba / abajo)", L"Marge du lecteur (haut / bas)", L"Margem do player (superior / inferior)", L"Margine del player (sopra / sotto)", L"Margines odtwarzacza (góra / dół)", L"Oynatıcı kenar boşluğu (üst / alt)", L"プレーヤーの余白 (上 / 下)", L"플레이어 여백 (위 / 아래)" },
-    { L"Lyrics margin", L"Відступ тексту пісні", L"Отступ текста песни", L"Songtext-Abstand", L"बोल का मार्जिन", L"歌词边距", L"歌詞邊距", L"Margen de la letra", L"Marge des paroles", L"Margem da letra", L"Margine del testo", L"Margines tekstu", L"Şarkı sözü kenar boşluğu", L"歌詞の余白", L"가사 여백" },
-    { L"Lyrics offset", L"Зсув тексту пісні", L"Смещение текста песни", L"Songtext-Versatz", L"बोल का ऑफ़सेट", L"歌词偏移", L"歌詞位移", L"Desplazamiento de la letra", L"Décalage des paroles", L"Deslocamento da letra", L"Spostamento del testo", L"Przesunięcie tekstu", L"Şarkı sözü kaydırma", L"歌詞のオフセット", L"가사 오프셋" },
-    { L"Room left and right of the lyrics. Minus takes room away, to sit closer to what's next to them.", L"Місце ліворуч і праворуч від тексту. Мінус забирає місце, щоб текст був ближче до сусідів.", L"Место слева и справа от текста. Минус убирает место, чтобы текст был ближе к соседям.", L"Platz links und rechts vom Songtext. Minus nimmt Platz weg, damit er näher an seinen Nachbarn sitzt.", L"बोल के बाएँ और दाएँ जगह। माइनस जगह घटाता है, ताकि वे पास वाली चीज़ के और करीब रहें।", L"歌词左右两侧的空间。负数会减少空间，让它更靠近旁边的内容。", L"歌詞左右兩側的空間。負數會減少空間，讓它更靠近旁邊的內容。", L"Espacio a la izquierda y a la derecha de la letra. Un valor negativo quita espacio para acercarla a lo que tiene al lado.", L"Espace à gauche et à droite des paroles. Une valeur négative en retire, pour les rapprocher de ce qui les entoure.", L"Espaço à esquerda e à direita da letra. Um valor negativo tira espaço, para ela ficar mais perto do que está ao lado.", L"Spazio a sinistra e a destra del testo. Un valore negativo ne toglie, per avvicinarlo a ciò che ha accanto.", L"Miejsce po lewej i prawej stronie tekstu. Minus zabiera miejsce, by tekst był bliżej sąsiadów.", L"Şarkı sözünün solundaki ve sağındaki boşluk. Eksi değer boşluğu azaltır, yanındakine daha yakın durur.", L"歌詞の左右の余白。マイナスで余白を詰めて、隣のものに近づけます。", L"가사 왼쪽과 오른쪽의 공간입니다. 음수는 공간을 줄여 옆의 항목에 더 가깝게 둡니다." },
     { L"Moves the lyrics without changing the room they take.", L"Зсуває текст пісні, не змінюючи місця, яке він займає.", L"Сдвигает текст песни, не меняя места, которое он занимает.", L"Verschiebt den Songtext, ohne den Platz zu ändern, den er einnimmt.", L"बोल को हिलाता है, उनकी ली हुई जगह बदले बिना।", L"移动歌词，不改变它占用的空间。", L"移動歌詞，不改變它佔用的空間。", L"Mueve la letra sin cambiar el espacio que ocupa.", L"Déplace les paroles sans changer la place qu'elles prennent.", L"Move a letra sem mudar o espaço que ela ocupa.", L"Sposta il testo senza cambiare lo spazio che occupa.", L"Przesuwa tekst bez zmiany zajmowanego miejsca.", L"Şarkı sözünü kapladığı yeri değiştirmeden taşır.", L"歌詞が占める幅を変えずに動かします。", L"가사가 차지하는 공간은 그대로 두고 위치만 옮깁니다." },
     { L"Weather source", L"Джерело погоди", L"Источник погоды", L"Wetterquelle", L"मौसम का स्रोत", L"天气来源", L"天氣來源", L"Fuente del tiempo", L"Source météo", L"Fonte do clima", L"Fonte meteo", L"Źródło pogody", L"Hava durumu kaynağı", L"天気の取得元", L"날씨 출처" },
     { L"Windows Widgets button", L"Кнопка віджетів Windows", L"Кнопка виджетов Windows", L"Widgets-Schaltfläche von Windows", L"Windows विजेट्स बटन", L"Windows 小组件按钮", L"Windows 小工具按鈕", L"Botón de Widgets de Windows", L"Bouton Widgets de Windows", L"Botão de Widgets do Windows", L"Pulsante Widget di Windows", L"Przycisk widżetów Windows", L"Windows Pencere Öğeleri düğmesi", L"Windows のウィジェット ボタン", L"Windows 위젯 버튼" },
@@ -32431,14 +32458,8 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Showers", L"Зливи", L"Ливни", L"Schauer", L"बौछारें", L"阵雨", L"陣雨", L"Chubascos", L"Averses", L"Pancadas de chuva", L"Rovesci", L"Przelotne opady", L"Sağanak", L"にわか雨", L"소나기" },
     { L"Snow showers", L"Короткочасний сніг", L"Кратковременный снег", L"Schneeschauer", L"बर्फ़ की बौछारें", L"阵雪", L"陣雪", L"Chubascos de nieve", L"Averses de neige", L"Pancadas de neve", L"Rovesci di neve", L"Przelotny śnieg", L"Kar sağanağı", L"にわか雪", L"소낙눈" },
     { L"Thunderstorm", L"Гроза", L"Гроза", L"Gewitter", L"आंधी-तूफ़ान", L"雷暴", L"雷雨", L"Tormenta", L"Orage", L"Trovoada", L"Temporale", L"Burza", L"Gök gürültülü fırtına", L"雷雨", L"뇌우" },
-    { L"Buttons shown when unsupported are hidden", L"Кнопки, коли непідтримувані приховано", L"Кнопки, когда неподдерживаемые скрыты", L"Tasten, wenn nicht unterstützte ausgeblendet sind", L"असमर्थित छिपे होने पर दिखने वाले बटन", L"隐藏不支持的按钮时显示的按钮", L"隱藏不支援的按鈕時顯示的按鈕", L"Botones cuando se ocultan los no compatibles", L"Boutons quand ceux non pris en charge sont masqués", L"Botões quando os não compatíveis ficam ocultos", L"Pulsanti quando quelli non supportati sono nascosti", L"Przyciski, gdy nieobsługiwane są ukryte", L"Desteklenmeyenler gizlenince gösterilen düğmeler", L"非対応のボタンを隠したときのボタン", L"지원되지 않는 버튼을 숨겼을 때의 버튼" },
-    { L"Buttons the app can't use right now go away instead of graying out. Buttons picked under \"Buttons shown when unsupported are hidden\" show instead while that lasts.", L"Кнопки, якими застосунок зараз не може скористатися, зникають, а не сіріють. Поки так, замість них показуються кнопки, вибрані в «Кнопки, коли непідтримувані приховано».", L"Кнопки, которыми приложение сейчас не может воспользоваться, исчезают, а не сереют. Пока так, вместо них показываются кнопки, выбранные в «Кнопки, когда неподдерживаемые скрыты».", L"Tasten, die die App gerade nicht nutzen kann, verschwinden statt grau zu werden. Solange das so ist, erscheinen stattdessen die unter „Tasten, wenn nicht unterstützte ausgeblendet sind“ gewählten.", L"जिन बटनों का ऐप अभी उपयोग नहीं कर सकता, वे धूसर होने के बजाय छिप जाते हैं। तब तक \"असमर्थित छिपे होने पर दिखने वाले बटन\" में चुने गए बटन दिखते हैं।", L"应用当前无法使用的按钮会隐藏而不是变灰。在此期间，改为显示“隐藏不支持的按钮时显示的按钮”中选择的按钮。", L"應用程式目前無法使用的按鈕會隱藏而不是變灰。在此期間，改為顯示「隱藏不支援的按鈕時顯示的按鈕」中選擇的按鈕。", L"Los botones que la app no puede usar ahora desaparecen en vez de atenuarse. Mientras tanto, se muestran los elegidos en «Botones cuando se ocultan los no compatibles».", L"Les boutons que l'app ne peut pas utiliser pour l'instant disparaissent au lieu de griser. Pendant ce temps, ceux choisis dans « Boutons quand ceux non pris en charge sont masqués » s'affichent à la place.", L"Os botões que o app não pode usar agora somem em vez de ficarem cinza. Enquanto isso, aparecem os escolhidos em \"Botões quando os não compatíveis ficam ocultos\".", L"I pulsanti che l'app non può usare ora spariscono invece di diventare grigi. Nel frattempo compaiono quelli scelti in «Pulsanti quando quelli non supportati sono nascosti».", L"Przyciski, których aplikacja nie może teraz użyć, znikają zamiast szarzeć. W tym czasie pokazywane są te wybrane w „Przyciski, gdy nieobsługiwane są ukryte”.", L"Uygulamanın şu an kullanamadığı düğmeler grileşmek yerine kaybolur. Bu sürerken \"Desteklenmeyenler gizlenince gösterilen düğmeler\" altında seçilenler gösterilir.", L"アプリが今使えないボタンは、灰色にならずに消えます。その間は「非対応のボタンを隠したときのボタン」で選んだボタンを表示します。", L"앱이 지금 사용할 수 없는 버튼은 회색이 되지 않고 사라집니다. 그동안 \"지원되지 않는 버튼을 숨겼을 때의 버튼\"에서 고른 버튼이 대신 표시됩니다." },
     { L"Hide while paused", L"Ховати на паузі", L"Скрывать на паузе", L"Bei Pause ausblenden", L"रुकने पर छिपाएँ", L"暂停时隐藏", L"暫停時隱藏", L"Ocultar en pausa", L"Masquer en pause", L"Ocultar ao pausar", L"Nascondi in pausa", L"Ukryj podczas pauzy", L"Duraklatınca gizle", L"一時停止中は隠す", L"일시 정지 중 숨기기" },
-    { L"The lyrics go away while the song is paused and come back when it plays.", L"Текст зникає, поки пісню призупинено, і повертається, коли вона грає.", L"Текст исчезает, пока песня на паузе, и возвращается, когда она играет.", L"Der Songtext verschwindet, solange das Lied pausiert ist, und kommt zurück, wenn es spielt.", L"गाना रुका होने पर बोल छिप जाते हैं और चलने पर लौट आते हैं।", L"歌曲暂停时歌词消失，播放时重新出现。", L"歌曲暫停時歌詞消失，播放時重新出現。", L"La letra desaparece mientras la canción está en pausa y vuelve cuando suena.", L"Les paroles disparaissent pendant la pause et reviennent à la lecture.", L"A letra some enquanto a música está pausada e volta quando ela toca.", L"Il testo sparisce mentre il brano è in pausa e torna quando riparte.", L"Tekst znika, gdy utwór jest wstrzymany, i wraca, gdy gra.", L"Şarkı duraklatıldığında sözler kaybolur, çalınca geri gelir.", L"曲が一時停止している間は歌詞が消え、再生すると戻ります。", L"노래가 일시 정지된 동안 가사가 사라지고 재생하면 돌아옵니다." },
     { L"Fade the ends", L"Згасання країв", L"Затухание краёв", L"Enden ausblenden", L"सिरों को धुंधला करें", L"边缘淡出", L"邊緣淡出", L"Difuminar los bordes", L"Fondu aux extrémités", L"Esmaecer as pontas", L"Sfuma le estremità", L"Wygaszanie krawędzi", L"Uçları soldur", L"端をフェード", L"끝부분 흐리게" },
-    { L"A line too long for the lyrics fades out at its ends instead of ending in \"...\", while it scrolls too.", L"Задовгий рядок згасає на краях замість \"...\", і під час прокручування теж.", L"Слишком длинная строка затухает по краям вместо \"...\", и во время прокрутки тоже.", L"Eine zu lange Zeile wird an den Enden ausgeblendet statt mit \"...\" zu enden, auch beim Scrollen.", L"बहुत लंबी पंक्ति \"...\" के बजाय सिरों पर धुंधली होती है, स्क्रॉल करते समय भी।", L"过长的行在两端淡出，而不是以 \"...\" 结尾，滚动时也一样。", L"過長的行在兩端淡出，而不是以 \"...\" 結尾，捲動時也一樣。", L"Una línea demasiado larga se difumina en los bordes en vez de acabar en \"...\", también al desplazarse.", L"Une ligne trop longue s'estompe à ses extrémités au lieu de finir par \"...\", aussi pendant le défilement.", L"Uma linha longa demais esmaece nas pontas em vez de terminar em \"...\", também ao rolar.", L"Una riga troppo lunga sfuma alle estremità invece di finire con \"...\", anche mentre scorre.", L"Zbyt długi wiersz zanika na krawędziach zamiast kończyć się \"...\", także podczas przewijania.", L"Çok uzun bir satır \"...\" ile bitmek yerine uçlarda solar, kayarken de.", L"長すぎる行は \"...\" で終わらず端がフェードします。スクロール中も同じです。", L"너무 긴 줄은 \"...\" 대신 끝부분이 흐려지며, 스크롤 중에도 그렇습니다." },
-    { L"Lyrics width beside the player", L"Ширина тексту біля плеєра", L"Ширина текста рядом с плеером", L"Breite des Songtexts neben dem Player", L"प्लेयर के बगल में बोल की चौड़ाई", L"播放器旁歌词宽度", L"播放器旁歌詞寬度", L"Ancho de la letra junto al reproductor", L"Largeur des paroles à côté du lecteur", L"Largura da letra ao lado do player", L"Larghezza del testo accanto al lettore", L"Szerokość tekstu obok odtwarzacza", L"Oynatıcı yanındaki söz genişliği", L"プレーヤー横の歌詞の幅", L"플레이어 옆 가사 너비" },
-    { L"Added to the menu for the lyrics beside the player, so the player keeps its own width.", L"Додається до меню для тексту біля плеєра, тож плеєр зберігає свою ширину.", L"Добавляется к меню для текста рядом с плеером, так что плеер сохраняет свою ширину.", L"Kommt für den Songtext neben dem Player zum Menü hinzu, damit der Player seine eigene Breite behält.", L"प्लेयर के बगल के बोलों के लिए मेनू में जुड़ता है, ताकि प्लेयर अपनी चौड़ाई रखे।", L"为播放器旁的歌词加到菜单上，播放器保持自己的宽度。", L"為播放器旁的歌詞加到選單上，播放器保持自己的寬度。", L"Se suma al menú para la letra junto al reproductor, así el reproductor conserva su ancho.", L"S'ajoute au menu pour les paroles à côté du lecteur, qui garde ainsi sa largeur.", L"Somada ao menu para a letra ao lado do player, que mantém a própria largura.", L"Si aggiunge al menu per il testo accanto al lettore, che mantiene la sua larghezza.", L"Dodawana do menu na tekst obok odtwarzacza, by odtwarzacz zachował swoją szerokość.", L"Oynatıcının yanındaki sözler için menüye eklenir, oynatıcı kendi genişliğini korur.", L"プレーヤー横の歌詞のためにメニューに加わる幅。プレーヤーは自分の幅のままです。", L"플레이어 옆 가사를 위해 메뉴에 더해지며, 플레이어는 자기 너비를 유지합니다." },
     { L"Size", L"Розмір", L"Размер", L"Größe", L"आकार", L"大小", L"大小", L"Tamaño", L"Taille", L"Tamanho", L"Dimensione", L"Rozmiar", L"Boyut", L"サイズ", L"크기" },
     { L"Sides", L"Боки", L"Бока", L"Seiten", L"किनारे", L"两侧", L"兩側", L"Lados", L"Côtés", L"Laterais", L"Lati", L"Boki", L"Yanlar", L"左右", L"좌우" },
     { L"Top/bottom", L"Верх/низ", L"Верх/низ", L"Oben/unten", L"ऊपर/नीचे", L"上/下", L"上/下", L"Arriba/abajo", L"Haut/bas", L"Cima/baixo", L"Sopra/sotto", L"Góra/dół", L"Üst/alt", L"上下", L"위/아래" },
@@ -32448,30 +32469,9 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Either", L"Будь-яке", L"Любой", L"Egal", L"कोई भी", L"任意", L"任意", L"Cualquiera", L"Peu importe", L"Qualquer", L"Qualsiasi", L"Dowolny", L"Fark etmez", L"どちらでも", L"상관없음" },
     { L"Original script", L"Оригінальне письмо", L"Оригинальное письмо", L"Originalschrift", L"मूल लिपि", L"原文文字", L"原文文字", L"Escritura original", L"Écriture d'origine", L"Escrita original", L"Scrittura originale", L"Oryginalne pismo", L"Özgün yazı", L"原語の文字", L"원래 문자" },
     { L"Latin letters (romaji)", L"Латиниця (ромадзі)", L"Латиница (ромадзи)", L"Lateinische Buchstaben (Romaji)", L"लैटिन अक्षर (रोमाजी)", L"拉丁字母（罗马字）", L"拉丁字母（羅馬字）", L"Letras latinas (romaji)", L"Lettres latines (romaji)", L"Letras latinas (romaji)", L"Lettere latine (romaji)", L"Litery łacińskie (romaji)", L"Latin harfleri (romaji)", L"ローマ字", L"로마자" },
-    { L"When LRCLIB has a song both ways, as for many Japanese songs: the original script or romaji.", L"Коли на LRCLIB пісня є в обох варіантах, як багато японських: оригінальне письмо чи ромадзі.", L"Когда на LRCLIB песня есть в обоих вариантах, как многие японские: оригинальное письмо или ромадзи.", L"Wenn LRCLIB ein Lied in beiden Formen hat, wie viele japanische: Originalschrift oder Romaji.", L"जब LRCLIB पर गाना दोनों रूपों में हो, जैसे कई जापानी गाने: मूल लिपि या रोमाजी।", L"当 LRCLIB 同时有两种版本（许多日语歌曲如此）：原文文字或罗马字。", L"當 LRCLIB 同時有兩種版本（許多日語歌曲如此）：原文文字或羅馬字。", L"Cuando LRCLIB tiene la canción de las dos formas, como muchas japonesas: escritura original o romaji.", L"Quand LRCLIB a une chanson sous les deux formes, comme beaucoup de chansons japonaises : écriture d'origine ou romaji.", L"Quando o LRCLIB tem a música dos dois jeitos, como muitas japonesas: escrita original ou romaji.", L"Quando LRCLIB ha un brano in entrambe le forme, come molti giapponesi: scrittura originale o romaji.", L"Gdy LRCLIB ma utwór w obu wersjach, jak wiele japońskich: oryginalne pismo albo romaji.", L"LRCLIB'de şarkı iki şekilde de varsa, birçok Japonca şarkıda olduğu gibi: özgün yazı ya da romaji.", L"LRCLIB に両方ある曲（多くの日本の曲）で、原語の文字かローマ字かを選びます。", L"LRCLIB에 두 가지가 다 있을 때(많은 일본 노래처럼) 원래 문자 또는 로마자." },
-    { L"Player offset", L"Зсув програвача", L"Смещение плеера", L"Player-Versatz", L"प्लेयर ऑफ़सेट", L"播放器偏移", L"播放器位移", L"Desplazamiento del reproductor", L"Décalage du lecteur", L"Deslocamento do player", L"Spostamento del player", L"Przesunięcie odtwarzacza", L"Oynatıcı kaydırma", L"プレーヤーのオフセット", L"플레이어 오프셋" },
     { L"Moves the player without resizing the taskbar.", L"Зсуває програвач, не змінюючи розміру панелі задач.", L"Сдвигает плеер, не меняя размер панели задач.", L"Verschiebt den Player, ohne die Taskleiste zu ändern.", L"टास्कबार का आकार बदले बिना प्लेयर खिसकाता है।", L"移动播放器而不改变任务栏大小。", L"移動播放器而不改變工作列大小。", L"Mueve el reproductor sin cambiar la barra.", L"Déplace le lecteur sans redimensionner la barre.", L"Move o player sem mudar o tamanho da barra.", L"Sposta il player senza ridimensionare la barra.", L"Przesuwa odtwarzacz bez zmiany rozmiaru paska.", L"Görev çubuğunu boyutlandırmadan oynatıcıyı kaydırır.", L"タスクバーの大きさを変えずにプレーヤーを動かします。", L"작업 표시줄 크기는 그대로 두고 플레이어를 옮깁니다." },
-    { L"Player thickness (px, 0 = fit taskbar)", L"Товщина програвача (px, 0 = за панеллю)", L"Толщина плеера (px, 0 = по панели)", L"Player-Dicke (px, 0 = Taskleiste)", L"प्लेयर मोटाई (px, 0 = टास्कबार)", L"播放器厚度 (px, 0 = 跟随任务栏)", L"播放器厚度 (px, 0 = 跟隨工作列)", L"Grosor del reproductor (px, 0 = ajustar a la barra)", L"Épaisseur du lecteur (px, 0 = adapter à la barre)", L"Espessura do player (px, 0 = ajustar à barra)", L"Spessore del player (px, 0 = adatta alla barra)", L"Grubość odtwarzacza (px, 0 = dopasuj do paska)", L"Oynatıcı kalınlığı (px, 0 = görev çubuğuna sığdır)", L"プレーヤーの厚さ (px、0 = タスクバーに合わせる)", L"플레이어 두께 (px, 0 = 작업 표시줄에 맞춤)" },
     { L"Show the player on a vertical taskbar", L"Показувати на вертикальній панелі", L"Показывать на вертикальной панели", L"Auf vertikaler Taskleiste anzeigen", L"वर्टिकल टास्कबार पर दिखाएँ", L"在垂直任务栏显示", L"在垂直工作列顯示", L"Mostrar el reproductor en una barra de tareas vertical", L"Afficher le lecteur sur une barre des tâches verticale", L"Mostrar o player numa barra de tarefas vertical", L"Mostra il player su una barra delle applicazioni verticale", L"Pokazuj odtwarzacz na pionowym pasku zadań", L"Oynatıcıyı dikey görev çubuğunda göster", L"縦のタスクバーにプレーヤーを表示", L"세로 작업 표시줄에 플레이어 표시" },
-    { L"Album art width (min / max)", L"Ширина обкладинки (мін / макс)", L"Ширина обложки (мин / макс)", L"Coverbreite (min / max)", L"कवर चौड़ाई (न्यून / अधि)", L"封面宽度（最小 / 最大）", L"封面寬度（最小 / 最大）", L"Ancho de la carátula (mín. / máx.)", L"Largeur de la pochette (min / max)", L"Largura da capa (mín. / máx.)", L"Larghezza copertina (min / max)", L"Szerokość okładki (min / maks)", L"Albüm kapağı genişliği (min / maks)", L"アルバム アートの幅 (最小 / 最大)", L"앨범 아트 너비 (최소 / 최대)" },
-    { L"Album art height (min / max)", L"Висота обкладинки (мін / макс)", L"Высота обложки (мин / макс)", L"Coverhöhe (min / max)", L"कवर ऊँचाई (न्यून / अधि)", L"封面高度（最小 / 最大）", L"封面高度（最小 / 最大）", L"Altura de la carátula (mín. / máx.)", L"Hauteur de la pochette (min / max)", L"Altura da capa (mín. / máx.)", L"Altezza copertina (min / max)", L"Wysokość okładki (min / maks)", L"Albüm kapağı yüksekliği (min / maks)", L"アルバム アートの高さ (最小 / 最大)", L"앨범 아트 높이 (최소 / 최대)" },
-    { L"Album art margin", L"Відступ обкладинки", L"Отступ обложки", L"Cover-Abstand", L"कवर मार्जिन", L"封面边距", L"封面邊距", L"Margen de la carátula", L"Marge de la pochette", L"Margem da capa", L"Margine copertina", L"Margines okładki", L"Albüm kapağı kenar boşluğu", L"アルバム アートの余白", L"앨범 아트 여백" },
-    { L"Album art opacity", L"Непрозорість обкладинки", L"Непрозрачность обложки", L"Cover-Deckkraft", L"कवर अपारदर्शिता", L"封面不透明度", L"封面不透明度", L"Opacidad de la carátula", L"Opacité de la pochette", L"Opacidade da capa", L"Opacità copertina", L"Krycie okładki", L"Albüm kapağı opaklığı", L"アルバム アートの不透明度", L"앨범 아트 불투명도" },
-    { L"Album art corner radius", L"Заокруглення обкладинки", L"Скругление обложки", L"Cover-Eckenradius", L"कवर कोना त्रिज्या", L"封面圆角半径", L"封面圓角半徑", L"Radio de esquina de la carátula", L"Rayon d'angle de la pochette", L"Raio do canto da capa", L"Raggio angoli copertina", L"Promień narożników okładki", L"Albüm kapağı köşe yarıçapı", L"アルバム アートの角の半径", L"앨범 아트 모서리 반경" },
-    { L"Album art quality", L"Якість обкладинки", L"Качество обложки", L"Coverqualität", L"कवर गुणवत्ता", L"封面质量", L"封面品質", L"Calidad de la carátula", L"Qualité de la pochette", L"Qualidade da capa", L"Qualità copertina", L"Jakość okładki", L"Albüm kapağı kalitesi", L"アルバム アートの品質", L"앨범 아트 품질" },
-    { L"Empty behavior", L"Поведінка без обкладинки", L"Поведение без обложки", L"Verhalten ohne Cover", L"खाली व्यवहार", L"无封面时", L"無封面時", L"Comportamiento si está vacía", L"Comportement si vide", L"Comportamento quando vazia", L"Comportamento se vuota", L"Zachowanie, gdy pusto", L"Boşken davranış", L"空のときの動作", L"비어 있을 때 동작" },
-    { L"Empty icon glyph (hex)", L"Символ значка (hex)", L"Символ значка (hex)", L"Symbol-Glyphe (hex)", L"आइकन ग्लिफ़ (hex)", L"图标字形 (hex)", L"圖示字元 (hex)", L"Glifo del icono vacío (hex)", L"Glyphe de l'icône vide (hex)", L"Glifo do ícone vazio (hex)", L"Glifo icona vuota (hex)", L"Glif pustej ikony (hex)", L"Boş simge glifi (hex)", L"空のアイコンのグリフ (16 進)", L"빈 아이콘 글리프 (16진수)" },
-    { L"Empty icon size", L"Розмір значка", L"Размер значка", L"Symbolgröße", L"आइकन आकार", L"图标大小", L"圖示大小", L"Tamaño del icono vacío", L"Taille de l'icône vide", L"Tamanho do ícone vazio", L"Dimensione icona vuota", L"Rozmiar pustej ikony", L"Boş simge boyutu", L"空のアイコンのサイズ", L"빈 아이콘 크기" },
-    { L"Empty icon font", L"Шрифт значка", L"Шрифт значка", L"Symbolschriftart", L"आइकन फ़ॉन्ट", L"图标字体", L"圖示字型", L"Fuente del icono vacío", L"Police de l'icône vide", L"Fonte do ícone vazio", L"Carattere icona vuota", L"Czcionka pustej ikony", L"Boş simge yazı tipi", L"空のアイコンのフォント", L"빈 아이콘 글꼴" },
-    { L"Empty icon color", L"Колір значка", L"Цвет значка", L"Symbolfarbe", L"आइकन रंग", L"图标颜色", L"圖示顏色", L"Color del icono vacío", L"Couleur de l'icône vide", L"Cor do ícone vazio", L"Colore icona vuota", L"Kolor pustej ikony", L"Boş simge rengi", L"空のアイコンの色", L"빈 아이콘 색상" },
-    { L"Empty icon opacity", L"Непрозорість значка", L"Непрозрачность значка", L"Symbol-Deckkraft", L"आइकन अपारदर्शिता", L"图标不透明度", L"圖示不透明度", L"Opacidad del icono vacío", L"Opacité de l'icône vide", L"Opacidade do ícone vazio", L"Opacità icona vuota", L"Krycie pustej ikony", L"Boş simge opaklığı", L"空のアイコンの不透明度", L"빈 아이콘 불투명도" },
-    { L"Show pause overlay", L"Показувати значок паузи", L"Показывать значок паузы", L"Pausensymbol anzeigen", L"पॉज़ ओवरले दिखाएँ", L"显示暂停图标", L"顯示暫停圖示", L"Mostrar superposición de pausa", L"Afficher la superposition de pause", L"Mostrar sobreposição de pausa", L"Mostra sovrapposizione di pausa", L"Pokazuj nakładkę pauzy", L"Duraklatma katmanını göster", L"一時停止オーバーレイを表示", L"일시 중지 오버레이 표시" },
-    { L"Show play/pause icon on hover", L"Значок відтворення при наведенні", L"Значок воспроизведения при наведении", L"Wiedergabesymbol beim Hover", L"होवर पर प्ले/पॉज़ दिखाएँ", L"悬停显示播放/暂停", L"暫留顯示播放/暫停", L"Mostrar icono de reproducir/pausa al pasar el cursor", L"Afficher l'icône lecture/pause au survol", L"Mostrar ícone de reproduzir/pausar ao passar o mouse", L"Mostra icona riproduci/pausa al passaggio del mouse", L"Pokazuj ikonę odtwarzania/pauzy po najechaniu", L"Üzerine gelince oynat/duraklat simgesini göster", L"ホバー時に再生/一時停止アイコンを表示", L"마우스를 올리면 재생/일시 중지 아이콘 표시" },
-    { L"Pause overlay icon size", L"Розмір значка паузи", L"Размер значка паузы", L"Größe des Pausensymbols", L"पॉज़ आइकन आकार", L"暂停图标大小", L"暫停圖示大小", L"Tamaño del icono de pausa superpuesto", L"Taille de l'icône de pause superposée", L"Tamanho do ícone de pausa sobreposto", L"Dimensione icona di pausa sovrapposta", L"Rozmiar ikony nakładki pauzy", L"Duraklatma katmanı simge boyutu", L"一時停止オーバーレイのアイコン サイズ", L"일시 중지 오버레이 아이콘 크기" },
-    { L"Pause overlay opacity", L"Непрозорість фону паузи", L"Непрозрачность фона паузы", L"Deckkraft der Pausenfläche", L"पॉज़ अपारदर्शिता", L"暂停遮罩不透明度", L"暫停遮罩不透明度", L"Opacidad de la superposición de pausa", L"Opacité de la superposition de pause", L"Opacidade da sobreposição de pausa", L"Opacità sovrapposizione di pausa", L"Krycie nakładki pauzy", L"Duraklatma katmanı opaklığı", L"一時停止オーバーレイの不透明度", L"일시 중지 오버레이 불투명도" },
     { L"Show app icon", L"Показувати значок застосунку", L"Показывать значок приложения", L"App-Symbol anzeigen", L"ऐप आइकन दिखाएँ", L"显示应用图标", L"顯示應用程式圖示", L"Mostrar icono de la aplicación", L"Afficher l'icône de l'application", L"Mostrar ícone do aplicativo", L"Mostra icona dell'app", L"Pokazuj ikonę aplikacji", L"Uygulama simgesini göster", L"アプリのアイコンを表示", L"앱 아이콘 표시" },
-    { L"App icon corner", L"Кут значка застосунку", L"Угол значка приложения", L"Ecke des App-Symbols", L"ऐप आइकन कोना", L"应用图标位置", L"應用程式圖示位置", L"Esquina del icono de la aplicación", L"Coin de l'icône de l'application", L"Canto do ícone do aplicativo", L"Angolo dell'icona dell'app", L"Narożnik ikony aplikacji", L"Uygulama simgesi köşesi", L"アプリ アイコンの位置", L"앱 아이콘 위치" },
-    { L"App icon size", L"Розмір значка застосунку", L"Размер значка приложения", L"Größe des App-Symbols", L"ऐप आइकन आकार", L"应用图标大小", L"應用程式圖示大小", L"Tamaño del icono de la aplicación", L"Taille de l'icône de l'application", L"Tamanho do ícone do aplicativo", L"Dimensione icona dell'app", L"Rozmiar ikony aplikacji", L"Uygulama simgesi boyutu", L"アプリ アイコンのサイズ", L"앱 아이콘 크기" },
     { L"Top line style", L"Стиль верхнього рядка", L"Стиль верхней строки", L"Stil der oberen Zeile", L"ऊपरी पंक्ति की शैली", L"上行样式", L"上行樣式", L"Estilo de la línea superior", L"Style de la ligne du haut", L"Estilo da linha de cima", L"Stile della riga superiore", L"Styl górnej linii", L"Üst satır stili", L"上の行のスタイル", L"윗줄 스타일" },
     { L"Bottom line style", L"Стиль нижнього рядка", L"Стиль нижней строки", L"Stil der unteren Zeile", L"निचली पंक्ति की शैली", L"下行样式", L"下行樣式", L"Estilo de la línea inferior", L"Style de la ligne du bas", L"Estilo da linha de baixo", L"Stile della riga inferiore", L"Styl dolnej linii", L"Alt satır stili", L"下の行のスタイル", L"아랫줄 스타일" },
     { L"Color opacity", L"Непрозорість кольору", L"Непрозрачность цвета", L"Deckkraft der Farbe", L"रंग की अपारदर्शिता", L"颜色不透明度", L"顏色不透明度", L"Opacidad del color", L"Opacité de la couleur", L"Opacidade da cor", L"Opacità del colore", L"Krycie koloru", L"Renk opaklığı", L"色の不透明度", L"색 불투명도" },
@@ -32489,7 +32489,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Title font weight", L"Насиченість назви", L"Насыщенность названия", L"Titelschriftstärke", L"शीर्षक फ़ॉन्ट भार", L"标题字重", L"標題字重", L"Grosor de fuente del título", L"Graisse de police du titre", L"Peso da fonte do título", L"Spessore carattere titolo", L"Grubość czcionki tytułu", L"Başlık yazı tipi kalınlığı", L"タイトルのフォントの太さ", L"제목 글꼴 두께" },
     { L"Title font style", L"Стиль шрифту назви", L"Стиль шрифта названия", L"Titelschriftschnitt", L"शीर्षक फ़ॉन्ट शैली", L"标题字形", L"標題字樣", L"Estilo de fuente del título", L"Style de police du titre", L"Estilo da fonte do título", L"Stile carattere titolo", L"Styl czcionki tytułu", L"Başlık yazı tipi stili", L"タイトルのフォント スタイル", L"제목 글꼴 스타일" },
     { L"Title character spacing", L"Інтервал символів назви", L"Интервал символов названия", L"Titel-Zeichenabstand", L"शीर्षक अक्षर अंतराल", L"标题字符间距", L"標題字元間距", L"Espaciado de caracteres del título", L"Espacement des caractères du titre", L"Espaçamento entre caracteres do título", L"Spaziatura caratteri titolo", L"Odstęp znaków tytułu", L"Başlık karakter aralığı", L"タイトルの文字間隔", L"제목 문자 간격" },
-    { L"Title scrolling", L"Прокрутка назви", L"Прокрутка названия", L"Titel-Bildlauf", L"शीर्षक स्क्रॉलिंग", L"标题滚动", L"標題捲動", L"Desplazamiento del título", L"Défilement du titre", L"Rolagem do título", L"Scorrimento titolo", L"Przewijanie tytułu", L"Başlık kaydırma", L"タイトルのスクロール", L"제목 스크롤" },
     { L"Artist color", L"Колір виконавця", L"Цвет исполнителя", L"Interpretfarbe", L"कलाकार रंग", L"艺术家颜色", L"藝人顏色", L"Color del artista", L"Couleur de l'artiste", L"Cor do artista", L"Colore artista", L"Kolor wykonawcy", L"Sanatçı rengi", L"アーティストの色", L"아티스트 색상" },
     { L"Artist color opacity", L"Непрозорість виконавця", L"Непрозрачность исполнителя", L"Interpret-Deckkraft", L"कलाकार अपारदर्शिता", L"艺术家不透明度", L"藝人不透明度", L"Opacidad del color del artista", L"Opacité de la couleur de l'artiste", L"Opacidade da cor do artista", L"Opacità colore artista", L"Krycie koloru wykonawcy", L"Sanatçı rengi opaklığı", L"アーティストの色の不透明度", L"아티스트 색상 불투명도" },
     { L"Artist font", L"Шрифт виконавця", L"Шрифт исполнителя", L"Interpretschriftart", L"कलाकार फ़ॉन्ट", L"艺术家字体", L"藝人字型", L"Fuente del artista", L"Police de l'artiste", L"Fonte do artista", L"Carattere artista", L"Czcionka wykonawcy", L"Sanatçı yazı tipi", L"アーティストのフォント", L"아티스트 글꼴" },
@@ -32498,13 +32497,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Artist font weight", L"Насиченість виконавця", L"Насыщенность исполнителя", L"Interpretschriftstärke", L"कलाकार फ़ॉन्ट भार", L"艺术家字重", L"藝人字重", L"Grosor de fuente del artista", L"Graisse de police de l'artiste", L"Peso da fonte do artista", L"Spessore carattere artista", L"Grubość czcionki wykonawcy", L"Sanatçı yazı tipi kalınlığı", L"アーティストのフォントの太さ", L"아티스트 글꼴 두께" },
     { L"Artist font style", L"Стиль шрифту виконавця", L"Стиль шрифта исполнителя", L"Interpretschriftschnitt", L"कलाकार फ़ॉन्ट शैली", L"艺术家字形", L"藝人字樣", L"Estilo de fuente del artista", L"Style de police de l'artiste", L"Estilo da fonte do artista", L"Stile carattere artista", L"Styl czcionki wykonawcy", L"Sanatçı yazı tipi stili", L"アーティストのフォント スタイル", L"아티스트 글꼴 스타일" },
     { L"Artist character spacing", L"Інтервал символів виконавця", L"Интервал символов исполнителя", L"Interpret-Zeichenabstand", L"कलाकार अक्षर अंतराल", L"艺术家字符间距", L"藝人字元間距", L"Espaciado de caracteres del artista", L"Espacement des caractères de l'artiste", L"Espaçamento entre caracteres do artista", L"Spaziatura caratteri artista", L"Odstęp znaków wykonawcy", L"Sanatçı karakter aralığı", L"アーティストの文字間隔", L"아티스트 문자 간격" },
-    { L"Artist scrolling", L"Прокрутка виконавця", L"Прокрутка исполнителя", L"Interpret-Bildlauf", L"कलाकार स्क्रॉलिंग", L"艺术家滚动", L"藝人捲動", L"Desplazamiento del artista", L"Défilement de l'artiste", L"Rolagem do artista", L"Scorrimento artista", L"Przewijanie wykonawcy", L"Sanatçı kaydırma", L"アーティストのスクロール", L"아티스트 스크롤" },
-    { L"Text area width (min / max)", L"Ширина тексту (мін / макс)", L"Ширина текста (мин / макс)", L"Textbreite (min / max)", L"टेक्स्ट चौड़ाई (न्यून / अधि)", L"文字区宽度（最小 / 最大）", L"文字區寬度（最小 / 最大）", L"Ancho del área de texto (mín. / máx.)", L"Largeur de la zone de texte (min / max)", L"Largura da área de texto (mín. / máx.)", L"Larghezza area di testo (min / max)", L"Szerokość obszaru tekstu (min / maks)", L"Metin alanı genişliği (min / maks)", L"テキスト領域の幅 (最小 / 最大)", L"텍스트 영역 너비 (최소 / 최대)" },
-    { L"Text area height (min / max)", L"Висота тексту (мін / макс)", L"Высота текста (мин / макс)", L"Texthöhe (min / max)", L"टेक्स्ट ऊँचाई (न्यून / अधि)", L"文字区高度（最小 / 最大）", L"文字區高度（最小 / 最大）", L"Altura del área de texto (mín. / máx.)", L"Hauteur de la zone de texte (min / max)", L"Altura da área de texto (mín. / máx.)", L"Altezza area di testo (min / max)", L"Wysokość obszaru tekstu (min / maks)", L"Metin alanı yüksekliği (min / maks)", L"テキスト領域の高さ (最小 / 最大)", L"텍스트 영역 높이 (최소 / 최대)" },
-    { L"Text area margin", L"Відступ тексту", L"Отступ текста", L"Textabstand", L"टेक्स्ट मार्जिन", L"文字区边距", L"文字區邊距", L"Margen del área de texto", L"Marge de la zone de texte", L"Margem da área de texto", L"Margine area di testo", L"Margines obszaru tekstu", L"Metin alanı kenar boşluğu", L"テキスト領域の余白", L"텍스트 영역 여백" },
-    { L"Text spacing", L"Інтервал тексту", L"Интервал текста", L"Textabstand", L"टेक्स्ट अंतराल", L"文字间距", L"文字間距", L"Espaciado del texto", L"Espacement du texte", L"Espaçamento do texto", L"Spaziatura del testo", L"Odstęp tekstu", L"Metin aralığı", L"テキストの間隔", L"텍스트 간격" },
-    { L"Swap title / artist", L"Поміняти назву та виконавця", L"Поменять название и исполнителя", L"Titel / Interpret tauschen", L"शीर्षक / कलाकार बदलें", L"交换标题与艺术家", L"交換標題與藝人", L"Intercambiar título / artista", L"Inverser titre / artiste", L"Trocar título / artista", L"Scambia titolo / artista", L"Zamień tytuł / wykonawcę", L"Başlık / sanatçıyı değiştir", L"タイトル / アーティストを入れ替え", L"제목 / 아티스트 바꾸기" },
-    { L"Show playback time instead of artist", L"Час замість виконавця", L"Время вместо исполнителя", L"Zeit statt Interpret", L"कलाकार की जगह समय", L"用播放时间代替艺术家", L"以播放時間取代藝人", L"Mostrar tiempo de reproducción en lugar del artista", L"Afficher le temps de lecture au lieu de l'artiste", L"Mostrar tempo de reprodução em vez do artista", L"Mostra il tempo di riproduzione al posto dell'artista", L"Pokazuj czas odtwarzania zamiast wykonawcy", L"Sanatçı yerine çalma süresini göster", L"アーティストの代わりに再生時間を表示", L"아티스트 대신 재생 시간 표시" },
     { L"Show full title on hover", L"Повна назва при наведенні", L"Полное название при наведении", L"Vollen Titel beim Hover", L"होवर पर पूरा शीर्षक", L"悬停显示完整标题", L"暫留顯示完整標題", L"Mostrar el título completo al pasar el cursor", L"Afficher le titre complet au survol", L"Mostrar título completo ao passar o mouse", L"Mostra il titolo completo al passaggio del mouse", L"Pokazuj pełny tytuł po najechaniu", L"Üzerine gelince tam başlığı göster", L"ホバー時にタイトル全体を表示", L"마우스를 올리면 전체 제목 표시" },
     { L"Empty title text", L"Текст без назви", L"Текст без названия", L"Text ohne Titel", L"खाली शीर्षक टेक्स्ट", L"无标题文字", L"無標題文字", L"Texto de título vacío", L"Texte de titre vide", L"Texto de título vazio", L"Testo titolo vuoto", L"Tekst pustego tytułu", L"Boş başlık metni", L"タイトルが空のときのテキスト", L"빈 제목 텍스트" },
     { L"No-media title text", L"Текст без медіа", L"Текст без медиа", L"Text ohne Medien", L"मीडिया रहित शीर्षक", L"无媒体标题文字", L"無媒體標題文字", L"Texto de título sin medios", L"Texte de titre sans média", L"Texto de título sem mídia", L"Testo titolo senza contenuti", L"Tekst tytułu bez multimediów", L"Medya yokken başlık metni", L"メディアがないときのタイトル テキスト", L"미디어 없음 제목 텍스트" },
@@ -32516,46 +32508,26 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Loop gap (px)", L"Проміжок циклу (px)", L"Промежуток цикла (px)", L"Schleifenabstand (px)", L"लूप अंतर (px)", L"循环间隔 (px)", L"循環間隔 (px)", L"Separación del bucle (px)", L"Écart de boucle (px)", L"Espaço do loop (px)", L"Spazio del ciclo (px)", L"Odstęp pętli (px)", L"Döngü aralığı (px)", L"ループの間隔 (px)", L"반복 간격 (px)" },
     { L"Button spacing", L"Інтервал кнопок", L"Интервал кнопок", L"Schaltflächenabstand", L"बटन अंतराल", L"按钮间距", L"按鈕間距", L"Espaciado de botones", L"Espacement des boutons", L"Espaçamento dos botões", L"Spaziatura pulsanti", L"Odstęp przycisków", L"Düğme aralığı", L"ボタンの間隔", L"버튼 간격" },
     { L"Button alignment", L"Вирівнювання кнопок", L"Выравнивание кнопок", L"Ausrichtung der Tasten", L"बटन संरेखण", L"按钮对齐", L"按鈕對齊", L"Alineación de los botones", L"Alignement des boutons", L"Alinhamento dos botões", L"Allineamento dei pulsanti", L"Wyrównanie przycisków", L"Düğme hizalaması", L"ボタンの配置", L"버튼 정렬" },
-    { L"Button icon size", L"Розмір піктограм кнопок", L"Размер иконок кнопок", L"Symbolgröße der Schaltflächen", L"बटन आइकन आकार", L"按钮图标大小", L"按鈕圖示大小", L"Tamaño del icono de los botones", L"Taille des icônes des boutons", L"Tamanho do ícone dos botões", L"Dimensione icone pulsanti", L"Rozmiar ikon przycisków", L"Düğme simge boyutu", L"ボタンのアイコン サイズ", L"버튼 아이콘 크기" },
-    { L"Button corner radius", L"Заокруглення кнопок", L"Скругление кнопок", L"Eckenradius der Schaltflächen", L"बटन कोना त्रिज्या", L"按钮圆角半径", L"按鈕圓角半徑", L"Radio de esquina de los botones", L"Rayon d'angle des boutons", L"Raio do canto dos botões", L"Raggio angoli pulsanti", L"Promień narożników przycisków", L"Düğme köşe yarıçapı", L"ボタンの角の半径", L"버튼 모서리 반경" },
     { L"Button color", L"Колір кнопок", L"Цвет кнопок", L"Schaltflächenfarbe", L"बटन रंग", L"按钮颜色", L"按鈕顏色", L"Color de los botones", L"Couleur des boutons", L"Cor dos botões", L"Colore pulsanti", L"Kolor przycisków", L"Düğme rengi", L"ボタンの色", L"버튼 색상" },
     { L"Button color opacity", L"Непрозорість кнопок", L"Непрозрачность кнопок", L"Deckkraft der Schaltflächen", L"बटन अपारदर्शिता", L"按钮不透明度", L"按鈕不透明度", L"Opacidad del color de los botones", L"Opacité de la couleur des boutons", L"Opacidade da cor dos botões", L"Opacità colore pulsanti", L"Krycie koloru przycisków", L"Düğme rengi opaklığı", L"ボタンの色の不透明度", L"버튼 색상 불투명도" },
-    { L"Hide unsupported buttons", L"Ховати непідтримувані кнопки", L"Скрывать неподдерживаемые кнопки", L"Nicht unterstützte ausblenden", L"असमर्थित बटन छिपाएँ", L"隐藏不支持的按钮", L"隱藏不支援的按鈕", L"Ocultar botones no compatibles", L"Masquer les boutons non pris en charge", L"Ocultar botões não suportados", L"Nascondi pulsanti non supportati", L"Ukryj nieobsługiwane przyciski", L"Desteklenmeyen düğmeleri gizle", L"サポートされていないボタンを非表示", L"지원되지 않는 버튼 숨기기" },
     { L"Display mode", L"Режим відображення", L"Режим отображения", L"Anzeigemodus", L"प्रदर्शन मोड", L"显示模式", L"顯示模式", L"Modo de visualización", L"Mode d'affichage", L"Modo de exibição", L"Modalità di visualizzazione", L"Tryb wyświetlania", L"Görüntüleme modu", L"表示モード", L"표시 모드" },
-    { L"Overlay vertical offset (px)", L"Вертикальний зсув (px)", L"Вертикальный сдвиг (px)", L"Vertikaler Versatz (px)", L"वर्टिकल ऑफ़सेट (px)", L"垂直偏移 (px)", L"垂直位移 (px)", L"Desplazamiento vertical superpuesto (px)", L"Décalage vertical superposé (px)", L"Deslocamento vertical sobreposto (px)", L"Scostamento verticale sovrapposto (px)", L"Przesunięcie pionowe nakładki (px)", L"Kaplama dikey kayması (px)", L"オーバーレイの縦方向のオフセット (px)", L"오버레이 세로 오프셋 (px)" },
-    { L"Width (px, 0 = full width)", L"Ширина (px, 0 = на всю)", L"Ширина (px, 0 = на всю)", L"Breite (px, 0 = voll)", L"चौड़ाई (px, 0 = पूरी)", L"宽度 (px, 0 = 全宽)", L"寬度 (px, 0 = 全寬)", L"Ancho (px, 0 = ancho completo)", L"Largeur (px, 0 = pleine largeur)", L"Largura (px, 0 = largura total)", L"Larghezza (px, 0 = larghezza intera)", L"Szerokość (px, 0 = pełna szerokość)", L"Genişlik (px, 0 = tam genişlik)", L"幅 (px、0 = 全幅)", L"너비 (px, 0 = 전체 너비)" },
     { L"Album art (1-4)", L"Обкладинка (1-4)", L"Обложка (1-4)", L"Cover (1-4)", L"कवर (1-4)", L"封面 (1-4)", L"封面 (1-4)", L"Carátula (1-4)", L"Pochette (1-4)", L"Capa do álbum (1-4)", L"Copertina (1-4)", L"Okładka (1-4)", L"Albüm kapağı (1-4)", L"アルバム アート (1-4)", L"앨범 아트 (1-4)" },
     { L"Info (1-4)", L"Інформація (1-4)", L"Текст (1-4)", L"Titelinfo (1-4)", L"जानकारी (1-4)", L"曲目信息 (1-4)", L"曲目資訊 (1-4)", L"Información (1-4)", L"Infos (1-4)", L"Informações (1-4)", L"Info (1-4)", L"Informacje (1-4)", L"Bilgi (1-4)", L"情報 (1-4)", L"정보 (1-4)" },
     { L"Buttons (1-4)", L"Кнопки (1-4)", L"Кнопки (1-4)", L"Schaltflächen (1-4)", L"बटन (1-4)", L"按钮 (1-4)", L"按鈕 (1-4)", L"Botones (1-4)", L"Boutons (1-4)", L"Botões (1-4)", L"Pulsanti (1-4)", L"Przyciski (1-4)", L"Düğmeler (1-4)", L"ボタン (1-4)", L"버튼 (1-4)" },
     { L"Visualizer (1-4)", L"Візуалізатор (1-4)", L"Визуализатор (1-4)", L"Visualizer (1-4)", L"विज़ुअलाइज़र (1-4)", L"可视化 (1-4)", L"視覺化 (1-4)", L"Visualizador (1-4)", L"Visualiseur (1-4)", L"Visualizador (1-4)", L"Visualizzatore (1-4)", L"Wizualizator (1-4)", L"Görselleştirici (1-4)", L"ビジュアライザー (1-4)", L"비주얼라이저 (1-4)" },
-    { L"Auto-switch to active media session", L"Автоперемикання на активну сесію", L"Автопереключение на активную сессию", L"Automatisch zur aktiven Sitzung", L"सक्रिय सत्र पर स्वतः स्विच", L"自动切换到活动会话", L"自動切換至使用中工作階段", L"Cambiar automáticamente a la sesión multimedia activa", L"Basculer automatiquement vers la session multimédia active", L"Mudar automaticamente para a sessão de mídia ativa", L"Passa automaticamente alla sessione multimediale attiva", L"Automatycznie przełączaj na aktywną sesję multimediów", L"Etkin medya oturumuna otomatik geç", L"アクティブなメディア セッションに自動で切り替え", L"활성 미디어 세션으로 자동 전환" },
-    { L"Full-height invisible hit area", L"Невидима область на всю висоту", L"Невидимая область на всю высоту", L"Unsichtbarer Klickbereich", L"पूर्ण-ऊँचाई क्लिक क्षेत्र", L"全高不可见点击区", L"全高不可見點擊區", L"Área de clic invisible de altura completa", L"Zone de clic invisible pleine hauteur", L"Área de clique invisível de altura total", L"Area di clic invisibile a tutta altezza", L"Niewidoczny obszar kliknięcia o pełnej wysokości", L"Tam yükseklikte görünmez tıklama alanı", L"全高の見えないクリック領域", L"전체 높이의 보이지 않는 클릭 영역" },
-    { L"Hide while paused after (seconds, 0 = never)", L"Ховати на паузі через (сек, 0 = ніколи)", L"Скрывать на паузе через (сек, 0 = никогда)", L"Bei Pause ausblenden nach (s, 0 = nie)", L"रुकने पर इतने बाद छिपाएँ (सेकंड, 0 = कभी नहीं)", L"暂停后隐藏（秒，0 = 从不）", L"暫停後隱藏（秒，0 = 永不）", L"Ocultar en pausa tras (segundos, 0 = nunca)", L"Masquer en pause après (secondes, 0 = jamais)", L"Ocultar em pausa após (segundos, 0 = nunca)", L"Nascondi in pausa dopo (secondi, 0 = mai)", L"Ukryj po pauzie po (sekundy, 0 = nigdy)", L"Duraklatınca gizle (saniye, 0 = asla)", L"一時停止中に非表示までの時間 (秒、0 = しない)", L"일시 정지 후 숨기기 (초, 0 = 안 함)" },
-    { L"Hides the player until something plays again.", L"Ховає програвач, доки знову щось не заграє.", L"Скрывает плеер, пока снова что-то не заиграет.", L"Blendet den Player aus, bis wieder etwas läuft.", L"कुछ फिर से चलने तक प्लेयर छिपा देता है।", L"隐藏播放器，直到再次播放。", L"隱藏播放器，直到再次播放。", L"Oculta el reproductor hasta que vuelva a sonar algo.", L"Masque le lecteur jusqu'à ce que quelque chose rejoue.", L"Oculta o player até algo tocar de novo.", L"Nasconde il player finché non suona di nuovo qualcosa.", L"Ukrywa odtwarzacz, aż znów coś zagra.", L"Bir şey yeniden çalana kadar oynatıcıyı gizler.", L"再び再生されるまでプレーヤーを隠します。", L"다시 재생될 때까지 플레이어를 숨깁니다." },
     { L"Object", L"Об'єкт", L"Объект", L"Objekt", L"ऑब्जेक्ट", L"对象", L"物件", L"Objeto", L"Objet", L"Objeto", L"Oggetto", L"Obiekt", L"Nesne", L"対象", L"대상" },
     { L"Click type", L"Тип кліку", L"Тип клика", L"Klickart", L"क्लिक प्रकार", L"点击类型", L"點擊類型", L"Tipo de clic", L"Type de clic", L"Tipo de clique", L"Tipo di clic", L"Typ kliknięcia", L"Tıklama türü", L"クリックの種類", L"클릭 유형" },
     { L"Mouse type", L"Тип миші", L"Тип мыши", L"Maustyp", L"माउस प्रकार", L"鼠标类型", L"滑鼠類型", L"Tipo de ratón", L"Type de souris", L"Tipo de mouse", L"Tipo di mouse", L"Typ myszy", L"Fare türü", L"マウスの種類", L"마우스 유형" },
     { L"Action", L"Дія", L"Действие", L"Aktion", L"क्रिया", L"操作", L"動作", L"Acción", L"Action", L"Ação", L"Azione", L"Akcja", L"Eylem", L"操作", L"동작" },
-    { L"Placement mode", L"Режим розміщення", L"Режим размещения", L"Platzierungsmodus", L"स्थान मोड", L"放置模式", L"放置模式", L"Modo de colocación", L"Mode de placement", L"Modo de posicionamento", L"Modalità di posizionamento", L"Tryb położenia", L"Yerleşim modu", L"配置モード", L"배치 모드" },
-    { L"Mini player menu", L"Міні-плеєр", L"Мини-плеер", L"Mini-Player-Menü", L"मिनी प्लेयर मेनू", L"迷你播放器菜单", L"迷你播放器選單", L"Menú del minirreproductor", L"Menu du mini-lecteur", L"Menu do miniplayer", L"Menu del mini player", L"Menu miniodtwarzacza", L"Mini oynatıcı menüsü", L"ミニ プレーヤー メニュー", L"미니 플레이어 메뉴" },
-    { L"Off: \"Open mini player menu\" clicks do nothing.", L"Вимкнено: кліки «Відкрити меню міні-програвача» нічого не роблять.", L"Выключено: клики «Открыть меню мини-плеера» ничего не делают.", L"Aus: Klicks auf \"Mini-Player-Menü öffnen\" tun nichts.", L"बंद: \"मिनी प्लेयर मेनू खोलें\" वाले क्लिक कुछ नहीं करते।", L"关闭后，“打开迷你播放器菜单”点击无效。", L"關閉後，「開啟迷你播放器選單」點擊無效。", L"Desactivado: los clics de \"Abrir el menú del minirreproductor\" no hacen nada.", L"Désactivé : les clics « Ouvrir le menu du mini-lecteur » ne font rien.", L"Desligado: cliques em \"Abrir o menu do miniplayer\" não fazem nada.", L"Disattivato: i clic \"Apri il menu del mini lettore\" non fanno nulla.", L"Wyłączone: kliknięcia „Otwórz menu miniodtwarzacza” nic nie robią.", L"Kapalı: \"Mini oynatıcı menüsünü aç\" tıklamaları bir şey yapmaz.", L"オフ: 「ミニ プレーヤー メニューを開く」のクリックは何もしません。", L"끄면 '미니 플레이어 메뉴 열기' 클릭이 동작하지 않습니다." },
-    { L"Keep menu open on click-outside", L"Не закривати меню при кліку поза ним", L"Не закрывать меню при клике вне", L"Menü offen lassen", L"बाहर क्लिक पर मेनू खुला रखें", L"点击外部时保持菜单", L"點擊外部時保持選單", L"Mantener el menú abierto al hacer clic fuera", L"Garder le menu ouvert lors d'un clic à l'extérieur", L"Manter o menu aberto ao clicar fora", L"Tieni il menu aperto con clic all'esterno", L"Nie zamykaj menu po kliknięciu poza nim", L"Dışarı tıklanınca menüyü açık tut", L"外側をクリックしてもメニューを開いたままにする", L"바깥을 클릭해도 메뉴 유지" },
     { L"General", L"Загальні", L"Общие", L"Allgemein", L"सामान्य", L"常规", L"一般", L"General", L"Général", L"Geral", L"Generale", L"Ogólne", L"Genel", L"全般", L"일반" },
     { L"Horizontal offset", L"Зсув по горизонталі", L"Сдвиг по горизонтали", L"Horizontaler Versatz", L"क्षैतिज ऑफ़सेट", L"水平偏移", L"水平位移", L"Desplazamiento horizontal", L"Décalage horizontal", L"Deslocamento horizontal", L"Spostamento orizzontale", L"Przesunięcie w poziomie", L"Yatay kaydırma", L"水平オフセット", L"가로 오프셋" },
     { L"Vertical placement", L"Розміщення по вертикалі", L"Размещение по вертикали", L"Vertikale Platzierung", L"लंबवत स्थान", L"垂直位置", L"垂直位置", L"Posición vertical", L"Position verticale", L"Posição vertical", L"Posizione verticale", L"Położenie w pionie", L"Dikey konum", L"垂直方向の配置", L"세로 배치" },
     { L"Horizontal placement", L"Розміщення по горизонталі", L"Размещение по горизонтали", L"Horizontale Platzierung", L"क्षैतिज स्थान", L"水平位置", L"水平位置", L"Posición horizontal", L"Position horizontale", L"Posição horizontal", L"Posizione orizzontale", L"Położenie w poziomie", L"Yatay konum", L"水平方向の配置", L"가로 배치" },
     { L"Distance from the side edge", L"Відстань від бокового краю", L"Расстояние от бокового края", L"Abstand vom Seitenrand", L"बगल के किनारे से दूरी", L"与左右边缘的距离", L"與左右邊緣的距離", L"Distancia al borde lateral", L"Distance du bord latéral", L"Distância da borda lateral", L"Distanza dal bordo laterale", L"Odległość od krawędzi bocznej", L"Yan kenara uzaklık", L"左右の端からの距離", L"좌우 가장자리와의 거리" },
     { L"Distance from the top/bottom edge", L"Відстань від верхнього/нижнього краю", L"Расстояние от верхнего/нижнего края", L"Abstand vom oberen/unteren Rand", L"ऊपर/नीचे के किनारे से दूरी", L"与上下边缘的距离", L"與上下邊緣的距離", L"Distancia al borde superior/inferior", L"Distance du bord haut/bas", L"Distância da borda superior/inferior", L"Distanza dal bordo superiore/inferiore", L"Odległość od górnej/dolnej krawędzi", L"Üst/alt kenara uzaklık", L"上下の端からの距離", L"위아래 가장자리와의 거리" },
-    { L"Appearance animation", L"Анімація появи", L"Анимация появления", L"Einblendanimation", L"प्रकट होने का एनिमेशन", L"出现动画", L"出現動畫", L"Animación de aparición", L"Animation d'apparition", L"Animação de entrada", L"Animazione di comparsa", L"Animacja pojawiania się", L"Görünme animasyonu", L"表示アニメーション", L"나타나기 애니메이션" },
-    { L"Contents", L"Вміст", L"Содержимое", L"Inhalt", L"सामग्री", L"内容", L"內容", L"Contenido", L"Contenu", L"Conteúdo", L"Contenuto", L"Zawartość", L"İçerik", L"コンテンツ", L"콘텐츠" },
     { L"Style", L"Стиль", L"Стиль", L"Stil", L"शैली", L"样式", L"樣式", L"Estilo", L"Style", L"Estilo", L"Stile", L"Styl", L"Stil", L"スタイル", L"스타일" },
-    { L"Menu corner radius", L"Радіус кутів меню", L"Радиус углов меню", L"Eckenradius des Menüs", L"मेनू कोने की गोलाई", L"菜单圆角半径", L"選單圓角半徑", L"Radio de las esquinas del menú", L"Rayon des coins du menu", L"Raio dos cantos do menu", L"Raggio degli angoli del menu", L"Promień narożników menu", L"Menü köşe yarıçapı", L"メニューの角の丸み", L"메뉴 모서리 반경" },
-    { L"Menu background", L"Фон меню", L"Фон меню", L"Menühintergrund", L"मेनू पृष्ठभूमि", L"菜单背景", L"選單背景", L"Fondo del menú", L"Arrière-plan du menu", L"Fundo do menu", L"Sfondo del menu", L"Tło menu", L"Menü arka planı", L"メニューの背景", L"메뉴 배경" },
     { L"Album colors gradient", L"Градієнт із кольорів альбому", L"Градиент из цветов альбома", L"Verlauf aus Albumfarben", L"एल्बम रंगों का ग्रेडिएंट", L"专辑颜色渐变", L"專輯顏色漸層", L"Degradado con colores del álbum", L"Dégradé des couleurs de l'album", L"Gradiente com as cores do álbum", L"Sfumatura con i colori dell'album", L"Gradient z kolorów albumu", L"Albüm renklerinden geçiş", L"アルバムの色のグラデーション", L"앨범 색상 그라데이션" },
-    { L"Menu background color", L"Колір фону меню", L"Цвет фона меню", L"Menühintergrundfarbe", L"मेनू पृष्ठभूमि का रंग", L"菜单背景颜色", L"選單背景顏色", L"Color de fondo del menú", L"Couleur d'arrière-plan du menu", L"Cor de fundo do menu", L"Colore di sfondo del menu", L"Kolor tła menu", L"Menü arka plan rengi", L"メニューの背景色", L"메뉴 배경색" },
-    { L"Menu background opacity", L"Непрозорість фону меню", L"Непрозрачность фона меню", L"Deckkraft des Menühintergrunds", L"मेनू पृष्ठभूमि की अपारदर्शिता", L"菜单背景不透明度", L"選單背景不透明度", L"Opacidad del fondo del menú", L"Opacité de l'arrière-plan du menu", L"Opacidade do fundo do menu", L"Opacità dello sfondo del menu", L"Krycie tła menu", L"Menü arka planı opaklığı", L"メニューの背景の不透明度", L"메뉴 배경 불투명도" },
     { L"Album modes fall back to acrylic without a cover.", L"Без обкладинки режими альбому стають акриловими.", L"Без обложки режимы альбома становятся акриловыми.", L"Ohne Cover nutzen die Album-Modi Acryl.", L"कवर न होने पर एल्बम मोड एक्रिलिक हो जाते हैं।", L"没有封面时，专辑模式改用亚克力。", L"沒有封面時，專輯模式改用壓克力。", L"Sin portada, los modos de álbum usan acrílico.", L"Sans pochette, les modes album passent en acrylique.", L"Sem capa, os modos de álbum usam acrílico.", L"Senza copertina, le modalità album usano l'acrilico.", L"Bez okładki tryby albumu używają akrylu.", L"Kapak yoksa albüm modları akrilik olur.", L"カバーがないとアルバムのモードはアクリルになります。", L"커버가 없으면 앨범 모드는 아크릴이 됩니다." },
-    { L"For \"Solid color\".", L"Для «Суцільний колір».", L"Для «Сплошной цвет».", L"Für \"Volltonfarbe\".", L"\"ठोस रंग\" के लिए।", L"用于“纯色”。", L"用於「純色」。", L"Para \"Color sólido\".", L"Pour « Couleur unie ».", L"Para \"Cor sólida\".", L"Per \"Colore pieno\".", L"Dla „Kolor jednolity”.", L"\"Düz renk\" için.", L"「単色」用。", L"'단색'용입니다." },
     { L"For \"Solid color\" and \"Album colors gradient\".", L"Для «Суцільний колір» і «Градієнт із кольорів альбому».", L"Для «Сплошной цвет» и «Градиент из цветов альбома».", L"Für \"Volltonfarbe\" und \"Verlauf aus Albumfarben\".", L"\"ठोस रंग\" और \"एल्बम रंगों का ग्रेडिएंट\" के लिए।", L"用于“纯色”和“专辑颜色渐变”。", L"用於「純色」和「專輯顏色漸層」。", L"Para \"Color sólido\" y \"Degradado con colores del álbum\".", L"Pour « Couleur unie » et « Dégradé des couleurs de l'album ».", L"Para \"Cor sólida\" e \"Gradiente com as cores do álbum\".", L"Per \"Colore pieno\" e \"Sfumatura con i colori dell'album\".", L"Dla „Kolor jednolity” i „Gradient z kolorów albumu”.", L"\"Düz renk\" ve \"Albüm renklerinden geçiş\" için.", L"「単色」と「アルバムの色のグラデーション」用。", L"'단색'과 '앨범 색상 그라데이션'용입니다." },
     { L"Second line shows", L"Другий рядок показує", L"Вторая строка показывает", L"Zweite Zeile zeigt", L"दूसरी पंक्ति में दिखाएँ", L"第二行显示", L"第二行顯示", L"La segunda línea muestra", L"La deuxième ligne affiche", L"A segunda linha mostra", L"La seconda riga mostra", L"Druga linia pokazuje", L"İkinci satırda gösterilen", L"2 行目の表示", L"두 번째 줄 표시" },
     { L"Name", L"Назва", L"Название", L"Name", L"नाम", L"名称", L"名稱", L"Nombre", L"Nom", L"Nome", L"Nome", L"Nazwa", L"Ad", L"名前", L"이름" },
@@ -32564,24 +32536,14 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Album name when there's no album art", L"Назва альбому, коли немає обкладинки", L"Название альбома, когда нет обложки", L"Albumname, wenn kein Cover da ist", L"एल्बम आर्ट न होने पर एल्बम का नाम", L"没有专辑封面时显示专辑名称", L"沒有專輯封面時顯示專輯名稱", L"Nombre del álbum cuando no hay portada", L"Nom de l'album quand il n'y a pas de pochette", L"Nome do álbum quando não há capa", L"Nome dell'album quando manca la copertina", L"Nazwa albumu, gdy nie ma okładki", L"Albüm kapağı yoksa albüm adı", L"アルバム アートがないときはアルバム名", L"앨범 아트가 없을 때 앨범 이름" },
     { L"Title format", L"Формат назви", L"Формат названия", L"Titelformat", L"शीर्षक का प्रारूप", L"标题格式", L"標題格式", L"Formato del título", L"Format du titre", L"Formato do título", L"Formato del titolo", L"Format tytułu", L"Başlık biçimi", L"タイトルの書式", L"제목 형식" },
     { L"Second line format", L"Формат другого рядка", L"Формат второй строки", L"Format der zweiten Zeile", L"दूसरी पंक्ति का प्रारूप", L"第二行格式", L"第二行格式", L"Formato de la segunda línea", L"Format de la deuxième ligne", L"Formato da segunda linha", L"Formato della seconda riga", L"Format drugiej linii", L"İkinci satır biçimi", L"2 行目の書式", L"두 번째 줄 형식" },
-    { L"Empty = track title. %title%, %artist%, %album%, %artist_or_album%. Add :20 to cut one short (%album:20%), or :clean to drop a trailing (Deluxe Edition).", L"Порожньо = назва треку. %title%, %artist%, %album%, %artist_or_album%", L"Пусто = название трека. %title%, %artist%, %album%, %artist_or_album%", L"Leer = Titel. %title%, %artist%, %album%, %artist_or_album%", L"खाली = ट्रैक शीर्षक। %title%, %artist%, %album%, %artist_or_album%", L"留空 = 曲目标题。%title%、%artist%、%album%、%artist_or_album%", L"留空 = 曲目標題。%title%、%artist%、%album%、%artist_or_album%", L"Vacío = título. %title%, %artist%, %album%, %artist_or_album%", L"Vide = titre. %title%, %artist%, %album%, %artist_or_album%", L"Vazio = título. %title%, %artist%, %album%, %artist_or_album%", L"Vuoto = titolo. %title%, %artist%, %album%, %artist_or_album%", L"Puste = tytuł. %title%, %artist%, %album%, %artist_or_album%", L"Boş = parça adı. %title%, %artist%, %album%, %artist_or_album%", L"空欄 = 曲名。%title%、%artist%、%album%、%artist_or_album%", L"비우면 = 트랙 제목. %title%, %artist%, %album%, %artist_or_album%" },
-    { L"Empty = \"Second line shows\". Same placeholders.", L"Порожньо = «Другий рядок показує». Ті самі заповнювачі.", L"Пусто = «Вторая строка показывает». Те же подстановки.", L"Leer = \"Zweite Zeile zeigt\". Gleiche Platzhalter.", L"खाली = \"दूसरी पंक्ति में दिखाएँ\"। वही प्लेसहोल्डर।", L"留空 = “第二行显示”。占位符相同。", L"留空 = 「第二行顯示」。預留位置相同。", L"Vacío = \"La segunda línea muestra\". Mismos marcadores.", L"Vide = « La deuxième ligne affiche ». Mêmes balises.", L"Vazio = \"A segunda linha mostra\". Mesmos marcadores.", L"Vuoto = \"La seconda riga mostra\". Stessi segnaposto.", L"Puste = „Druga linia pokazuje”. Te same znaczniki.", L"Boş = \"İkinci satırda gösterilen\". Aynı yer tutucular.", L"空欄 = 「2 行目の表示」。同じプレースホルダー。", L"비우면 = '두 번째 줄 표시'. 같은 자리 표시자." },
-    { L"Hide when nothing is playing", L"Ховати, коли нічого не грає", L"Скрывать, когда ничего не играет", L"Ausblenden, wenn nichts läuft", L"कुछ न चलने पर छिपाएँ", L"无播放时隐藏", L"沒有播放時隱藏", L"Ocultar cuando no se reproduce nada", L"Masquer quand rien n'est en lecture", L"Ocultar quando nada estiver tocando", L"Nascondi quando non è in riproduzione nulla", L"Ukryj, gdy nic nie gra", L"Hiçbir şey çalmıyorken gizle", L"何も再生していないときは非表示", L"재생 중이 아닐 때 숨기기" },
     { L"Only listen to the app in the player", L"Слухати лише програму в програвачі", L"Слушать только приложение в плеере", L"Nur die App im Player anhören", L"केवल प्लेयर वाले ऐप को सुनें", L"只监听播放器中的应用", L"只監聽播放器中的應用程式", L"Escuchar solo la aplicación del reproductor", L"N'écouter que l'application du lecteur", L"Ouvir só o aplicativo do player", L"Ascolta solo l'app nel player", L"Słuchaj tylko aplikacji w odtwarzaczu", L"Yalnızca oynatıcıdaki uygulamayı dinle", L"プレーヤーのアプリだけを聞く", L"플레이어의 앱만 듣기" },
     { L"Ignores other sounds, like a Discord call. Windows 11.", L"Ігнорує інші звуки, як-от дзвінок у Discord. Windows 11.", L"Игнорирует другие звуки, например звонок в Discord. Windows 11.", L"Ignoriert andere Töne wie einen Discord-Anruf. Windows 11.", L"Discord कॉल जैसी दूसरी आवाज़ें अनदेखी करता है। Windows 11.", L"忽略其他声音，例如 Discord 通话。Windows 11。", L"忽略其他聲音，例如 Discord 通話。Windows 11。", L"Ignora otros sonidos, como una llamada de Discord. Windows 11.", L"Ignore les autres sons, comme un appel Discord. Windows 11.", L"Ignora outros sons, como uma chamada no Discord. Windows 11.", L"Ignora altri suoni, come una chiamata Discord. Windows 11.", L"Ignoruje inne dźwięki, np. rozmowę na Discordzie. Windows 11.", L"Discord araması gibi diğer sesleri yok sayar. Windows 11.", L"Discord の通話など他の音は無視します。Windows 11。", L"Discord 통화 같은 다른 소리는 무시합니다. Windows 11." },
     { L"Audio device", L"Аудіопристрій", L"Аудиоустройство", L"Audiogerät", L"ऑडियो डिवाइस", L"音频设备", L"音訊裝置", L"Dispositivo de audio", L"Périphérique audio", L"Dispositivo de áudio", L"Dispositivo audio", L"Urządzenie audio", L"Ses aygıtı", L"オーディオ デバイス", L"오디오 장치" },
     { L"Part of a device name. Empty = default output.", L"Частина назви пристрою. Порожньо = стандартний вихід.", L"Часть названия устройства. Пусто = стандартный выход.", L"Teil eines Gerätenamens. Leer = Standardausgabe.", L"डिवाइस के नाम का हिस्सा। खाली = डिफ़ॉल्ट आउटपुट।", L"设备名称的一部分。留空 = 默认输出。", L"裝置名稱的一部分。留空 = 預設輸出。", L"Parte del nombre del dispositivo. Vacío = salida predeterminada.", L"Une partie du nom du périphérique. Vide = sortie par défaut.", L"Parte do nome do dispositivo. Vazio = saída padrão.", L"Parte del nome del dispositivo. Vuoto = uscita predefinita.", L"Część nazwy urządzenia. Puste = domyślne wyjście.", L"Aygıt adının bir kısmı. Boş = varsayılan çıkış.", L"デバイス名の一部。空欄 = 既定の出力。", L"장치 이름의 일부. 비우면 = 기본 출력." },
-    { L"Which apps", L"Які програми", L"Какие приложения", L"Welche Apps", L"कौन-से ऐप", L"哪些应用", L"哪些應用程式", L"Qué aplicaciones", L"Quelles applications", L"Quais aplicativos", L"Quali app", L"Które aplikacje", L"Hangi uygulamalar", L"対象のアプリ", L"대상 앱" },
-    { L"Only show these apps (separate with ;)", L"Показувати лише ці програми (через ;)", L"Показывать только эти приложения (через ;)", L"Nur diese Apps anzeigen (mit ; trennen)", L"केवल ये ऐप दिखाएँ (; से अलग करें)", L"仅显示这些应用（用 ; 分隔）", L"只顯示這些應用程式（以 ; 分隔）", L"Mostrar solo estas aplicaciones (separadas con ;)", L"Afficher seulement ces applications (séparées par ;)", L"Mostrar só estes aplicativos (separe com ;)", L"Mostra solo queste app (separate da ;)", L"Pokazuj tylko te aplikacje (oddziel ;)", L"Yalnızca bu uygulamaları göster (; ile ayırın)", L"次のアプリだけを表示 (; で区切る)", L"이 앱만 표시(;로 구분)" },
-    { L"Empty shows every app.", L"Порожньо — показуються всі програми.", L"Пусто — показываются все приложения.", L"Leer zeigt jede App.", L"खाली रखने पर हर ऐप दिखता है।", L"留空显示所有应用。", L"留空顯示所有應用程式。", L"Vacío muestra todas las apps.", L"Vide affiche toutes les applis.", L"Vazio mostra todos os apps.", L"Vuoto mostra tutte le app.", L"Puste pokazuje każdą aplikację.", L"Boş bırakılırsa tüm uygulamalar görünür.", L"空欄ですべてのアプリを表示します。", L"비워 두면 모든 앱을 표시합니다." },
-    { L"App to open when nothing is playing", L"Програма, яку відкрити, коли нічого не грає", L"Приложение, которое открыть, когда ничего не играет", L"App, die geöffnet wird, wenn nichts läuft", L"कुछ न चलने पर खोलने वाला ऐप", L"无播放时打开的应用", L"沒有播放時開啟的應用程式", L"Aplicación que abrir cuando no se reproduce nada", L"Application à ouvrir quand rien n'est en lecture", L"Aplicativo para abrir quando nada estiver tocando", L"App da aprire quando non è in riproduzione nulla", L"Aplikacja do otwarcia, gdy nic nie gra", L"Hiçbir şey çalmıyorken açılacak uygulama", L"何も再生していないときに開くアプリ", L"재생 중이 아닐 때 열 앱" },
-    { L"Opens on click when nothing is playing (app, path or link).", L"Відкривається кліком, коли нічого не грає (програма, шлях або посилання).", L"Открывается кликом, когда ничего не играет (приложение, путь или ссылка).", L"Öffnet sich per Klick, wenn nichts läuft (App, Pfad oder Link).", L"कुछ न चलने पर क्लिक से खुलता है (ऐप, पाथ या लिंक)।", L"无播放时点击打开（应用、路径或链接）。", L"無播放時點擊開啟（應用程式、路徑或連結）。", L"Se abre al hacer clic sin nada en reproducción (app, ruta o enlace).", L"S'ouvre d'un clic quand rien ne joue (appli, chemin ou lien).", L"Abre ao clicar quando nada está tocando (app, caminho ou link).", L"Si apre con un clic quando non suona nulla (app, percorso o link).", L"Otwiera się kliknięciem, gdy nic nie gra (aplikacja, ścieżka lub link).", L"Hiçbir şey çalmıyorken tıklayınca açılır (uygulama, yol veya bağlantı).", L"何も再生していないときにクリックで開きます (アプリ、パス、リンク)。", L"아무것도 재생 중이 아닐 때 클릭하면 열립니다(앱, 경로, 링크)." },
     { L"Minimize media app", L"Згорнути медіапрограму", L"Свернуть медиаприложение", L"Medien-App minimieren", L"मीडिया ऐप छोटा करें", L"最小化媒体应用", L"最小化媒體應用程式", L"Minimizar la aplicación multimedia", L"Réduire l'application multimédia", L"Minimizar o aplicativo de mídia", L"Riduci a icona l'app multimediale", L"Minimalizuj aplikację multimedialną", L"Medya uygulamasını simge durumuna küçült", L"メディア アプリを最小化", L"미디어 앱 최소화" },
     { L"Close media app", L"Закрити медіапрограму", L"Закрыть медиаприложение", L"Medien-App schließen", L"मीडिया ऐप बंद करें", L"关闭媒体应用", L"關閉媒體應用程式", L"Cerrar la aplicación multimedia", L"Fermer l'application multimédia", L"Fechar o aplicativo de mídia", L"Chiudi l'app multimediale", L"Zamknij aplikację multimedialną", L"Medya uygulamasını kapat", L"メディア アプリを閉じる", L"미디어 앱 닫기" },
     { L"Open or minimize media app", L"Відкрити або згорнути медіапрограму", L"Открыть или свернуть медиаприложение", L"Medien-App öffnen oder minimieren", L"मीडिया ऐप खोलें या छोटा करें", L"打开或最小化媒体应用", L"開啟或最小化媒體應用程式", L"Abrir o minimizar la aplicación multimedia", L"Ouvrir ou réduire l'application multimédia", L"Abrir ou minimizar o aplicativo de mídia", L"Apri o riduci a icona l'app multimediale", L"Otwórz lub minimalizuj aplikację multimedialną", L"Medya uygulamasını aç veya küçült", L"メディア アプリを開く/最小化", L"미디어 앱 열기 또는 최소화" },
-    { L"Fade album art on track change", L"Плавна зміна обкладинки при зміні треку", L"Плавная смена обложки при смене трека", L"Albumcover beim Titelwechsel überblenden", L"ट्रैक बदलने पर एल्बम आर्ट फ़ेड करें", L"切换曲目时淡入淡出专辑封面", L"切換曲目時淡入淡出專輯封面", L"Fundido de la portada al cambiar de pista", L"Fondu de la pochette au changement de piste", L"Transição suave da capa ao trocar de faixa", L"Dissolvenza della copertina al cambio brano", L"Płynna zmiana okładki przy zmianie utworu", L"Parça değişince albüm kapağını yumuşak geçiş yap", L"曲の切り替え時にアルバム アートをフェード", L"트랙이 바뀔 때 앨범 아트 페이드" },
     { L"Album gradient seek bar", L"Градієнт обкладинки на смузі перемотування", L"Градиент обложки на полосе перемотки", L"Suchleiste mit Album-Farbverlauf", L"एल्बम ग्रेडिएंट सीक बार", L"专辑渐变进度条", L"專輯漸層進度列", L"Barra de progreso con degradado del álbum", L"Barre de progression en dégradé d'album", L"Barra de progresso com degradê do álbum", L"Barra di avanzamento con sfumatura dell'album", L"Pasek przewijania z gradientem okładki", L"Albüm gradyanlı ilerleme çubuğu", L"アルバムのグラデーションのシーク バー", L"앨범 그라데이션 탐색 막대" },
-    { L"Seek bar hover effect", L"Ефект наведення на смузі перемотування", L"Эффект наведения на полосе перемотки", L"Hover-Effekt der Suchleiste", L"सीक बार होवर प्रभाव", L"进度条悬停效果", L"進度列暫留效果", L"Efecto al pasar el cursor por la barra", L"Effet de survol de la barre de progression", L"Efeito ao passar o cursor na barra", L"Effetto al passaggio sulla barra", L"Efekt najechania na pasek przewijania", L"İlerleme çubuğu üzerine gelme efekti", L"シーク バーのホバー効果", L"탐색 막대 호버 효과" },
     { L"Off keeps the exact color on hover.", L"Вимкнено — колір не змінюється під курсором.", L"Выключено — цвет не меняется под курсором.", L"Aus behält beim Zeigen genau die Farbe.", L"बंद होने पर होवर पर रंग वही रहता है।", L"关闭则悬停时保持原色。", L"關閉則懸停時保持原色。", L"Desactivado mantiene el color al pasar el ratón.", L"Désactivé garde la couleur au survol.", L"Desligado mantém a cor ao passar o mouse.", L"Disattivato mantiene il colore al passaggio.", L"Wyłączone zachowuje kolor po najechaniu.", L"Kapalıyken üzerine gelince renk aynı kalır.", L"オフにするとホバー時も同じ色のままです。", L"끄면 마우스를 올려도 색이 그대로입니다." },
     { L"Two album colors, left to right.", L"Два кольори альбому, зліва направо.", L"Два цвета альбома, слева направо.", L"Zwei Albumfarben, von links nach rechts.", L"एल्बम के दो रंग, बाएँ से दाएँ।", L"两种专辑颜色，从左到右。", L"兩種專輯顏色，從左到右。", L"Dos colores del álbum, de izquierda a derecha.", L"Deux couleurs de l'album, de gauche à droite.", L"Duas cores do álbum, da esquerda para a direita.", L"Due colori dell'album, da sinistra a destra.", L"Dwa kolory albumu, od lewej do prawej.", L"Soldan sağa iki albüm rengi.", L"アルバムの 2 色を左から右へ。", L"앨범의 두 색을 왼쪽에서 오른쪽으로." },
     { L"Repeat style", L"Стиль повтору", L"Стиль повтора", L"Wiederholungsstil", L"रिपीट शैली", L"重复样式", L"重複樣式", L"Estilo de repetición", L"Style de répétition", L"Estilo de repetição", L"Stile ripetizione", L"Styl powtarzania", L"Tekrar stili", L"リピートのスタイル", L"반복 스타일" },
@@ -32589,7 +32551,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Icon opacity", L"Непрозорість піктограм", L"Непрозрачность иконок", L"Symbol-Deckkraft", L"आइकन अपारदर्शिता", L"图标不透明度", L"圖示不透明度", L"Opacidad del icono", L"Opacité de l'icône", L"Opacidade do ícone", L"Opacità icona", L"Krycie ikony", L"Simge opaklığı", L"アイコンの不透明度", L"아이콘 불투명도" },
     { L"Icon color (blank = match Media Buttons)", L"Колір піктограм (порожньо = як кнопки)", L"Цвет иконок (пусто = как кнопки)", L"Symbolfarbe (leer = wie Schaltflächen)", L"आइकन रंग (खाली = बटन जैसा)", L"图标颜色（留空 = 同按钮）", L"圖示顏色（留空 = 同按鈕）", L"Color del icono (vacío = igual que los botones)", L"Couleur de l'icône (vide = comme les boutons multimédias)", L"Cor do ícone (vazio = igual aos botões de mídia)", L"Colore icona (vuoto = come i pulsanti multimediali)", L"Kolor ikony (puste = jak przyciski multimediów)", L"Simge rengi (boş = medya düğmeleriyle aynı)", L"アイコンの色 (空欄 = メディア ボタンと同じ)", L"아이콘 색상 (비워 두면 미디어 버튼과 동일)" },
     { L"Show success notification", L"Сповіщення про завантаження", L"Уведомление о загрузке", L"Erfolgsbenachrichtigung", L"सफलता सूचना दिखाएँ", L"显示加载成功通知", L"顯示載入成功通知", L"Mostrar notificación de éxito", L"Afficher la notification de réussite", L"Mostrar notificação de sucesso", L"Mostra notifica di successo", L"Pokazuj powiadomienie o powodzeniu", L"Başarı bildirimini göster", L"成功通知を表示", L"성공 알림 표시" },
-    { L"Ignored processes (separate with ;)", L"Ігноровані процеси (через ;)", L"Игнорируемые процессы (через ;)", L"Ignorierte Prozesse (mit ; trennen)", L"अनदेखा प्रक्रियाएँ (; से अलग)", L"忽略的进程（用 ; 分隔）", L"忽略的處理程序（用 ; 分隔）", L"Procesos ignorados (separados por ;)", L"Processus ignorés (séparés par ;)", L"Processos ignorados (separados por ;)", L"Processi ignorati (separati da ;)", L"Ignorowane procesy (oddzielone ;)", L"Yok sayılan işlemler (; ile ayırın)", L"無視するプロセス (; で区切る)", L"무시할 프로세스 (;로 구분)" },
     { L"Dump XAML tree on inject", L"Дамп XAML-дерева", L"Дамп XAML-дерева", L"XAML-Baum ausgeben", L"इंजेक्ट पर XAML ट्री", L"注入时输出 XAML 树", L"注入時輸出 XAML 樹", L"Volcar el árbol XAML al inyectar", L"Vider l'arbre XAML à l'injection", L"Despejar a árvore XAML ao injetar", L"Esporta l'albero XAML all'iniezione", L"Zrzuć drzewo XAML przy wstrzyknięciu", L"Eklemede XAML ağacını dök", L"挿入時に XAML ツリーをダンプ", L"삽입 시 XAML 트리 덤프" },
     { L"Show debug borders", L"Показувати межі налагодження", L"Показывать границы отладки", L"Debug-Rahmen anzeigen", L"डिबग बॉर्डर दिखाएँ", L"显示调试边框", L"顯示偵錯邊框", L"Mostrar bordes de depuración", L"Afficher les bordures de débogage", L"Mostrar bordas de depuração", L"Mostra bordi di debug", L"Pokazuj ramki debugowania", L"Hata ayıklama kenarlıklarını göster", L"デバッグ用の枠線を表示", L"디버그 테두리 표시" },
     { L"Show layout anchors", L"Показувати якорі розмітки", L"Показывать якоря разметки", L"Layout-Anker anzeigen", L"लेआउट एंकर दिखाएँ", L"显示布局锚点", L"顯示版面錨點", L"Mostrar anclajes de diseño", L"Afficher les ancres de disposition", L"Mostrar âncoras de layout", L"Mostra ancoraggi del layout", L"Pokazuj kotwice układu", L"Yerleşim bağlantı noktalarını göster", L"レイアウト アンカーを表示", L"레이아웃 기준점 표시" },
@@ -32712,7 +32673,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"100 is as designed. Higher is faster.", L"100 — як задумано. Більше — швидше.", L"100 — как задумано. Больше — быстрее.", L"100 ist wie vorgesehen. Höher ist schneller.", L"100 डिज़ाइन के अनुसार है। अधिक मान तेज़ है।", L"100 为设计速度，数值越大越快。", L"100 為設計速度，數值越大越快。", L"100 es lo previsto. Más alto es más rápido.", L"100 correspond à la vitesse prévue. Plus haut, c'est plus rapide.", L"100 é o previsto. Mais alto é mais rápido.", L"100 è la velocità prevista. Più alto è più veloce.", L"100 to zamierzona szybkość. Więcej to szybciej.", L"100 tasarlandığı gibidir. Yüksek değer daha hızlıdır.", L"100 が既定の速さです。大きいほど速くなります。", L"100이 기본 속도입니다. 높을수록 빠릅니다." },
     { L"Press light", L"Світло при натисканні", L"Подсветка при нажатии", L"Licht beim Drücken", L"दबाने पर रोशनी", L"按下光效", L"按下光效", L"Luz al pulsar", L"Lumière à l'appui", L"Luz ao pressionar", L"Luce alla pressione", L"Światło przy naciśnięciu", L"Basınca ışık", L"押したときの光", L"누를 때 빛" },
     { L"A soft glow where you press a button.", L"М'яке сяйво там, де ви натискаєте кнопку.", L"Мягкое свечение там, где вы нажимаете кнопку.", L"Ein sanftes Leuchten dort, wo Sie eine Taste drücken.", L"जहाँ आप बटन दबाते हैं वहाँ हल्की चमक।", L"在你按下按钮的位置出现柔和光晕。", L"在你按下按鈕的位置出現柔和光暈。", L"Un brillo suave donde pulsas un botón.", L"Une douce lueur là où vous appuyez sur un bouton.", L"Um brilho suave onde você pressiona um botão.", L"Un bagliore tenue dove premi un pulsante.", L"Delikatna poświata w miejscu naciśnięcia przycisku.", L"Düğmeye bastığınız yerde yumuşak bir parıltı.", L"ボタンを押した場所にやわらかな光が出ます。", L"버튼을 누른 곳에 부드러운 빛이 납니다." },
-    { L"Menu shadow", L"Тінь меню", L"Тень меню", L"Menüschatten", L"मेनू छाया", L"菜单阴影", L"選單陰影", L"Sombra del menú", L"Ombre du menu", L"Sombra do menu", L"Ombra del menu", L"Cień menu", L"Menü gölgesi", L"メニューの影", L"메뉴 그림자" },
     { L"0 is none.", L"0 — без тіні.", L"0 — без тени.", L"0 ist keiner.", L"0 का अर्थ कोई नहीं।", L"0 为无。", L"0 為無。", L"0 es ninguna.", L"0 = aucune.", L"0 é nenhuma.", L"0 è nessuna.", L"0 to brak.", L"0 yok demektir.", L"0 で影なし。", L"0은 없음입니다." },
     { L"Made covers for browsers", L"Створені обкладинки для браузерів", L"Созданные обложки для браузеров", L"Erstellte Cover für Browser", L"ब्राउज़र के लिए बने कवर", L"为浏览器生成封面", L"為瀏覽器產生封面", L"Portadas creadas para navegadores", L"Pochettes créées pour les navigateurs", L"Capas criadas para navegadores", L"Copertine create per i browser", L"Utworzone okładki dla przeglądarek", L"Tarayıcılar için yapılmış kapaklar", L"ブラウザー用に作ったカバー", L"브라우저용으로 만든 커버" },
     { L"A cover made from the song instead of a video frame or a site's logo.", L"Обкладинка з пісні замість кадру відео або логотипа сайту.", L"Обложка из песни вместо кадра видео или логотипа сайта.", L"Ein Cover aus dem Song statt eines Videobilds oder Website-Logos.", L"वीडियो फ़्रेम या साइट के लोगो के बजाय गाने से बना कवर।", L"用根据歌曲生成的封面代替视频画面或网站徽标。", L"用根據歌曲產生的封面取代影片畫面或網站標誌。", L"Una portada hecha de la canción en lugar de un fotograma o el logotipo del sitio.", L"Une pochette créée à partir du titre au lieu d'une image de vidéo ou du logo du site.", L"Uma capa feita da música em vez de um quadro do vídeo ou do logotipo do site.", L"Una copertina creata dal brano invece di un fotogramma o del logo del sito.", L"Okładka utworzona z utworu zamiast klatki wideo lub logo witryny.", L"Video karesi veya site logosu yerine şarkıdan yapılmış bir kapak.", L"動画のコマやサイトのロゴの代わりに、曲から作ったカバー。", L"동영상 장면이나 사이트 로고 대신 노래로 만든 커버." },
@@ -32733,9 +32693,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Sound file (.wav)", L"Звуковий файл (.wav)", L"Звуковой файл (.wav)", L"Sounddatei (.wav)", L"ध्वनि फ़ाइल (.wav)", L"声音文件 (.wav)", L"音效檔 (.wav)", L"Archivo de sonido (.wav)", L"Fichier son (.wav)", L"Arquivo de som (.wav)", L"File audio (.wav)", L"Plik dźwiękowy (.wav)", L"Ses dosyası (.wav)", L"サウンド ファイル (.wav)", L"소리 파일(.wav)" },
     { L"The full path to a .wav file.", L"Повний шлях до файлу .wav.", L"Полный путь к файлу .wav.", L"Der vollständige Pfad zu einer .wav-Datei.", L".wav फ़ाइल का पूरा पथ।", L".wav 文件的完整路径。", L".wav 檔的完整路徑。", L"La ruta completa a un archivo .wav.", L"Le chemin complet d'un fichier .wav.", L"O caminho completo de um arquivo .wav.", L"Il percorso completo di un file .wav.", L"Pełna ścieżka do pliku .wav.", L"Bir .wav dosyasının tam yolu.", L".wav ファイルのフル パス。", L".wav 파일의 전체 경로입니다." },
     { L"Album middle", L"Середина альбому", L"Середина альбома", L"Album Mitte", L"एल्बम मध्य", L"专辑中间", L"專輯中間", L"Álbum centro", L"Album centre", L"Álbum centro", L"Album centro", L"Album środek", L"Albüm orta", L"アルバム中央", L"앨범 가운데" },
-    { L"Menu width", L"Ширина меню", L"Ширина меню", L"Menübreite", L"मेनू चौड़ाई", L"菜单宽度", L"選單寬度", L"Ancho del menú", L"Largeur du menu", L"Largura do menu", L"Larghezza del menu", L"Szerokość menu", L"Menü genişliği", L"メニューの幅", L"메뉴 너비" },
     { L"0 keeps each layout's own width.", L"0 — власна ширина кожного макета.", L"0 — собственная ширина каждого макета.", L"0 behält die Breite des jeweiligen Layouts.", L"0 हर लेआउट की अपनी चौड़ाई रखता है।", L"0 保持每种布局自己的宽度。", L"0 保持每種版面配置自己的寬度。", L"0 mantiene el ancho propio de cada diseño.", L"0 garde la largeur propre à chaque disposition.", L"0 mantém a largura própria de cada layout.", L"0 mantiene la larghezza di ogni layout.", L"0 zachowuje szerokość danego układu.", L"0 her düzenin kendi genişliğini korur.", L"0 で各レイアウト本来の幅になります。", L"0이면 각 레이아웃의 기본 너비를 사용합니다." },
-    { L"Seek bar thickness", L"Товщина смуги перемотування", L"Толщина полосы перемотки", L"Dicke der Suchleiste", L"सीक बार की मोटाई", L"进度条粗细", L"進度列粗細", L"Grosor de la barra de búsqueda", L"Épaisseur de la barre de progression", L"Espessura da barra de busca", L"Spessore della barra di avanzamento", L"Grubość paska przewijania", L"Arama çubuğu kalınlığı", L"シーク バーの太さ", L"탐색 막대 두께" },
     { L"0 is Windows' own.", L"0 — як у Windows.", L"0 — как в Windows.", L"0 ist die von Windows.", L"0 Windows का अपना है।", L"0 为 Windows 默认。", L"0 為 Windows 預設。", L"0 es el de Windows.", L"0 correspond à celle de Windows.", L"0 é o do Windows.", L"0 è quello di Windows.", L"0 to ustawienie Windows.", L"0 Windows'un kendisidir.", L"0 で Windows 標準。", L"0은 Windows 기본값입니다." },
     { L"Move to monitor", L"Перемістити на монітор", L"Переместить на монитор", L"Auf Monitor verschieben", L"मॉनिटर पर ले जाएँ", L"移到显示器", L"移至顯示器", L"Mover al monitor", L"Déplacer vers l'écran", L"Mover para o monitor", L"Sposta sul monitor", L"Przenieś na monitor", L"Monitöre taşı", L"モニターへ移動", L"모니터로 이동" },
     { L"Blur overlay", L"Шар поверх розмиття", L"Слой поверх размытия", L"Überlagerung der Unschärfe", L"ब्लर ओवरले", L"模糊叠加层", L"模糊重疊層", L"Capa sobre el desenfoque", L"Calque sur le flou", L"Camada sobre o desfoque", L"Livello sopra la sfocatura", L"Nakładka na rozmycie", L"Bulanıklık katmanı", L"ぼかしの上のレイヤー", L"흐림 위 레이어" },
@@ -32772,11 +32730,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"How far the bars jump at the same loudness.", L"Наскільки високо стрибають смуги за тієї ж гучності.", L"Насколько высоко прыгают полосы при той же громкости.", L"Wie weit die Balken bei gleicher Lautstärke springen.", L"समान आवाज़ पर बार कितना उछलते हैं।", L"同样响度下条跳多高。", L"同樣響度下條跳多高。", L"Cuánto saltan las barras con el mismo volumen.", L"À quelle hauteur les barres sautent pour un même volume.", L"Quanto as barras sobem com o mesmo volume.", L"Quanto saltano le barre allo stesso volume.", L"Jak wysoko skaczą słupki przy tej samej głośności.", L"Aynı ses seviyesinde çubukların ne kadar sıçradığı.", L"同じ音量でバーがどれだけ跳ねるか。", L"같은 음량에서 막대가 얼마나 튀는지." },
     { L"Show lyrics", L"Показувати текст пісні", L"Показывать текст песни", L"Songtext anzeigen", L"बोल दिखाएँ", L"显示歌词", L"顯示歌詞", L"Mostrar letra", L"Afficher les paroles", L"Mostrar letra", L"Mostra il testo", L"Pokaż tekst", L"Şarkı sözlerini göster", L"歌詞を表示", L"가사 표시" },
     { L"Get lyrics from LRCLIB", L"Брати текст з LRCLIB", L"Брать текст с LRCLIB", L"Songtexte von LRCLIB holen", L"LRCLIB से बोल लें", L"从 LRCLIB 获取歌词", L"從 LRCLIB 取得歌詞", L"Obtener letras de LRCLIB", L"Récupérer les paroles sur LRCLIB", L"Obter letras do LRCLIB", L"Prendi i testi da LRCLIB", L"Pobieraj teksty z LRCLIB", L"Sözleri LRCLIB'den al", L"LRCLIB から歌詞を取得", L"LRCLIB에서 가사 가져오기" },
-    { L"Lyrics width", L"Ширина тексту", L"Ширина текста", L"Breite des Songtexts", L"बोल की चौड़ाई", L"歌词宽度", L"歌詞寬度", L"Ancho de la letra", L"Largeur des paroles", L"Largura da letra", L"Larghezza del testo", L"Szerokość tekstu", L"Söz genişliği", L"歌詞の幅", L"가사 너비" },
-    { L"Lyrics timing (ms)", L"Зсув тексту (мс)", L"Сдвиг текста (мс)", L"Songtext-Timing (ms)", L"बोल का समय (ms)", L"歌词时间偏移 (毫秒)", L"歌詞時間偏移 (毫秒)", L"Sincronía de la letra (ms)", L"Décalage des paroles (ms)", L"Sincronia da letra (ms)", L"Sincronia del testo (ms)", L"Przesunięcie tekstu (ms)", L"Söz zamanlaması (ms)", L"歌詞のタイミング (ms)", L"가사 타이밍 (ms)" },
     { L"The line being sung, with the next one under it, placed anywhere. Shows while the song has synced lyrics.", L"Рядок, що звучить, і наступний під ним, будь-де на панелі. Видно, поки в пісні є синхронізований текст.", L"Звучащая строка и следующая под ней, где угодно на панели. Видна, пока у песни есть синхронизированный текст.", L"Die gesungene Zeile, darunter die nächste, frei platzierbar. Sichtbar, solange der Song synchronisierte Texte hat.", L"गाई जा रही पंक्ति, उसके नीचे अगली, कहीं भी। गाने के सिंक बोल होने पर दिखती है।", L"正在唱的一行，下方是下一行，可放在任意位置。歌曲有同步歌词时显示。", L"正在唱的一行，下方是下一行，可放在任意位置。歌曲有同步歌詞時顯示。", L"La línea que suena, con la siguiente debajo, donde quieras. Se ve mientras la canción tenga letra sincronizada.", L"La ligne chantée, la suivante en dessous, où vous voulez. Visible tant que la chanson a des paroles synchronisées.", L"A linha cantada, com a próxima abaixo, onde quiser. Aparece enquanto a música tiver letra sincronizada.", L"La riga cantata, con la successiva sotto, ovunque. Visibile finché la canzone ha il testo sincronizzato.", L"Śpiewana linia, pod nią następna, w dowolnym miejscu. Widoczna, gdy utwór ma zsynchronizowany tekst.", L"Söylenen satır ve altında sonraki, istediğin yerde. Şarkının senkron sözleri varken görünür.", L"歌われている行と、その下に次の行。好きな場所に置けます。同期歌詞がある曲で表示されます。", L"부르는 줄과 그 아래 다음 줄을 원하는 곳에. 동기화된 가사가 있을 때 보입니다." },
-    { L"Looks the song up on lrclib.net, a free lyrics site. Only its title and artist are sent.", L"Шукає пісню на lrclib.net, безкоштовному сайті з текстами. Надсилаються лише назва та виконавець.", L"Ищет песню на lrclib.net, бесплатном сайте с текстами. Отправляются только название и исполнитель.", L"Sucht den Song auf lrclib.net, einer freien Songtext-Seite. Nur Titel und Interpret werden gesendet.", L"गाने को lrclib.net पर खोजता है, एक मुफ़्त बोल साइट। केवल शीर्षक और कलाकार भेजे जाते हैं।", L"在免费歌词网站 lrclib.net 上查找歌曲。只发送标题和艺术家。", L"在免費歌詞網站 lrclib.net 上查找歌曲。只傳送標題和演出者。", L"Busca la canción en lrclib.net, un sitio gratuito de letras. Solo se envían el título y el artista.", L"Cherche la chanson sur lrclib.net, un site de paroles gratuit. Seuls le titre et l'artiste sont envoyés.", L"Procura a música no lrclib.net, um site de letras gratuito. Só o título e o artista são enviados.", L"Cerca la canzone su lrclib.net, un sito di testi gratuito. Vengono inviati solo titolo e artista.", L"Szuka utworu na lrclib.net, darmowej stronie z tekstami. Wysyłane są tylko tytuł i wykonawca.", L"Şarkıyı ücretsiz söz sitesi lrclib.net'te arar. Yalnızca adı ve sanatçısı gönderilir.", L"無料の歌詞サイト lrclib.net で曲を探します。送るのはタイトルとアーティストだけです。", L"무료 가사 사이트 lrclib.net에서 노래를 찾습니다. 제목과 아티스트만 보냅니다." },
-    { L"Minus shows the lyrics earlier, plus later, for when they don't match the song.", L"Мінус показує текст раніше, плюс пізніше, якщо він не збігається з піснею.", L"Минус показывает текст раньше, плюс позже, если он не совпадает с песней.", L"Minus zeigt den Text früher, Plus später, wenn er nicht zum Song passt.", L"माइनस बोल पहले दिखाता है, प्लस बाद में, जब वे गाने से मेल न खाएँ।", L"负数让歌词提前，正数延后，用于歌词与歌曲不同步时。", L"負數讓歌詞提前，正數延後，用於歌詞與歌曲不同步時。", L"Menos muestra la letra antes, más después, si no coincide con la canción.", L"Moins affiche les paroles plus tôt, plus les retarde, quand elles ne suivent pas la chanson.", L"Menos mostra a letra antes, mais depois, quando não acompanha a música.", L"Meno mostra il testo prima, più dopo, quando non segue la canzone.", L"Minus pokazuje tekst wcześniej, plus później, gdy nie pasuje do utworu.", L"Eksi sözleri daha erken, artı daha geç gösterir; şarkıyla uyuşmadığında.", L"マイナスで歌詞を早く、プラスで遅く表示します。曲とずれているときに。", L"마이너스는 가사를 더 일찍, 플러스는 더 늦게 보여줍니다. 노래와 맞지 않을 때." },
     { L"The song's lyrics, line by line, from LRCLIB.", L"Текст пісні, рядок за рядком, з LRCLIB.", L"Текст песни, строка за строкой, из LRCLIB.", L"Der Songtext Zeile für Zeile, von LRCLIB.", L"गाने के बोल, पंक्ति दर पंक्ति, LRCLIB से।", L"逐行显示歌词，来自 LRCLIB。", L"逐行顯示歌詞，來自 LRCLIB。", L"La letra, línea a línea, de LRCLIB.", L"Les paroles, ligne par ligne, depuis LRCLIB.", L"A letra, linha por linha, do LRCLIB.", L"Il testo, riga per riga, da LRCLIB.", L"Tekst utworu, linia po linii, z LRCLIB.", L"Şarkı sözleri, satır satır, LRCLIB'den.", L"LRCLIB からの歌詞を1行ずつ。", L"LRCLIB의 가사를 한 줄씩." },
     { L"Lyrics come from lrclib.net, a free lyrics site. Only the song's title and artist are sent.", L"Тексти беруться з lrclib.net, безкоштовного сайту з текстами. Надсилаються лише назва та виконавець.", L"Тексты берутся с lrclib.net, бесплатного сайта с текстами. Отправляются только название и исполнитель.", L"Songtexte kommen von lrclib.net, einer freien Songtext-Seite. Nur Titel und Interpret werden gesendet.", L"बोल lrclib.net से आते हैं, एक मुफ़्त बोल साइट। केवल शीर्षक और कलाकार भेजे जाते हैं।", L"歌词来自免费歌词网站 lrclib.net。只发送歌曲的标题和艺术家。", L"歌詞來自免費歌詞網站 lrclib.net。只傳送歌曲的標題和演出者。", L"Las letras vienen de lrclib.net, un sitio gratuito de letras. Solo se envían el título y el artista.", L"Les paroles viennent de lrclib.net, un site de paroles gratuit. Seuls le titre et l'artiste sont envoyés.", L"As letras vêm do lrclib.net, um site de letras gratuito. Só o título e o artista são enviados.", L"I testi arrivano da lrclib.net, un sito di testi gratuito. Vengono inviati solo titolo e artista.", L"Teksty pochodzą z lrclib.net, darmowej strony z tekstami. Wysyłane są tylko tytuł i wykonawca.", L"Sözler ücretsiz söz sitesi lrclib.net'ten gelir. Yalnızca şarkının adı ve sanatçısı gönderilir.", L"歌詞は無料の歌詞サイト lrclib.net から取得します。送るのは曲のタイトルとアーティストだけです。", L"가사는 무료 가사 사이트 lrclib.net에서 가져옵니다. 노래의 제목과 아티스트만 보냅니다." },
     { L"Nothing is playing", L"Нічого не грає", L"Ничего не играет", L"Es läuft nichts", L"कुछ नहीं चल रहा", L"没有在播放", L"沒有在播放", L"No suena nada", L"Rien en lecture", L"Nada tocando", L"Niente in riproduzione", L"Nic nie gra", L"Hiçbir şey çalmıyor", L"何も再生していません", L"재생 중인 항목 없음" },
@@ -32789,14 +32743,11 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"The line being sung, with the next one under it, in the player after the title, or anywhere as a part of its own.", L"Рядок, що звучить, і наступний під ним: у плеєрі після назви або будь-де окремою частиною.", L"Звучащая строка и следующая под ней: в плеере после названия или где угодно отдельной частью.", L"Die gesungene Zeile, darunter die nächste: im Player nach dem Titel oder frei als eigener Teil.", L"गाई जा रही पंक्ति, नीचे अगली: प्लेयर में शीर्षक के बाद, या कहीं भी अलग हिस्से के रूप में।", L"正在唱的一行，下方是下一行：在播放器中标题之后，或作为独立部分放在任意位置。", L"正在唱的一行，下方是下一行：在播放器中標題之後，或作為獨立部分放在任意位置。", L"La línea que suena, con la siguiente debajo: en el reproductor tras el título, o donde quieras como parte propia.", L"La ligne chantée, la suivante en dessous : dans le lecteur après le titre, ou n'importe où comme élément à part.", L"A linha cantada, com a próxima abaixo: no player depois do título, ou em qualquer lugar como parte própria.", L"La riga cantata, con la successiva sotto: nel player dopo il titolo, o ovunque come parte a sé.", L"Śpiewana linia, pod nią następna: w odtwarzaczu po tytule albo gdziekolwiek jako osobna część.", L"Söylenen satır ve altında sonraki: oynatıcıda başlıktan sonra ya da ayrı bir parça olarak istediğin yerde.", L"歌われている行と、その下に次の行。プレーヤー内のタイトルの後、または独立したパーツとして好きな場所に。", L"부르는 줄과 그 아래 다음 줄: 플레이어의 제목 뒤에, 또는 따로 원하는 곳에." },
     { L"Hide lyrics", L"Сховати текст", L"Скрыть текст", L"Songtext ausblenden", L"बोल छिपाएँ", L"隐藏歌词", L"隱藏歌詞", L"Ocultar letra", L"Masquer les paroles", L"Ocultar letra", L"Nascondi il testo", L"Ukryj tekst", L"Sözleri gizle", L"歌詞を隠す", L"가사 숨기기" },
     { L"Roll to the next line", L"Прокручувати до наступного рядка", L"Прокручивать к следующей строке", L"Zur nächsten Zeile rollen", L"अगली पंक्ति पर रोल करें", L"滚动到下一行", L"捲動到下一行", L"Desplazar a la siguiente línea", L"Défiler vers la ligne suivante", L"Rolar para a próxima linha", L"Scorri alla riga successiva", L"Przewijaj do następnej linii", L"Sonraki satıra kaydır", L"次の行へスクロール", L"다음 줄로 넘기기" },
-    { L"The old line slides up and out as the new one comes up from below. Off, lines change in place.", L"Старий рядок їде вгору й зникає, новий з'являється знизу. Вимкнено: рядки змінюються на місці.", L"Старая строка уезжает вверх и исчезает, новая появляется снизу. Выключено: строки меняются на месте.", L"Die alte Zeile gleitet nach oben hinaus, die neue kommt von unten. Aus: Zeilen wechseln an Ort und Stelle.", L"पुरानी पंक्ति ऊपर खिसककर गायब होती है, नई नीचे से आती है। बंद: पंक्तियाँ वहीं बदलती हैं।", L"旧行向上滑出，新行从下方出现。关闭时，歌词原地切换。", L"舊行向上滑出，新行從下方出現。關閉時，歌詞原地切換。", L"La línea anterior sube y desaparece mientras la nueva llega desde abajo. Desactivado: cambian en su sitio.", L"L'ancienne ligne glisse vers le haut et disparaît, la nouvelle arrive par le bas. Désactivé : elles changent sur place.", L"A linha antiga sobe e some enquanto a nova vem de baixo. Desligado: as linhas mudam no lugar.", L"La riga vecchia scorre in alto e sparisce mentre la nuova arriva dal basso. Disattivato: cambiano sul posto.", L"Stara linia wyjeżdża w górę, nowa wjeżdża od dołu. Wyłączone: linie zmieniają się w miejscu.", L"Eski satır yukarı kayıp kaybolur, yenisi aşağıdan gelir. Kapalı: satırlar yerinde değişir.", L"古い行が上へ消え、新しい行が下から現れます。オフ：その場で切り替わります。", L"이전 줄은 위로 사라지고 새 줄이 아래에서 올라옵니다. 끄면 그 자리에서 바뀝니다." },
-    { L"Up to 1600 for a wide or big monitor; a long line scrolls in whatever room it has.", L"До 1600 для широкого чи великого монітора; довгий рядок прокручується в доступному місці.", L"До 1600 для широкого или большого монитора; длинная строка прокручивается в доступном месте.", L"Bis 1600 für einen breiten oder großen Monitor; eine lange Zeile scrollt im vorhandenen Platz.", L"चौड़े या बड़े मॉनिटर के लिए 1600 तक; लंबी पंक्ति उपलब्ध जगह में स्क्रॉल होती है।", L"宽屏或大显示器可设到 1600；过长的一行会在可用空间内滚动。", L"寬螢幕或大顯示器可設到 1600；過長的一行會在可用空間內捲動。", L"Hasta 1600 para un monitor ancho o grande; una línea larga se desplaza en el espacio que tenga.", L"Jusqu'à 1600 pour un écran large ou grand ; une ligne longue défile dans la place disponible.", L"Até 1600 para um monitor largo ou grande; uma linha longa rola no espaço que tiver.", L"Fino a 1600 per un monitor largo o grande; una riga lunga scorre nello spazio disponibile.", L"Do 1600 dla szerokiego lub dużego monitora; długa linia przewija się w dostępnym miejscu.", L"Geniş ya da büyük monitör için 1600'e kadar; uzun satır kalan alanda kayar.", L"ワイドや大型モニター向けに最大 1600。長い行は空いた幅でスクロールします。", L"넓거나 큰 모니터용으로 최대 1600. 긴 줄은 남은 공간에서 스크롤됩니다." },
     { L"What you changed here is only a preview until it's saved. Save it before closing?", L"Зміни тут — лише попередній перегляд, доки їх не збережено. Зберегти перед закриттям?", L"Изменения здесь — лишь предпросмотр, пока их не сохранили. Сохранить перед закрытием?", L"Was Sie hier geändert haben, ist nur eine Vorschau, bis es gespeichert ist. Vor dem Schließen speichern?", L"यहाँ के बदलाव सहेजे जाने तक केवल पूर्वावलोकन हैं। बंद करने से पहले सहेजें?", L"此处的更改在保存前只是预览。关闭前要保存吗？", L"此處的變更在儲存前只是預覽。關閉前要儲存嗎？", L"Lo que cambiaste aquí es solo una vista previa hasta guardarlo. ¿Guardar antes de cerrar?", L"Ce que vous avez changé ici n'est qu'un aperçu tant que ce n'est pas enregistré. Enregistrer avant de fermer ?", L"O que você mudou aqui é só uma prévia até ser salvo. Salvar antes de fechar?", L"Ciò che hai cambiato qui è solo un'anteprima finché non lo salvi. Salvare prima di chiudere?", L"To, co tu zmieniono, jest tylko podglądem, dopóki nie zostanie zapisane. Zapisać przed zamknięciem?", L"Burada değiştirdikleriniz kaydedilene kadar yalnızca önizlemedir. Kapatmadan önce kaydedilsin mi?", L"ここでの変更は保存するまでプレビューにすぎません。閉じる前に保存しますか？", L"여기서 바꾼 내용은 저장하기 전까지 미리 보기일 뿐입니다. 닫기 전에 저장할까요?" },
     { L"Save and close", L"Зберегти й закрити", L"Сохранить и закрыть", L"Speichern und schließen", L"सहेजें और बंद करें", L"保存并关闭", L"儲存並關閉", L"Guardar y cerrar", L"Enregistrer et fermer", L"Salvar e fechar", L"Salva e chiudi", L"Zapisz i zamknij", L"Kaydet ve kapat", L"保存して閉じる", L"저장 후 닫기" },
     { L"Discard", L"Відкинути", L"Отменить изменения", L"Verwerfen", L"हटाएँ", L"放弃", L"捨棄", L"Descartar", L"Abandonner", L"Descartar", L"Scarta", L"Odrzuć", L"Vazgeç", L"破棄", L"삭제" },
     { L"Cancel", L"Скасувати", L"Отмена", L"Abbrechen", L"रद्द करें", L"取消", L"取消", L"Cancelar", L"Annuler", L"Cancelar", L"Annulla", L"Anuluj", L"İptal", L"キャンセル", L"취소" },
     { L"Hide when there are no lyrics", L"Ховати, коли немає тексту", L"Скрывать, когда нет текста", L"Ausblenden, wenn kein Songtext da ist", L"बोल न हों तो छिपाएँ", L"没有歌词时隐藏", L"沒有歌詞時隱藏", L"Ocultar cuando no hay letra", L"Masquer quand il n'y a pas de paroles", L"Ocultar quando não há letra", L"Nascondi quando non c'è testo", L"Ukryj, gdy nie ma tekstu", L"Söz yokken gizle", L"歌詞がないときは隠す", L"가사가 없으면 숨기기" },
-    { L"Gone while nothing plays or the song has no synced lyrics (instrumentals too), and back with the next song that has them. Off, it says why there are none.", L"Зникає, коли нічого не грає або пісня без синхронізованого тексту (зокрема інструментали), і повертається з наступною піснею, що його має. Вимкнено: пише, чому тексту немає.", L"Исчезает, когда ничего не играет или у песни нет синхронизированного текста (в том числе инструменталы), и возвращается со следующей песней, где он есть. Выключено: пишет, почему текста нет.", L"Verschwindet, solange nichts läuft oder der Song keinen synchronisierten Text hat (auch Instrumentals), und kommt mit dem nächsten Song zurück, der einen hat. Aus: zeigt an, warum keiner da ist.", L"कुछ न चलने पर या गाने के सिंक बोल न होने पर (इंस्ट्रुमेंटल भी) गायब, और बोल वाले अगले गाने के साथ वापस। बंद: बताता है कि बोल क्यों नहीं हैं।", L"没有播放或歌曲没有同步歌词（包括纯音乐）时隐藏，播放有歌词的歌曲时再出现。关闭时会说明没有歌词的原因。", L"沒有播放或歌曲沒有同步歌詞（包括純音樂）時隱藏，播放有歌詞的歌曲時再出現。關閉時會說明沒有歌詞的原因。", L"Desaparece cuando no suena nada o la canción no tiene letra sincronizada (también instrumentales), y vuelve con la siguiente que la tenga. Desactivado: dice por qué no hay.", L"Disparaît quand rien ne joue ou que la chanson n'a pas de paroles synchronisées (instrumentaux compris), et revient avec la prochaine qui en a. Désactivé : indique pourquoi il n'y en a pas.", L"Some quando nada toca ou a música não tem letra sincronizada (instrumentais também), e volta com a próxima que tiver. Desligado: diz por que não há.", L"Sparisce quando non suona nulla o la canzone non ha testo sincronizzato (anche strumentali), e torna con la prossima che lo ha. Disattivato: dice perché non c'è.", L"Znika, gdy nic nie gra albo utwór nie ma zsynchronizowanego tekstu (także instrumentalne), i wraca z następnym, który go ma. Wyłączone: mówi, dlaczego go nie ma.", L"Hiçbir şey çalmazken ya da şarkının senkron sözleri yokken (enstrümantaller de) kaybolur, sözleri olan sonraki şarkıyla geri gelir. Kapalı: neden olmadığını yazar.", L"何も再生していないときや同期歌詞のない曲（インストも）では消え、歌詞のある次の曲で戻ります。オフ：歌詞がない理由を表示します。", L"아무것도 재생하지 않거나 동기화된 가사가 없는 노래(연주곡 포함)에서는 사라지고, 가사가 있는 다음 노래에서 돌아옵니다. 끄면 가사가 없는 이유를 표시합니다." },
     { L"Lyrics", L"Текст пісні", L"Текст песни", L"Songtext", L"बोल", L"歌词", L"歌詞", L"Letra", L"Paroles", L"Letra", L"Testo", L"Tekst", L"Şarkı sözleri", L"歌詞", L"가사" },
     { L"Middle color", L"Середній колір", L"Средний цвет", L"Mittlere Farbe", L"बीच का रंग", L"中间颜色", L"中間顏色", L"Color central", L"Couleur du milieu", L"Cor do meio", L"Colore centrale", L"Kolor środkowy", L"Orta renk", L"中間の色", L"가운데 색" },
     { L"Add a middle color", L"Додати середній колір", L"Добавить средний цвет", L"Mittlere Farbe hinzufügen", L"बीच का रंग जोड़ें", L"添加中间颜色", L"新增中間顏色", L"Añadir un color central", L"Ajouter une couleur au milieu", L"Adicionar uma cor do meio", L"Aggiungi un colore centrale", L"Dodaj kolor środkowy", L"Orta renk ekle", L"中間の色を追加", L"가운데 색 추가" },
@@ -32810,8 +32761,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Submenu (Monitor 1 / Monitor 2 / ...)", L"Підменю (Монітор 1 / Монітор 2 / ...)", L"Подменю (Монитор 1 / Монитор 2 / ...)", L"Untermenü (Monitor 1 / Monitor 2 / ...)", L"उप-मेनू (मॉनिटर 1 / मॉनिटर 2 / ...)", L"子菜单（显示器 1 / 显示器 2 / …）", L"子選單（顯示器 1 / 顯示器 2 / …）", L"Submenú (Monitor 1 / Monitor 2 / ...)", L"Sous-menu (Écran 1 / Écran 2 / ...)", L"Submenu (Monitor 1 / Monitor 2 / ...)", L"Sottomenu (Monitor 1 / Monitor 2 / ...)", L"Podmenu (Monitor 1 / Monitor 2 / ...)", L"Alt menü (Monitör 1 / Monitör 2 / ...)", L"サブメニュー（モニター 1 / モニター 2 / …）", L"하위 메뉴(모니터 1 / 모니터 2 / …)" },
     { L"Toggle (cycle through monitors)", L"Перемикач (по колу моніторів)", L"Переключатель (по кругу мониторов)", L"Umschalten (Monitore durchlaufen)", L"टॉगल (मॉनिटर बारी-बारी)", L"切换（在显示器间循环）", L"切換（在顯示器間循環）", L"Alternar (recorre los monitores)", L"Bascule (parcourt les écrans)", L"Alternar (percorre os monitores)", L"Interruttore (scorre i monitor)", L"Przełącznik (kolejne monitory)", L"Geçiş (monitörler arasında döner)", L"切り替え（モニターを順に）", L"전환(모니터 순환)" },
     { L"e.g.", L"напр.", L"напр.", L"z. B.", L"जैसे", L"例如", L"例如", L"p. ej.", L"ex.", L"ex.", L"es.", L"np.", L"örn.", L"例:", L"예:" },
-    { L"Seek bar knob", L"Ручка смуги перемотування", L"Ручка полосы перемотки", L"Regler der Suchleiste", L"सीक बार का हैंडल", L"进度条滑块", L"進度列滑桿", L"Control de la barra de progreso", L"Poignée de la barre de lecture", L"Botão da barra de progresso", L"Maniglia della barra di avanzamento", L"Uchwyt paska postępu", L"İlerleme çubuğu tutamağı", L"シークバーのつまみ", L"탐색 막대 손잡이" },
-    { L"The round handle on the seek bar. Off, the bar is a plain line.", L"Кругла ручка на смузі перемотування. Якщо вимкнено, смуга — проста лінія.", L"Круглая ручка на полосе перемотки. Если выключено, полоса — просто линия.", L"Der runde Griff der Suchleiste. Aus: nur eine schlichte Linie.", L"सीक बार पर गोल हैंडल। बंद करने पर बार सादी रेखा है।", L"进度条上的圆形滑块。关闭后进度条只是一条线。", L"進度列上的圓形滑桿。關閉後進度列只是一條線。", L"El control redondo de la barra. Desactivado, la barra es una línea simple.", L"La poignée ronde de la barre. Désactivée, la barre est une simple ligne.", L"O botão redondo da barra. Desativado, a barra é uma linha simples.", L"La maniglia tonda della barra. Se disattivata, la barra è una semplice linea.", L"Okrągły uchwyt paska. Po wyłączeniu pasek to zwykła linia.", L"Çubuktaki yuvarlak tutamak. Kapalıyken çubuk düz bir çizgidir.", L"シークバーの丸いつまみ。オフにするとただの線になります。", L"탐색 막대의 둥근 손잡이. 끄면 막대는 단순한 선입니다." },
     { L"Text style", L"Стиль тексту", L"Стиль текста", L"Textstil", L"पाठ शैली", L"文字样式", L"文字樣式", L"Estilo del texto", L"Style du texte", L"Estilo do texto", L"Stile del testo", L"Styl tekstu", L"Metin stili", L"テキストスタイル", L"텍스트 스타일" },
     { L"Color for", L"Колір для", L"Цвет для", L"Farbe für", L"रंग किसके लिए", L"颜色用于", L"顏色用於", L"Color para", L"Couleur pour", L"Cor para", L"Colore per", L"Kolor dla", L"Renk", L"色の適用先", L"색 적용 대상" },
     { L"Custom (R G B or #RRGGBB)", L"Власний (R G B або #RRGGBB)", L"Свой (R G B или #RRGGBB)", L"Eigene (R G B oder #RRGGBB)", L"कस्टम (R G B या #RRGGBB)", L"自定义（R G B 或 #RRGGBB）", L"自訂（R G B 或 #RRGGBB）", L"Personalizado (R G B o #RRGGBB)", L"Personnalisée (R G B ou #RRGGBB)", L"Personalizada (R G B ou #RRGGBB)", L"Personalizzato (R G B o #RRGGBB)", L"Własny (R G B lub #RRGGBB)", L"Özel (R G B veya #RRGGBB)", L"カスタム (R G B または #RRGGBB)", L"사용자 지정(R G B 또는 #RRGGBB)" },
@@ -32846,20 +32795,15 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Extra black", L"Надчорний", L"Сверхчёрный", L"Extraschwarz", L"अतिरिक्त काला", L"特黑", L"特黑", L"Extra negra", L"Extra-noire", L"Extra preto", L"Extra nero", L"Bardzo czarna", L"Ekstra siyah", L"エクストラ ブラック", L"매우 진하게" },
     { L"Oblique", L"Нахилений", L"Наклонный", L"Schräg", L"तिरछा", L"倾斜", L"傾斜", L"Oblicua", L"Oblique", L"Oblíquo", L"Obliquo", L"Pochyła", L"Eğik", L"斜体 (オブリーク)", L"기울임 (오블리크)" },
     { L"Italic", L"Курсив", L"Курсив", L"Kursiv", L"इटैलिक", L"斜体", L"斜體", L"Cursiva", L"Italique", L"Itálico", L"Corsivo", L"Kursywa", L"İtalik", L"斜体 (イタリック)", L"기울임꼴" },
-    { L"Appearance", L"Вигляд", L"Внешний вид", L"Darstellung", L"दिखावट", L"外观", L"外觀", L"Apariencia", L"Apparence", L"Aparência", L"Aspetto", L"Wygląd", L"Görünüm", L"外観", L"모양" },
     { L"Buttons", L"Кнопки", L"Кнопки", L"Schaltflächen", L"बटन", L"按钮", L"按鈕", L"Botones", L"Boutons", L"Botões", L"Pulsanti", L"Przyciski", L"Düğmeler", L"ボタン", L"버튼" },
     { L"Native Widgets", L"Віджети Windows", L"Виджеты Windows", L"Windows-Widgets", L"विंडोज़ विजेट", L"Windows 小组件", L"Windows 小工具", L"Widgets nativos", L"Widgets natifs", L"Widgets nativos", L"Widget nativi", L"Natywne widżety", L"Yerel pencere öğeleri", L"ネイティブ ウィジェット", L"기본 위젯" },
     { L"Info", L"Інформація", L"Текст", L"Titelinfo", L"जानकारी", L"曲目信息", L"曲目資訊", L"Información", L"Infos", L"Informações", L"Info", L"Informacje", L"Bilgi", L"情報", L"정보" },
     { L"Album art", L"Обкладинка альбому", L"Обложка альбома", L"Albumcover", L"एल्बम कवर", L"专辑封面", L"專輯封面", L"Carátula", L"Pochette", L"Capa do álbum", L"Copertina", L"Okładka", L"Albüm kapağı", L"アルバム アート", L"앨범 아트" },
     { L"Visualizer", L"Візуалізатор", L"Визуализатор", L"Visualizer", L"विज़ुअलाइज़र", L"音频可视化", L"音訊視覺化", L"Visualizador", L"Visualiseur", L"Visualizador", L"Visualizzatore", L"Wizualizator", L"Görselleştirici", L"ビジュアライザー", L"비주얼라이저" },
     { L"Layout", L"Розташування", L"Расположение", L"Layout", L"लेआउट", L"布局", L"版面配置", L"Diseño", L"Disposition", L"Layout", L"Layout", L"Układ", L"Yerleşim", L"レイアウト", L"레이아웃" },
-    { L"Behaviour & clicks", L"Поведінка та кліки", L"Поведение и клики", L"Verhalten & Klicks", L"व्यवहार और क्लिक", L"行为与点击", L"行為與點擊", L"Comportamiento y clics", L"Comportement et clics", L"Comportamento e cliques", L"Comportamento e clic", L"Zachowanie i kliknięcia", L"Davranış ve tıklamalar", L"動作とクリック", L"동작 및 클릭" },
-    { L"Context menu", L"Контекстне меню", L"Контекстное меню", L"Kontextmenü", L"कॉन्टेक्स्ट मेनू", L"右键菜单", L"右鍵選單", L"Menú contextual", L"Menu contextuel", L"Menu de contexto", L"Menu contestuale", L"Menu kontekstowe", L"Bağlam menüsü", L"コンテキスト メニュー", L"상황에 맞는 메뉴" },
-    { L"Other", L"Інше", L"Прочее", L"Sonstiges", L"अन्य", L"其他", L"其他", L"Otros", L"Autre", L"Outros", L"Altro", L"Inne", L"Diğer", L"その他", L"기타" },
     { L"Background", L"Фон", L"Фон", L"Hintergrund", L"पृष्ठभूमि", L"背景", L"背景", L"Fondo", L"Arrière-plan", L"Fundo", L"Sfondo", L"Tło", L"Arka plan", L"背景", L"배경" },
     { L"Player", L"Програвач", L"Плеер", L"Player", L"प्लेयर", L"播放器", L"播放器", L"Reproductor", L"Lecteur", L"Player", L"Player", L"Odtwarzacz", L"Oynatıcı", L"プレーヤー", L"플레이어" },
     { L"Buttons shown", L"Показані кнопки", L"Отображаемые кнопки", L"Angezeigte Schaltflächen", L"दिखाए गए बटन", L"显示的按钮", L"顯示的按鈕", L"Botones visibles", L"Boutons affichés", L"Botões exibidos", L"Pulsanti visibili", L"Widoczne przyciski", L"Gösterilen düğmeler", L"表示するボタン", L"표시할 버튼" },
-    { L"Buttons style", L"Стиль кнопок", L"Стиль кнопок", L"Schaltflächen-Stil", L"बटन शैली", L"按钮样式", L"按鈕樣式", L"Estilo de los botones", L"Style des boutons", L"Estilo dos botões", L"Stile dei pulsanti", L"Styl przycisków", L"Düğme stili", L"ボタンのスタイル", L"버튼 스타일" },
     { L"Title Style", L"Стиль назви", L"Стиль названия", L"Titel-Stil", L"शीर्षक शैली", L"标题样式", L"標題樣式", L"Estilo del título", L"Style du titre", L"Estilo do título", L"Stile del titolo", L"Styl tytułu", L"Başlık stili", L"タイトルのスタイル", L"제목 스타일" },
     { L"Artist Style", L"Стиль виконавця", L"Стиль исполнителя", L"Interpret-Stil", L"कलाकार शैली", L"艺术家样式", L"藝人樣式", L"Estilo del artista", L"Style de l'artiste", L"Estilo do artista", L"Stile dell'artista", L"Styl wykonawcy", L"Sanatçı stili", L"アーティストのスタイル", L"아티스트 스타일" },
     { L"Display", L"Відображення", L"Отображение", L"Anzeige", L"प्रदर्शन", L"显示", L"顯示", L"Visualización", L"Affichage", L"Exibição", L"Visualizzazione", L"Wyświetlanie", L"Görüntü", L"表示", L"표시" },
@@ -32869,12 +32813,8 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Items shown", L"Показані елементи", L"Отображаемые пункты", L"Angezeigte Einträge", L"दिखाए गए आइटम", L"显示的项目", L"顯示的項目", L"Elementos visibles", L"Éléments affichés", L"Itens exibidos", L"Elementi visibili", L"Widoczne elementy", L"Gösterilen öğeler", L"表示する項目", L"표시할 항목" },
     { L"Click actions", L"Дії при кліку", L"Действия при клике", L"Klick-Aktionen", L"क्लिक क्रियाएँ", L"点击操作", L"點擊動作", L"Acciones de clic", L"Actions de clic", L"Ações de clique", L"Azioni di clic", L"Akcje kliknięcia", L"Tıklama eylemleri", L"クリック操作", L"클릭 동작" },
     { L"Mouse wheel actions", L"Дії коліщатка миші", L"Действия колеса мыши", L"Mausrad-Aktionen", L"माउस व्हील क्रियाएँ", L"滚轮操作", L"滾輪動作", L"Acciones de la rueda del ratón", L"Actions de la molette", L"Ações da roda do mouse", L"Azioni della rotellina", L"Akcje kółka myszy", L"Fare tekerleği eylemleri", L"マウス ホイール操作", L"마우스 휠 동작" },
-    { L"When to hide", L"Коли ховати", L"Когда скрывать", L"Wann ausblenden", L"कब छिपाएं", L"何时隐藏", L"何時隱藏", L"Cuándo ocultar", L"Quand masquer", L"Quando ocultar", L"Quando nascondere", L"Kiedy ukrywać", L"Ne zaman gizlensin", L"非表示にするタイミング", L"숨길 때" },
     { L"Size & spacing", L"Розмір і відступи", L"Размер и отступы", L"Größe & Abstände", L"आकार और अंतर", L"大小和间距", L"大小與間距", L"Tamaño y espaciado", L"Taille et espacement", L"Tamanho e espaçamento", L"Dimensioni e spaziatura", L"Rozmiar i odstępy", L"Boyut ve aralık", L"サイズと間隔", L"크기 및 간격" },
     { L"Scrolling", L"Прокручування", L"Прокрутка", L"Scrollen", L"स्क्रॉलिंग", L"滚动", L"捲動", L"Desplazamiento", L"Défilement", L"Rolagem", L"Scorrimento", L"Przewijanie", L"Kaydırma", L"スクロール", L"스크롤" },
-    { L"Fallback text", L"Запасний текст", L"Запасной текст", L"Ersatztext", L"वैकल्पिक टेक्स्ट", L"备用文本", L"備用文字", L"Texto alternativo", L"Texte de remplacement", L"Texto alternativo", L"Testo alternativo", L"Tekst zastępczy", L"Yedek metin", L"代替テキスト", L"대체 텍스트" },
-    { L"No album art", L"Без обкладинки", L"Без обложки", L"Kein Albumcover", L"एल्बम आर्ट नहीं", L"无专辑封面", L"無專輯封面", L"Sin carátula", L"Sans pochette", L"Sem capa", L"Senza copertina", L"Brak okładki", L"Albüm kapağı yok", L"アルバムアートなし", L"앨범 아트 없음" },
-    { L"Pause overlay", L"Накладка паузи", L"Наложение паузы", L"Pause-Overlay", L"पॉज़ ओवरले", L"暂停叠加层", L"暫停覆蓋層", L"Superposición de pausa", L"Superposition de pause", L"Sobreposição de pausa", L"Sovrapposizione pausa", L"Nakładka pauzy", L"Duraklatma katmanı", L"一時停止オーバーレイ", L"일시 정지 오버레이" },
     { L"App icon", L"Значок програми", L"Значок приложения", L"App-Symbol", L"ऐप आइकन", L"应用图标", L"應用程式圖示", L"Icono de la app", L"Icône de l'app", L"Ícone do app", L"Icona dell'app", L"Ikona aplikacji", L"Uygulama simgesi", L"アプリのアイコン", L"앱 아이콘" },
     { L"Progress bar opacity", L"Прозорість смуги прогресу", L"Непрозрачность индикатора", L"Deckkraft der Fortschrittsleiste", L"प्रोग्रेस बार की अपारदर्शिता", L"进度条不透明度", L"進度列不透明度", L"Opacidad de la barra de progreso", L"Opacité de la barre de progression", L"Opacidade da barra de progresso", L"Opacità della barra di avanzamento", L"Krycie paska postępu", L"İlerleme çubuğu opaklığı", L"進行状況バーの不透明度", L"진행률 표시줄 불투명도" },
     { L"Bar opacity", L"Прозорість смуг", L"Непрозрачность полос", L"Deckkraft der Balken", L"बार की अपारदर्शिता", L"条形不透明度", L"長條不透明度", L"Opacidad de las barras", L"Opacité des barres", L"Opacidade das barras", L"Opacità delle barre", L"Krycie słupków", L"Çubuk opaklığı", L"バーの不透明度", L"막대 불투명도" },
@@ -32916,10 +32856,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"This monitor has no taskbar", L"На цьому моніторі немає панелі завдань", L"На этом мониторе нет панели задач", L"Dieser Monitor hat keine Taskleiste", L"इस मॉनिटर पर टास्कबार नहीं है", L"此显示器没有任务栏", L"此顯示器沒有工作列", L"Este monitor no tiene barra de tareas", L"Ce moniteur n'a pas de barre des tâches", L"Este monitor não tem barra de tarefas", L"Questo monitor non ha la barra delle applicazioni", L"Ten monitor nie ma paska zadań", L"Bu monitörde görev çubuğu yok", L"このモニターにはタスク バーがありません", L"이 모니터에는 작업 표시줄이 없습니다" },
     { L"Click or drag to seek", L"Натисніть або перетягніть для перемотування", L"Нажмите или перетащите для перемотки", L"Zum Spulen klicken oder ziehen", L"सीक करने के लिए क्लिक करें या खींचें", L"单击或拖动以跳转", L"按一下或拖曳以跳轉", L"Haz clic o arrastra para avanzar", L"Cliquer ou glisser pour avancer", L"Clique ou arraste para avançar", L"Fai clic o trascina per spostarti", L"Kliknij lub przeciągnij, aby przewinąć", L"Sarmak için tıklayın veya sürükleyin", L"クリックまたはドラッグでシーク", L"클릭하거나 끌어서 탐색" },
     { L"Behind the whole player", L"За всім плеєром", L"За всем плеером", L"Hinter dem ganzen Player", L"पूरे प्लेयर के पीछे", L"在整个播放器后面", L"在整個播放器後面", L"Detrás de todo el reproductor", L"Derrière tout le lecteur", L"Atrás de todo o player", L"Dietro l'intero lettore", L"Za całym odtwarzaczem", L"Tüm oynatıcının arkasında", L"プレーヤー全体の背後", L"플레이어 전체 뒤에" },
-    { L"Fills the player's background. Text and buttons stay on top.", L"Заповнює тло плеєра. Текст і кнопки залишаються зверху.", L"Заполняет фон плеера. Текст и кнопки остаются сверху.", L"Füllt den Hintergrund des Players. Text und Schaltflächen bleiben darüber.", L"प्लेयर की पृष्ठभूमि भरता है। टेक्स्ट और बटन ऊपर रहते हैं।", L"填满播放器背景。文字和按钮保持在上层。", L"填滿播放器背景。文字和按鈕保持在上層。", L"Llena el fondo del reproductor. El texto y los botones quedan encima.", L"Remplit l'arrière-plan du lecteur. Le texte et les boutons restent au-dessus.", L"Preenche o fundo do player. O texto e os botões ficam por cima.", L"Riempie lo sfondo del lettore. Testo e pulsanti restano sopra.", L"Wypełnia tło odtwarzacza. Tekst i przyciski pozostają na wierzchu.", L"Oynatıcının arka planını doldurur. Metin ve düğmeler üstte kalır.", L"プレーヤーの背景を埋めます。テキストとボタンは前面に表示されます。", L"플레이어 배경을 채웁니다. 텍스트와 버튼은 위에 유지됩니다." },
-    { L"Strength behind the player", L"Яскравість за плеєром", L"Яркость за плеером", L"Stärke hinter dem Player", L"प्लेयर के पीछे तीव्रता", L"播放器后方的强度", L"播放器後方的強度", L"Intensidad detrás del reproductor", L"Intensité derrière le lecteur", L"Intensidade atrás do player", L"Intensità dietro il lettore", L"Intensywność za odtwarzaczem", L"Oynatıcı arkasındaki yoğunluk", L"プレーヤー背後の強さ", L"플레이어 뒤 강도" },
     { L"Show media sessions list", L"Показувати список медіасеансів", L"Показывать список медиасеансов", L"Liste der Mediensitzungen anzeigen", L"मीडिया सत्र सूची दिखाएँ", L"显示媒体会话列表", L"顯示媒體工作階段清單", L"Mostrar lista de sesiones multimedia", L"Afficher la liste des sessions multimédia", L"Mostrar lista de sessões de mídia", L"Mostra elenco sessioni multimediali", L"Pokaż listę sesji multimediów", L"Medya oturumları listesini göster", L"メディア セッションの一覧を表示", L"미디어 세션 목록 표시" },
-    { L"Show icon tray", L"Показувати панель значків", L"Показывать панель значков", L"Symbolleiste anzeigen", L"आइकन ट्रे दिखाएँ", L"显示图标栏", L"顯示圖示列", L"Mostrar bandeja de iconos", L"Afficher la barre d'icônes", L"Mostrar bandeja de ícones", L"Mostra barra delle icone", L"Pokaż pasek ikon", L"Simge tepsisini göster", L"アイコン トレイを表示", L"아이콘 트레이 표시" },
     { L"Clickable album art", L"Обкладинка реагує на натискання", L"Обложка реагирует на нажатие", L"Albumcover anklickbar", L"क्लिक करने योग्य एल्बम आर्ट", L"专辑封面可点击", L"專輯封面可點選", L"Portada del álbum clicable", L"Pochette d'album cliquable", L"Capa do álbum clicável", L"Copertina dell'album cliccabile", L"Klikalna okładka albumu", L"Tıklanabilir albüm kapağı", L"アルバム アートをクリック可能にする", L"앨범 아트 클릭 가능" },
     { L"Where it shows", L"Де показувати", L"Где показывать", L"Anzeigeort", L"कहाँ दिखे", L"显示位置", L"顯示位置", L"Dónde se muestra", L"Emplacement", L"Onde aparece", L"Dove appare", L"Gdzie wyświetlać", L"Nerede görünür", L"表示場所", L"표시 위치" },
     { L"Sound", L"Звук", L"Звук", L"Ton", L"ध्वनि", L"声音", L"聲音", L"Sonido", L"Son", L"Som", L"Suono", L"Dźwięk", L"Ses", L"サウンド", L"소리" },
@@ -32928,15 +32865,12 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Window appearance", L"Вигляд вікна", L"Внешний вид окна", L"Fensterdarstellung", L"विंडो का रूप", L"窗口外观", L"視窗外觀", L"Apariencia de la ventana", L"Apparence de la fenêtre", L"Aparência da janela", L"Aspetto della finestra", L"Wygląd okna", L"Pencere görünümü", L"ウィンドウの外観", L"창 모양" },
     { L"Transparency", L"Прозорість", L"Прозрачность", L"Transparenz", L"पारदर्शिता", L"透明度", L"透明度", L"Transparencia", L"Transparence", L"Transparência", L"Trasparenza", L"Przezroczystość", L"Saydamlık", L"透明度", L"투명도" },
     { L"Windows' Transparency effects is off (Settings, Personalization, Colors), so the window stays solid.", L"Прозорість Windows вимкнено (Параметри, Персоналізація, Кольори), тому вікно непрозоре.", L"Эффекты прозрачности Windows выключены (Параметры, Персонализация, Цвета), поэтому окно непрозрачное.", L"Die Transparenzeffekte von Windows sind aus (Einstellungen, Personalisierung, Farben), daher bleibt das Fenster deckend.", L"Windows के पारदर्शिता प्रभाव बंद हैं (सेटिंग्स, वैयक्तिकरण, रंग), इसलिए विंडो ठोस रहती है।", L"Windows 的透明效果已关闭（设置、个性化、颜色），因此窗口保持不透明。", L"Windows 的透明效果已關閉（設定、個人化、色彩），因此視窗保持不透明。", L"Los efectos de transparencia de Windows están desactivados (Configuración, Personalización, Colores), así que la ventana queda opaca.", L"Les effets de transparence de Windows sont désactivés (Paramètres, Personnalisation, Couleurs), la fenêtre reste donc opaque.", L"Os efeitos de transparência do Windows estão desativados (Configurações, Personalização, Cores), então a janela fica opaca.", L"Gli effetti di trasparenza di Windows sono disattivati (Impostazioni, Personalizzazione, Colori), quindi la finestra resta opaca.", L"Efekty przezroczystości Windows są wyłączone (Ustawienia, Personalizacja, Kolory), więc okno jest nieprzezroczyste.", L"Windows'un saydamlık efektleri kapalı (Ayarlar, Kişiselleştirme, Renkler), bu yüzden pencere opak kalır.", L"Windows の透明効果がオフです (設定、個人用設定、色)。そのためウィンドウは不透明のままです。", L"Windows 투명 효과가 꺼져 있습니다(설정, 개인 설정, 색). 그래서 창이 불투명하게 유지됩니다." },
-    { L"Menu transparency", L"Прозорість меню", L"Прозрачность меню", L"Menütransparenz", L"मेनू पारदर्शिता", L"菜单透明度", L"選單透明度", L"Transparencia del menú", L"Transparence du menu", L"Transparência do menu", L"Trasparenza del menu", L"Przezroczystość menu", L"Menü saydamlığı", L"メニューの透明度", L"메뉴 투명도" },
-    { L"For Acrylic and Mica. 0 is Windows' own look.", L"Для Acrylic і Mica. 0 — стандартний вигляд Windows.", L"Для Acrylic и Mica. 0 — стандартный вид Windows.", L"Für Acrylic und Mica. 0 ist das Aussehen von Windows.", L"Acrylic और Mica के लिए। 0 Windows का अपना रूप है।", L"用于亚克力和云母。0 为 Windows 默认外观。", L"用於壓克力和雲母。0 為 Windows 預設外觀。", L"Para Acrílico y Mica. 0 es el aspecto propio de Windows.", L"Pour Acrylique et Mica. 0 est l'apparence de Windows.", L"Para Acrílico e Mica. 0 é a aparência do próprio Windows.", L"Per Acrilico e Mica. 0 è l'aspetto di Windows.", L"Dla Acrylic i Mica. 0 to wygląd Windows.", L"Akrilik ve Mika için. 0, Windows'un kendi görünümüdür.", L"アクリルとマイカ用。0 は Windows 標準の外観です。", L"아크릴 및 Mica용. 0은 Windows 기본 모양입니다." },
     { L"0 = Windows' own look.", L"0 = стандартний вигляд Windows.", L"0 = стандартный вид Windows.", L"0 = das Aussehen von Windows.", L"0 = Windows का अपना रूप।", L"0 = Windows 默认外观。", L"0 = Windows 預設外觀。", L"0 = el aspecto propio de Windows.", L"0 = l'apparence de Windows.", L"0 = a aparência do próprio Windows.", L"0 = l'aspetto di Windows.", L"0 = wygląd Windows.", L"0 = Windows'un kendi görünümü.", L"0 = Windows 標準の外観。", L"0 = Windows 기본 모양." },
     { L"Extra blur", L"Додаткове розмиття", L"Дополнительное размытие", L"Zusätzliche Unschärfe", L"अतिरिक्त धुंधलापन", L"额外模糊", L"額外模糊", L"Desenfoque adicional", L"Flou supplémentaire", L"Desfoque extra", L"Sfocatura aggiuntiva", L"Dodatkowe rozmycie", L"Ek bulanıklık", L"追加のぼかし", L"추가 흐림" },
     { L"0 = Windows' own blur. More uses more of your graphics card.", L"0 = розмиття Windows. Більше значення сильніше навантажує відеокарту.", L"0 = размытие Windows. Большее значение сильнее нагружает видеокарту.", L"0 = die Unschärfe von Windows. Mehr belastet die Grafikkarte stärker.", L"0 = Windows का अपना धुंधलापन। अधिक मान ग्राफ़िक्स कार्ड का अधिक उपयोग करता है।", L"0 = Windows 自身的模糊。数值越大，显卡占用越高。", L"0 = Windows 本身的模糊。數值越大，顯示卡使用量越高。", L"0 = el desenfoque de Windows. Más valor usa más la tarjeta gráfica.", L"0 = le flou de Windows. Une valeur plus élevée sollicite davantage la carte graphique.", L"0 = o desfoque do Windows. Valores maiores usam mais a placa de vídeo.", L"0 = la sfocatura di Windows. Valori più alti usano di più la scheda grafica.", L"0 = rozmycie Windows. Większa wartość bardziej obciąża kartę graficzną.", L"0 = Windows'un kendi bulanıklığı. Daha yüksek değer grafik kartını daha çok kullanır.", L"0 = Windows 標準のぼかし。値を上げるとグラフィックス カードの負荷が増えます。", L"0 = Windows 기본 흐림. 값이 클수록 그래픽 카드를 더 많이 사용합니다." },
     { L"Title bar", L"Рядок заголовка", L"Строка заголовка", L"Titelleiste", L"शीर्षक पट्टी", L"标题栏", L"標題列", L"Barra de título", L"Barre de titre", L"Barra de título", L"Barra del titolo", L"Pasek tytułu", L"Başlık çubuğu", L"タイトル バー", L"제목 표시줄" },
     { L"Match the window", L"Як у вікна", L"Как у окна", L"Wie das Fenster", L"विंडो के अनुसार", L"与窗口一致", L"與視窗一致", L"Igual que la ventana", L"Comme la fenêtre", L"Igual à janela", L"Come la finestra", L"Jak okno", L"Pencereyle aynı", L"ウィンドウに合わせる", L"창과 동일" },
     { L"Windows default", L"За замовчуванням Windows", L"По умолчанию Windows", L"Windows-Standard", L"Windows डिफ़ॉल्ट", L"Windows 默认", L"Windows 預設", L"Predeterminado de Windows", L"Par défaut de Windows", L"Padrão do Windows", L"Predefinito di Windows", L"Domyślny Windows", L"Windows varsayılanı", L"Windows の既定", L"Windows 기본값" },
-    { L"Fade the ends of scrolling text", L"Згасання країв тексту, що прокручується", L"Затухание краёв прокручиваемого текста", L"Enden von Lauftext ausblenden", L"स्क्रॉल होते टेक्स्ट के किनारों को फ़ेड करें", L"滚动文字两端渐隐", L"捲動文字兩端漸隱", L"Difuminar los extremos del texto desplazable", L"Estomper les bords du texte défilant", L"Esmaecer as pontas do texto rolante", L"Sfuma i bordi del testo scorrevole", L"Wygaszaj krawędzie przewijanego tekstu", L"Kayan metnin kenarlarını soldur", L"スクロールする文字の端をフェード", L"스크롤 텍스트 가장자리 흐리게" },
     { L"Letters fade in and out at the edges instead of being cut off.", L"Літери плавно з'являються і зникають біля країв, а не обрізаються.", L"Буквы плавно появляются и исчезают у краёв, а не обрезаются.", L"Buchstaben werden an den Rändern ein- und ausgeblendet statt abgeschnitten.", L"अक्षर किनारों पर कटने के बजाय धीरे से आते-जाते हैं।", L"文字在边缘渐入渐出，而不是被截断。", L"文字在邊緣漸入漸出，而不是被截斷。", L"Las letras aparecen y desaparecen suavemente en los bordes en vez de cortarse.", L"Les lettres apparaissent et disparaissent en fondu aux bords au lieu d'être coupées.", L"As letras surgem e somem suavemente nas bordas em vez de serem cortadas.", L"Le lettere sfumano ai bordi invece di essere tagliate.", L"Litery płynnie pojawiają się i znikają przy krawędziach zamiast być ucinane.", L"Harfler kenarlarda kesilmek yerine yavaşça belirip kaybolur.", L"文字は端で切れずに、ふわっと出入りします。", L"글자가 가장자리에서 잘리지 않고 부드럽게 나타나고 사라집니다." },
     { L"Fade width (px)", L"Ширина згасання (пкс)", L"Ширина затухания (пкс)", L"Ausblendbreite (px)", L"फ़ेड की चौड़ाई (px)", L"渐隐宽度 (px)", L"漸隱寬度 (px)", L"Ancho del difuminado (px)", L"Largeur du fondu (px)", L"Largura do esmaecimento (px)", L"Larghezza sfumatura (px)", L"Szerokość wygaszania (px)", L"Solma genişliği (px)", L"フェードの幅 (px)", L"흐림 너비 (px)" },
     { L"Show weather", L"Показувати погоду", L"Показывать погоду", L"Wetter anzeigen", L"मौसम दिखाएँ", L"显示天气", L"顯示天氣", L"Mostrar el tiempo", L"Afficher la météo", L"Mostrar o clima", L"Mostra il meteo", L"Pokaż pogodę", L"Hava durumunu göster", L"天気を表示", L"날씨 표시" },
@@ -32954,16 +32888,12 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Pause whenever on battery", L"Пауза щоразу при роботі від батареї", L"Пауза всегда при работе от батареи", L"Im Akkubetrieb immer pausieren", L"बैटरी पर हमेशा रोकें", L"使用电池时始终暂停", L"使用電池時一律暫停", L"Pausar siempre con batería", L"Toujours mettre en pause sur batterie", L"Pausar sempre na bateria", L"Pausa sempre a batteria", L"Zawsze wstrzymuj na baterii", L"Pilde her zaman duraklat", L"バッテリー駆動時は常に一時停止", L"배터리 사용 시 항상 일시 중지" },
     { L"Paused, the bars rest and the mod stops listening to the audio.", L"На паузі смуги завмирають, а мод перестає слухати звук.", L"На паузе полосы замирают, а мод перестаёт слушать звук.", L"Pausiert ruhen die Balken und der Mod hört nicht mehr auf den Ton.", L"रुकने पर बार थम जाते हैं और मॉड ऑडियो सुनना बंद कर देता है।", L"暂停时，频谱条静止，模组也不再监听音频。", L"暫停時，頻譜條靜止，模組也不再監聽音訊。", L"En pausa, las barras se quedan quietas y el mod deja de escuchar el audio.", L"En pause, les barres restent au repos et le mod n'écoute plus l'audio.", L"Em pausa, as barras ficam paradas e o mod para de ouvir o áudio.", L"In pausa le barre restano ferme e la mod smette di ascoltare l'audio.", L"Po wstrzymaniu słupki stoją, a mod przestaje słuchać dźwięku.", L"Duraklatıldığında çubuklar durur ve mod sesi dinlemeyi bırakır.", L"一時停止中はバーが止まり、音声の取り込みも止まります。", L"일시 중지하면 막대가 멈추고 모드가 오디오를 듣지 않습니다." },
     { L"Skip 5 seconds back or forward", L"Перемотка на 5 секунд назад або вперед", L"Перемотка на 5 секунд назад или вперёд", L"5 Sekunden zurück oder vor", L"5 सेकंड पीछे या आगे", L"后退或前进 5 秒", L"倒退或快轉 5 秒", L"Saltar 5 segundos atrás o adelante", L"Reculer ou avancer de 5 secondes", L"Pular 5 segundos para trás ou para frente", L"Salta 5 secondi indietro o avanti", L"Przeskocz 5 sekund w tył lub w przód", L"5 saniye geri veya ileri atla", L"5 秒戻す・進める", L"5초 뒤로 또는 앞으로" },
-    { L"Hide the cover area without a cover", L"Ховати місце обкладинки, коли її немає", L"Скрывать место обложки, когда её нет", L"Coverbereich ohne Cover ausblenden", L"कवर न होने पर कवर की जगह छिपाएँ", L"没有封面时隐藏封面区域", L"沒有封面時隱藏封面區域", L"Ocultar el área de la carátula si no hay carátula", L"Masquer la zone de la pochette sans pochette", L"Ocultar a área da capa quando não houver capa", L"Nascondi l'area della copertina senza copertina", L"Ukryj miejsce na okładkę, gdy jej nie ma", L"Kapak yokken kapak alanını gizle", L"カバーがないときはカバーの領域を隠す", L"커버가 없으면 커버 영역 숨기기" },
     { L"The cover's square folds away when a song has none.", L"Квадрат обкладинки згортається, коли в пісні її немає.", L"Квадрат обложки сворачивается, когда у песни её нет.", L"Das Coverfeld klappt weg, wenn ein Lied keins hat.", L"गाने में कवर न हो तो कवर का चौकोर हिस्सा सिमट जाता है।", L"歌曲没有封面时，封面方块会收起。", L"歌曲沒有封面時，封面方塊會收起。", L"El cuadro de la carátula se pliega cuando la canción no tiene.", L"Le carré de la pochette se replie quand le titre n'en a pas.", L"O quadrado da capa se recolhe quando a música não tem capa.", L"Il riquadro della copertina si chiude quando il brano non ne ha.", L"Kwadrat okładki zwija się, gdy utwór jej nie ma.", L"Şarkının kapağı yoksa kapak karesi kapanır.", L"曲にカバーがないと、カバーの枠は畳まれます。", L"곡에 커버가 없으면 커버 칸이 접힙니다." },
     { L"Album art shows", L"Обкладинка показує", L"Обложка показывает", L"Albumcover zeigt", L"एल्बम आर्ट में दिखे", L"专辑封面显示", L"專輯封面顯示", L"La carátula muestra", L"La pochette affiche", L"A capa mostra", L"La copertina mostra", L"Okładka pokazuje", L"Albüm kapağında görünen", L"アルバムアートに表示するもの", L"앨범 아트에 표시" },
     { L"The cover", L"Обкладинку", L"Обложку", L"Das Cover", L"कवर", L"封面", L"封面", L"La carátula", L"La pochette", L"A capa", L"La copertina", L"Okładkę", L"Kapak", L"カバー", L"커버" },
     { L"The app's icon", L"Значок програми", L"Значок приложения", L"Das App-Symbol", L"ऐप का आइकन", L"应用图标", L"應用程式圖示", L"El icono de la app", L"L'icône de l'app", L"O ícone do app", L"L'icona dell'app", L"Ikonę aplikacji", L"Uygulamanın simgesi", L"アプリのアイコン", L"앱 아이콘" },
     { L"An icon", L"Значок", L"Значок", L"Ein Symbol", L"एक आइकन", L"图标", L"圖示", L"Un icono", L"Une icône", L"Um ícone", L"Un'icona", L"Ikonę", L"Bir simge", L"アイコン", L"아이콘" },
-    { L"\"An icon\" is the one set under \"No album art\".", L"«Значок» налаштовується в розділі «Немає обкладинки».", L"«Значок» настраивается в разделе «Нет обложки».", L"„Ein Symbol“ ist das unter „Kein Albumcover“ eingestellte.", L"\"एक आइकन\" वही है जो \"कोई एल्बम आर्ट नहीं\" में सेट है।", L"“图标”即“无专辑封面”下设置的那个。", L"「圖示」即「無專輯封面」下設定的那個。", L"\"Un icono\" es el que se elige en \"Sin carátula\".", L"« Une icône » est celle définie sous « Pas de pochette ».", L"\"Um ícone\" é o definido em \"Sem capa\".", L"\"Un'icona\" è quella impostata in \"Nessuna copertina\".", L"„Ikona” to ta ustawiona w sekcji „Brak okładki”.", L"\"Bir simge\", \"Albüm kapağı yok\" altında ayarlanan simgedir.", L"「アイコン」は「アルバムアートなし」で設定したものです。", L"\"아이콘\"은 \"앨범 아트 없음\"에서 정한 아이콘입니다." },
     { L"Performance", L"Продуктивність", L"Производительность", L"Leistung", L"परफ़ॉर्मेंस", L"性能", L"效能", L"Rendimiento", L"Performances", L"Desempenho", L"Prestazioni", L"Wydajność", L"Performans", L"パフォーマンス", L"성능" },
-    { L"A double-click doesn't run the single click too", L"Подвійний клік не запускає ще й одинарний", L"Двойной щелчок не запускает ещё и одиночный", L"Doppelklick löst nicht auch den Einzelklick aus", L"डबल-क्लिक पर सिंगल क्लिक वाला काम न चले", L"双击时不同时执行单击动作", L"按兩下時不同時執行按一下的動作", L"El doble clic no ejecuta también el clic simple", L"Le double-clic ne lance pas aussi le clic simple", L"O clique duplo não executa também o clique simples", L"Il doppio clic non esegue anche il clic singolo", L"Dwuklik nie uruchamia też pojedynczego kliknięcia", L"Çift tıklama tek tıklamayı da çalıştırmasın", L"ダブルクリックでシングルクリックの動作を実行しない", L"더블 클릭 시 단일 클릭 동작은 실행하지 않기" },
-    { L"Single clicks then wait a moment for a second click.", L"Одинарні кліки тоді мить чекають на другий клік.", L"Одиночные щелчки тогда мгновение ждут второго.", L"Einzelklicks warten dann kurz auf einen zweiten Klick.", L"तब सिंगल क्लिक दूसरी क्लिक के लिए पल भर रुकता है।", L"单击会稍等片刻，看是否有第二次点击。", L"按一下會稍等片刻，看是否有第二次點擊。", L"Los clics simples esperan un momento por si llega un segundo clic.", L"Les clics simples attendent alors un instant un second clic.", L"Os cliques simples esperam um instante por um segundo clique.", L"I clic singoli attendono un attimo un secondo clic.", L"Pojedyncze kliknięcia czekają wtedy chwilę na drugie.", L"Tek tıklamalar ikinci tıklama için bir an bekler.", L"シングルクリックは 2 回目のクリックを少し待ちます。", L"단일 클릭은 두 번째 클릭을 잠시 기다립니다." },
     { L"Other Windows buttons", L"Інші кнопки Windows", L"Другие кнопки Windows", L"Andere Windows-Schaltflächen", L"Windows के अन्य बटन", L"其他 Windows 按钮", L"其他 Windows 按鈕", L"Otros botones de Windows", L"Autres boutons de Windows", L"Outros botões do Windows", L"Altri pulsanti di Windows", L"Inne przyciski Windows", L"Diğer Windows düğmeleri", L"その他の Windows ボタン", L"기타 Windows 버튼" },
     { L"Hide the Start button", L"Сховати кнопку «Пуск»", L"Скрыть кнопку «Пуск»", L"Start-Schaltfläche ausblenden", L"स्टार्ट बटन छिपाएँ", L"隐藏“开始”按钮", L"隱藏「開始」按鈕", L"Ocultar el botón Inicio", L"Masquer le bouton Démarrer", L"Ocultar o botão Iniciar", L"Nascondi il pulsante Start", L"Ukryj przycisk Start", L"Başlat düğmesini gizle", L"スタート ボタンを隠す", L"시작 단추 숨기기" },
     { L"The Windows key still opens Start.", L"Клавіша Windows і далі відкриває «Пуск».", L"Клавиша Windows по-прежнему открывает «Пуск».", L"Die Windows-Taste öffnet Start weiterhin.", L"Windows कुंजी से स्टार्ट अब भी खुलता है।", L"Windows 键仍可打开“开始”。", L"Windows 鍵仍可開啟「開始」。", L"La tecla Windows sigue abriendo Inicio.", L"La touche Windows ouvre toujours Démarrer.", L"A tecla Windows ainda abre o Iniciar.", L"Il tasto Windows apre comunque Start.", L"Klawisz Windows nadal otwiera Start.", L"Windows tuşu Başlat'ı açmaya devam eder.", L"Windows キーでスタートは引き続き開きます。", L"Windows 키로는 여전히 시작이 열립니다." },
@@ -32975,7 +32905,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Windows' Widgets button, with the weather.", L"Кнопка віджетів Windows із погодою.", L"Кнопка виджетов Windows с погодой.", L"Die Widgets-Schaltfläche von Windows mit dem Wetter.", L"Windows का विजेट्स बटन, मौसम के साथ।", L"Windows 的小组件按钮（显示天气）。", L"Windows 的小工具按鈕（顯示天氣）。", L"El botón de Widgets de Windows, con el tiempo.", L"Le bouton Widgets de Windows, avec la météo.", L"O botão de Widgets do Windows, com o clima.", L"Il pulsante Widget di Windows, con il meteo.", L"Przycisk widżetów Windows z pogodą.", L"Windows'un hava durumunu gösteren Pencere Öğeleri düğmesi.", L"天気を表示する Windows のウィジェット ボタン。", L"날씨가 표시되는 Windows 위젯 버튼." },
     { L"Weather widget", L"Віджет погоди", L"Виджет погоды", L"Wetter-Widget", L"मौसम विजेट", L"天气小组件", L"天氣小工具", L"Widget del tiempo", L"Widget météo", L"Widget do clima", L"Widget meteo", L"Widżet pogody", L"Hava durumu pencere öğesi", L"天気ウィジェット", L"날씨 위젯" },
     { L"Only when nothing plays", L"Лише коли нічого не грає", L"Только когда ничего не играет", L"Nur wenn nichts läuft", L"सिर्फ़ जब कुछ न चल रहा हो", L"仅在没有播放时", L"僅在沒有播放時", L"Solo cuando no suena nada", L"Seulement quand rien ne joue", L"Só quando nada estiver tocando", L"Solo quando non suona nulla", L"Tylko gdy nic nie gra", L"Yalnızca hiçbir şey çalmıyorken", L"何も再生していないときだけ", L"재생 중이 아닐 때만" },
-    { L"Hides while music plays, so it and the player take turns.", L"Ховається, поки грає музика: погода й плеєр чергуються.", L"Скрывается, пока играет музыка: погода и плеер сменяют друг друга.", L"Blendet sich aus, solange Musik läuft: Wetter und Player wechseln sich ab.", L"संगीत चलते समय छिप जाता है, ताकि यह और प्लेयर बारी-बारी दिखें।", L"播放音乐时隐藏，与播放器轮流显示。", L"播放音樂時隱藏，與播放器輪流顯示。", L"Se oculta mientras suena música, así el tiempo y el reproductor se turnan.", L"Se masque pendant la lecture : la météo et le lecteur se relaient.", L"Some enquanto a música toca, assim o clima e o player se revezam.", L"Si nasconde mentre suona la musica: meteo e player si alternano.", L"Chowa się, gdy gra muzyka, więc pogoda i odtwarzacz się zmieniają.", L"Müzik çalarken gizlenir; hava durumu ve oynatıcı sırayla görünür.", L"音楽の再生中は隠れ、プレーヤーと交代で表示されます。", L"음악이 재생되는 동안 숨겨져 플레이어와 번갈아 표시됩니다." },
     { L"Widgets is turned off in Windows", L"Віджети вимкнено в Windows", L"Виджеты отключены в Windows", L"Widgets ist in Windows ausgeschaltet", L"Windows में विजेट्स बंद हैं", L"Windows 中的小组件已关闭", L"Windows 中的小工具已關閉", L"Los widgets están desactivados en Windows", L"Les widgets sont désactivés dans Windows", L"Os widgets estão desativados no Windows", L"I widget sono disattivati in Windows", L"Widżety są wyłączone w systemie Windows", L"Pencere Öğeleri Windows'ta kapalı", L"Windows でウィジェットがオフになっています", L"Windows에서 위젯이 꺼져 있습니다" },
     { L"Open Windows Settings", L"Відкрити параметри Windows", L"Открыть параметры Windows", L"Windows-Einstellungen öffnen", L"Windows सेटिंग्स खोलें", L"打开 Windows 设置", L"開啟 Windows 設定", L"Abrir Configuración de Windows", L"Ouvrir les paramètres Windows", L"Abrir Configurações do Windows", L"Apri Impostazioni di Windows", L"Otwórz ustawienia systemu Windows", L"Windows Ayarları'nı aç", L"Windows の設定を開く", L"Windows 설정 열기" },
     { L"The weather comes from Windows' Widgets button. Turn Widgets on in Windows' taskbar settings, then come back here.", L"Погода береться з кнопки віджетів Windows. Увімкніть віджети в налаштуваннях панелі завдань Windows і поверніться сюди.", L"Погода берётся с кнопки виджетов Windows. Включите виджеты в параметрах панели задач Windows и вернитесь сюда.", L"Das Wetter kommt von der Widgets-Schaltfläche von Windows. Widgets in den Taskleisten-Einstellungen von Windows einschalten, dann hierher zurückkehren.", L"मौसम Windows के विजेट्स बटन से आता है। Windows की टास्कबार सेटिंग्स में विजेट्स चालू करें, फिर यहाँ लौट आएँ।", L"天气来自 Windows 的小组件按钮。请在 Windows 的任务栏设置中打开小组件，然后回到这里。", L"天氣來自 Windows 的小工具按鈕。請在 Windows 的工作列設定中開啟小工具，然後回到這裡。", L"El tiempo viene del botón de Widgets de Windows. Activa los widgets en la configuración de la barra de tareas de Windows y vuelve aquí.", L"La météo vient du bouton Widgets de Windows. Activez les widgets dans les paramètres de la barre des tâches de Windows, puis revenez ici.", L"O clima vem do botão de Widgets do Windows. Ative os widgets nas configurações da barra de tarefas do Windows e volte aqui.", L"Il meteo arriva dal pulsante Widget di Windows. Attiva i widget nelle impostazioni della barra delle applicazioni di Windows e torna qui.", L"Pogoda pochodzi z przycisku widżetów Windows. Włącz widżety w ustawieniach paska zadań systemu Windows i wróć tutaj.", L"Hava durumu Windows'un Pencere Öğeleri düğmesinden gelir. Pencere Öğeleri'ni Windows görev çubuğu ayarlarından açın, sonra buraya dönün.", L"天気は Windows のウィジェット ボタンから取得します。Windows のタスク バー設定でウィジェットをオンにして、ここに戻ってください。", L"날씨는 Windows 위젯 버튼에서 가져옵니다. Windows 작업 표시줄 설정에서 위젯을 켠 다음 여기로 돌아오세요." },
@@ -33014,7 +32943,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Show time and text", L"Показувати час і текст", L"Показывать время и текст", L"Zeit und Text anzeigen", L"समय और पाठ दिखाएँ", L"显示时间和文本", L"顯示時間和文字", L"Mostrar hora y texto", L"Afficher l'heure et le texte", L"Mostrar hora e texto", L"Mostra ora e testo", L"Pokaż czas i tekst", L"Saat ve metni göster", L"時刻とテキストを表示", L"시간 및 텍스트 표시" },
     { L"A week number, a timer, another city's time, a text file or your own words.", L"Номер тижня, таймер, час в іншому місті, текстовий файл або власні слова.", L"Номер недели, таймер, время в другом городе, текстовый файл или свои слова.", L"Kalenderwoche, Timer, die Zeit einer anderen Stadt, eine Textdatei oder eigene Worte.", L"सप्ताह संख्या, टाइमर, किसी दूसरे शहर का समय, टेक्स्ट फ़ाइल या आपके अपने शब्द।", L"周数、计时器、其他城市的时间、文本文件或自定义文字。", L"週數、計時器、其他城市的時間、文字檔或自訂文字。", L"El número de semana, un temporizador, la hora de otra ciudad, un archivo de texto o tus propias palabras.", L"Le numéro de semaine, un minuteur, l'heure d'une autre ville, un fichier texte ou vos propres mots.", L"O número da semana, um timer, a hora de outra cidade, um arquivo de texto ou suas próprias palavras.", L"Il numero della settimana, un timer, l'ora di un'altra città, un file di testo o parole tue.", L"Numer tygodnia, minutnik, czas w innym mieście, plik tekstowy albo własne słowa.", L"Hafta numarası, zamanlayıcı, başka bir şehrin saati, bir metin dosyası veya kendi sözleriniz.", L"週番号、タイマー、別の都市の時刻、テキストファイル、または好きな言葉。", L"주 번호, 타이머, 다른 도시의 시간, 텍스트 파일 또는 직접 쓴 문구." },
     { L"Text", L"Текст", L"Текст", L"Text", L"पाठ", L"文本", L"文字", L"Texto", L"Texte", L"Texto", L"Testo", L"Tekst", L"Metin", L"テキスト", L"텍스트" },
-    { L"Words between % signs are filled in, and | starts a second line:", L"Слова між знаками % підставляються, а | починає другий рядок:", L"Слова между знаками % подставляются, а | начинает вторую строку:", L"Wörter zwischen %-Zeichen werden ausgefüllt, | beginnt eine zweite Zeile:", L"% चिह्नों के बीच के शब्द भरे जाते हैं, और | दूसरी पंक्ति शुरू करता है:", L"% 之间的词会替换为实际内容，| 表示换到第二行：", L"% 之間的字會換成實際內容，| 表示換到第二行：", L"Las palabras entre signos % se rellenan y | empieza una segunda línea:", L"Les mots entre signes % sont remplacés et | commence une deuxième ligne :", L"As palavras entre sinais de % são preenchidas e | começa uma segunda linha:", L"Le parole tra i segni % vengono sostituite e | inizia una seconda riga:", L"Słowa między znakami % są podstawiane, a | zaczyna drugi wiersz:", L"% işaretleri arasındaki sözcükler doldurulur, | ikinci satırı başlatır:", L"% で囲んだ語が実際の値になり、| で2行目に移ります:", L"% 사이의 단어가 실제 값으로 바뀌고 | 는 둘째 줄을 시작합니다:" },
     { L"Your own formats work too:", L"Працюють і власні формати:", L"Работают и свои форматы:", L"Eigene Formate gehen auch:", L"आपके अपने प्रारूप भी चलते हैं:", L"也可以使用自定义格式：", L"也可以使用自訂格式：", L"También valen tus propios formatos:", L"Vos propres formats marchent aussi :", L"Seus próprios formatos também funcionam:", L"Funzionano anche formati tuoi:", L"Działają też własne formaty:", L"Kendi biçimleriniz de olur:", L"独自の書式も使えます:", L"직접 정한 형식도 됩니다:" },
     { L"Refresh every (seconds)", L"Оновлювати кожні (секунд)", L"Обновлять каждые (секунд)", L"Aktualisieren alle (Sekunden)", L"हर (सेकंड) में रीफ़्रेश करें", L"刷新间隔（秒）", L"重新整理間隔（秒）", L"Actualizar cada (segundos)", L"Actualiser toutes les (secondes)", L"Atualizar a cada (segundos)", L"Aggiorna ogni (secondi)", L"Odświeżaj co (sekundy)", L"Yenileme aralığı (saniye)", L"更新間隔（秒）", L"새로 고침 간격(초)" },
     { L"Low battery (%)", L"Низький заряд (%)", L"Низкий заряд (%)", L"Akku schwach (%)", L"कम बैटरी (%)", L"低电量 (%)", L"電量不足 (%)", L"Batería baja (%)", L"Batterie faible (%)", L"Bateria fraca (%)", L"Batteria scarica (%)", L"Niski poziom baterii (%)", L"Düşük pil (%)", L"バッテリー残量低下 (%)", L"배터리 부족(%)" },
@@ -33023,13 +32951,8 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"List of output devices", L"Список пристроїв виведення", L"Список устройств вывода", L"Liste der Ausgabegeräte", L"आउटपुट डिवाइसों की सूची", L"输出设备列表", L"輸出裝置清單", L"Lista de dispositivos de salida", L"Liste des périphériques de sortie", L"Lista de dispositivos de saída", L"Elenco dei dispositivi di uscita", L"Lista urządzeń wyjściowych", L"Çıkış cihazları listesi", L"出力デバイスの一覧", L"출력 장치 목록" },
     { L"Next output device", L"Наступний пристрій виведення", L"Следующее устройство вывода", L"Nächstes Ausgabegerät", L"अगला आउटपुट डिवाइस", L"下一个输出设备", L"下一個輸出裝置", L"Siguiente dispositivo de salida", L"Périphérique de sortie suivant", L"Próximo dispositivo de saída", L"Dispositivo di uscita successivo", L"Następne urządzenie wyjściowe", L"Sonraki çıkış cihazı", L"次の出力デバイス", L"다음 출력 장치" },
     { L"Light up the words as they're sung", L"Підсвічувати слова під час співу", L"Подсвечивать слова по мере пения", L"Wörter beim Singen aufleuchten lassen", L"गाए जाते शब्दों को रोशन करें", L"唱到的字亮起", L"唱到的字亮起", L"Iluminar las palabras al cantarlas", L"Éclairer les mots quand ils sont chantés", L"Iluminar as palavras conforme são cantadas", L"Illumina le parole mentre vengono cantate", L"Podświetlaj słowa w trakcie śpiewu", L"Söylenen sözcükleri aydınlat", L"歌われている言葉を光らせる", L"부르는 가사를 밝게 표시" },
-    { L"Like karaoke, on the taskbar and in the mini player. LRCLIB knows the time of each word for many songs; for the others it's estimated.", L"Як у караоке, на панелі завдань і в мініплеєрі. Для багатьох пісень LRCLIB знає час кожного слова, для решти він приблизний.", L"Как в караоке, на панели задач и в мини-плеере. Для многих песен LRCLIB знает время каждого слова, для остальных оно приблизительное.", L"Wie Karaoke, in der Taskleiste und im Mini-Player. Bei vielen Liedern kennt LRCLIB die Zeit jedes Wortes, bei den anderen wird sie geschätzt.", L"कराओके जैसा, टास्कबार पर और मिनी प्लेयर में। कई गानों के हर शब्द का समय LRCLIB को पता है; बाकी में अनुमान लगाया जाता है।", L"像卡拉 OK 一样，用于任务栏和迷你播放器。许多歌曲在 LRCLIB 有逐字时间，其余为估算。", L"像卡拉 OK 一樣，用於工作列和迷你播放器。許多歌曲在 LRCLIB 有逐字時間，其餘為估算。", L"Como en un karaoke, en la barra de tareas y en el minirreproductor. LRCLIB conoce el tiempo de cada palabra en muchas canciones; en las demás se estima.", L"Comme au karaoké, sur la barre des tâches et dans le mini-lecteur. LRCLIB connaît le moment de chaque mot pour beaucoup de chansons ; pour les autres, il est estimé.", L"Como num karaokê, na barra de tarefas e no mini player. O LRCLIB sabe o tempo de cada palavra em muitas músicas; nas outras ele é estimado.", L"Come al karaoke, sulla barra delle applicazioni e nel mini player. Per molti brani LRCLIB conosce il tempo di ogni parola; per gli altri è stimato.", L"Jak karaoke, na pasku zadań i w miniodtwarzaczu. Dla wielu utworów LRCLIB zna czas każdego słowa, dla pozostałych jest szacowany.", L"Karaoke gibi, görev çubuğunda ve mini oynatıcıda. LRCLIB birçok şarkıda her sözcüğün zamanını bilir; diğerlerinde tahmin edilir.", L"カラオケのように、タスクバーとミニプレーヤーで表示します。多くの曲は LRCLIB に単語ごとの時刻があり、ない曲は推定します。", L"노래방처럼 작업 표시줄과 미니 플레이어에 표시합니다. 많은 곡은 LRCLIB에 단어별 시간이 있고, 나머지는 추정합니다." },
-    { L"Extra timing on Bluetooth (ms)", L"Додатковий зсув для Bluetooth (мс)", L"Дополнительный сдвиг для Bluetooth (мс)", L"Zusätzliche Verzögerung bei Bluetooth (ms)", L"ब्लूटूथ पर अतिरिक्त समय (ms)", L"蓝牙额外偏移（毫秒）", L"藍牙額外偏移（毫秒）", L"Ajuste extra con Bluetooth (ms)", L"Décalage en plus en Bluetooth (ms)", L"Ajuste extra no Bluetooth (ms)", L"Ritardo aggiuntivo con Bluetooth (ms)", L"Dodatkowe przesunięcie dla Bluetooth (ms)", L"Bluetooth'ta ek zamanlama (ms)", L"Bluetooth での追加の調整 (ms)", L"블루투스 추가 시간 (ms)" },
-    { L"Added to the timing while the sound plays on a Bluetooth device, which plays it a little late. Try 200.", L"Додається до зсуву, поки звук іде на пристрій Bluetooth, який відтворює його трохи із запізненням. Спробуйте 200.", L"Добавляется к сдвигу, пока звук идёт на устройство Bluetooth: оно играет чуть позже. Попробуйте 200.", L"Kommt dazu, solange der Ton über ein Bluetooth-Gerät läuft, das ihn etwas später abspielt. Versuche 200.", L"जब आवाज़ ब्लूटूथ डिवाइस पर चलती है, जो थोड़ी देर से बजाता है, तब समय में जुड़ता है। 200 आज़माएँ।", L"声音在蓝牙设备上播放时加到偏移上，因为蓝牙会稍有延迟。可以试试 200。", L"聲音在藍牙裝置上播放時加到偏移上，因為藍牙會稍有延遲。可以試試 200。", L"Se suma al ajuste mientras el sonido va a un dispositivo Bluetooth, que lo reproduce un poco tarde. Prueba con 200.", L"S'ajoute au décalage quand le son passe par un appareil Bluetooth, qui le joue un peu en retard. Essayez 200.", L"Soma-se ao ajuste enquanto o som toca num dispositivo Bluetooth, que atrasa um pouco. Tente 200.", L"Si aggiunge quando l'audio va a un dispositivo Bluetooth, che lo riproduce un po' in ritardo. Prova 200.", L"Dodawane, gdy dźwięk gra na urządzeniu Bluetooth, które odtwarza go z lekkim opóźnieniem. Spróbuj 200.", L"Ses, onu biraz geç çalan bir Bluetooth cihazındayken zamanlamaya eklenir. 200 deneyin.", L"少し遅れて鳴る Bluetooth 機器で再生している間に加わります。200 を試してください。", L"소리를 조금 늦게 내는 블루투스 장치에서 재생하는 동안 더해집니다. 200을 시도해 보세요." },
     { L"Keep lyrics on this PC", L"Зберігати тексти на цьому ПК", L"Хранить тексты на этом ПК", L"Liedtexte auf diesem PC behalten", L"बोल इस PC पर रखें", L"在此电脑上保存歌词", L"在此電腦上保存歌詞", L"Guardar las letras en este PC", L"Garder les paroles sur ce PC", L"Guardar as letras neste PC", L"Conserva i testi su questo PC", L"Przechowuj teksty na tym komputerze", L"Şarkı sözlerini bu bilgisayarda sakla", L"歌詞をこの PC に保存する", L"이 PC에 가사 보관" },
-    { L"Lyrics found once show at once the next time, also without internet. Up to 25 MB in the mod's own folder, only on this PC. Turning it off deletes them.", L"Знайдений текст наступного разу з'являється одразу, навіть без інтернету. До 25 МБ у власній теці мода, лише на цьому ПК. Вимкнення видаляє їх.", L"Найденный текст в следующий раз появится сразу, даже без интернета. До 25 МБ в папке мода, только на этом ПК. При выключении они удаляются.", L"Einmal gefundene Texte erscheinen beim nächsten Mal sofort, auch ohne Internet. Bis zu 25 MB im Ordner des Mods, nur auf diesem PC. Ausschalten löscht sie.", L"एक बार मिले बोल अगली बार तुरंत दिखते हैं, बिना इंटरनेट भी। मॉड के अपने फ़ोल्डर में 25 MB तक, सिर्फ़ इस PC पर। बंद करने पर वे मिट जाते हैं।", L"找到过的歌词下次会立即显示，没有网络也可以。最多 25 MB，保存在模组自己的文件夹中，仅在此电脑上。关闭后会删除。", L"找到過的歌詞下次會立即顯示，沒有網路也可以。最多 25 MB，保存在模組自己的資料夾中，僅在此電腦上。關閉後會刪除。", L"Las letras ya encontradas salen al momento la próxima vez, también sin internet. Hasta 25 MB en la carpeta del mod, solo en este PC. Al desactivarlo se borran.", L"Les paroles déjà trouvées s'affichent aussitôt la fois suivante, même sans internet. Jusqu'à 25 Mo dans le dossier du mod, seulement sur ce PC. Désactiver les supprime.", L"Letras já encontradas aparecem na hora da próxima vez, mesmo sem internet. Até 25 MB na pasta do mod, só neste PC. Desligar as apaga.", L"I testi già trovati compaiono subito la volta dopo, anche senza internet. Fino a 25 MB nella cartella del mod, solo su questo PC. Disattivandolo vengono eliminati.", L"Raz znaleziony tekst następnym razem pojawia się od razu, także bez internetu. Do 25 MB w folderze moda, tylko na tym komputerze. Wyłączenie je usuwa.", L"Bir kez bulunan sözler sonraki sefer internet olmadan da hemen görünür. Modun kendi klasöründe en çok 25 MB, yalnızca bu bilgisayarda. Kapatınca silinirler.", L"一度見つかった歌詞は、次からインターネットなしでもすぐ表示されます。Mod のフォルダーに最大 25 MB、この PC だけに保存します。オフにすると削除されます。", L"한 번 찾은 가사는 다음부터 인터넷 없이도 바로 표시됩니다. 모드 폴더에 최대 25MB, 이 PC에만 저장됩니다. 끄면 삭제됩니다." },
     { L"Pause when headphones disconnect", L"Пауза, коли навушники від'єднуються", L"Пауза при отключении наушников", L"Pause, wenn Kopfhörer getrennt werden", L"हेडफ़ोन हटने पर रोकें", L"耳机断开时暂停", L"耳機中斷連線時暫停", L"Pausar al desconectar los auriculares", L"Mettre en pause quand le casque se déconnecte", L"Pausar quando o fone desconectar", L"Pausa quando le cuffie si scollegano", L"Wstrzymaj po odłączeniu słuchawek", L"Kulaklık bağlantısı kesilince duraklat", L"ヘッドホンが切断されたら一時停止", L"헤드폰 연결이 끊기면 일시 정지" },
-    { L"Pauses everything that plays when headphones or a Bluetooth speaker disconnect, so it doesn't go on through the PC's speakers.", L"Ставить на паузу все, що грає, коли від'єднуються навушники або колонка Bluetooth, щоб звук не пішов через динаміки ПК.", L"Ставит на паузу всё, что играет, при отключении наушников или колонки Bluetooth, чтобы звук не пошёл через динамики ПК.", L"Pausiert alles, was läuft, wenn Kopfhörer oder ein Bluetooth-Lautsprecher getrennt werden, damit es nicht über die PC-Lautsprecher weitergeht.", L"हेडफ़ोन या ब्लूटूथ स्पीकर हटने पर जो भी चल रहा है उसे रोकता है, ताकि वह PC के स्पीकर से न बजे।", L"耳机或蓝牙音箱断开时暂停所有播放，以免从电脑扬声器继续播放。", L"耳機或藍牙喇叭中斷連線時暫停所有播放，以免從電腦喇叭繼續播放。", L"Pausa todo lo que suena cuando se desconectan los auriculares o un altavoz Bluetooth, para que no siga por los altavoces del PC.", L"Met en pause tout ce qui joue quand le casque ou une enceinte Bluetooth se déconnecte, pour que le son ne continue pas sur les haut-parleurs du PC.", L"Pausa tudo o que toca quando o fone ou uma caixa Bluetooth desconecta, para não continuar nos alto-falantes do PC.", L"Mette in pausa tutto ciò che suona quando le cuffie o una cassa Bluetooth si scollegano, così non continua dagli altoparlanti del PC.", L"Wstrzymuje wszystko, co gra, gdy odłączą się słuchawki lub głośnik Bluetooth, aby nie grało dalej z głośników komputera.", L"Kulaklık veya Bluetooth hoparlör bağlantısı kesilince çalan her şeyi duraklatır, böylece ses bilgisayarın hoparlöründen devam etmez.", L"ヘッドホンや Bluetooth スピーカーが切断されたとき、再生中のものをすべて一時停止し、PC のスピーカーから鳴り続けないようにします。", L"헤드폰이나 블루투스 스피커 연결이 끊기면 재생 중인 모든 것을 일시 정지하여 PC 스피커로 계속 나오지 않게 합니다." },
     { L"Sleep timer", L"Таймер сну", L"Таймер сна", L"Einschlaftimer", L"स्लीप टाइमर", L"睡眠定时器", L"睡眠計時器", L"Temporizador de apagado", L"Minuterie de veille", L"Timer de sono", L"Timer di spegnimento", L"Wyłącznik czasowy", L"Uyku zamanlayıcısı", L"スリープタイマー", L"취침 타이머" },
     { L"End of the song", L"Кінець пісні", L"Конец песни", L"Ende des Liedes", L"गाने के अंत में", L"歌曲结束时", L"歌曲結束時", L"Al acabar la canción", L"Fin de la chanson", L"Fim da música", L"Fine del brano", L"Koniec utworu", L"Şarkının sonu", L"曲の終わり", L"노래가 끝날 때" },
     { L"min", L"хв", L"мин", L"Min.", L"मिनट", L"分钟", L"分鐘", L"min", L"min", L"min", L"min", L"min", L"dk", L"分", L"분" },
@@ -33039,10 +32962,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Moon", L"Місяць", L"Луна", L"Mond", L"चाँद", L"月相", L"月相", L"Luna", L"Lune", L"Lua", L"Luna", L"Księżyc", L"Ay", L"月", L"달" },
     { L"Daylight", L"Світловий день", L"Световой день", L"Tageslicht", L"दिन की लंबाई", L"白昼时长", L"白晝時長", L"Luz de día", L"Durée du jour", L"Luz do dia", L"Ore di luce", L"Długość dnia", L"Gün ışığı", L"日照時間", L"낮 길이" },
     { L"Rain today", L"Дощ сьогодні", L"Дождь сегодня", L"Regen heute", L"आज बारिश", L"今日降雨", L"今日降雨", L"Lluvia hoy", L"Pluie aujourd'hui", L"Chuva hoje", L"Pioggia oggi", L"Deszcz dziś", L"Bugün yağmur", L"今日の雨", L"오늘 비" },
-    { L"Wavy seek bar", L"Хвиляста смуга перемотування", L"Волнистая полоса перемотки", L"Wellenförmige Suchleiste", L"लहरदार सीक बार", L"波浪进度条", L"波浪進度列", L"Barra de progreso ondulada", L"Barre de lecture ondulée", L"Barra de progresso ondulada", L"Barra di avanzamento ondulata", L"Falisty pasek przewijania", L"Dalgalı ilerleme çubuğu", L"波形のシークバー", L"물결 탐색 막대" },
-    { L"The played part is a wave that runs along while music plays and lies flat while it's paused.", L"Відтворена частина є хвилею, що біжить, поки грає музика, і вирівнюється на паузі.", L"Проигранная часть идёт волной, пока играет музыка, и выпрямляется на паузе.", L"Der gespielte Teil ist eine Welle, die läuft, solange Musik spielt, und bei Pause flach wird.", L"बजा हुआ हिस्सा एक लहर है जो संगीत के साथ चलती है और रुकने पर सीधी हो जाती है।", L"已播放的部分是一道波浪，播放时流动，暂停时变平。", L"已播放的部分是一道波浪，播放時流動，暫停時變平。", L"La parte reproducida es una onda que avanza mientras suena la música y se aplana en pausa.", L"La partie jouée est une vague qui avance pendant la lecture et s'aplatit en pause.", L"A parte tocada é uma onda que corre enquanto a música toca e fica reta na pausa.", L"La parte riprodotta è un'onda che scorre mentre suona la musica e si appiattisce in pausa.", L"Odtworzona część to fala, która płynie, gdy gra muzyka, a w pauzie się prostuje.", L"Çalınan kısım, müzik çalarken akan, duraklayınca düzleşen bir dalgadır.", L"再生済みの部分が波になり、再生中は流れ、一時停止中は平らになります。", L"재생된 부분이 물결이 되어 음악이 나오는 동안 흐르고 일시 정지하면 평평해집니다." },
-    { L"Flip the album art on a new song", L"Перегортати обкладинку на новій пісні", L"Переворачивать обложку при смене песни", L"Albumcover bei neuem Lied umdrehen", L"नए गाने पर एल्बम आर्ट पलटें", L"换歌时翻转专辑封面", L"換歌時翻轉專輯封面", L"Girar la carátula con cada canción", L"Retourner la pochette à chaque chanson", L"Virar a capa a cada música", L"Gira la copertina a ogni brano", L"Obracaj okładkę przy nowym utworze", L"Yeni şarkıda albüm kapağını çevir", L"曲が変わるとジャケットを裏返す", L"새 노래에서 앨범 아트 뒤집기" },
-    { L"It turns over like a card, with the new cover on its other side, instead of fading.", L"Вона перегортається, як картка, з новою обкладинкою на звороті, замість плавної зміни.", L"Она переворачивается, как карточка, с новой обложкой на обороте, вместо плавной смены.", L"Es dreht sich wie eine Karte um, mit dem neuen Cover auf der Rückseite, statt überzublenden.", L"यह फ़ेड होने के बजाय कार्ड की तरह पलटता है, दूसरी तरफ़ नया कवर होता है।", L"像卡片一样翻过来，另一面是新封面，而不是淡入淡出。", L"像卡片一樣翻過來，另一面是新封面，而不是淡入淡出。", L"Se da la vuelta como una carta, con la carátula nueva al otro lado, en vez de fundirse.", L"Elle se retourne comme une carte, avec la nouvelle pochette au dos, au lieu d'un fondu.", L"Ela vira como uma carta, com a nova capa do outro lado, em vez de esmaecer.", L"Si gira come una carta, con la nuova copertina sull'altro lato, invece di sfumare.", L"Obraca się jak karta, z nową okładką po drugiej stronie, zamiast przenikać.", L"Solmak yerine, arka yüzünde yeni kapak olan bir kart gibi döner.", L"フェードせず、カードのように裏返って新しいジャケットが現れます。", L"서서히 바뀌는 대신 카드처럼 뒤집혀 뒷면에 새 커버가 나타납니다." },
     { L"Mute", L"Вимкнути звук", L"Выключить звук", L"Stumm", L"म्यूट", L"静音", L"靜音", L"Silenciar", L"Muet", L"Silenciar", L"Disattiva audio", L"Wycisz", L"Sessiz", L"ミュート", L"음소거" },
     { L"Timer, or the calendar", L"Таймер або календар", L"Таймер или календарь", L"Timer oder Kalender", L"टाइमर या कैलेंडर", L"计时器或日历", L"計時器或行事曆", L"Temporizador o calendario", L"Minuteur ou calendrier", L"Timer ou calendário", L"Timer o calendario", L"Minutnik albo kalendarz", L"Zamanlayıcı veya takvim", L"タイマーまたはカレンダー", L"타이머 또는 달력" },
     { L"Open a program or link", L"Відкрити програму або посилання", L"Открыть программу или ссылку", L"Programm oder Link öffnen", L"प्रोग्राम या लिंक खोलें", L"打开程序或链接", L"開啟程式或連結", L"Abrir un programa o enlace", L"Ouvrir un programme ou un lien", L"Abrir um programa ou link", L"Apri un programma o un link", L"Otwórz program lub link", L"Program veya bağlantı aç", L"プログラムまたはリンクを開く", L"프로그램 또는 링크 열기" },
@@ -33052,8 +32971,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Text file", L"Текстовий файл", L"Текстовый файл", L"Textdatei", L"टेक्स्ट फ़ाइल", L"文本文件", L"文字檔", L"Archivo de texto", L"Fichier texte", L"Arquivo de texto", L"File di testo", L"Plik tekstowy", L"Metin dosyası", L"テキストファイル", L"텍스트 파일" },
     { L"The full path of a text file on this PC. %file% shows its first two lines.", L"Повний шлях до текстового файлу на цьому ПК. %file% показує його перші два рядки.", L"Полный путь к текстовому файлу на этом ПК. %file% показывает его первые две строки.", L"Der vollständige Pfad einer Textdatei auf diesem PC. %file% zeigt ihre ersten zwei Zeilen.", L"इस पीसी पर टेक्स्ट फ़ाइल का पूरा पथ। %file% उसकी पहली दो पंक्तियाँ दिखाता है।", L"这台电脑上文本文件的完整路径。%file% 显示其前两行。", L"這部電腦上文字檔的完整路徑。%file% 顯示其前兩行。", L"La ruta completa de un archivo de texto de este PC. %file% muestra sus dos primeras líneas.", L"Le chemin complet d'un fichier texte de ce PC. %file% affiche ses deux premières lignes.", L"O caminho completo de um arquivo de texto deste PC. %file% mostra as duas primeiras linhas.", L"Il percorso completo di un file di testo su questo PC. %file% ne mostra le prime due righe.", L"Pełna ścieżka pliku tekstowego na tym komputerze. %file% pokazuje jego dwa pierwsze wiersze.", L"Bu bilgisayardaki bir metin dosyasının tam yolu. %file% ilk iki satırını gösterir.", L"このPCのテキストファイルのフルパス。%file% は最初の2行を表示します。", L"이 PC에 있는 텍스트 파일의 전체 경로입니다. %file% 은 처음 두 줄을 표시합니다." },
     { L"Read the file every (seconds)", L"Читати файл кожні (секунд)", L"Читать файл каждые (секунд)", L"Datei lesen alle (Sekunden)", L"फ़ाइल हर (सेकंड) में पढ़ें", L"读取文件间隔（秒）", L"讀取檔案間隔（秒）", L"Leer el archivo cada (segundos)", L"Lire le fichier toutes les (secondes)", L"Ler o arquivo a cada (segundos)", L"Leggi il file ogni (secondi)", L"Czytaj plik co (sekundy)", L"Dosyayı okuma aralığı (saniye)", L"ファイルを読む間隔（秒）", L"파일 읽기 간격(초)" },
-    { L"Vertical offset (px)", L"Вертикальний зсув (px)", L"Вертикальный сдвиг (px)", L"Vertikaler Versatz (px)", L"लंबवत ऑफ़सेट (px)", L"垂直偏移 (px)", L"垂直位移 (px)", L"Desplazamiento vertical (px)", L"Décalage vertical (px)", L"Deslocamento vertical (px)", L"Scostamento verticale (px)", L"Przesunięcie w pionie (px)", L"Dikey kaydırma (px)", L"垂直方向のオフセット (px)", L"세로 오프셋(px)" },
-    { L"Moves the buttons down, or up below 0.", L"Зсуває кнопки вниз, а нижче 0 вгору.", L"Сдвигает кнопки вниз, а при значении ниже 0 вверх.", L"Schiebt die Tasten nach unten, unter 0 nach oben.", L"बटनों को नीचे ले जाता है, 0 से कम होने पर ऊपर।", L"将按钮下移，小于 0 时上移。", L"將按鈕下移，小於 0 時上移。", L"Baja los botones; por debajo de 0, los sube.", L"Descend les boutons, ou les remonte en dessous de 0.", L"Move os botões para baixo ou, abaixo de 0, para cima.", L"Sposta i pulsanti in basso, sotto 0 in alto.", L"Przesuwa przyciski w dół, a poniżej 0 w górę.", L"Düğmeleri aşağı, 0'ın altında yukarı kaydırır.", L"ボタンを下に動かします。0より小さいと上に動きます。", L"버튼을 아래로, 0보다 작으면 위로 옮깁니다." },
     { L"Clock", L"Годинник", L"Часы", L"Uhr", L"घड़ी", L"时钟", L"時鐘", L"Reloj", L"Horloge", L"Relógio", L"Orologio", L"Zegar", L"Saat", L"時計", L"시계" },
     { L"Show desktop", L"Показати робочий стіл", L"Свернуть все окна", L"Desktop anzeigen", L"डेस्कटॉप दिखाएँ", L"显示桌面", L"顯示桌面", L"Mostrar escritorio", L"Afficher le bureau", L"Mostrar área de trabalho", L"Mostra desktop", L"Pokaż pulpit", L"Masaüstünü göster", L"デスクトップの表示", L"바탕 화면 보기" },
     { L"Double-click to hide it from the taskbar", L"Двічі клацніть, щоб сховати з панелі завдань", L"Дважды щёлкните, чтобы скрыть с панели задач", L"Doppelklick blendet sie auf der Taskleiste aus", L"टास्कबार से छिपाने के लिए डबल-क्लिक करें", L"双击可从任务栏隐藏", L"按兩下可從工作列隱藏", L"Doble clic para ocultarlo de la barra de tareas", L"Double-cliquez pour le masquer de la barre des tâches", L"Clique duas vezes para ocultar da barra de tarefas", L"Doppio clic per nasconderlo dalla barra delle applicazioni", L"Kliknij dwukrotnie, aby ukryć na pasku zadań", L"Görev çubuğundan gizlemek için çift tıklayın", L"ダブルクリックでタスク バーから隠す", L"두 번 클릭하면 작업 표시줄에서 숨깁니다" },
@@ -33062,8 +32979,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"The app in the player", L"Програму в програвачі", L"Приложение в плеере", L"Die App im Player", L"प्लेयर वाला ऐप", L"播放器中的应用", L"播放器中的應用程式", L"La app del reproductor", L"L'app du lecteur", L"O app do player", L"L'app nel player", L"Aplikację w odtwarzaczu", L"Oynatıcıdaki uygulama", L"プレーヤーのアプリ", L"플레이어의 앱" },
     { L"Everything on the PC", L"Усе на комп'ютері", L"Всё на компьютере", L"Alles auf dem PC", L"PC की हर आवाज़", L"电脑上的所有声音", L"電腦上的所有聲音", L"Todo el PC", L"Tout le PC", L"Tudo no PC", L"Tutto il PC", L"Wszystko na komputerze", L"Bilgisayardaki her şey", L"PC のすべての音", L"PC의 모든 소리" },
     { L"The app ignores other sounds, like a Discord call (Windows 11).", L"Програма ігнорує інші звуки, як-от дзвінок у Discord (Windows 11).", L"Приложение игнорирует другие звуки, например звонок в Discord (Windows 11).", L"„Die App“ ignoriert andere Töne, etwa einen Discord-Anruf (Windows 11).", L"ऐप वाला विकल्प बाकी आवाज़ें, जैसे Discord कॉल, नज़रअंदाज़ करता है (Windows 11)।", L"“应用”会忽略其他声音，例如 Discord 通话 (Windows 11)。", L"「應用程式」會忽略其他聲音，例如 Discord 通話 (Windows 11)。", L"La app ignora otros sonidos, como una llamada de Discord (Windows 11).", L"L'app ignore les autres sons, comme un appel Discord (Windows 11).", L"O app ignora outros sons, como uma chamada no Discord (Windows 11).", L"L'app ignora gli altri suoni, come una chiamata Discord (Windows 11).", L"Aplikacja pomija inne dźwięki, np. rozmowę na Discordzie (Windows 11).", L"Uygulama, Discord araması gibi diğer sesleri yok sayar (Windows 11).", L"アプリは Discord の通話などほかの音を無視します (Windows 11)。", L"앱은 Discord 통화 같은 다른 소리를 무시합니다 (Windows 11)." },
-    { L"Take the player's place when nothing plays", L"Займати місце програвача, коли нічого не грає", L"Занимать место плеера, когда ничего не играет", L"Den Platz des Players einnehmen, wenn nichts läuft", L"कुछ न चलने पर प्लेयर की जगह ले", L"没有播放时代替播放器", L"沒有播放時取代播放器", L"Ocupar el lugar del reproductor cuando no suena nada", L"Prendre la place du lecteur quand rien ne joue", L"Ocupar o lugar do player quando nada estiver tocando", L"Prendere il posto del player quando non suona nulla", L"Zajmij miejsce odtwarzacza, gdy nic nie gra", L"Hiçbir şey çalmıyorken oynatıcının yerini al", L"何も再生していないときはプレーヤーの代わりに表示", L"재생 중이 아닐 때 플레이어 자리에 표시" },
-    { L"The player hides and the weather shows in its spot until music plays again.", L"Програвач ховається, а на його місці показується погода, доки знову не заграє музика.", L"Плеер скрывается, а на его месте показывается погода, пока снова не заиграет музыка.", L"Der Player blendet sich aus und das Wetter erscheint an seiner Stelle, bis wieder Musik läuft.", L"संगीत फिर चलने तक प्लेयर छिप जाता है और उसकी जगह मौसम दिखता है।", L"播放器隐藏，天气显示在它的位置，直到再次播放音乐。", L"播放器隱藏，天氣顯示在它的位置，直到再次播放音樂。", L"El reproductor se oculta y el tiempo aparece en su lugar hasta que vuelva a sonar música.", L"Le lecteur se masque et la météo s'affiche à sa place jusqu'à ce que la musique reprenne.", L"O player some e o clima aparece no lugar dele até a música voltar a tocar.", L"Il player si nasconde e il meteo appare al suo posto finché non riparte la musica.", L"Odtwarzacz się chowa, a w jego miejscu widać pogodę, dopóki znów nie zagra muzyka.", L"Müzik yeniden çalana kadar oynatıcı gizlenir ve yerinde hava durumu görünür.", L"音楽が再生されるまで、プレーヤーは隠れてその場所に天気が表示されます。", L"음악이 다시 재생될 때까지 플레이어가 숨고 그 자리에 날씨가 표시됩니다." },
     { L"Visualizer: the app in the player. Click to listen to everything", L"Візуалізатор: програма в програвачі. Клацніть, щоб слухати все", L"Визуализатор: приложение в плеере. Щёлкните, чтобы слушать всё", L"Visualizer: die App im Player. Klicken, um alles zu hören", L"विज़ुअलाइज़र: प्लेयर वाला ऐप। सब सुनने के लिए क्लिक करें", L"可视化：播放器中的应用。点击以监听所有声音", L"視覺化：播放器中的應用程式。按一下以監聽所有聲音", L"Visualizador: la app del reproductor. Haz clic para escuchar todo", L"Visualiseur : l'app du lecteur. Cliquez pour tout écouter", L"Visualizador: o app do player. Clique para ouvir tudo", L"Visualizzatore: l'app nel player. Fai clic per ascoltare tutto", L"Wizualizer: aplikacja w odtwarzaczu. Kliknij, aby słuchać wszystkiego", L"Görselleştirici: oynatıcıdaki uygulama. Her şeyi dinlemek için tıklayın", L"ビジュアライザー: プレーヤーのアプリ。クリックですべての音に切り替え", L"비주얼라이저: 플레이어의 앱. 클릭하면 모든 소리를 듣습니다" },
     { L"Visualizer: everything on the PC. Click to listen to the app only", L"Візуалізатор: усе на комп'ютері. Клацніть, щоб слухати лише програму", L"Визуализатор: всё на компьютере. Щёлкните, чтобы слушать только приложение", L"Visualizer: alles auf dem PC. Klicken, um nur die App zu hören", L"विज़ुअलाइज़र: PC की हर आवाज़। सिर्फ़ ऐप सुनने के लिए क्लिक करें", L"可视化：电脑上的所有声音。点击以仅监听应用", L"視覺化：電腦上的所有聲音。按一下以僅監聽應用程式", L"Visualizador: todo el PC. Haz clic para escuchar solo la app", L"Visualiseur : tout le PC. Cliquez pour n'écouter que l'app", L"Visualizador: tudo no PC. Clique para ouvir só o app", L"Visualizzatore: tutto il PC. Fai clic per ascoltare solo l'app", L"Wizualizer: wszystko na komputerze. Kliknij, aby słuchać tylko aplikacji", L"Görselleştirici: bilgisayardaki her şey. Yalnızca uygulamayı dinlemek için tıklayın", L"ビジュアライザー: PC のすべての音。クリックでアプリのみに切り替え", L"비주얼라이저: PC의 모든 소리. 클릭하면 앱만 듣습니다" },
     { L"Hide the year on the clock", L"Ховати рік на годиннику", L"Скрывать год на часах", L"Jahr in der Uhr ausblenden", L"घड़ी में साल छिपाएँ", L"时钟上不显示年份", L"時鐘上不顯示年份", L"Ocultar el año en el reloj", L"Masquer l'année sur l'horloge", L"Ocultar o ano no relógio", L"Nascondi l'anno nell'orologio", L"Ukryj rok na zegarze", L"Saatte yılı gizle", L"時計の年を隠す", L"시계에서 연도 숨기기" },
@@ -33079,7 +32994,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Auto", L"Авто", L"Авто", L"Auto", L"ऑटो", L"自动", L"自動", L"Auto", L"Auto", L"Auto", L"Auto", L"Auto", L"Otomatik", L"自動", L"자동" },
     { L"Turn the text", L"Повертати текст", L"Поворачивать текст", L"Text drehen", L"टेक्स्ट घुमाएँ", L"旋转文字", L"旋轉文字", L"Girar el texto", L"Faire pivoter le texte", L"Girar o texto", L"Ruota il testo", L"Obracaj tekst", L"Metni döndür", L"テキストを回転", L"텍스트 회전" },
     { L"Off keeps it horizontal, for a wide vertical taskbar.", L"Вимкнено — текст горизонтальний, для широкої вертикальної панелі.", L"Выключено — текст горизонтальный, для широкой вертикальной панели.", L"Aus lässt ihn waagerecht, für eine breite senkrechte Taskleiste.", L"बंद करने पर टेक्स्ट सीधा रहता है, चौड़ी वर्टिकल टास्कबार के लिए।", L"关闭时保持水平，适合较宽的竖向任务栏。", L"關閉時保持水平，適合較寬的直向工作列。", L"Desactivado lo deja horizontal, para una barra de tareas vertical ancha.", L"Désactivé, il reste horizontal, pour une barre des tâches verticale large.", L"Desligado o mantém horizontal, para uma barra de tarefas vertical larga.", L"Disattivato lo lascia orizzontale, per una barra verticale larga.", L"Wyłączone zostawia go poziomo, dla szerokiego pionowego paska.", L"Kapalıyken yatay kalır, geniş dikey görev çubuğu için.", L"オフにすると横書きのまま。幅の広い縦のタスク バー向け。", L"끄면 가로로 유지됩니다. 넓은 세로 작업 표시줄용." },
-    { L"Mini player layout", L"Вигляд міні-програвача", L"Вид мини-плеера", L"Layout des Mini-Players", L"मिनी प्लेयर लेआउट", L"迷你播放器布局", L"迷你播放器版面", L"Diseño del minirreproductor", L"Disposition du mini-lecteur", L"Layout do miniplayer", L"Layout del mini player", L"Układ mini odtwarzacza", L"Mini oynatıcı düzeni", L"ミニ プレーヤーのレイアウト", L"미니 플레이어 레이아웃" },
     { L"Full", L"Повний", L"Полный", L"Voll", L"पूरा", L"完整", L"完整", L"Completo", L"Complet", L"Completo", L"Completo", L"Pełny", L"Tam", L"フル", L"전체" },
     { L"Compact", L"Компактний", L"Компактный", L"Kompakt", L"कॉम्पैक्ट", L"紧凑", L"精簡", L"Compacto", L"Compact", L"Compacto", L"Compatto", L"Kompaktowy", L"Kompakt", L"コンパクト", L"간결" },
     { L"Compact is a short card with a small cover next to the title.", L"Компактний — невелика картка з маленькою обкладинкою біля назви.", L"Компактный — небольшая карточка с маленькой обложкой рядом с названием.", L"Kompakt ist eine kurze Karte mit kleinem Cover neben dem Titel.", L"कॉम्पैक्ट एक छोटा कार्ड है, शीर्षक के पास छोटा कवर।", L"紧凑：较短的卡片，小封面在标题旁。", L"精簡：較短的卡片，小封面在標題旁。", L"Compacto es una tarjeta corta con una carátula pequeña junto al título.", L"Compact est une carte courte avec une petite pochette à côté du titre.", L"Compacto é um cartão curto com uma capa pequena ao lado do título.", L"Compatto è una scheda corta con una copertina piccola accanto al titolo.", L"Kompaktowy to krótka karta z małą okładką obok tytułu.", L"Kompakt, başlığın yanında küçük kapaklı kısa bir karttır.", L"コンパクトは、タイトルの横に小さなカバーが付いた短いカードです。", L"간결은 제목 옆에 작은 커버가 있는 짧은 카드입니다." },
@@ -33102,9 +33016,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Placement", L"Розміщення", L"Размещение", L"Platzierung", L"स्थान", L"位置", L"位置", L"Ubicación", L"Emplacement", L"Posição", L"Posizione", L"Umiejscowienie", L"Yerleşim", L"配置", L"배치" },
     { L"Overview", L"Огляд", L"Обзор", L"Übersicht", L"अवलोकन", L"概览", L"概觀", L"Resumen", L"Vue d'ensemble", L"Visão geral", L"Panoramica", L"Przegląd", L"Genel bakış", L"概要", L"개요" },
     { L"The player", L"Програвач", L"Плеер", L"Der Player", L"प्लेयर", L"播放器", L"播放器", L"El reproductor", L"Le lecteur", L"O player", L"Il lettore", L"Odtwarzacz", L"Oynatıcı", L"プレーヤー", L"플레이어" },
-    { L"Around the player", L"Навколо програвача", L"Вокруг плеера", L"Rund um den Player", L"प्लेयर के आसपास", L"播放器周边", L"播放器周邊", L"Alrededor del reproductor", L"Autour du lecteur", L"Ao redor do player", L"Intorno al lettore", L"Wokół odtwarzacza", L"Oynatıcının çevresi", L"プレーヤーの周り", L"플레이어 주변" },
     { L"Windows taskbar", L"Панель завдань Windows", L"Панель задач Windows", L"Windows-Taskleiste", L"विंडोज़ टास्कबार", L"Windows 任务栏", L"Windows 工作列", L"Barra de tareas de Windows", L"Barre des tâches Windows", L"Barra de tarefas do Windows", L"Barra delle applicazioni", L"Pasek zadań Windows", L"Windows görev çubuğu", L"Windows タスク バー", L"Windows 작업 표시줄" },
-    { L"App", L"Застосунок", L"Приложение", L"App", L"ऐप", L"应用", L"應用程式", L"Aplicación", L"Application", L"Aplicativo", L"App", L"Aplikacja", L"Uygulama", L"アプリ", L"앱" },
     { L"When it shows", L"Коли показується", L"Когда показывается", L"Wann sie erscheint", L"कब दिखता है", L"何时显示", L"何時顯示", L"Cuándo se muestra", L"Quand elle s'affiche", L"Quando aparece", L"Quando appare", L"Kiedy się pokazuje", L"Ne zaman görünür", L"表示するタイミング", L"표시 시점" },
     { L"Open its page", L"Відкрити сторінку", L"Открыть страницу", L"Seite öffnen", L"इसका पेज खोलें", L"打开其页面", L"開啟其頁面", L"Abrir su página", L"Ouvrir sa page", L"Abrir a página", L"Apri la pagina", L"Otwórz stronę", L"Sayfasını aç", L"ページを開く", L"페이지 열기" },
     { L"A line that fills as the song plays. Click or drag it to seek.", L"Лінія, що заповнюється під час пісні. Клацніть або перетягніть, щоб перемотати.", L"Линия, которая заполняется по ходу песни. Нажмите или перетащите для перемотки.", L"Eine Linie, die sich mit dem Song füllt. Zum Spulen klicken oder ziehen.", L"गाने के साथ भरने वाली रेखा। आगे-पीछे जाने के लिए क्लिक करें या खींचें।", L"随歌曲播放填充的线条。点击或拖动可跳转。", L"隨歌曲播放填滿的線條。按一下或拖曳即可跳轉。", L"Una línea que se llena con la canción. Haz clic o arrastra para avanzar.", L"Une ligne qui se remplit au fil du morceau. Cliquez ou faites glisser pour avancer.", L"Uma linha que enche conforme a música toca. Clique ou arraste para avançar.", L"Una linea che si riempie col brano. Fai clic o trascina per spostarti.", L"Linia, która wypełnia się w trakcie utworu. Kliknij lub przeciągnij, aby przewinąć.", L"Şarkı çaldıkça dolan bir çizgi. Sarmak için tıklayın veya sürükleyin.", L"曲の再生に合わせて伸びる線。クリックまたはドラッグでシークします。", L"곡이 재생될수록 채워지는 선. 클릭하거나 끌어서 이동합니다." },
@@ -33122,18 +33034,13 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Cover", L"Обкладинка", L"Обложка", L"Cover", L"कवर", L"封面", L"封面", L"Portada", L"Pochette", L"Capa", L"Copertina", L"Okładka", L"Kapak", L"カバー", L"커버" },
     { L"Tile", L"Плитка", L"Плитка", L"Kachel", L"टाइल", L"磁贴", L"磚", L"Mosaico", L"Vignette", L"Bloco", L"Riquadro", L"Kafelek", L"Kutucuk", L"タイル", L"타일" },
     { L"Small tile", L"Мала плитка", L"Маленькая плитка", L"Kleine Kachel", L"छोटी टाइल", L"小磁贴", L"小磚", L"Mosaico pequeño", L"Petite vignette", L"Bloco pequeno", L"Riquadro piccolo", L"Mały kafelek", L"Küçük kutucuk", L"小さいタイル", L"작은 타일" },
-    { L"Tall: Full, Poster (play in a circle), Cover (the buttons on and beside the cover). Wide: Compact, Tile, Small tile, Bar (one row). Pill has a round cover; Wave a large waveform seek bar.", L"Високі: Повний, Постер (відтворення в колі), Обкладинка (кнопки на обкладинці й поруч). Широкі: Компактний, Плитка, Мала плитка, Смуга (один рядок). Пігулка має круглу обкладинку; Хвиля — велику смугу перемотування-хвилю.", L"Высокие: Полный, Постер (воспроизведение в круге), Обложка (кнопки на обложке и рядом). Широкие: Компактный, Плитка, Маленькая плитка, Полоса (одна строка). У Пилюли круглая обложка; у Волны — большая полоса перемотки-волна.", L"Hoch: Voll, Poster (Wiedergabe im Kreis), Cover (die Tasten auf und neben dem Cover). Breit: Kompakt, Kachel, Kleine Kachel, Leiste (eine Zeile). Pille hat ein rundes Cover; Welle eine große Wellenform-Suchleiste.", L"लंबे: पूर्ण, पोस्टर (वृत्त में चलाएँ), कवर (बटन कवर पर और उसके बगल में)। चौड़े: कॉम्पैक्ट, टाइल, छोटी टाइल, बार (एक पंक्ति)। पिल में गोल कवर है; तरंग में बड़ी तरंग वाली सीक बार।", L"竖版：完整、海报（播放键在圆中）、封面（按钮在封面上和两侧）。横版：紧凑、磁贴、小磁贴、横条（一行）。胶囊带圆形封面；波形是大号波形进度条。", L"直版：完整、海報（播放鍵在圓中）、封面（按鈕在封面上和兩側）。橫版：精簡、磚、小磚、橫條（一行）。膠囊有圓形封面；波形是大型波形進度列。", L"Altos: Completo, Póster (reproducir en un círculo), Portada (los botones sobre la portada y a sus lados). Anchos: Compacto, Mosaico, Mosaico pequeño, Barra (una fila). Píldora tiene portada redonda; Onda, una gran barra de búsqueda en forma de onda.", L"Hauts : Complet, Affiche (lecture dans un cercle), Pochette (les boutons sur la pochette et à côté). Larges : Compact, Vignette, Petite vignette, Barre (une ligne). Pilule a une pochette ronde ; Onde, une grande barre de progression en forme d'onde.", L"Altos: Completo, Pôster (reproduzir em um círculo), Capa (os botões sobre a capa e ao lado). Largos: Compacto, Bloco, Bloco pequeno, Barra (uma linha). Pílula tem capa redonda; Onda, uma grande barra de busca em forma de onda.", L"Alti: Completo, Poster (riproduci in un cerchio), Copertina (i pulsanti sulla copertina e ai lati). Larghi: Compatto, Riquadro, Riquadro piccolo, Barra (una riga). Pillola ha la copertina rotonda; Onda una grande barra di avanzamento a forma d'onda.", L"Wysokie: Pełny, Plakat (odtwarzanie w kółku), Okładka (przyciski na okładce i obok). Szerokie: Kompaktowy, Kafelek, Mały kafelek, Pasek (jeden wiersz). Pigułka ma okrągłą okładkę; Fala dużą falę jako pasek przewijania.", L"Uzun: Tam, Poster (oynat bir dairede), Kapak (düğmeler kapağın üstünde ve yanında). Geniş: Kompakt, Kutucuk, Küçük kutucuk, Çubuk (tek satır). Hap yuvarlak kapaklıdır; Dalga büyük bir dalga biçimli arama çubuğudur.", L"縦長: フル、ポスター (再生ボタンを円で表示)、カバー (ボタンをカバーの上と横に配置)。横長: コンパクト、タイル、小さいタイル、バー (1 行)。ピルは丸いカバー、ウェーブは大きな波形のシーク バーです。", L"세로형: 전체, 포스터(재생 버튼이 원 안에), 커버(버튼이 커버 위와 양옆에). 가로형: 컴팩트, 타일, 작은 타일, 바(한 줄). 알약은 둥근 커버, 웨이브는 큰 파형 탐색 막대입니다." },
     { L"Compact is a short card with a small cover next to the title. Bar is one wide row, like a music app's player bar. Card puts the cover on the left and the song, seek bar and buttons beside it.", L"Компактний — невелика картка з маленькою обкладинкою біля назви. Смуга — один широкий рядок, як панель плеєра. Картка — обкладинка ліворуч, а пісня, смуга перемотування й кнопки поруч.", L"Компактный — небольшая карточка с маленькой обложкой рядом с названием. Полоса — одна широкая строка, как панель плеера. Карточка — обложка слева, а песня, полоса перемотки и кнопки рядом.", L"Kompakt ist eine kurze Karte mit kleinem Cover neben dem Titel. Leiste ist eine breite Zeile wie eine Player-Leiste. Karte zeigt das Cover links, Song, Suchleiste und Tasten daneben.", L"कॉम्पैक्ट छोटा कार्ड है, शीर्षक के पास छोटा कवर। बार एक चौड़ी पंक्ति है, प्लेयर बार जैसी। कार्ड में कवर बाईं ओर, और गाना, सीक बार व बटन उसके पास।", L"紧凑：较短的卡片，小封面在标题旁。横条：一整行宽条，像播放栏。卡片：封面在左，歌曲、进度条和按钮在旁边。", L"精簡：較短的卡片，小封面在標題旁。橫條：一整列寬條，像播放列。卡片：封面在左，歌曲、進度列和按鈕在旁邊。", L"Compacto es una tarjeta corta con una carátula pequeña junto al título. Barra es una fila ancha, como una barra de reproducción. Tarjeta pone la carátula a la izquierda y la canción, la barra y los botones al lado.", L"Compact est une carte courte avec une petite pochette à côté du titre. Barre est une ligne large, comme une barre de lecture. Carte met la pochette à gauche, et le morceau, la barre et les boutons à côté.", L"Compacto é um cartão curto com uma capa pequena ao lado do título. Barra é uma linha larga, como uma barra de player. Cartão põe a capa à esquerda e a música, a barra e os botões ao lado.", L"Compatto è una scheda corta con una copertina piccola accanto al titolo. Barra è una riga larga, come una barra del lettore. Scheda mette la copertina a sinistra e brano, barra e pulsanti accanto.", L"Kompaktowy to krótka karta z małą okładką obok tytułu. Pasek to jeden szeroki wiersz, jak pasek odtwarzacza. Karta to okładka po lewej, a obok utwór, pasek przewijania i przyciski.", L"Kompakt, başlığın yanında küçük kapaklı kısa bir karttır. Çubuk, oynatıcı çubuğu gibi tek geniş bir satırdır. Kart, kapağı sola koyar; şarkı, arama çubuğu ve düğmeler yanındadır.", L"コンパクトは、タイトルの横に小さなカバーが付いた短いカードです。バーはプレーヤー バーのような 1 行の横長表示です。カードは左にカバー、その横に曲、シーク バー、ボタンを表示します。", L"간결은 제목 옆에 작은 커버가 있는 짧은 카드입니다. 막대는 플레이어 막대 같은 넓은 한 줄입니다. 카드는 왼쪽에 커버, 그 옆에 곡, 탐색 막대, 버튼을 둡니다." },
-    { L"Visualizer in the mini player", L"Візуалізатор у міні-програвачі", L"Визуализатор в мини-плеере", L"Visualizer im Mini-Player", L"मिनी प्लेयर में विज़ुअलाइज़र", L"迷你播放器中的可视化", L"迷你播放器中的視覺化", L"Visualizador en el minirreproductor", L"Visualiseur dans le mini-lecteur", L"Visualizador no miniplayer", L"Visualizzatore nel mini player", L"Wizualizer w mini odtwarzaczu", L"Mini oynatıcıda görselleştirici", L"ミニ プレーヤーにビジュアライザー", L"미니 플레이어의 비주얼라이저" },
     { L"Bars under the buttons that move with the music.", L"Смужки під кнопками, що рухаються в такт музиці.", L"Полоски под кнопками, двигающиеся под музыку.", L"Balken unter den Tasten, die sich mit der Musik bewegen.", L"बटनों के नीचे बार जो संगीत के साथ हिलते हैं।", L"按钮下方随音乐跳动的频谱条。", L"按鈕下方隨音樂跳動的頻譜條。", L"Barras bajo los botones que se mueven con la música.", L"Des barres sous les boutons qui bougent avec la musique.", L"Barras sob os botões que se movem com a música.", L"Barre sotto i pulsanti che si muovono con la musica.", L"Słupki pod przyciskami poruszające się z muzyką.", L"Düğmelerin altında müzikle hareket eden çubuklar.", L"ボタンの下で音楽に合わせて動くバー。", L"버튼 아래에서 음악에 맞춰 움직이는 막대." },
-    { L"Bouncy opening", L"Пружне відкриття", L"Пружинящее открытие", L"Federndes Öffnen", L"उछाल के साथ खुलना", L"弹性打开", L"彈性開啟", L"Apertura con rebote", L"Ouverture rebondissante", L"Abertura com quique", L"Apertura con rimbalzo", L"Sprężyste otwieranie", L"Esnek açılış", L"弾むように開く", L"통통 튀는 열기" },
     { L"Overshoots a little and settles as it opens.", L"Трохи проскакує й повертається на місце під час відкриття.", L"Немного проскакивает и встаёт на место при открытии.", L"Schießt beim Öffnen etwas über und setzt sich dann.", L"खुलते समय थोड़ा आगे जाकर अपनी जगह पर आता है।", L"打开时略微越过再回到原位。", L"開啟時略微越過再回到原位。", L"Se pasa un poco y se asienta al abrirse.", L"Dépasse un peu puis se pose à l'ouverture.", L"Passa um pouco do ponto e se acomoda ao abrir.", L"Supera un po' la posizione e si assesta all'apertura.", L"Przy otwieraniu lekko przeskakuje i wraca na miejsce.", L"Açılırken biraz taşar ve yerine oturur.", L"開くときに少し行き過ぎてから落ち着きます。", L"열릴 때 살짝 지나쳤다가 자리를 잡습니다." },
     { L"Height on hover", L"Висота при наведенні", L"Высота при наведении", L"Höhe beim Darüberfahren", L"होवर पर ऊँचाई", L"悬停时高度", L"暫留時高度", L"Altura al pasar el ratón", L"Hauteur au survol", L"Altura ao passar o mouse", L"Altezza al passaggio del mouse", L"Wysokość po najechaniu", L"Üzerine gelince yükseklik", L"ホバー時の高さ", L"마우스를 올렸을 때 높이" },
     { L"Grows to this while you hover the player. 0 = same.", L"Збільшується до цього, поки вказівник над програвачем. 0 = як є.", L"Растёт до этого, пока указатель над плеером. 0 = как есть.", L"Wächst darauf, solange du über dem Player bist. 0 = gleich.", L"प्लेयर पर होवर करते समय इतना बढ़ता है। 0 = वही।", L"悬停播放器时增大到此值。0 = 不变。", L"暫留播放器時增大到此值。0 = 不變。", L"Crece hasta esto al pasar sobre el reproductor. 0 = igual.", L"Grandit jusque-là au survol du lecteur. 0 = identique.", L"Cresce até isso ao passar sobre o player. 0 = igual.", L"Cresce fino a questo al passaggio sul player. 0 = uguale.", L"Rośnie do tej wartości po najechaniu na odtwarzacz. 0 = bez zmian.", L"Oynatıcının üzerine gelince buna büyür. 0 = aynı.", L"プレーヤーにホバー中はこの高さになります。0 = 変更なし。", L"플레이어 위에 있을 때 이만큼 커집니다. 0 = 그대로." },
     { L"Grow on hover (%)", L"Збільшення при наведенні (%)", L"Увеличение при наведении (%)", L"Vergrößern beim Darüberfahren (%)", L"होवर पर बड़ा करें (%)", L"悬停时放大 (%)", L"暫留時放大 (%)", L"Agrandar al pasar el ratón (%)", L"Agrandir au survol (%)", L"Aumentar ao passar o mouse (%)", L"Ingrandisci al passaggio (%)", L"Powiększ po najechaniu (%)", L"Üzerine gelince büyüt (%)", L"ホバー時に拡大 (%)", L"마우스를 올리면 확대 (%)" },
     { L"The player grows a little under the pointer. 100 = off.", L"Програвач трохи збільшується під вказівником. 100 = вимкнено.", L"Плеер немного увеличивается под указателем. 100 = выключено.", L"Der Player wird unter dem Mauszeiger etwas größer. 100 = aus.", L"पॉइंटर के नीचे प्लेयर थोड़ा बड़ा होता है। 100 = बंद।", L"指针下的播放器略微放大。100 = 关闭。", L"指標下的播放器略微放大。100 = 關閉。", L"El reproductor crece un poco bajo el puntero. 100 = desactivado.", L"Le lecteur grandit un peu sous le pointeur. 100 = désactivé.", L"O player cresce um pouco sob o ponteiro. 100 = desligado.", L"Il player cresce un po' sotto il puntatore. 100 = disattivato.", L"Odtwarzacz lekko rośnie pod wskaźnikiem. 100 = wyłączone.", L"Oynatıcı işaretçinin altında biraz büyür. 100 = kapalı.", L"ポインターの下でプレーヤーが少し大きくなります。100 = オフ。", L"포인터 아래에서 플레이어가 조금 커집니다. 100 = 끔." },
-    { L"Show only the cover until hovered", L"Лише обкладинка, доки не навести", L"Только обложка, пока не навести", L"Nur das Cover, bis man darüberfährt", L"होवर होने तक सिर्फ़ कवर दिखाएँ", L"悬停前只显示封面", L"暫留前只顯示封面", L"Solo la carátula hasta pasar el ratón", L"Seulement la pochette jusqu'au survol", L"Só a capa até passar o mouse", L"Solo la copertina finché non ci passi sopra", L"Tylko okładka, dopóki nie najedziesz", L"Üzerine gelene kadar yalnızca kapak", L"ホバーするまでカバーだけ表示", L"마우스를 올리기 전까지 커버만 표시" },
-    { L"Widens to show the text and buttons under the pointer. Album art has to come first.", L"Під вказівником розширюється й показує текст і кнопки. Обкладинка має бути першою.", L"Под указателем расширяется и показывает текст и кнопки. Обложка должна быть первой.", L"Wird unter dem Mauszeiger breiter und zeigt Text und Tasten. Das Albumcover muss zuerst kommen.", L"पॉइंटर के नीचे चौड़ा होकर टेक्स्ट और बटन दिखाता है। एल्बम आर्ट पहले होना चाहिए।", L"在指针下展开以显示文字和按钮。专辑封面需排在最前。", L"在指標下展開以顯示文字和按鈕。專輯封面需排在最前。", L"Se ensancha bajo el puntero para mostrar el texto y los botones. La carátula debe ir primero.", L"S'élargit sous le pointeur pour montrer le texte et les boutons. La pochette doit être en premier.", L"Alarga sob o ponteiro para mostrar o texto e os botões. A capa tem de vir primeiro.", L"Si allarga sotto il puntatore per mostrare testo e pulsanti. La copertina deve essere per prima.", L"Pod wskaźnikiem rozszerza się, pokazując tekst i przyciski. Okładka musi być pierwsza.", L"İşaretçinin altında genişleyerek metni ve düğmeleri gösterir. Albüm kapağı önce gelmelidir.", L"ポインターの下で広がり、テキストとボタンを表示します。アルバムアートが先頭にある必要があります。", L"포인터 아래에서 넓어져 텍스트와 버튼을 보여 줍니다. 앨범 아트가 맨 앞에 있어야 합니다." },
     { L"Glass", L"Скло", L"Стекло", L"Glas", L"ग्लास", L"玻璃", L"玻璃", L"Cristal", L"Verre", L"Vidro", L"Vetro", L"Szkło", L"Cam", L"ガラス", L"유리" },
     { L"Mica strength", L"Сила Mica", L"Сила Mica", L"Mica-Stärke", L"Mica की तीव्रता", L"Mica 强度", L"Mica 強度", L"Intensidad de Mica", L"Intensité de Mica", L"Intensidade do Mica", L"Intensità Mica", L"Siła Mica", L"Mica yoğunluğu", L"Mica の強さ", L"Mica 강도" },
     { L"Lower shows more of the wallpaper's colors.", L"Менше значення — більше кольорів шпалер.", L"Меньше значение — больше цветов обоев.", L"Niedriger zeigt mehr Farben des Hintergrundbilds.", L"कम करने पर वॉलपेपर के रंग ज़्यादा दिखते हैं।", L"越低越能透出壁纸的颜色。", L"越低越能透出桌布的色彩。", L"Más bajo muestra más los colores del fondo de pantalla.", L"Plus bas laisse voir davantage les couleurs du fond d'écran.", L"Mais baixo mostra mais as cores do papel de parede.", L"Più basso mostra di più i colori dello sfondo.", L"Niżej pokazuje więcej kolorów tapety.", L"Düşük değer duvar kâğıdının renklerini daha çok gösterir.", L"低いほど壁紙の色が透けて見えます。", L"낮을수록 배경 화면의 색이 더 보입니다." },
@@ -33143,11 +33050,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Round, with a hole in the middle, turning slowly while music plays.", L"Кругла, з отвором посередині, повільно обертається, поки грає музика.", L"Круглая, с отверстием посередине, медленно вращается, пока играет музыка.", L"Rund, mit Loch in der Mitte, dreht sich langsam beim Abspielen.", L"गोल, बीच में छेद के साथ, संगीत चलते समय धीरे घूमता है।", L"圆形、中间有孔，播放时缓慢旋转。", L"圓形、中間有孔，播放時緩慢旋轉。", L"Redonda, con un agujero en el centro, gira despacio mientras suena.", L"Ronde, percée au centre, elle tourne lentement pendant la lecture.", L"Redonda, com um furo no meio, gira devagar enquanto toca.", L"Rotonda, con un foro al centro, ruota lentamente durante la musica.", L"Okrągła, z otworem pośrodku, obraca się powoli podczas muzyki.", L"Yuvarlak, ortası delik, müzik çalarken yavaşça döner.", L"丸く中央に穴があり、再生中ゆっくり回ります。", L"가운데 구멍이 있는 원형으로, 음악이 나오는 동안 천천히 돕니다." },
     { L"How much of Mica's color covers the blur. 0 = just the blur.", L"Наскільки колір Mica вкриває розмиття. 0 = лише розмиття.", L"Насколько цвет Mica покрывает размытие. 0 = только размытие.", L"Wie viel Mica-Farbe über der Unschärfe liegt. 0 = nur die Unschärfe.", L"Mica का रंग धुंधलेपन को कितना ढके। 0 = सिर्फ़ धुंधलापन।", L"Mica 颜色覆盖模糊的程度。0 = 只有模糊。", L"Mica 色彩覆蓋模糊的程度。0 = 只有模糊。", L"Cuánto color de Mica cubre el desenfoque. 0 = solo el desenfoque.", L"La part de couleur Mica sur le flou. 0 = le flou seul.", L"Quanto da cor Mica cobre o desfoque. 0 = só o desfoque.", L"Quanto colore Mica copre la sfocatura. 0 = solo la sfocatura.", L"Ile koloru Mica pokrywa rozmycie. 0 = samo rozmycie.", L"Mica renginin bulanıklığı ne kadar örttüğü. 0 = yalnızca bulanıklık.", L"Mica の色がぼかしをどれだけ覆うか。0 = ぼかしのみ。", L"Mica 색이 흐림을 얼마나 덮는지. 0 = 흐림만." },
     { L"Song progress", L"Прогрес пісні", L"Прогресс песни", L"Liedfortschritt", L"गाने की प्रगति", L"歌曲进度", L"歌曲進度", L"Progreso de la canción", L"Progression du morceau", L"Progresso da música", L"Avanzamento del brano", L"Postęp utworu", L"Şarkı ilerlemesi", L"曲の進行", L"곡 진행" },
-    { L"Seek bar as visualizer", L"Смуга перемотки як візуалізатор", L"Полоса перемотки как визуализатор", L"Suchleiste als Visualizer", L"सीक बार को विज़ुअलाइज़र बनाएँ", L"进度条显示为可视化", L"進度列顯示為視覺化", L"Barra de progreso como visualizador", L"Barre de lecture en visualiseur", L"Barra de progresso como visualizador", L"Barra di avanzamento come visualizzatore", L"Pasek przewijania jako wizualizer", L"Arama çubuğu görselleştirici olsun", L"シーク バーをビジュアライザーに", L"탐색 막대를 비주얼라이저로" },
-    { L"Bars that move with the music. The played part is in full color; drag it to seek.", L"Смужки рухаються в такт музиці. Відтворена частина яскрава; тягніть, щоб перемотати.", L"Полоски двигаются под музыку. Проигранная часть яркая; тяните, чтобы перемотать.", L"Balken, die sich mit der Musik bewegen. Der gespielte Teil ist voll farbig; zum Spulen ziehen.", L"संगीत के साथ हिलते बार। चला हुआ हिस्सा पूरे रंग में; आगे-पीछे करने के लिए खींचें।", L"随音乐跳动的频谱条。已播放部分为全彩，拖动即可调整进度。", L"隨音樂跳動的頻譜條。已播放部分為全彩，拖曳即可調整進度。", L"Barras que se mueven con la música. Lo reproducido va a todo color; arrastra para avanzar.", L"Des barres qui bougent avec la musique. La partie jouée est en couleur ; glissez pour avancer.", L"Barras que se movem com a música. A parte tocada fica em cor plena; arraste para avançar.", L"Barre che si muovono con la musica. La parte riprodotta è a colori pieni; trascina per spostarti.", L"Słupki poruszające się z muzyką. Odtworzona część jest w pełnym kolorze; przeciągnij, by przewinąć.", L"Müzikle hareket eden çubuklar. Çalınan kısım tam renkli; ilerletmek için sürükleyin.", L"音楽に合わせて動くバー。再生済みの部分は濃く表示。ドラッグでシーク。", L"음악에 맞춰 움직이는 막대. 재생한 부분은 진한 색이며, 끌어서 이동합니다." },
     { L"In the text, as its own line", L"У тексті, окремим рядком", L"В тексте, отдельной строкой", L"Im Text, als eigene Zeile", L"टेक्स्ट में, अलग पंक्ति के रूप में", L"在文字中，作为单独一行", L"在文字中，作為單獨一行", L"En el texto, como su propia línea", L"Dans le texte, sur sa propre ligne", L"No texto, como linha própria", L"Nel testo, come riga a sé", L"W tekście, jako osobna linia", L"Metinde, ayrı bir satır olarak", L"テキスト内に独立した行として", L"텍스트 안에 별도 줄로" },
-    { L"Acrylic strength", L"Сила Acrylic", L"Сила Acrylic", L"Acrylic-Stärke", L"Acrylic की तीव्रता", L"Acrylic 强度", L"Acrylic 強度", L"Intensidad de Acrylic", L"Intensité d'Acrylic", L"Intensidade do Acrylic", L"Intensità Acrylic", L"Siła Acrylic", L"Acrylic gücü", L"Acrylic の強さ", L"Acrylic 강도" },
-    { L"How frosted the Acrylic is. 0 lets the blur show through.", L"Наскільки матовий Acrylic. 0 пропускає розмиття.", L"Насколько матовый Acrylic. 0 пропускает размытие.", L"Wie milchig Acrylic ist. 0 lässt die Unschärfe durch.", L"Acrylic कितना धुंधला-सफ़ेद हो। 0 पर धुंधलापन दिखता है।", L"Acrylic 的磨砂程度。0 让模糊透出来。", L"Acrylic 的磨砂程度。0 讓模糊透出來。", L"Cuánto se escarcha el Acrylic. 0 deja ver el desenfoque.", L"L'aspect givré de l'Acrylic. 0 laisse voir le flou.", L"O quanto o Acrylic fica fosco. 0 deixa o desfoque aparecer.", L"Quanto è smerigliato l'Acrylic. 0 lascia vedere la sfocatura.", L"Jak matowy jest Acrylic. 0 przepuszcza rozmycie.", L"Acrylic'in ne kadar buzlu olduğu. 0 bulanıklığı gösterir.", L"Acrylic のすりガラス感。0 でぼかしが透けます。", L"Acrylic의 불투명한 정도. 0이면 흐림이 비쳐 보입니다." },
     { L"How much of the color covers the Acrylic.", L"Скільки кольору вкриває Acrylic.", L"Сколько цвета покрывает Acrylic.", L"Wie viel Farbe über dem Acrylic liegt.", L"Acrylic पर कितना रंग हो।", L"颜色覆盖 Acrylic 的程度。", L"顏色覆蓋 Acrylic 的程度。", L"Cuánto color cubre el Acrylic.", L"La part de couleur sur l'Acrylic.", L"Quanto da cor cobre o Acrylic.", L"Quanto colore copre l'Acrylic.", L"Ile koloru pokrywa Acrylic.", L"Rengin Acrylic'i ne kadar kapladığı.", L"Acrylic にかかる色の量。", L"Acrylic을 덮는 색의 양." },
     { L"How see-through Acrylic, Mica and Glass are.", L"Наскільки прозорі Acrylic, Mica і скло.", L"Насколько прозрачны Acrylic, Mica и стекло.", L"Wie durchsichtig Acrylic, Mica und Glas sind.", L"Acrylic, Mica और ग्लास कितने पारदर्शी हों।", L"Acrylic、Mica 和玻璃的透明程度。", L"Acrylic、Mica 和玻璃的透明程度。", L"Cuánto se transparentan Acrylic, Mica y Cristal.", L"La transparence d'Acrylic, Mica et Verre.", L"O quanto Acrylic, Mica e Vidro são transparentes.", L"Quanto sono trasparenti Acrylic, Mica e Vetro.", L"Jak przezroczyste są Acrylic, Mica i Szkło.", L"Acrylic, Mica ve Cam'ın ne kadar saydam olduğu.", L"Acrylic、Mica、ガラスの透け具合。", L"Acrylic, Mica, 유리의 투명도." },
     { L"Window color", L"Колір вікна", L"Цвет окна", L"Fensterfarbe", L"विंडो का रंग", L"窗口颜色", L"視窗色彩", L"Color de la ventana", L"Couleur de la fenêtre", L"Cor da janela", L"Colore della finestra", L"Kolor okna", L"Pencere rengi", L"ウィンドウの色", L"창 색상" },
@@ -33170,14 +33073,9 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Height", L"Висота", L"Высота", L"Höhe", L"ऊँचाई", L"高度", L"高度", L"Altura", L"Hauteur", L"Altura", L"Altezza", L"Wysokość", L"Yükseklik", L"高さ", L"높이" },
     { L"Show album art", L"Показувати обкладинку", L"Отображать обложку", L"Albumcover anzeigen", L"एल्बम कवर दिखाएँ", L"显示专辑封面", L"顯示專輯封面", L"Mostrar carátula", L"Afficher la pochette", L"Mostrar capa do álbum", L"Mostra copertina", L"Pokazuj okładkę", L"Albüm kapağını göster", L"アルバム アートを表示", L"앨범 아트 표시" },
     { L"Show buttons", L"Показувати кнопки", L"Отображать кнопки", L"Schaltflächen anzeigen", L"बटन दिखाएँ", L"显示按钮", L"顯示按鈕", L"Mostrar botones", L"Afficher les boutons", L"Mostrar botões", L"Mostra pulsanti", L"Pokazuj przyciski", L"Düğmeleri göster", L"ボタンを表示", L"버튼 표시" },
-    { L"Show info", L"Показувати інформацію", L"Отображать текст", L"Titelinfo anzeigen", L"जानकारी दिखाएँ", L"显示曲目信息", L"顯示曲目資訊", L"Mostrar información", L"Afficher les infos", L"Mostrar informações", L"Mostra info", L"Pokazuj informacje", L"Bilgiyi göster", L"情報を表示", L"정보 표시" },
     { L"Show visualizer", L"Показувати візуалізатор", L"Отображать визуализатор", L"Visualizer anzeigen", L"विज़ुअलाइज़र दिखाएँ", L"显示可视化", L"顯示視覺化", L"Mostrar visualizador", L"Afficher le visualiseur", L"Mostrar visualizador", L"Mostra visualizzatore", L"Pokazuj wizualizator", L"Görselleştiriciyi göster", L"ビジュアライザーを表示", L"비주얼라이저 표시" },
-    { L"Show track title", L"Показувати назву треку", L"Отображать название трека", L"Titel anzeigen", L"ट्रैक शीर्षक दिखाएँ", L"显示曲目标题", L"顯示曲目標題", L"Mostrar título de la pista", L"Afficher le titre du morceau", L"Mostrar título da faixa", L"Mostra titolo del brano", L"Pokazuj tytuł utworu", L"Parça başlığını göster", L"曲のタイトルを表示", L"곡 제목 표시" },
-    { L"Show track artist", L"Показувати виконавця", L"Отображать исполнителя", L"Interpret anzeigen", L"कलाकार दिखाएँ", L"显示艺术家", L"顯示藝人", L"Mostrar artista de la pista", L"Afficher l'artiste du morceau", L"Mostrar artista da faixa", L"Mostra artista del brano", L"Pokazuj wykonawcę utworu", L"Parça sanatçısını göster", L"曲のアーティストを表示", L"곡 아티스트 표시" },
     { L"Show progress bar", L"Показувати смугу прогресу", L"Показывать полосу прогресса", L"Fortschrittsleiste anzeigen", L"प्रगति पट्टी दिखाएँ", L"显示进度条", L"顯示進度列", L"Mostrar barra de progreso", L"Afficher la barre de progression", L"Mostrar barra de progresso", L"Mostra barra di avanzamento", L"Pokazuj pasek postępu", L"İlerleme çubuğunu göster", L"進行状況バーを表示", L"진행률 표시줄 표시" },
     { L"Background type", L"Тип фону", L"Тип фона", L"Hintergrundtyp", L"पृष्ठभूमि प्रकार", L"背景类型", L"背景類型", L"Tipo de fondo", L"Type d'arrière-plan", L"Tipo de fundo", L"Tipo di sfondo", L"Typ tła", L"Arka plan türü", L"背景の種類", L"배경 유형" },
-    { L"Taskbar style", L"Стиль панелі завдань", L"Стиль панели задач", L"Taskleistenstil", L"टास्कबार शैली", L"任务栏样式", L"工作列樣式", L"Estilo de la barra de tareas", L"Style de la barre des tâches", L"Estilo da barra de tarefas", L"Stile della barra delle applicazioni", L"Styl paska zadań", L"Görev çubuğu stili", L"タスクバーのスタイル", L"작업 표시줄 스타일" },
-    { L"Looks", L"Вигляди", L"Варианты вида", L"Looks", L"लुक", L"外观", L"外觀", L"Aspectos", L"Apparences", L"Visuais", L"Aspetti", L"Wyglądy", L"Görünümler", L"外観", L"모양새" },
     { L"Style the taskbar", L"Оформити панель завдань", L"Оформить панель задач", L"Taskleiste gestalten", L"टास्कबार को सजाएँ", L"美化任务栏", L"美化工作列", L"Dar estilo a la barra de tareas", L"Styliser la barre des tâches", L"Estilizar a barra de tarefas", L"Personalizza la barra delle applicazioni", L"Zmień wygląd paska zadań", L"Görev çubuğunu biçimlendir", L"タスクバーを装飾する", L"작업 표시줄 꾸미기" },
     { L"Windows 11 Taskbar Styler is on, so this waits until it's off: two mods can't both draw the taskbar.", L"Увімкнено Windows 11 Taskbar Styler, тож це чекає, доки його не вимкнуть: два моди не можуть малювати панель разом.", L"Включён Windows 11 Taskbar Styler, поэтому это ждёт его отключения: два мода не могут рисовать панель вместе.", L"Windows 11 Taskbar Styler ist an, daher wartet dies, bis er aus ist: Zwei Mods können die Taskleiste nicht zugleich zeichnen.", L"Windows 11 Taskbar Styler चालू है, इसलिए यह उसके बंद होने तक रुकता है: दो मॉड एक साथ टास्कबार नहीं बना सकते।", L"Windows 11 Taskbar Styler 已开启，因此这里会等它关闭：两个模组不能同时绘制任务栏。", L"Windows 11 Taskbar Styler 已開啟，因此這裡會等它關閉：兩個模組不能同時繪製工作列。", L"Windows 11 Taskbar Styler está activado, así que esto espera a que se apague: dos mods no pueden dibujar la barra a la vez.", L"Windows 11 Taskbar Styler est activé, ceci attend donc qu'il soit désactivé : deux mods ne peuvent pas dessiner la barre à la fois.", L"O Windows 11 Taskbar Styler está ligado, então isto espera ele ser desligado: dois mods não podem desenhar a barra ao mesmo tempo.", L"Windows 11 Taskbar Styler è attivo, quindi questo aspetta che sia spento: due mod non possono disegnare la barra insieme.", L"Windows 11 Taskbar Styler jest włączony, więc to czeka na jego wyłączenie: dwa mody nie mogą naraz rysować paska.", L"Windows 11 Taskbar Styler açık, bu yüzden kapanmasını bekliyor: iki mod görev çubuğunu birlikte çizemez.", L"Windows 11 Taskbar Styler がオンのため、オフになるまで待機します。2つのModが同時にタスクバーを描くことはできません。", L"Windows 11 Taskbar Styler가 켜져 있어 꺼질 때까지 기다립니다. 두 모드가 작업 표시줄을 함께 그릴 수 없습니다." },
     { L"Works at any edge of the screen, on every monitor. Off gives Windows' own look back.", L"Працює біля будь-якого краю екрана, на кожному моніторі. Вимкнення повертає вигляд Windows.", L"Работает у любого края экрана, на каждом мониторе. Выключение возвращает вид Windows.", L"Funktioniert an jedem Bildschirmrand und auf jedem Monitor. Aus bringt das Aussehen von Windows zurück.", L"स्क्रीन के किसी भी किनारे और हर मॉनिटर पर काम करता है। बंद करने पर Windows का अपना रूप लौट आता है।", L"适用于屏幕任意边缘和每台显示器。关闭后恢复 Windows 自带的外观。", L"適用於螢幕任一邊緣和每部顯示器。關閉後恢復 Windows 原本的外觀。", L"Funciona en cualquier borde de la pantalla y en todos los monitores. Al apagarlo vuelve el aspecto de Windows.", L"Fonctionne sur tous les bords de l'écran et tous les écrans. Désactivé, l'apparence de Windows revient.", L"Funciona em qualquer borda da tela e em todos os monitores. Desligado, volta o visual do Windows.", L"Funziona su ogni bordo dello schermo e su ogni monitor. Da spento torna l'aspetto di Windows.", L"Działa przy każdej krawędzi ekranu i na każdym monitorze. Wyłączenie przywraca wygląd Windows.", L"Ekranın her kenarında ve her monitörde çalışır. Kapatınca Windows'un görünümü geri gelir.", L"画面のどの端でも、すべてのモニターで使えます。オフにすると Windows 本来の外観に戻ります。", L"화면의 모든 가장자리와 모든 모니터에서 작동합니다. 끄면 Windows 본래 모양으로 돌아갑니다." },
@@ -33190,7 +33088,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Edge line", L"Лінія краю", L"Линия края", L"Randlinie", L"किनारे की रेखा", L"边缘线", L"邊緣線", L"Línea del borde", L"Ligne de bord", L"Linha da borda", L"Linea del bordo", L"Linia krawędzi", L"Kenar çizgisi", L"縁の線", L"가장자리 선" },
     { L"Edge line color", L"Колір лінії краю", L"Цвет линии края", L"Farbe der Randlinie", L"किनारे की रेखा का रंग", L"边缘线颜色", L"邊緣線色彩", L"Color de la línea del borde", L"Couleur de la ligne de bord", L"Cor da linha da borda", L"Colore della linea del bordo", L"Kolor linii krawędzi", L"Kenar çizgisi rengi", L"縁の線の色", L"가장자리 선 색" },
     { L"Edge line opacity", L"Непрозорість лінії краю", L"Непрозрачность линии края", L"Deckkraft der Randlinie", L"किनारे की रेखा की अपारदर्शिता", L"边缘线不透明度", L"邊緣線不透明度", L"Opacidad de la línea del borde", L"Opacité de la ligne de bord", L"Opacidade da linha da borda", L"Opacità della linea del bordo", L"Krycie linii krawędzi", L"Kenar çizgisi opaklığı", L"縁の線の不透明度", L"가장자리 선 불투명도" },
-    { L"App button corners", L"Кути кнопок програм", L"Углы кнопок приложений", L"Ecken der App-Schaltflächen", L"ऐप बटन के कोने", L"应用按钮圆角", L"應用程式按鈕邊角", L"Esquinas de los botones de apps", L"Coins des boutons d'application", L"Cantos dos botões de apps", L"Angoli dei pulsanti delle app", L"Rogi przycisków aplikacji", L"Uygulama düğmesi köşeleri", L"アプリボタンの角", L"앱 단추 모서리" },
     { L"As in Windows", L"Як у Windows", L"Как в Windows", L"Wie in Windows", L"Windows जैसा", L"与 Windows 相同", L"與 Windows 相同", L"Como en Windows", L"Comme dans Windows", L"Como no Windows", L"Come in Windows", L"Jak w Windows", L"Windows'taki gibi", L"Windows と同じ", L"Windows와 같게" },
     { L"Square", L"Прямі", L"Прямые", L"Eckig", L"चौकोर", L"直角", L"直角", L"Rectas", L"Carrés", L"Retos", L"Squadrati", L"Proste", L"Köşeli", L"四角", L"각지게" },
     { L"Rounded", L"Заокруглені", L"Скруглённые", L"Abgerundet", L"गोलाईदार", L"圆角", L"圓角", L"Redondeadas", L"Arrondis", L"Arredondados", L"Arrotondati", L"Zaokrąglone", L"Yuvarlatılmış", L"角丸", L"둥글게" },
@@ -33210,21 +33107,158 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"The top when the taskbar is on the side.", L"Верх, коли панель завдань збоку.", L"Верх, когда панель задач сбоку.", L"Oben, wenn die Taskleiste an der Seite ist.", L"टास्कबार किनारे पर हो तो ऊपर।", L"任务栏在侧边时为顶部。", L"工作列在側邊時為頂部。", L"La parte superior cuando la barra está en el lateral.", L"Le haut quand la barre est sur le côté.", L"A parte de cima quando a barra está na lateral.", L"La parte alta quando la barra è di lato.", L"Góra, gdy pasek jest z boku.", L"Görev çubuğu yandayken üst.", L"タスクバーが横にあるときは上。", L"작업 표시줄이 옆에 있을 때는 위쪽입니다." },
     { L"The bottom when the taskbar is on the side.", L"Низ, коли панель завдань збоку.", L"Низ, когда панель задач сбоку.", L"Unten, wenn die Taskleiste an der Seite ist.", L"टास्कबार किनारे पर हो तो नीचे।", L"任务栏在侧边时为底部。", L"工作列在側邊時為底部。", L"La parte inferior cuando la barra está en el lateral.", L"Le bas quand la barre est sur le côté.", L"A parte de baixo quando a barra está na lateral.", L"La parte bassa quando la barra è di lato.", L"Dół, gdy pasek jest z boku.", L"Görev çubuğu yandayken alt.", L"タスクバーが横にあるときは下。", L"작업 표시줄이 옆에 있을 때는 아래쪽입니다." },
     { L"Icon size", L"Розмір значків", L"Размер значков", L"Symbolgröße", L"आइकन का आकार", L"图标大小", L"圖示大小", L"Tamaño de los iconos", L"Taille des icônes", L"Tamanho dos ícones", L"Dimensione delle icone", L"Rozmiar ikon", L"Simge boyutu", L"アイコンのサイズ", L"아이콘 크기" },
-    { L"App buttons", L"Кнопки програм", L"Кнопки приложений", L"App-Schaltflächen", L"ऐप बटन", L"应用按钮", L"應用程式按鈕", L"Botones de aplicaciones", L"Boutons d'application", L"Botões de apps", L"Pulsanti delle app", L"Przyciski aplikacji", L"Uygulama düğmeleri", L"アプリのボタン", L"앱 버튼" },
     { L"24 is Windows' own size.", L"24 — розмір самої Windows.", L"24 — размер самой Windows.", L"24 ist die Größe von Windows.", L"24 Windows का अपना आकार है।", L"24 是 Windows 自带的大小。", L"24 是 Windows 原本的大小。", L"24 es el tamaño de Windows.", L"24 est la taille de Windows.", L"24 é o tamanho do Windows.", L"24 è la dimensione di Windows.", L"24 to rozmiar systemu Windows.", L"24, Windows'un kendi boyutudur.", L"24 は Windows 標準のサイズです。", L"24는 Windows 기본 크기입니다." },
     { L"Hide the lines under open apps", L"Ховати риски під відкритими застосунками", L"Скрывать полоски под открытыми приложениями", L"Striche unter offenen Apps ausblenden", L"खुले ऐप्स के नीचे की रेखाएँ छिपाएँ", L"隐藏已打开应用下方的短线", L"隱藏已開啟應用程式下方的短線", L"Ocultar las líneas bajo las apps abiertas", L"Masquer les traits sous les applis ouvertes", L"Ocultar as linhas sob os apps abertos", L"Nascondi le linee sotto le app aperte", L"Ukryj kreski pod otwartymi aplikacjami", L"Açık uygulamaların altındaki çizgileri gizle", L"開いているアプリの下の線を隠す", L"열린 앱 아래의 선 숨기기" },
     { L"The small lines Windows draws under the icons of running apps.", L"Маленькі риски, які Windows малює під значками запущених застосунків.", L"Маленькие полоски, которые Windows рисует под значками запущенных приложений.", L"Die kleinen Striche, die Windows unter den Symbolen laufender Apps zeigt.", L"चल रहे ऐप्स के आइकन के नीचे Windows की छोटी रेखाएँ।", L"Windows 在正在运行的应用图标下方绘制的短线。", L"Windows 在執行中應用程式圖示下方繪製的短線。", L"Las pequeñas líneas que Windows dibuja bajo los iconos de las apps en ejecución.", L"Les petits traits que Windows affiche sous les icônes des applis en cours.", L"As pequenas linhas que o Windows desenha sob os ícones dos apps em execução.", L"Le piccole linee che Windows disegna sotto le icone delle app in esecuzione.", L"Małe kreski, które Windows rysuje pod ikonami uruchomionych aplikacji.", L"Windows'un çalışan uygulama simgelerinin altına çizdiği küçük çizgiler.", L"実行中のアプリのアイコンの下に Windows が表示する小さな線です。", L"실행 중인 앱 아이콘 아래에 Windows가 그리는 작은 선입니다." },
-    { L"Shrink when the taskbar is full", L"Зменшувати, коли панель завдань заповнена", L"Уменьшать, когда панель задач заполнена", L"Verkleinern, wenn die Taskleiste voll ist", L"टास्कबार भरने पर छोटा करें", L"任务栏已满时缩小", L"工作列已滿時縮小", L"Encoger cuando la barra de tareas esté llena", L"Réduire quand la barre des tâches est pleine", L"Encolher quando a barra de tarefas estiver cheia", L"Riduci quando la barra delle applicazioni è piena", L"Zmniejszaj, gdy pasek zadań jest pełny", L"Görev çubuğu dolunca küçült", L"タスクバーがいっぱいになったら縮小", L"작업 표시줄이 가득 차면 줄이기" },
-    { L"When the apps reach the player, only the cover and the play button stay. It grows back once there's room again.", L"Коли програми дістаються до плеєра, лишаються тільки обкладинка й кнопка відтворення. Він знову збільшується, щойно є місце.", L"Когда приложения доходят до плеера, остаются только обложка и кнопка воспроизведения. Он снова увеличится, как только появится место.", L"Erreichen die Apps den Player, bleiben nur das Cover und die Wiedergabetaste. Er wächst wieder, sobald Platz ist.", L"जब ऐप्स प्लेयर तक पहुँच जाते हैं, तो सिर्फ़ कवर और प्ले बटन रहते हैं। जगह मिलते ही यह फिर बड़ा हो जाता है।", L"当应用图标碰到播放器时，只保留封面和播放按钮。有空间后会恢复原来的大小。", L"當應用程式圖示碰到播放器時，只保留封面和播放按鈕。有空間後會恢復原來的大小。", L"Cuando las aplicaciones llegan al reproductor, solo quedan la carátula y el botón de reproducir. Vuelve a crecer cuando hay sitio.", L"Quand les applications atteignent le lecteur, il ne reste que la pochette et le bouton de lecture. Il s'agrandit dès qu'il y a de la place.", L"Quando os aplicativos chegam ao player, ficam só a capa e o botão de reproduzir. Ele volta a crescer quando há espaço.", L"Quando le app raggiungono il lettore, restano solo la copertina e il pulsante di riproduzione. Torna grande appena c'è spazio.", L"Gdy aplikacje dosięgną odtwarzacza, zostają tylko okładka i przycisk odtwarzania. Powiększa się znowu, gdy jest miejsce.", L"Uygulamalar oynatıcıya ulaşınca yalnızca kapak ve oynat düğmesi kalır. Yer açılınca yeniden büyür.", L"アプリがプレーヤーに届くと、カバーと再生ボタンだけが残ります。空きができると元の大きさに戻ります。", L"앱이 플레이어에 닿으면 커버와 재생 버튼만 남습니다. 자리가 생기면 다시 커집니다." },
-    { L"Taskbar height", L"Висота панелі завдань", L"Высота панели задач", L"Höhe der Taskleiste", L"टास्कबार की ऊँचाई", L"任务栏高度", L"工作列高度", L"Altura de la barra de tareas", L"Hauteur de la barre des tâches", L"Altura da barra de tarefas", L"Altezza della barra delle applicazioni", L"Wysokość paska zadań", L"Görev çubuğu yüksekliği", L"タスクバーの高さ", L"작업 표시줄 높이" },
     { L"48 is Windows' own size. Maximized windows make room for it. On the side it's the width.", L"48 — розмір самої Windows. Розгорнуті вікна залишають для неї місце. Збоку це ширина.", L"48 — размер самой Windows. Развёрнутые окна оставляют для неё место. Сбоку это ширина.", L"48 ist die Größe von Windows. Maximierte Fenster lassen dafür Platz. An der Seite ist es die Breite.", L"48 Windows का अपना आकार है। बड़ी की गई विंडो इसके लिए जगह छोड़ती हैं। किनारे पर यह चौड़ाई है।", L"48 是 Windows 自带的大小。最大化的窗口会为它留出空间。在侧边时是宽度。", L"48 是 Windows 原本的大小。最大化的視窗會為它留出空間。在側邊時是寬度。", L"48 es el tamaño de Windows. Las ventanas maximizadas le dejan sitio. En el lateral es la anchura.", L"48 est la taille de Windows. Les fenêtres agrandies lui laissent la place. Sur le côté, c'est la largeur.", L"48 é o tamanho do Windows. As janelas maximizadas abrem espaço para ela. Na lateral, é a largura.", L"48 è la dimensione di Windows. Le finestre ingrandite le lasciano spazio. Di lato è la larghezza.", L"48 to rozmiar systemu Windows. Zmaksymalizowane okna robią na niego miejsce. Z boku to szerokość.", L"48, Windows'un kendi boyutudur. Ekranı kaplayan pencereler ona yer açar. Yanda genişliktir.", L"48 は Windows 標準のサイズです。最大化したウィンドウはその分の場所を空けます。横にある場合は幅です。", L"48은 Windows 기본 크기입니다. 최대화한 창이 그만큼 자리를 비웁니다. 옆에 있으면 너비입니다." },
-    { L"Match the taskbar's corners", L"Кути, як у панелі завдань", L"Углы, как у панели задач", L"Ecken wie bei der Taskleiste", L"टास्कबार जैसे कोने", L"圆角与任务栏一致", L"圓角與工作列一致", L"Igualar las esquinas de la barra de tareas", L"Mêmes coins que la barre des tâches", L"Cantos iguais aos da barra de tarefas", L"Angoli come la barra delle applicazioni", L"Narożniki jak na pasku zadań", L"Görev çubuğunun köşeleriyle eşleştir", L"角をタスクバーに合わせる", L"작업 표시줄 모서리에 맞추기" },
-    { L"The player and the widgets get the corners of the taskbar's background, instead of their own corner radius.", L"Програвач і віджети отримують такі ж кути, як тло панелі завдань, замість власного радіуса.", L"Плеер и виджеты получают такие же углы, как фон панели задач, вместо своего радиуса.", L"Player und Widgets bekommen die Ecken des Taskleisten-Hintergrunds statt ihres eigenen Eckenradius.", L"प्लेयर और विजेट को अपनी त्रिज्या के बजाय टास्कबार की पृष्ठभूमि जैसे कोने मिलते हैं।", L"播放器和小组件使用任务栏背景的圆角，而不是各自的圆角半径。", L"播放器和小工具使用工作列背景的圓角，而不是各自的圓角半徑。", L"El reproductor y los widgets toman las esquinas del fondo de la barra de tareas en lugar de su propio radio.", L"Le lecteur et les widgets prennent les coins de l'arrière-plan de la barre des tâches au lieu de leur propre rayon.", L"O player e os widgets ficam com os cantos do fundo da barra de tarefas, em vez do próprio raio.", L"Il player e i widget prendono gli angoli dello sfondo della barra invece del proprio raggio.", L"Odtwarzacz i widżety dostają narożniki tła paska zadań zamiast własnego promienia.", L"Oynatıcı ve widget'lar kendi yarıçapları yerine görev çubuğu arka planının köşelerini alır.", L"プレーヤーとウィジェットの角が、それぞれの半径ではなくタスクバーの背景と同じになります。", L"플레이어와 위젯이 자체 반경 대신 작업 표시줄 배경의 모서리를 따릅니다." },
     { L"All widgets", L"Усі віджети", L"Все виджеты", L"Alle Widgets", L"सभी विजेट", L"所有小组件", L"所有小工具", L"Todos los widgets", L"Tous les widgets", L"Todos os widgets", L"Tutti i widget", L"Wszystkie widżety", L"Tüm widget'lar", L"すべてのウィジェット", L"모든 위젯" },
     { L"For all the widgets here at once. Each has its own further down too.", L"Для всіх віджетів тут одразу. Нижче кожен має ще й власне.", L"Для всех виджетов здесь сразу. Ниже у каждого есть и своё.", L"Für alle Widgets hier auf einmal. Weiter unten hat jedes auch ein eigenes.", L"यहाँ के सभी विजेट के लिए एक साथ। नीचे हर एक का अपना भी है।", L"一次应用到这里的所有小组件。下面每个也有自己的设置。", L"一次套用到這裡的所有小工具。下方每個也有自己的設定。", L"Para todos los widgets de aquí a la vez. Más abajo, cada uno tiene también el suyo.", L"Pour tous les widgets ici à la fois. Chacun a aussi le sien plus bas.", L"Para todos os widgets daqui de uma vez. Cada um também tem o seu mais abaixo.", L"Per tutti i widget qui in una volta. Più in basso ognuno ha anche il suo.", L"Dla wszystkich widżetów tutaj naraz. Niżej każdy ma też własne.", L"Buradaki tüm widget'lar için birden. Aşağıda her birinin kendi ayarı da var.", L"ここのすべてのウィジェットにまとめて適用します。下に個別の設定もあります。", L"여기 있는 모든 위젯에 한 번에 적용됩니다. 아래에 위젯별 설정도 있습니다." },
     { L"Under the pointer", L"Під вказівником", L"Под указателем", L"Unter dem Mauszeiger", L"पॉइंटर के नीचे", L"指针悬停时", L"指標停留時", L"Bajo el puntero", L"Sous le pointeur", L"Sob o ponteiro", L"Sotto il puntatore", L"Pod wskaźnikiem", L"İmlecin altında", L"ポインターを重ねたとき", L"포인터를 올렸을 때" },
     { L"On a new song", L"Під час нової пісні", L"При новой песне", L"Bei einem neuen Song", L"नए गाने पर", L"切换到新歌曲时", L"切換到新歌曲時", L"Con una canción nueva", L"À une nouvelle chanson", L"Em uma nova música", L"Con un nuovo brano", L"Przy nowym utworze", L"Yeni şarkıda", L"曲が変わったとき", L"새 노래가 나올 때" },
     { L"Widgets button", L"Кнопка віджетів", L"Кнопка виджетов", L"Widgets-Schaltfläche", L"विजेट बटन", L"小组件按钮", L"小工具按鈕", L"Botón de Widgets", L"Bouton Widgets", L"Botão Widgets", L"Pulsante Widget", L"Przycisk Widżety", L"Pencere Öğeleri düğmesi", L"ウィジェット ボタン", L"위젯 단추" },
+    { L"Clicking", L"Натискання", L"Нажатия", L"Klicken", L"क्लिक करना", L"点击", L"點擊", L"Clics", L"Clics", L"Cliques", L"Clic", L"Klikanie", L"Tıklama", L"クリック", L"클릭" },
+    { L"Clicks count at any height", L"Кліки діють на будь-якій висоті", L"Клики действуют на любой высоте", L"Klicks zählen auf jeder Höhe", L"क्लिक हर ऊँचाई पर काम करें", L"任意高度都可点击", L"任何高度都可點擊", L"Los clics cuentan a cualquier altura", L"Les clics comptent à toute hauteur", L"Cliques valem em qualquer altura", L"I clic valgono a ogni altezza", L"Klikanie działa na każdej wysokości", L"Tıklamalar her yükseklikte geçerli", L"高さに関係なくクリックできる", L"어느 높이에서나 클릭" },
+    { L"Above and below the player too, up to the taskbar's edges.", L"Також над і під програвачем, до країв панелі завдань.", L"Также над и под плеером, до краёв панели задач.", L"Auch über und unter dem Player, bis an die Ränder der Taskleiste.", L"प्लेयर के ऊपर और नीचे भी, टास्कबार के किनारों तक।", L"播放器上方和下方也算，直到任务栏边缘。", L"播放器上方和下方也算，直到工作列邊緣。", L"También encima y debajo del reproductor, hasta los bordes de la barra de tareas.", L"Aussi au-dessus et en dessous du lecteur, jusqu'aux bords de la barre des tâches.", L"Também acima e abaixo do player, até as bordas da barra de tarefas.", L"Anche sopra e sotto il lettore, fino ai bordi della barra delle applicazioni.", L"Także nad i pod odtwarzaczem, aż do krawędzi paska zadań.", L"Oynatıcının üstünde ve altında da, görev çubuğunun kenarlarına kadar.", L"プレーヤーの上下も、タスクバーの端まで。", L"플레이어 위아래도, 작업 표시줄 가장자리까지." },
+    { L"Wait for a double-click", L"Чекати на подвійний клік", L"Ждать двойного клика", L"Auf Doppelklick warten", L"डबल-क्लिक का इंतज़ार करें", L"等待双击", L"等待按兩下", L"Esperar al doble clic", L"Attendre un double-clic", L"Esperar o clique duplo", L"Attendi il doppio clic", L"Czekaj na dwukrotne kliknięcie", L"Çift tıklamayı bekle", L"ダブルクリックを待つ", L"두 번 클릭 기다리기" },
+    { L"A double-click doesn't run the single click too. Single clicks take a moment longer.", L"Подвійний клік не виконує ще й одинарний. Одинарні спрацьовують на мить пізніше.", L"Двойной клик не выполняет ещё и одиночный. Одиночные срабатывают чуть позже.", L"Ein Doppelklick löst nicht auch den Einzelklick aus. Einzelklicks brauchen einen Moment länger.", L"डबल-क्लिक पर सिंगल क्लिक साथ में नहीं चलता। सिंगल क्लिक में थोड़ा ज़्यादा समय लगता है।", L"双击不会同时触发单击。单击会稍慢一点。", L"按兩下不會同時觸發單擊。單擊會稍慢一點。", L"Un doble clic no ejecuta también el clic simple. Los clics simples tardan un poco más.", L"Un double-clic ne lance pas aussi le clic simple. Les clics simples prennent un instant de plus.", L"Um clique duplo não executa também o clique simples. Cliques simples demoram um pouco mais.", L"Un doppio clic non esegue anche il clic singolo. I clic singoli richiedono un attimo in più.", L"Dwukrotne kliknięcie nie uruchamia też pojedynczego. Pojedyncze działają chwilę później.", L"Çift tıklama ayrıca tek tıklamayı çalıştırmaz. Tek tıklamalar biraz daha uzun sürer.", L"ダブルクリックでシングルクリックの動作は実行されません。シングルクリックは少し遅れます。", L"두 번 클릭할 때 한 번 클릭 동작은 실행되지 않습니다. 한 번 클릭은 조금 늦게 반응합니다." },
+    { L"Media apps", L"Медіапрограми", L"Медиаприложения", L"Medien-Apps", L"मीडिया ऐप्स", L"媒体应用", L"媒體應用程式", L"Aplicaciones multimedia", L"Applis multimédias", L"Apps de mídia", L"App multimediali", L"Aplikacje multimedialne", L"Medya uygulamaları", L"メディアアプリ", L"미디어 앱" },
+    { L"Follow what's playing", L"Стежити за відтворенням", L"Следовать за воспроизведением", L"Der Wiedergabe folgen", L"जो चल रहा है उसे दिखाएँ", L"跟随正在播放的应用", L"跟隨正在播放的應用程式", L"Seguir lo que suena", L"Suivre la lecture en cours", L"Seguir o que está tocando", L"Segui ciò che è in riproduzione", L"Podążaj za odtwarzaniem", L"Çalanı takip et", L"再生中のアプリに合わせる", L"재생 중인 앱 따라가기" },
+    { L"The player switches to the app that starts playing.", L"Програвач перемикається на програму, що почала грати.", L"Плеер переключается на приложение, которое начало играть.", L"Der Player wechselt zur App, die etwas abspielt.", L"जो ऐप बजना शुरू करता है, प्लेयर उस पर चला जाता है।", L"播放器会切换到开始播放的应用。", L"播放器會切換到開始播放的應用程式。", L"El reproductor cambia a la aplicación que empieza a sonar.", L"Le lecteur passe à l'appli qui commence à jouer.", L"O player muda para o app que começa a tocar.", L"Il lettore passa all'app che inizia a riprodurre.", L"Odtwarzacz przełącza się na aplikację, która zaczyna grać.", L"Oynatıcı, çalmaya başlayan uygulamaya geçer.", L"再生を始めたアプリに切り替わります。", L"재생을 시작한 앱으로 전환됩니다." },
+    { L"Bluetooth speakers too, so nothing goes on through the PC's speakers.", L"Також Bluetooth-колонки, щоб звук не продовжився з динаміків ПК.", L"Также Bluetooth-колонки, чтобы звук не продолжился из динамиков ПК.", L"Auch bei Bluetooth-Lautsprechern, damit nichts über die PC-Lautsprecher weiterläuft.", L"ब्लूटूथ स्पीकर भी, ताकि PC के स्पीकर से कुछ न बजता रहे।", L"蓝牙音箱也算，这样不会改从电脑扬声器继续播放。", L"藍牙喇叭也算，這樣不會改從電腦喇叭繼續播放。", L"También altavoces Bluetooth, para que nada siga sonando por los del PC.", L"Les enceintes Bluetooth aussi, pour que rien ne continue sur les haut-parleurs du PC.", L"Caixas Bluetooth também, para nada continuar nos alto-falantes do PC.", L"Anche gli altoparlanti Bluetooth, così nulla continua da quelli del PC.", L"Także głośniki Bluetooth, by nic nie grało dalej z głośników komputera.", L"Bluetooth hoparlörler de, böylece ses PC hoparlörlerinden sürmez.", L"Bluetoothスピーカーも対象。PCのスピーカーから鳴り続けません。", L"블루투스 스피커도 포함되어 PC 스피커로 계속 나오지 않습니다." },
+    { L"Open when nothing plays", L"Відкривати, коли нічого не грає", L"Открывать, когда ничего не играет", L"Öffnen, wenn nichts läuft", L"कुछ न बजने पर खोलें", L"无播放时打开", L"無播放時開啟", L"Abrir cuando no suena nada", L"Ouvrir quand rien ne joue", L"Abrir quando nada toca", L"Apri quando non c'è nulla in riproduzione", L"Otwórz, gdy nic nie gra", L"Bir şey çalmıyorken aç", L"何も再生していないときに開く", L"재생 중이 아닐 때 열기" },
+    { L"What a click opens: an app, a path or a link.", L"Що відкриває клік: програму, шлях або посилання.", L"Что открывает клик: приложение, путь или ссылку.", L"Was ein Klick öffnet: eine App, ein Pfad oder ein Link.", L"क्लिक से क्या खुले: ऐप, पाथ या लिंक।", L"点击后打开的内容：应用、路径或链接。", L"點擊後開啟的內容：應用程式、路徑或連結。", L"Lo que abre un clic: una aplicación, una ruta o un enlace.", L"Ce qu'ouvre un clic : une appli, un chemin ou un lien.", L"O que um clique abre: um app, um caminho ou um link.", L"Cosa apre un clic: un'app, un percorso o un link.", L"Co otwiera kliknięcie: aplikację, ścieżkę lub link.", L"Tıklamanın açtığı şey: uygulama, yol veya bağlantı.", L"クリックで開くもの：アプリ、パス、リンク。", L"클릭하면 열 항목: 앱, 경로 또는 링크." },
+    { L"Only these apps", L"Лише ці програми", L"Только эти приложения", L"Nur diese Apps", L"केवल ये ऐप्स", L"仅这些应用", L"僅這些應用程式", L"Solo estas aplicaciones", L"Seulement ces applis", L"Somente estes apps", L"Solo queste app", L"Tylko te aplikacje", L"Yalnızca bu uygulamalar", L"これらのアプリのみ", L"이 앱만" },
+    { L"Separate with ; Empty is every app.", L"Розділяйте знаком ; Порожньо означає всі програми.", L"Разделяйте знаком ; Пусто означает все приложения.", L"Mit ; trennen. Leer heißt jede App.", L"; से अलग करें। खाली यानी हर ऐप।", L"用 ; 分隔。留空表示所有应用。", L"用 ; 分隔。留空表示所有應用程式。", L"Sepáralas con ; Vacío es todas.", L"Séparez avec ; Vide = toutes les applis.", L"Separe com ; Vazio são todos os apps.", L"Separa con ; Vuoto indica tutte le app.", L"Oddziel znakiem ; Puste oznacza wszystkie.", L"; ile ayırın. Boş, tüm uygulamalar demektir.", L"; で区切ります。空欄はすべてのアプリ。", L"; 로 구분합니다. 비우면 모든 앱입니다." },
+    { L"Never these apps", L"Ніколи ці програми", L"Никогда эти приложения", L"Nie diese Apps", L"ये ऐप्स कभी नहीं", L"从不显示这些应用", L"永不顯示這些應用程式", L"Nunca estas aplicaciones", L"Jamais ces applis", L"Nunca estes apps", L"Mai queste app", L"Nigdy te aplikacje", L"Bu uygulamalar asla", L"これらのアプリは除外", L"이 앱은 제외" },
+    { L"Separate with ;", L"Розділяйте знаком ;", L"Разделяйте знаком ;", L"Mit ; trennen", L"; से अलग करें", L"用 ; 分隔", L"用 ; 分隔", L"Sepáralas con ;", L"Séparez avec ;", L"Separe com ;", L"Separa con ;", L"Oddziel znakiem ;", L"; ile ayırın", L"; で区切ります", L"; 로 구분합니다" },
+    { L"Controls", L"Керування", L"Управление", L"Bedienung", L"नियंत्रण", L"操作", L"操作", L"Controles", L"Commandes", L"Controles", L"Controlli", L"Sterowanie", L"Kontroller", L"操作", L"조작" },
+    { L"The first three are tall, the rest are wide.", L"Перші три високі, решта широкі.", L"Первые три высокие, остальные широкие.", L"Die ersten drei sind hoch, die übrigen breit.", L"पहले तीन लंबे हैं, बाकी चौड़े।", L"前三种为竖向，其余为横向。", L"前三種為直向，其餘為橫向。", L"Los tres primeros son altos; el resto, anchos.", L"Les trois premiers sont hauts, les autres larges.", L"Os três primeiros são altos, os demais são largos.", L"I primi tre sono alti, gli altri larghi.", L"Pierwsze trzy są wysokie, reszta szeroka.", L"İlk üçü uzun, diğerleri geniştir.", L"最初の3つは縦長、残りは横長です。", L"처음 세 개는 세로형, 나머지는 가로형입니다." },
+    { L"Room for the lyrics", L"Місце для тексту пісні", L"Место для текста песни", L"Platz für den Songtext", L"बोल के लिए जगह", L"歌词空间", L"歌詞空間", L"Espacio para la letra", L"Place pour les paroles", L"Espaço para a letra", L"Spazio per il testo", L"Miejsce na tekst utworu", L"Şarkı sözleri için yer", L"歌詞のスペース", L"가사 공간" },
+    { L"Added to the width while they show beside the player.", L"Додається до ширини, поки текст показано поруч із програвачем.", L"Добавляется к ширине, пока текст показан рядом с плеером.", L"Kommt zur Breite hinzu, solange er neben dem Player steht.", L"जब बोल प्लेयर के बगल में दिखें, तब चौड़ाई में जुड़ती है।", L"歌词显示在播放器旁边时，加到宽度上。", L"歌詞顯示在播放器旁邊時，加到寬度上。", L"Se suma al ancho mientras se muestra junto al reproductor.", L"S'ajoute à la largeur tant qu'elles sont à côté du lecteur.", L"Somado à largura enquanto ela aparece ao lado do player.", L"Si aggiunge alla larghezza mentre è accanto al lettore.", L"Dodawane do szerokości, gdy tekst jest obok odtwarzacza.", L"Sözler oynatıcının yanındayken genişliğe eklenir.", L"プレーヤーの横に表示している間、幅に加わります。", L"플레이어 옆에 표시되는 동안 너비에 더해집니다." },
+    { L"App list", L"Список програм", L"Список приложений", L"App-Liste", L"ऐप सूची", L"应用列表", L"應用程式清單", L"Lista de aplicaciones", L"Liste des applis", L"Lista de apps", L"Elenco delle app", L"Lista aplikacji", L"Uygulama listesi", L"アプリ一覧", L"앱 목록" },
+    { L"The other apps that play something.", L"Інші програми, які щось відтворюють.", L"Другие приложения, которые что-то воспроизводят.", L"Die anderen Apps, die etwas abspielen.", L"दूसरे ऐप्स जो कुछ बजा रहे हैं।", L"其他正在播放的应用。", L"其他正在播放的應用程式。", L"Las demás aplicaciones que reproducen algo.", L"Les autres applis qui jouent quelque chose.", L"Os outros apps que tocam algo.", L"Le altre app che riproducono qualcosa.", L"Inne aplikacje, które coś odtwarzają.", L"Bir şey çalan diğer uygulamalar.", L"何かを再生している他のアプリ。", L"무언가를 재생 중인 다른 앱." },
+    { L"Icon row", L"Ряд значків", L"Ряд значков", L"Symbolreihe", L"आइकन पंक्ति", L"图标栏", L"圖示列", L"Fila de iconos", L"Rangée d'icônes", L"Linha de ícones", L"Riga di icone", L"Rząd ikon", L"Simge sırası", L"アイコンの列", L"아이콘 줄" },
+    { L"Lyrics, output device, sleep timer and more.", L"Текст пісні, пристрій виведення, таймер сну тощо.", L"Текст песни, устройство вывода, таймер сна и другое.", L"Songtext, Ausgabegerät, Einschlaf-Timer und mehr.", L"बोल, आउटपुट डिवाइस, स्लीप टाइमर और भी।", L"歌词、输出设备、睡眠定时器等。", L"歌詞、輸出裝置、睡眠計時器等。", L"Letra, dispositivo de salida, temporizador y más.", L"Paroles, périphérique de sortie, minuterie de veille et plus.", L"Letra, dispositivo de saída, timer e mais.", L"Testo, dispositivo di uscita, timer di spegnimento e altro.", L"Tekst utworu, urządzenie wyjściowe, wyłącznik czasowy i inne.", L"Sözler, çıkış aygıtı, uyku zamanlayıcısı ve daha fazlası.", L"歌詞、出力デバイス、スリープタイマーなど。", L"가사, 출력 장치, 취침 타이머 등." },
+    { L"Fold away an empty cover", L"Згортати порожню обкладинку", L"Сворачивать пустую обложку", L"Leeres Cover einklappen", L"खाली कवर समेटें", L"收起空封面", L"收起空封面", L"Plegar una carátula vacía", L"Replier une pochette vide", L"Recolher uma capa vazia", L"Nascondi una copertina vuota", L"Zwijaj pustą okładkę", L"Boş kapağı gizle", L"空のカバーを折りたたむ", L"빈 커버 접기" },
+    { L"Seek bar", L"Смуга перемотування", L"Полоса перемотки", L"Suchleiste", L"सीक बार", L"进度条", L"進度列", L"Barra de búsqueda", L"Barre de lecture", L"Barra de busca", L"Barra di avanzamento", L"Pasek przewijania", L"Arama çubuğu", L"シークバー", L"탐색 막대" },
+    { L"Bars that move with the music", L"Смужки, що рухаються під музику", L"Полоски, движущиеся под музыку", L"Balken, die sich zur Musik bewegen", L"संगीत के साथ हिलती पट्टियाँ", L"随音乐跳动的条形", L"隨音樂跳動的長條", L"Barras que se mueven con la música", L"Barres qui bougent avec la musique", L"Barras que se movem com a música", L"Barre che si muovono con la musica", L"Słupki poruszające się z muzyką", L"Müzikle hareket eden çubuklar", L"音楽に合わせて動くバー", L"음악에 맞춰 움직이는 막대" },
+    { L"Click or drag any of them to seek. The wave lies flat while paused.", L"Клацніть або тягніть будь-яку, щоб перемотати. На паузі хвиля стає рівною.", L"Щёлкните или тяните любую, чтобы перемотать. На паузе волна ровная.", L"Klicken oder ziehen zum Spulen. In der Pause ist die Welle flach.", L"खोजने के लिए किसी पर भी क्लिक करें या खींचें। रुकने पर लहर सपाट रहती है।", L"点击或拖动即可跳转。暂停时波浪变平。", L"點擊或拖曳即可跳轉。暫停時波浪變平。", L"Haz clic o arrastra para buscar. La onda se aplana en pausa.", L"Cliquez ou glissez pour avancer. La vague est plate en pause.", L"Clique ou arraste para buscar. A onda fica reta na pausa.", L"Fai clic o trascina per spostarti. In pausa l'onda è piatta.", L"Kliknij lub przeciągnij, by przewinąć. W pauzie fala jest płaska.", L"Sarmak için tıklayın veya sürükleyin. Duraklatınca dalga düzleşir.", L"どれもクリックやドラッグでシークできます。一時停止中、波は平らです。", L"클릭하거나 끌어서 탐색합니다. 일시 정지 중에는 물결이 평평합니다." },
+    { L"Round handle", L"Круглий повзунок", L"Круглый ползунок", L"Runder Griff", L"गोल हैंडल", L"圆形滑块", L"圓形滑桿", L"Tirador redondo", L"Poignée ronde", L"Alça redonda", L"Cursore rotondo", L"Okrągły uchwyt", L"Yuvarlak tutamaç", L"丸いつまみ", L"둥근 손잡이" },
+    { L"At the song's place on the line.", L"На лінії, там, де зараз пісня.", L"На линии, там, где сейчас песня.", L"An der Stelle des Songs auf der Linie.", L"रेखा पर गाने की जगह।", L"位于线上歌曲当前的位置。", L"位於線上歌曲目前的位置。", L"En el punto de la línea por el que va la canción.", L"À l'endroit du morceau sur la ligne.", L"No ponto da música na linha.", L"Nel punto del brano sulla linea.", L"W miejscu utworu na linii.", L"Çizgide şarkının bulunduğu yerde.", L"線上の曲の現在位置に表示。", L"선 위의 곡 위치에 표시됩니다." },
+    { L"Thickness", L"Товщина", L"Толщина", L"Dicke", L"मोटाई", L"粗细", L"粗細", L"Grosor", L"Épaisseur", L"Espessura", L"Spessore", L"Grubość", L"Kalınlık", L"太さ", L"두께" },
+    { L"The bars still to play.", L"Смужки, які ще не зіграли.", L"Полоски, которые ещё не сыграли.", L"Die Balken, die noch kommen.", L"जो पट्टियाँ अभी बजनी हैं।", L"尚未播放的条形。", L"尚未播放的長條。", L"Las barras que faltan por sonar.", L"Les barres qui restent à jouer.", L"As barras que ainda vão tocar.", L"Le barre ancora da riprodurre.", L"Słupki, które jeszcze zagrają.", L"Henüz çalmamış çubuklar.", L"まだ再生していないバー。", L"아직 재생되지 않은 막대." },
+    { L"Lighter under the pointer", L"Світліша під курсором", L"Светлее под курсором", L"Heller unter dem Mauszeiger", L"पॉइंटर के नीचे हल्का", L"指针悬停时变亮", L"指標停留時變亮", L"Más clara bajo el puntero", L"Plus claire sous le pointeur", L"Mais clara sob o ponteiro", L"Più chiara sotto il puntatore", L"Jaśniejszy pod wskaźnikiem", L"İşaretçi altında daha açık", L"ポインターを合わせると明るく", L"포인터를 올리면 밝게" },
+    { L"Look", L"Вигляд", L"Вид", L"Aussehen", L"रूप", L"外观", L"外觀", L"Aspecto", L"Apparence", L"Visual", L"Aspetto", L"Wygląd", L"Görünüm", L"見た目", L"모양" },
+    { L"Shadow", L"Тінь", L"Тень", L"Schatten", L"छाया", L"阴影", L"陰影", L"Sombra", L"Ombre", L"Sombra", L"Ombra", L"Cień", L"Gölge", L"影", L"그림자" },
+    { L"Where it opens", L"Де відкривається", L"Где открывается", L"Wo er sich öffnet", L"कहाँ खुले", L"打开位置", L"開啟位置", L"Dónde se abre", L"Où il s'ouvre", L"Onde abre", L"Dove si apre", L"Gdzie się otwiera", L"Nerede açılır", L"開く場所", L"열리는 위치" },
+    { L"Place", L"Місце", L"Место", L"Ort", L"जगह", L"位置", L"位置", L"Lugar", L"Emplacement", L"Local", L"Posto", L"Miejsce", L"Yer", L"場所", L"위치" },
+    { L"How it opens", L"Як відкривається", L"Как открывается", L"Wie er sich öffnet", L"कैसे खुले", L"打开方式", L"開啟方式", L"Cómo se abre", L"Comment il s'ouvre", L"Como abre", L"Come si apre", L"Jak się otwiera", L"Nasıl açılır", L"開き方", L"열리는 방식" },
+    { L"Ctrl, Alt, Shift or Win and a key. Windows keeps some, like Win+W. Empty is off.", L"Ctrl, Alt, Shift або Win і клавіша. Деякі, як-от Win+W, зайняті Windows. Порожньо: вимкнено.", L"Ctrl, Alt, Shift или Win и клавиша. Некоторые, как Win+W, заняты Windows. Пусто: выключено.", L"Strg, Alt, Umschalt oder Win und eine Taste. Einige behält Windows, z. B. Win+W. Leer ist aus.", L"Ctrl, Alt, Shift या Win और एक कुंजी। Win+W जैसी कुछ Windows रखता है। खाली यानी बंद।", L"Ctrl、Alt、Shift 或 Win 加一个键。有些由 Windows 保留，如 Win+W。留空为关闭。", L"Ctrl、Alt、Shift 或 Win 加一個鍵。有些由 Windows 保留，如 Win+W。留空為關閉。", L"Ctrl, Alt, Mayús o Win y una tecla. Windows se queda algunas, como Win+W. Vacío es desactivado.", L"Ctrl, Alt, Maj ou Win et une touche. Windows en garde certaines, comme Win+W. Vide = désactivé.", L"Ctrl, Alt, Shift ou Win e uma tecla. O Windows reserva algumas, como Win+W. Vazio é desligado.", L"Ctrl, Alt, Maiusc o Win e un tasto. Windows ne riserva alcune, come Win+W. Vuoto: disattivata.", L"Ctrl, Alt, Shift lub Win i klawisz. Niektóre, jak Win+W, zajmuje Windows. Puste: wyłączone.", L"Ctrl, Alt, Shift veya Win ve bir tuş. Win+W gibi bazıları Windows'a aittir. Boş, kapalı demektir.", L"Ctrl、Alt、Shift、Winのいずれかとキー。Win+Wなど一部はWindowsが使用。空欄はオフ。", L"Ctrl, Alt, Shift 또는 Win과 키. Win+W 같은 일부는 Windows가 사용합니다. 비우면 꺼집니다." },
+    { L"Slides in", L"Виїжджає", L"Выезжает", L"Gleitet herein", L"सरककर आए", L"滑入方向", L"滑入方向", L"Entra deslizándose", L"Glisse", L"Desliza", L"Entra scorrendo", L"Wsuwa się", L"Kayarak gelir", L"スライド方向", L"밀려 들어오는 방향" },
+    { L"Bounce", L"Пружинити", L"Пружинить", L"Federn", L"उछाल", L"弹跳", L"彈跳", L"Rebote", L"Rebond", L"Quique", L"Rimbalzo", L"Odbicie", L"Zıplama", L"はずむ", L"튕김" },
+    { L"Stay open", L"Залишати відкритим", L"Оставлять открытым", L"Offen bleiben", L"खुला रखें", L"保持打开", L"保持開啟", L"Mantener abierto", L"Rester ouvert", L"Manter aberto", L"Resta aperto", L"Pozostaw otwarty", L"Açık kalsın", L"開いたままにする", L"열어 두기" },
+    { L"A click somewhere else doesn't close it.", L"Клік деінде не закриває його.", L"Клик в другом месте не закрывает его.", L"Ein Klick woanders schließt ihn nicht.", L"कहीं और क्लिक करने से बंद नहीं होता।", L"点击别处不会关闭它。", L"點擊別處不會關閉它。", L"Un clic en otro sitio no lo cierra.", L"Un clic ailleurs ne le ferme pas.", L"Clicar em outro lugar não o fecha.", L"Un clic altrove non lo chiude.", L"Kliknięcie gdzie indziej go nie zamyka.", L"Başka yere tıklamak kapatmaz.", L"ほかの場所をクリックしても閉じません。", L"다른 곳을 클릭해도 닫히지 않습니다." },
+    { L"Mini player", L"Міні-програвач", L"Мини-плеер", L"Mini-Player", L"मिनी प्लेयर", L"迷你播放器", L"迷你播放器", L"Minirreproductor", L"Mini-lecteur", L"Miniplayer", L"Mini lettore", L"Mini odtwarzacz", L"Mini oynatıcı", L"ミニプレーヤー", L"미니 플레이어" },
+    { L"Show the mini player", L"Показувати міні-програвач", L"Показывать мини-плеер", L"Mini-Player anzeigen", L"मिनी प्लेयर दिखाएँ", L"显示迷你播放器", L"顯示迷你播放器", L"Mostrar el minirreproductor", L"Afficher le mini-lecteur", L"Mostrar o miniplayer", L"Mostra il mini lettore", L"Pokazuj mini odtwarzacz", L"Mini oynatıcıyı göster", L"ミニプレーヤーを表示", L"미니 플레이어 표시" },
+    { L"The menu with the cover and buttons that a click on the player opens.", L"Меню з обкладинкою та кнопками, яке відкриває клік по програвачу.", L"Меню с обложкой и кнопками, которое открывает клик по плееру.", L"Das Menü mit Cover und Tasten, das ein Klick auf den Player öffnet.", L"कवर और बटन वाला मेनू, जो प्लेयर पर क्लिक से खुलता है।", L"点击播放器时打开的菜单，带封面和按钮。", L"點擊播放器時開啟的選單，帶封面和按鈕。", L"El menú con la carátula y los botones que abre un clic en el reproductor.", L"Le menu avec la pochette et les boutons qu'ouvre un clic sur le lecteur.", L"O menu com a capa e os botões que um clique no player abre.", L"Il menu con copertina e pulsanti che si apre con un clic sul lettore.", L"Menu z okładką i przyciskami, które otwiera kliknięcie odtwarzacza.", L"Oynatıcıya tıklayınca açılan, kapaklı ve düğmeli menü.", L"プレーヤーのクリックで開く、カバーとボタンのメニュー。", L"플레이어를 클릭하면 열리는, 커버와 버튼이 있는 메뉴." },
+    { L"Tint", L"Відтінок", L"Оттенок", L"Tönung", L"रंगत", L"着色", L"著色", L"Tinte", L"Teinte", L"Matiz", L"Tinta", L"Odcień", L"Renk tonu", L"色合い", L"색조" },
+    { L"Frost", L"Матовість", L"Матовость", L"Mattierung", L"धुंधलापन", L"磨砂", L"磨砂", L"Esmerilado", L"Givre", L"Fosco", L"Satinatura", L"Oszronienie", L"Buzlanma", L"すりガラス", L"서리 효과" },
+    { L"0 lets the blur show through.", L"0 лишає видимим розмиття.", L"0 оставляет видимым размытие.", L"0 lässt die Unschärfe durchscheinen.", L"0 पर धुंधलापन दिखता है।", L"0 会让模糊透出来。", L"0 會讓模糊透出來。", L"0 deja ver el desenfoque.", L"0 laisse voir le flou.", L"0 deixa o desfoque aparecer.", L"0 lascia vedere la sfocatura.", L"0 pozwala prześwitywać rozmyciu.", L"0, bulanıklığı gösterir.", L"0でぼかしが透けて見えます。", L"0이면 흐림이 비칩니다." },
+    { L"Edges", L"Краї", L"Края", L"Ränder", L"किनारे", L"边缘", L"邊緣", L"Bordes", L"Bords", L"Bordas", L"Bordi", L"Krawędzie", L"Kenarlar", L"縁", L"가장자리" },
+    { L"Use the player's corners everywhere", L"Кути програвача скрізь", L"Углы плеера везде", L"Ecken des Players überall", L"हर जगह प्लेयर के कोने", L"处处使用播放器的圆角", L"處處使用播放器的圓角", L"Usar las esquinas del reproductor en todo", L"Les coins du lecteur partout", L"Usar os cantos do player em tudo", L"Usa ovunque gli angoli del lettore", L"Rogi odtwarzacza wszędzie", L"Oynatıcının köşelerini her yerde kullan", L"すべてをプレーヤーと同じ角丸に", L"모든 곳에 플레이어 모서리 사용" },
+    { L"Album art, buttons, widgets, the taskbar and its app buttons get the player's corner radius instead of their own.", L"Обкладинка, кнопки, віджети, панель завдань та її кнопки програм отримують заокруглення програвача замість власного.", L"Обложка, кнопки, виджеты, панель задач и её кнопки приложений получают скругление плеера вместо своего.", L"Cover, Tasten, Widgets, die Taskleiste und ihre App-Tasten bekommen den Eckenradius des Players statt ihres eigenen.", L"एल्बम आर्ट, बटन, विजेट, टास्कबार और उसके ऐप बटन अपने बजाय प्लेयर की कोना त्रिज्या लेते हैं।", L"专辑封面、按钮、小组件、任务栏及其应用按钮使用播放器的圆角半径，而不是各自的。", L"專輯封面、按鈕、小工具、工作列及其應用程式按鈕使用播放器的圓角半徑，而不是各自的。", L"La carátula, los botones, los widgets, la barra de tareas y sus botones de aplicación toman el radio del reproductor en vez del suyo.", L"La pochette, les boutons, les widgets, la barre des tâches et ses boutons d'applis prennent le rayon du lecteur au lieu du leur.", L"Capa, botões, widgets, a barra de tarefas e seus botões de apps usam o raio do player em vez do próprio.", L"Copertina, pulsanti, widget, la barra delle applicazioni e i suoi pulsanti prendono il raggio del lettore invece del proprio.", L"Okładka, przyciski, widżety, pasek zadań i jego przyciski aplikacji dostają promień rogów odtwarzacza zamiast własnego.", L"Kapak, düğmeler, widget'lar, görev çubuğu ve uygulama düğmeleri kendi yarıçapı yerine oynatıcınınkini alır.", L"アルバムアート、ボタン、ウィジェット、タスクバーとそのアプリボタンが、独自の値ではなくプレーヤーの角丸になります。", L"앨범 아트, 버튼, 위젯, 작업 표시줄과 앱 버튼이 각자의 값 대신 플레이어의 모서리 반경을 따릅니다." },
+    { L"Changes at once", L"Змінюється одразу", L"Меняется сразу", L"Wechselt sofort", L"तुरंत बदले", L"立即切换", L"立即切換", L"Cambia al instante", L"Change d'un coup", L"Muda na hora", L"Cambia subito", L"Zmienia się od razu", L"Hemen değişir", L"すぐに切り替わる", L"바로 바뀜" },
+    { L"Fades", L"Плавно змінюється", L"Плавно меняется", L"Blendet über", L"धीरे से बदले", L"淡入淡出", L"淡入淡出", L"Se funde", L"Fondu", L"Esmaece", L"Sfuma", L"Przenika", L"Solarak değişir", L"フェード", L"서서히 바뀜" },
+    { L"Turns over like a card", L"Перегортається, як картка", L"Переворачивается, как карта", L"Dreht sich um wie eine Karte", L"कार्ड की तरह पलटे", L"像卡片一样翻转", L"像卡片一樣翻轉", L"Se da la vuelta como una carta", L"Se retourne comme une carte", L"Vira como uma carta", L"Si gira come una carta", L"Obraca się jak karta", L"Kart gibi döner", L"カードのように裏返る", L"카드처럼 뒤집힘" },
+    { L"Bar height", L"Висота смужок", L"Высота полосок", L"Balkenhöhe", L"पट्टी की ऊँचाई", L"条形高度", L"長條高度", L"Alto de las barras", L"Hauteur des barres", L"Altura das barras", L"Altezza delle barre", L"Wysokość słupków", L"Çubuk yüksekliği", L"バーの高さ", L"막대 높이" },
+    { L"Up or down", L"Вище чи нижче", L"Выше или ниже", L"Höher oder tiefer", L"ऊपर या नीचे", L"上移或下移", L"上移或下移", L"Arriba o abajo", L"Plus haut ou plus bas", L"Para cima ou para baixo", L"Su o giù", L"Wyżej lub niżej", L"Yukarı veya aşağı", L"上下の位置", L"위아래 위치" },
+    { L"Above 0 is lower.", L"Більше 0: нижче.", L"Больше 0: ниже.", L"Über 0 ist tiefer.", L"0 से ऊपर यानी नीचे।", L"大于 0 则更低。", L"大於 0 則更低。", L"Más de 0 es más abajo.", L"Au-dessus de 0, plus bas.", L"Acima de 0 é mais baixo.", L"Sopra 0 è più in basso.", L"Powyżej 0 to niżej.", L"0'ın üstü daha aşağıdır.", L"0より大きいと下がります。", L"0보다 크면 아래로 내려갑니다." },
+    { L"Hide when nothing plays", L"Ховати, коли нічого не грає", L"Скрывать, когда ничего не играет", L"Ausblenden, wenn nichts läuft", L"कुछ न बजने पर छिपाएँ", L"无播放时隐藏", L"無播放時隱藏", L"Ocultar cuando no suena nada", L"Masquer quand rien ne joue", L"Ocultar quando nada toca", L"Nascondi quando non c'è nulla in riproduzione", L"Ukryj, gdy nic nie gra", L"Bir şey çalmıyorken gizle", L"何も再生していないときは隠す", L"재생 중이 아닐 때 숨기기" },
+    { L"Buttons the app can't use", L"Кнопки, недоступні в програмі", L"Кнопки, недоступные в приложении", L"Tasten, die die App nicht kann", L"बटन जो ऐप इस्तेमाल नहीं कर सकता", L"应用不支持的按钮", L"應用程式不支援的按鈕", L"Botones que la aplicación no admite", L"Boutons que l'appli n'accepte pas", L"Botões que o app não aceita", L"Pulsanti che l'app non supporta", L"Przyciski, których aplikacja nie obsługuje", L"Uygulamanın kullanamadığı düğmeler", L"アプリで使えないボタン", L"앱에서 쓸 수 없는 버튼" },
+    { L"Hide them", L"Ховати їх", L"Скрывать их", L"Ausblenden", L"उन्हें छिपाएँ", L"隐藏", L"隱藏", L"Ocultarlos", L"Les masquer", L"Ocultar", L"Nascondili", L"Ukryj je", L"Gizle", L"隠す", L"숨기기" },
+    { L"Off grays them out.", L"Вимкнено: вони сірі.", L"Выключено: они серые.", L"Aus graut sie aus.", L"बंद होने पर धुंधले दिखते हैं।", L"关闭时显示为灰色。", L"關閉時顯示為灰色。", L"Desactivado, se ven en gris.", L"Désactivé, ils sont grisés.", L"Desligado, ficam cinza.", L"Se disattivo, sono in grigio.", L"Wyłączone: są wyszarzone.", L"Kapalıyken soluk görünürler.", L"オフならグレー表示になります。", L"끄면 회색으로 표시됩니다." },
+    { L"Shown in their place", L"Показувати замість них", L"Показывать вместо них", L"Stattdessen angezeigt", L"उनकी जगह दिखें", L"改为显示", L"改為顯示", L"Se muestran en su lugar", L"Affichés à leur place", L"Mostrados no lugar", L"Mostrati al loro posto", L"Pokazywane zamiast nich", L"Yerlerine gösterilenler", L"代わりに表示", L"대신 표시" },
+    { L"App icons", L"Значки програм", L"Значки приложений", L"App-Symbole", L"ऐप आइकन", L"应用图标", L"應用程式圖示", L"Iconos de aplicaciones", L"Icônes d'applis", L"Ícones de apps", L"Icone delle app", L"Ikony aplikacji", L"Uygulama simgeleri", L"アプリアイコン", L"앱 아이콘" },
+    { L"Corners", L"Кути", L"Углы", L"Ecken", L"कोने", L"圆角", L"圓角", L"Esquinas", L"Coins", L"Cantos", L"Angoli", L"Rogi", L"Köşeler", L"角", L"모서리" },
+    { L"Same as the player", L"Як у програвача", L"Как у плеера", L"Wie der Player", L"प्लेयर जैसा", L"与播放器相同", L"與播放器相同", L"Como el reproductor", L"Comme le lecteur", L"Igual ao player", L"Come il lettore", L"Jak odtwarzacz", L"Oynatıcıyla aynı", L"プレーヤーと同じ", L"플레이어와 같게" },
+    { L"Your own", L"Власні", L"Свои", L"Eigene", L"आपके अपने", L"自定义", L"自訂", L"Propias", L"Personnalisés", L"Personalizados", L"Personalizzati", L"Własne", L"Kendiniz seçin", L"自分で決める", L"직접 설정" },
+    { L"Of an app's button, as it lights up.", L"Кнопки програми, коли вона підсвічується.", L"Кнопки приложения, когда она подсвечивается.", L"Der App-Taste, wenn sie aufleuchtet.", L"ऐप बटन के, जब वह चमकता है।", L"应用按钮亮起时的圆角。", L"應用程式按鈕亮起時的圓角。", L"Del botón de una aplicación al iluminarse.", L"Du bouton d'une appli quand il s'éclaire.", L"Do botão de um app ao acender.", L"Del pulsante di un'app quando si illumina.", L"Przycisku aplikacji, gdy się podświetla.", L"Uygulama düğmesinin, vurgulandığında.", L"アプリボタンが光ったときの角。", L"앱 버튼이 밝아질 때의 모서리." },
+    { L"Taskbar", L"Панель завдань", L"Панель задач", L"Taskleiste", L"टास्कबार", L"任务栏", L"工作列", L"Barra de tareas", L"Barre des tâches", L"Barra de tarefas", L"Barra delle applicazioni", L"Pasek zadań", L"Görev çubuğu", L"タスクバー", L"작업 표시줄" },
+    { L"Lines", L"Рядки", L"Строки", L"Zeilen", L"पंक्तियाँ", L"行", L"行", L"Líneas", L"Lignes", L"Linhas", L"Righe", L"Wiersze", L"Satırlar", L"行", L"줄" },
+    { L"Title and artist", L"Назва та виконавець", L"Название и исполнитель", L"Titel und Interpret", L"शीर्षक और कलाकार", L"标题和艺术家", L"標題和演出者", L"Título y artista", L"Titre et artiste", L"Título e artista", L"Titolo e artista", L"Tytuł i wykonawca", L"Başlık ve sanatçı", L"タイトルとアーティスト", L"제목과 아티스트" },
+    { L"Title only", L"Лише назва", L"Только название", L"Nur Titel", L"केवल शीर्षक", L"仅标题", L"僅標題", L"Solo el título", L"Titre seul", L"Só o título", L"Solo il titolo", L"Tylko tytuł", L"Yalnızca başlık", L"タイトルのみ", L"제목만" },
+    { L"Artist only", L"Лише виконавець", L"Только исполнитель", L"Nur Interpret", L"केवल कलाकार", L"仅艺术家", L"僅演出者", L"Solo el artista", L"Artiste seul", L"Só o artista", L"Solo l'artista", L"Tylko wykonawca", L"Yalnızca sanatçı", L"アーティストのみ", L"아티스트만" },
+    { L"Time played, like 2:02/4:24", L"Час відтворення, як 2:02/4:24", L"Время воспроизведения, как 2:02/4:24", L"Spielzeit, wie 2:02/4:24", L"चला हुआ समय, जैसे 2:02/4:24", L"播放时间，如 2:02/4:24", L"播放時間，如 2:02/4:24", L"Tiempo, como 2:02/4:24", L"Temps écoulé, comme 2:02/4:24", L"Tempo tocado, como 2:02/4:24", L"Tempo riprodotto, come 2:02/4:24", L"Czas odtwarzania, np. 2:02/4:24", L"Çalma süresi, 2:02/4:24 gibi", L"再生時間（2:02/4:24など）", L"재생 시간, 예: 2:02/4:24" },
+    { L"Artist above the title", L"Виконавець над назвою", L"Исполнитель над названием", L"Interpret über dem Titel", L"कलाकार शीर्षक के ऊपर", L"艺术家在标题上方", L"演出者在標題上方", L"Artista encima del título", L"Artiste au-dessus du titre", L"Artista acima do título", L"Artista sopra il titolo", L"Wykonawca nad tytułem", L"Sanatçı başlığın üstünde", L"アーティストをタイトルの上に", L"제목 위에 아티스트" },
+    { L"Your own text", L"Власний текст", L"Свой текст", L"Eigener Text", L"आपका अपना टेक्स्ट", L"自定义文字", L"自訂文字", L"Tu propio texto", L"Votre propre texte", L"Seu próprio texto", L"Il tuo testo", L"Własny tekst", L"Kendi metniniz", L"自分のテキスト", L"직접 쓴 텍스트" },
+    { L"%title%, %artist%, %album%, %artist_or_album%. Add :20 to cut one short, or :clean to drop a trailing (Deluxe Edition). Empty is the plain title.", L"%title%, %artist%, %album%, %artist_or_album%. Додайте :20, щоб обрізати, або :clean, щоб прибрати (Deluxe Edition) у кінці. Порожньо: просто назва.", L"%title%, %artist%, %album%, %artist_or_album%. Добавьте :20, чтобы обрезать, или :clean, чтобы убрать (Deluxe Edition) в конце. Пусто: просто название.", L"%title%, %artist%, %album%, %artist_or_album%. :20 kürzt, :clean entfernt ein (Deluxe Edition) am Ende. Leer ist der reine Titel.", L"%title%, %artist%, %album%, %artist_or_album%। छोटा करने के लिए :20 जोड़ें, या अंत का (Deluxe Edition) हटाने के लिए :clean। खाली यानी सादा शीर्षक।", L"%title%、%artist%、%album%、%artist_or_album%。加 :20 截短，加 :clean 去掉末尾的 (Deluxe Edition)。留空为普通标题。", L"%title%、%artist%、%album%、%artist_or_album%。加 :20 截短，加 :clean 去掉結尾的 (Deluxe Edition)。留空為一般標題。", L"%title%, %artist%, %album%, %artist_or_album%. Añade :20 para acortar, o :clean para quitar un (Deluxe Edition) final. Vacío es el título tal cual.", L"%title%, %artist%, %album%, %artist_or_album%. Ajoutez :20 pour raccourcir, ou :clean pour enlever un (Deluxe Edition) final. Vide = le titre seul.", L"%title%, %artist%, %album%, %artist_or_album%. Adicione :20 para encurtar ou :clean para tirar um (Deluxe Edition) do fim. Vazio é o título simples.", L"%title%, %artist%, %album%, %artist_or_album%. Aggiungi :20 per accorciare o :clean per togliere un (Deluxe Edition) finale. Vuoto è il titolo semplice.", L"%title%, %artist%, %album%, %artist_or_album%. Dodaj :20, by skrócić, lub :clean, by usunąć końcowe (Deluxe Edition). Puste to sam tytuł.", L"%title%, %artist%, %album%, %artist_or_album%. Kısaltmak için :20, sondaki (Deluxe Edition) kısmını atmak için :clean ekleyin. Boş, düz başlıktır.", L"%title%、%artist%、%album%、%artist_or_album%。:20で短縮、:cleanで末尾の(Deluxe Edition)を削除。空欄はタイトルのみ。", L"%title%, %artist%, %album%, %artist_or_album%. :20을 붙이면 줄이고, :clean은 끝의 (Deluxe Edition)을 뺍니다. 비우면 제목만 표시합니다." },
+    { L"The same words. Empty is what's picked above.", L"Ті самі слова. Порожньо: те, що вибрано вище.", L"Те же слова. Пусто: то, что выбрано выше.", L"Dieselben Wörter. Leer ist die Auswahl oben.", L"वही शब्द। खाली यानी ऊपर जो चुना है।", L"可用相同的词。留空则为上面所选。", L"可用相同的詞。留空則為上面所選。", L"Las mismas palabras. Vacío es lo elegido arriba.", L"Les mêmes mots. Vide = le choix ci-dessus.", L"As mesmas palavras. Vazio é o escolhido acima.", L"Le stesse parole. Vuoto è la scelta qui sopra.", L"Te same słowa. Puste to wybór powyżej.", L"Aynı sözcükler. Boş, yukarıda seçilendir.", L"同じ語が使えます。空欄は上で選んだ内容。", L"같은 단어를 씁니다. 비우면 위에서 고른 내용입니다." },
+    { L"Space between the lines", L"Відстань між рядками", L"Расстояние между строками", L"Abstand zwischen den Zeilen", L"पंक्तियों के बीच जगह", L"行间距", L"行間距", L"Espacio entre líneas", L"Espace entre les lignes", L"Espaço entre as linhas", L"Spazio tra le righe", L"Odstęp między wierszami", L"Satırlar arası boşluk", L"行の間隔", L"줄 간격" },
+    { L"Scroll when it's too long", L"Прокручувати, якщо задовгий", L"Прокручивать, если слишком длинный", L"Laufen lassen, wenn zu lang", L"बहुत लंबा होने पर स्क्रॉल करें", L"过长时滚动", L"過長時捲動", L"Desplazar si es muy largo", L"Défiler si trop long", L"Rolar quando for longo demais", L"Scorri se è troppo lungo", L"Przewijaj, gdy za długi", L"Çok uzunsa kaydır", L"長いときはスクロール", L"너무 길면 스크롤" },
+    { L"The title", L"Назву", L"Название", L"Den Titel", L"शीर्षक", L"标题", L"標題", L"El título", L"Le titre", L"O título", L"Il titolo", L"Tytuł", L"Başlık", L"タイトル", L"제목" },
+    { L"The artist", L"Виконавця", L"Исполнителя", L"Den Interpreten", L"कलाकार", L"艺术家", L"演出者", L"El artista", L"L'artiste", L"O artista", L"L'artista", L"Wykonawcę", L"Sanatçı", L"アーティスト", L"아티스트" },
+    { L"Both", L"Обидва", L"Оба", L"Beide", L"दोनों", L"两者", L"兩者", L"Ambos", L"Les deux", L"Ambos", L"Entrambi", L"Oba", L"İkisi de", L"両方", L"둘 다" },
+    { L"When there's nothing to show", L"Коли нема чого показати", L"Когда нечего показать", L"Wenn es nichts zu zeigen gibt", L"जब दिखाने को कुछ न हो", L"没有内容可显示时", L"沒有內容可顯示時", L"Cuando no hay nada que mostrar", L"Quand il n'y a rien à afficher", L"Quando não há nada para mostrar", L"Quando non c'è nulla da mostrare", L"Gdy nie ma czego pokazać", L"Gösterilecek bir şey yokken", L"表示するものがないとき", L"표시할 내용이 없을 때" },
+    { L"Title & artist", L"Назва і виконавець", L"Название и исполнитель", L"Titel & Interpret", L"शीर्षक और कलाकार", L"标题和艺术家", L"標題和演出者", L"Título y artista", L"Titre et artiste", L"Título e artista", L"Titolo e artista", L"Tytuł i wykonawca", L"Başlık ve sanatçı", L"タイトルとアーティスト", L"제목과 아티스트" },
+    { L"Show title & artist", L"Показувати назву і виконавця", L"Показывать название и исполнителя", L"Titel & Interpret anzeigen", L"शीर्षक और कलाकार दिखाएँ", L"显示标题和艺术家", L"顯示標題和演出者", L"Mostrar título y artista", L"Afficher le titre et l'artiste", L"Mostrar título e artista", L"Mostra titolo e artista", L"Pokazuj tytuł i wykonawcę", L"Başlığı ve sanatçıyı göster", L"タイトルとアーティストを表示", L"제목과 아티스트 표시" },
+    { L"\"An icon\" is the one set under \"Without a cover\".", L"\"Значок\" задається в розділі \"Без обкладинки\".", L"\"Значок\" задаётся в разделе \"Без обложки\".", L"\"Ein Symbol\" ist das unter \"Ohne Cover\".", L"\"एक आइकन\" वही है जो \"कवर न होने पर\" में सेट है।", L"\"图标\"即\"没有封面时\"中设置的图标。", L"\"圖示\"即\"沒有封面時\"中設定的圖示。", L"\"Un icono\" es el de \"Sin carátula\".", L"\"Une icône\" est celle de \"Sans pochette\".", L"\"Um ícone\" é o definido em \"Sem capa\".", L"\"Un'icona\" è quella impostata in \"Senza copertina\".", L"\"Ikona\" to ta z sekcji \"Bez okładki\".", L"\"Bir simge\", \"Kapak yokken\" altında seçilendir.", L"「アイコン」は「カバーがないとき」で設定したもの。", L"\"아이콘\"은 \"커버가 없을 때\"에서 정한 것입니다." },
+    { L"Quality", L"Якість", L"Качество", L"Qualität", L"गुणवत्ता", L"质量", L"品質", L"Calidad", L"Qualité", L"Qualidade", L"Qualità", L"Jakość", L"Kalite", L"画質", L"화질" },
+    { L"Play and pause icon", L"Значок відтворення й паузи", L"Значок воспроизведения и паузы", L"Play/Pause-Symbol", L"प्ले और पॉज़ आइकन", L"播放和暂停图标", L"播放和暫停圖示", L"Icono de reproducir y pausar", L"Icône lecture et pause", L"Ícone de tocar e pausar", L"Icona play e pausa", L"Ikona odtwarzania i pauzy", L"Oynat ve duraklat simgesi", L"再生・一時停止アイコン", L"재생 및 일시 정지 아이콘" },
+    { L"Shows on the cover", L"Видно на обкладинці", L"Видно на обложке", L"Auf dem Cover zeigen", L"कवर पर दिखे", L"在封面上显示", L"在封面上顯示", L"Se muestra en la carátula", L"Visible sur la pochette", L"Aparece na capa", L"Visibile sulla copertina", L"Widoczna na okładce", L"Kapakta gösterilir", L"カバーに表示", L"커버에 표시" },
+    { L"Never", L"Ніколи", L"Никогда", L"Nie", L"कभी नहीं", L"从不", L"永不", L"Nunca", L"Jamais", L"Nunca", L"Mai", L"Nigdy", L"Hiçbir zaman", L"しない", L"안 함" },
+    { L"While paused", L"На паузі", L"На паузе", L"In der Pause", L"रुके होने पर", L"暂停时", L"暫停時", L"En pausa", L"En pause", L"Na pausa", L"In pausa", L"W pauzie", L"Duraklatılmışken", L"一時停止中", L"일시 정지 중" },
+    { L"While hovered", L"Під курсором", L"Под курсором", L"Unter dem Mauszeiger", L"पॉइंटर ऊपर होने पर", L"悬停时", L"停留時", L"Bajo el puntero", L"Sous le pointeur", L"Sob o ponteiro", L"Sotto il puntatore", L"Pod wskaźnikiem", L"İşaretçi üzerindeyken", L"ポインターを合わせたとき", L"포인터를 올렸을 때" },
+    { L"While paused or hovered", L"На паузі або під курсором", L"На паузе или под курсором", L"In der Pause oder unter dem Mauszeiger", L"रुके होने या पॉइंटर ऊपर होने पर", L"暂停或悬停时", L"暫停或停留時", L"En pausa o bajo el puntero", L"En pause ou sous le pointeur", L"Na pausa ou sob o ponteiro", L"In pausa o sotto il puntatore", L"W pauzie lub pod wskaźnikiem", L"Duraklatılmışken veya işaretçi üzerindeyken", L"一時停止中またはポインターを合わせたとき", L"일시 정지 중이거나 포인터를 올렸을 때" },
+    { L"Dim the cover", L"Затемнення обкладинки", L"Затемнение обложки", L"Cover abdunkeln", L"कवर को धुंधला करें", L"封面变暗", L"封面變暗", L"Oscurecer la carátula", L"Assombrir la pochette", L"Escurecer a capa", L"Scurisci la copertina", L"Przyciemnij okładkę", L"Kapağı karart", L"カバーを暗く", L"커버 어둡게" },
+    { L"How dark it gets behind the icon.", L"Наскільки темно за значком.", L"Насколько темно за значком.", L"Wie dunkel es hinter dem Symbol wird.", L"आइकन के पीछे कितना अंधेरा हो।", L"图标后方的暗度。", L"圖示後方的暗度。", L"Cuánto se oscurece tras el icono.", L"À quel point c'est sombre derrière l'icône.", L"O quanto escurece atrás do ícone.", L"Quanto si scurisce dietro l'icona.", L"Jak ciemno jest za ikoną.", L"Simgenin arkasının ne kadar karardığı.", L"アイコンの後ろの暗さ。", L"아이콘 뒤가 어두워지는 정도." },
+    { L"Corner", L"Кут", L"Угол", L"Ecke", L"कोना", L"角落", L"角落", L"Esquina", L"Coin", L"Canto", L"Angolo", L"Róg", L"Köşe", L"角の位置", L"모서리 위치" },
+    { L"Without a cover", L"Без обкладинки", L"Без обложки", L"Ohne Cover", L"कवर न होने पर", L"没有封面时", L"沒有封面時", L"Sin carátula", L"Sans pochette", L"Sem capa", L"Senza copertina", L"Bez okładki", L"Kapak yokken", L"カバーがないとき", L"커버가 없을 때" },
+    { L"Shows", L"Показує", L"Показывает", L"Zeigt", L"दिखाए", L"显示", L"顯示", L"Muestra", L"Affiche", L"Mostra", L"Mostra", L"Pokazuje", L"Gösterir", L"表示", L"표시" },
+    { L"Icon code (hex)", L"Код значка (hex)", L"Код значка (hex)", L"Symbolcode (hex)", L"आइकन कोड (hex)", L"图标代码（十六进制）", L"圖示代碼（十六進位）", L"Código del icono (hex)", L"Code de l'icône (hex)", L"Código do ícone (hex)", L"Codice dell'icona (hex)", L"Kod ikony (hex)", L"Simge kodu (hex)", L"アイコンコード (hex)", L"아이콘 코드 (hex)" },
+    { L"Icon font", L"Шрифт значка", L"Шрифт значка", L"Symbolschrift", L"आइकन फ़ॉन्ट", L"图标字体", L"圖示字型", L"Fuente del icono", L"Police de l'icône", L"Fonte do ícone", L"Carattere dell'icona", L"Czcionka ikony", L"Simge yazı tipi", L"アイコンフォント", L"아이콘 글꼴" },
+    { L"Behind the player, the text and buttons stay on top.", L"Позаду програвача текст і кнопки лишаються зверху.", L"Позади плеера текст и кнопки остаются сверху.", L"Hinter dem Player bleiben Text und Tasten oben.", L"प्लेयर के पीछे होने पर टेक्स्ट और बटन ऊपर रहते हैं।", L"在播放器后方时，文字和按钮保持在上层。", L"在播放器後方時，文字和按鈕保持在上層。", L"Detrás del reproductor, el texto y los botones quedan encima.", L"Derrière le lecteur, le texte et les boutons restent au-dessus.", L"Atrás do player, o texto e os botões ficam por cima.", L"Dietro al lettore, testo e pulsanti restano sopra.", L"Za odtwarzaczem tekst i przyciski zostają na wierzchu.", L"Oynatıcının arkasındayken metin ve düğmeler üstte kalır.", L"プレーヤーの後ろでは、文字とボタンが手前に残ります。", L"플레이어 뒤에 있으면 글자와 버튼이 위에 보입니다." },
+    { L"Strength", L"Сила", L"Сила", L"Stärke", L"तीव्रता", L"强度", L"強度", L"Intensidad", L"Intensité", L"Intensidade", L"Intensità", L"Siła", L"Güç", L"強さ", L"세기" },
+    { L"Tallest bar", L"Найвища смужка", L"Самая высокая полоска", L"Höchster Balken", L"सबसे ऊँची पट्टी", L"最高条形", L"最高長條", L"Barra más alta", L"Barre la plus haute", L"Barra mais alta", L"Barra più alta", L"Najwyższy słupek", L"En uzun çubuk", L"一番高いバー", L"가장 높은 막대" },
+    { L"The parts in the player from right to left.", L"Частини програвача справа наліво.", L"Части плеера справа налево.", L"Die Teile im Player von rechts nach links.", L"प्लेयर के हिस्से दाएँ से बाएँ।", L"播放器中的各部分从右到左排列。", L"播放器中的各部分從右到左排列。", L"Las partes del reproductor de derecha a izquierda.", L"Les éléments du lecteur de droite à gauche.", L"As partes do player da direita para a esquerda.", L"Le parti del lettore da destra a sinistra.", L"Części odtwarzacza od prawej do lewej.", L"Oynatıcının parçaları sağdan sola.", L"プレーヤー内の並びを右から左に。", L"플레이어 안의 요소를 오른쪽에서 왼쪽으로." },
+    { L"Nudge", L"Зсув", L"Сдвиг", L"Verschieben", L"खिसकाएँ", L"微调位置", L"微調位置", L"Ajuste fino", L"Décalage", L"Ajuste fino", L"Spostamento", L"Przesunięcie", L"Kaydırma", L"位置の微調整", L"미세 이동" },
+    { L"On the taskbar", L"На панелі завдань", L"На панели задач", L"Auf der Taskleiste", L"टास्कबार पर", L"在任务栏上", L"在工作列上", L"En la barra de tareas", L"Sur la barre des tâches", L"Na barra de tarefas", L"Sulla barra delle applicazioni", L"Na pasku zadań", L"Görev çubuğunda", L"タスクバーでの表示", L"작업 표시줄에서" },
+    { L"The whole player", L"Весь програвач", L"Весь плеер", L"Der ganze Player", L"पूरा प्लेयर", L"整个播放器", L"整個播放器", L"El reproductor entero", L"Le lecteur entier", L"O player inteiro", L"Tutto il lettore", L"Cały odtwarzacz", L"Oynatıcının tamamı", L"プレーヤー全体", L"플레이어 전체" },
+    { L"Smaller when the taskbar is full", L"Менший, коли панель заповнена", L"Меньше, когда панель заполнена", L"Kleiner, wenn die Taskleiste voll ist", L"टास्कबार भरा होने पर छोटा", L"任务栏满时缩小", L"工作列滿時縮小", L"Más pequeño si la barra está llena", L"Plus petit quand la barre est pleine", L"Menor quando a barra está cheia", L"Più piccolo quando la barra è piena", L"Mniejszy, gdy pasek jest pełny", L"Görev çubuğu doluyken daha küçük", L"タスクバーがいっぱいなら小さく", L"작업 표시줄이 가득 차면 작게" },
+    { L"Only the cover, until hovered", L"Лише обкладинка, доки не наведено", L"Только обложка, пока не наведён курсор", L"Nur das Cover, bis zum Zeigen", L"पॉइंटर ऊपर आने तक केवल कवर", L"悬停前仅显示封面", L"停留前僅顯示封面", L"Solo la carátula hasta pasar el puntero", L"La pochette seule, jusqu'au survol", L"Só a capa, até passar o ponteiro", L"Solo la copertina, finché non ci passi sopra", L"Tylko okładka, do najechania", L"Üzerine gelene dek yalnızca kapak", L"ポインターを合わせるまでカバーのみ", L"포인터를 올릴 때까지 커버만" },
+    { L"Smaller is the cover and the play button. For only the cover, album art has to come first.", L"Менший: обкладинка й кнопка відтворення. Щоб була лише обкладинка, вона має бути першою.", L"Меньше: обложка и кнопка воспроизведения. Чтобы была только обложка, она должна быть первой.", L"Kleiner heißt Cover und Play-Taste. Für nur das Cover muss es an erster Stelle stehen.", L"छोटे में कवर और प्ले बटन रहता है। केवल कवर के लिए एल्बम आर्ट सबसे पहले होना चाहिए।", L"缩小后为封面和播放按钮。要仅显示封面，专辑封面须排在最前。", L"縮小後為封面和播放按鈕。要僅顯示封面，專輯封面須排在最前。", L"Más pequeño es la carátula y el botón de reproducir. Para solo la carátula, debe ir la primera.", L"Plus petit = la pochette et le bouton lecture. Pour la pochette seule, elle doit venir en premier.", L"Menor é a capa e o botão de tocar. Para só a capa, ela precisa vir primeiro.", L"Più piccolo è copertina e pulsante play. Per la sola copertina, deve essere la prima.", L"Mniejszy to okładka i przycisk odtwarzania. Dla samej okładki musi ona być pierwsza.", L"Küçük hâli kapak ve oynat düğmesidir. Yalnızca kapak için kapak en başta olmalıdır.", L"小さくするとカバーと再生ボタンだけに。カバーのみにするには、アルバムアートを先頭に。", L"작게는 커버와 재생 버튼입니다. 커버만 표시하려면 앨범 아트가 맨 앞이어야 합니다." },
+    { L"Hide after a pause", L"Ховати після паузи", L"Скрывать после паузы", L"Nach einer Pause ausblenden", L"रुकने के बाद छिपाएँ", L"暂停一段时间后隐藏", L"暫停一段時間後隱藏", L"Ocultar tras una pausa", L"Masquer après une pause", L"Ocultar após uma pausa", L"Nascondi dopo una pausa", L"Ukryj po pauzie", L"Duraklatmadan sonra gizle", L"一時停止後に隠す", L"일시 정지 후 숨기기" },
+    { L"Seconds, until something plays again. 0 never hides.", L"Секунди, доки знову щось не заграє. 0: ніколи не ховати.", L"Секунды, пока снова что-то не заиграет. 0: никогда не скрывать.", L"Sekunden, bis wieder etwas läuft. 0 blendet nie aus.", L"सेकंड, जब तक फिर कुछ न बजे। 0 कभी नहीं छिपाता।", L"秒，直到再次播放。0 为从不隐藏。", L"秒，直到再次播放。0 為永不隱藏。", L"Segundos, hasta que vuelva a sonar algo. 0 no oculta nunca.", L"En secondes, jusqu'à la prochaine lecture. 0 ne masque jamais.", L"Segundos, até algo tocar de novo. 0 nunca oculta.", L"Secondi, finché qualcosa non riparte. 0 non nasconde mai.", L"Sekundy, aż znów coś zagra. 0 nigdy nie ukrywa.", L"Saniye; yeniden bir şey çalana dek. 0 hiç gizlemez.", L"秒数。次に再生するまで隠れます。0で隠しません。", L"초 단위, 다시 재생할 때까지 숨깁니다. 0이면 숨기지 않습니다." },
+    { L"Margin, top and bottom", L"Відступ згори та знизу", L"Отступ сверху и снизу", L"Rand oben und unten", L"ऊपर और नीचे का मार्जिन", L"上下外边距", L"上下外邊距", L"Margen superior e inferior", L"Marge en haut et en bas", L"Margem em cima e embaixo", L"Margine sopra e sotto", L"Margines u góry i u dołu", L"Üst ve alt kenar boşluğu", L"上下の余白", L"위아래 여백" },
+    { L"Always", L"Завжди", L"Всегда", L"Immer", L"हमेशा", L"始终", L"一律", L"Siempre", L"Toujours", L"Sempre", L"Sempre", L"Zawsze", L"Her zaman", L"常に", L"항상" },
+    { L"When nothing plays, in the player's place", L"Коли нічого не грає, замість програвача", L"Когда ничего не играет, вместо плеера", L"Wenn nichts läuft, anstelle des Players", L"कुछ न बजने पर, प्लेयर की जगह", L"无播放时，取代播放器", L"無播放時，取代播放器", L"Cuando no suena nada, en lugar del reproductor", L"Quand rien ne joue, à la place du lecteur", L"Quando nada toca, no lugar do player", L"Quando nulla è in riproduzione, al posto del lettore", L"Gdy nic nie gra, zamiast odtwarzacza", L"Bir şey çalmıyorken, oynatıcının yerinde", L"再生していないとき、プレーヤーの場所に", L"재생 중이 아닐 때 플레이어 자리에" },
+    { L"In the player's place, the player hides until music plays again.", L"Замість програвача: він ховається, доки знову не заграє музика.", L"Вместо плеера: он скрывается, пока снова не заиграет музыка.", L"Anstelle des Players: Er verschwindet, bis wieder Musik läuft.", L"प्लेयर की जगह होने पर, संगीत फिर बजने तक प्लेयर छिपा रहता है।", L"取代播放器时，播放器会隐藏，直到再次播放音乐。", L"取代播放器時，播放器會隱藏，直到再次播放音樂。", L"En su lugar, el reproductor se oculta hasta que vuelva a sonar música.", L"À sa place, le lecteur se masque jusqu'à la prochaine musique.", L"No lugar dele, o player some até a música voltar.", L"Al suo posto, il lettore si nasconde finché non riparte la musica.", L"Zamiast odtwarzacza: ten znika, aż znów zagra muzyka.", L"Oynatıcının yerindeyken, müzik yeniden çalana dek oynatıcı gizlenir.", L"プレーヤーの場所に出る場合、再び音楽が流れるまでプレーヤーは隠れます。", L"플레이어 자리에 표시되면 음악이 다시 재생될 때까지 플레이어가 숨겨집니다." },
+    { L"Words like %cpu% are filled in, and | starts a second line. The full list is at the bottom of this page.", L"Слова на кшталт %cpu% заповнюються, а | починає другий рядок. Повний список унизу цієї сторінки.", L"Слова вроде %cpu% подставляются, а | начинает вторую строку. Полный список внизу этой страницы.", L"Wörter wie %cpu% werden ersetzt, und | beginnt eine zweite Zeile. Die ganze Liste steht unten auf dieser Seite.", L"%cpu% जैसे शब्द भर दिए जाते हैं, और | दूसरी पंक्ति शुरू करता है। पूरी सूची इस पेज के नीचे है।", L"%cpu% 之类的词会被填入，| 开始第二行。完整列表在本页底部。", L"%cpu% 之類的詞會被填入，| 開始第二行。完整清單在本頁底部。", L"Palabras como %cpu% se rellenan, y | empieza una segunda línea. La lista completa está al final de esta página.", L"Les mots comme %cpu% sont remplacés, et | commence une deuxième ligne. La liste complète est en bas de cette page.", L"Palavras como %cpu% são preenchidas, e | começa uma segunda linha. A lista completa está no fim desta página.", L"Parole come %cpu% vengono compilate e | inizia una seconda riga. L'elenco completo è in fondo a questa pagina.", L"Słowa takie jak %cpu% są wypełniane, a | zaczyna drugi wiersz. Pełna lista jest na dole tej strony.", L"%cpu% gibi sözcükler doldurulur, | ikinci satırı başlatır. Tam liste bu sayfanın altındadır.", L"%cpu%などの語は値に置き換わり、|で2行目が始まります。一覧はこのページの下にあります。", L"%cpu% 같은 단어는 값으로 채워지고 |는 둘째 줄을 시작합니다. 전체 목록은 이 페이지 아래에 있습니다." },
+    { L"Where they come from", L"Звідки вони", L"Откуда они", L"Woher sie kommen", L"कहाँ से आते हैं", L"歌词来源", L"歌詞來源", L"De dónde vienen", L"D'où elles viennent", L"De onde vêm", L"Da dove arrivano", L"Skąd pochodzą", L"Nereden gelir", L"歌詞の取得元", L"가사 출처" },
+    { L"Look lyrics up online", L"Шукати тексти в інтернеті", L"Искать тексты в интернете", L"Songtexte online suchen", L"बोल ऑनलाइन खोजें", L"在线查找歌词", L"線上查詢歌詞", L"Buscar letras en línea", L"Chercher les paroles en ligne", L"Buscar letras on-line", L"Cerca i testi online", L"Szukaj tekstów online", L"Sözleri çevrimiçi ara", L"歌詞をオンラインで探す", L"온라인에서 가사 찾기" },
+    { L"On lrclib.net, a free lyrics site. Only the song's title and artist are sent.", L"На lrclib.net, безкоштовному сайті текстів. Надсилаються лише назва та виконавець.", L"На lrclib.net, бесплатном сайте текстов. Отправляются только название и исполнитель.", L"Auf lrclib.net, einer kostenlosen Songtext-Seite. Nur Titel und Interpret werden gesendet.", L"lrclib.net पर, जो बोलों की मुफ़्त साइट है। केवल गाने का शीर्षक और कलाकार भेजे जाते हैं।", L"在免费歌词网站 lrclib.net 上。只发送歌曲标题和艺术家。", L"在免費歌詞網站 lrclib.net 上。只傳送歌曲標題和演出者。", L"En lrclib.net, un sitio gratuito de letras. Solo se envían el título y el artista.", L"Sur lrclib.net, un site de paroles gratuit. Seuls le titre et l'artiste sont envoyés.", L"No lrclib.net, um site gratuito de letras. Só o título e o artista são enviados.", L"Su lrclib.net, un sito di testi gratuito. Vengono inviati solo titolo e artista.", L"Na lrclib.net, darmowej stronie z tekstami. Wysyłane są tylko tytuł i wykonawca.", L"Ücretsiz söz sitesi lrclib.net'te. Yalnızca şarkının başlığı ve sanatçısı gönderilir.", L"無料の歌詞サイトlrclib.netで検索。送信するのは曲名とアーティスト名だけです。", L"무료 가사 사이트 lrclib.net에서 찾습니다. 곡 제목과 아티스트만 전송됩니다." },
+    { L"They show at once the next time, also without internet. Up to 25 MB in the mod's own folder. Turning it off deletes them.", L"Наступного разу з'являться одразу, навіть без інтернету. До 25 МБ у теці мода. Вимкнення їх видаляє.", L"В следующий раз появятся сразу, даже без интернета. До 25 МБ в папке мода. Выключение их удаляет.", L"Beim nächsten Mal sofort da, auch ohne Internet. Bis zu 25 MB im Ordner des Mods. Ausschalten löscht sie.", L"अगली बार तुरंत दिखते हैं, बिना इंटरनेट भी। मॉड के अपने फ़ोल्डर में 25 MB तक। बंद करने पर मिट जाते हैं।", L"下次立即显示，无需联网。最多 25 MB，存于模组自己的文件夹。关闭后会删除。", L"下次立即顯示，無需連網。最多 25 MB，存於模組自己的資料夾。關閉後會刪除。", L"La próxima vez salen al instante, también sin internet. Hasta 25 MB en la carpeta del mod. Al desactivarlo se borran.", L"La prochaine fois, elles s'affichent aussitôt, même sans internet. Jusqu'à 25 Mo dans le dossier du mod. Désactiver les supprime.", L"Na próxima vez aparecem na hora, mesmo sem internet. Até 25 MB na pasta do mod. Desligar apaga.", L"La volta dopo appaiono subito, anche senza internet. Fino a 25 MB nella cartella del mod. Disattivandolo si eliminano.", L"Następnym razem pojawią się od razu, także bez internetu. Do 25 MB w folderze moda. Wyłączenie je usuwa.", L"Bir dahaki sefere internet olmadan da hemen görünür. Modun kendi klasöründe en fazla 25 MB. Kapatmak bunları siler.", L"次回はネットなしでもすぐ表示。Mod専用フォルダーに最大25 MB。オフにすると削除されます。", L"다음에는 인터넷 없이도 바로 표시됩니다. 모드 폴더에 최대 25MB. 끄면 삭제됩니다." },
+    { L"For songs that have both, like many Japanese ones.", L"Для пісень, що мають обидва, як багато японських.", L"Для песен, где есть оба, как у многих японских.", L"Für Songs, die beides haben, wie viele japanische.", L"उन गानों के लिए जिनमें दोनों हों, जैसे कई जापानी गाने।", L"用于两种都有的歌曲，如许多日文歌。", L"用於兩種都有的歌曲，如許多日文歌。", L"Para canciones que tienen ambas, como muchas japonesas.", L"Pour les morceaux qui ont les deux, comme beaucoup de japonais.", L"Para músicas que têm as duas, como muitas japonesas.", L"Per i brani che hanno entrambi, come molti giapponesi.", L"Dla utworów mających oba, jak wiele japońskich.", L"Birçok Japonca şarkı gibi, ikisi de olan şarkılar için.", L"日本の曲など、両方ある曲で使います。", L"많은 일본 곡처럼 둘 다 있는 곡에 적용됩니다." },
+    { L"How they show", L"Як показуються", L"Как показываются", L"Wie sie erscheinen", L"कैसे दिखें", L"显示方式", L"顯示方式", L"Cómo se muestran", L"Comment elles s'affichent", L"Como aparecem", L"Come appaiono", L"Jak się pokazują", L"Nasıl görünür", L"表示のしかた", L"표시 방식" },
+    { L"In the mini player too. Where a song has no word times, they're estimated.", L"Також у міні-програвачі. Якщо для слів немає часу, він оцінюється.", L"Также в мини-плеере. Если для слов нет времени, оно оценивается.", L"Auch im Mini-Player. Fehlen die Wortzeiten, werden sie geschätzt.", L"मिनी प्लेयर में भी। जिस गाने में शब्दों का समय न हो, वहाँ अनुमान लगाया जाता है।", L"迷你播放器中也是。没有逐词时间的歌曲会估算。", L"迷你播放器中也是。沒有逐詞時間的歌曲會估算。", L"También en el minirreproductor. Si la canción no trae tiempos por palabra, se estiman.", L"Dans le mini-lecteur aussi. Sans temps par mot, ils sont estimés.", L"No miniplayer também. Sem tempos por palavra, eles são estimados.", L"Anche nel mini lettore. Se mancano i tempi delle parole, vengono stimati.", L"Także w mini odtwarzaczu. Gdy brak czasów słów, są szacowane.", L"Mini oynatıcıda da. Sözcük zamanı olmayan şarkılarda tahmin edilir.", L"ミニプレーヤーでも。単語ごとの時間がない曲は推定します。", L"미니 플레이어에서도 표시됩니다. 단어별 시간이 없는 곡은 추정합니다." },
+    { L"Off, lines change in place.", L"Вимкнено: рядки змінюються на місці.", L"Выключено: строки меняются на месте.", L"Aus: Zeilen wechseln an Ort und Stelle.", L"बंद होने पर पंक्तियाँ अपनी जगह बदलती हैं।", L"关闭时，歌词行原地切换。", L"關閉時，歌詞行原地切換。", L"Desactivado, las líneas cambian en su sitio.", L"Désactivé, les lignes changent sur place.", L"Desligado, as linhas mudam no lugar.", L"Se disattivo, le righe cambiano sul posto.", L"Wyłączone: wiersze zmieniają się w miejscu.", L"Kapalıyken satırlar yerinde değişir.", L"オフなら、その場で切り替わります。", L"끄면 줄이 제자리에서 바뀝니다." },
+    { L"Of a line that's too long, instead of \"...\".", L"У задовгого рядка, замість \"...\".", L"У слишком длинной строки, вместо \"...\".", L"Bei zu langen Zeilen, statt \"...\".", L"बहुत लंबी पंक्ति के, \"...\" की जगह।", L"用于过长的行，代替\"...\"。", L"用於過長的行，代替\"...\"。", L"De una línea demasiado larga, en vez de \"...\".", L"D'une ligne trop longue, au lieu de \"...\".", L"De uma linha longa demais, em vez de \"...\".", L"Di una riga troppo lunga, invece di \"...\".", L"Zbyt długiego wiersza, zamiast \"...\".", L"Çok uzun satırlarda, \"...\" yerine.", L"長すぎる行で、「...」の代わりに。", L"너무 긴 줄에서 \"...\" 대신." },
+    { L"Off, it says why there are none.", L"Вимкнено: пояснює, чому їх немає.", L"Выключено: поясняет, почему их нет.", L"Aus: Es steht da, warum es keine gibt.", L"बंद होने पर बताता है कि बोल क्यों नहीं हैं।", L"关闭时，会说明为什么没有歌词。", L"關閉時，會說明為什麼沒有歌詞。", L"Desactivado, dice por qué no hay.", L"Désactivé, il est indiqué pourquoi il n'y en a pas.", L"Desligado, diz por que não há.", L"Se disattivo, spiega perché non ci sono.", L"Wyłączone: informuje, dlaczego ich nie ma.", L"Kapalıyken neden olmadığını söyler.", L"オフなら、ない理由を表示します。", L"끄면 가사가 없는 이유를 표시합니다." },
+    { L"Timing", L"Час", L"Время", L"Timing", L"समय", L"时间", L"時間", L"Sincronización", L"Synchronisation", L"Sincronia", L"Sincronizzazione", L"Synchronizacja", L"Zamanlama", L"タイミング", L"타이밍" },
+    { L"Earlier or later", L"Раніше чи пізніше", L"Раньше или позже", L"Früher oder später", L"पहले या बाद में", L"提前或延后", L"提前或延後", L"Antes o después", L"Plus tôt ou plus tard", L"Antes ou depois", L"Prima o dopo", L"Wcześniej lub później", L"Daha erken veya geç", L"早めるか遅らせる", L"앞당기거나 늦추기" },
+    { L"Milliseconds. Below 0 is earlier.", L"Мілісекунди. Менше 0: раніше.", L"Миллисекунды. Меньше 0: раньше.", L"Millisekunden. Unter 0 ist früher.", L"मिलीसेकंड। 0 से नीचे यानी पहले।", L"毫秒。小于 0 为提前。", L"毫秒。小於 0 為提前。", L"Milisegundos. Menos de 0 es antes.", L"Millisecondes. En dessous de 0, plus tôt.", L"Milissegundos. Abaixo de 0 é antes.", L"Millisecondi. Sotto 0 è prima.", L"Milisekundy. Poniżej 0 to wcześniej.", L"Milisaniye. 0'ın altı daha erkendir.", L"ミリ秒。0より小さいと早まります。", L"밀리초. 0보다 작으면 앞당겨집니다." },
+    { L"Extra on Bluetooth", L"Додатково для Bluetooth", L"Дополнительно для Bluetooth", L"Extra bei Bluetooth", L"ब्लूटूथ पर अतिरिक्त", L"蓝牙额外延迟", L"藍牙額外延遲", L"Extra con Bluetooth", L"En plus en Bluetooth", L"Extra no Bluetooth", L"Extra con il Bluetooth", L"Dodatkowo dla Bluetooth", L"Bluetooth'ta ek süre", L"Bluetoothでの追加分", L"블루투스 추가 지연" },
+    { L"Milliseconds, added while the sound plays on a Bluetooth device. Try 200.", L"Мілісекунди, додаються, коли звук іде на Bluetooth-пристрій. Спробуйте 200.", L"Миллисекунды, добавляются, когда звук идёт на Bluetooth-устройство. Попробуйте 200.", L"Millisekunden, die bei Wiedergabe über Bluetooth dazukommen. Versuch 200.", L"मिलीसेकंड, जब आवाज़ ब्लूटूथ डिवाइस पर बजे तब जुड़ते हैं। 200 आज़माएँ।", L"毫秒，在蓝牙设备上播放时加上。可试 200。", L"毫秒，在藍牙裝置上播放時加上。可試 200。", L"Milisegundos que se suman cuando suena por Bluetooth. Prueba 200.", L"Millisecondes ajoutées quand le son sort en Bluetooth. Essayez 200.", L"Milissegundos somados quando o som sai por Bluetooth. Tente 200.", L"Millisecondi aggiunti quando l'audio esce via Bluetooth. Prova 200.", L"Milisekundy dodawane, gdy dźwięk idzie przez Bluetooth. Spróbuj 200.", L"Ses Bluetooth aygıtında çalarken eklenen milisaniye. 200 deneyin.", L"Bluetooth機器で再生中に加えるミリ秒。まず200を。", L"블루투스 장치로 재생할 때 더하는 밀리초. 200을 써 보세요." },
+    { L"A longer line scrolls.", L"Довший рядок прокручується.", L"Более длинная строка прокручивается.", L"Eine längere Zeile läuft durch.", L"लंबी पंक्ति स्क्रॉल होती है।", L"更长的行会滚动。", L"更長的行會捲動。", L"Una línea más larga se desplaza.", L"Une ligne plus longue défile.", L"Uma linha maior rola.", L"Una riga più lunga scorre.", L"Dłuższy wiersz się przewija.", L"Daha uzun satır kayar.", L"長い行はスクロールします。", L"더 긴 줄은 스크롤됩니다." },
+    { L"Below 0 sits closer to what's next to them.", L"Менше 0: ближче до сусідніх частин.", L"Меньше 0: ближе к соседним частям.", L"Unter 0 rückt er näher an die Nachbarn.", L"0 से नीचे होने पर पास की चीज़ों के और करीब।", L"小于 0 会更靠近旁边的内容。", L"小於 0 會更靠近旁邊的內容。", L"Menos de 0 la acerca a lo que tiene al lado.", L"En dessous de 0, elles se rapprochent de leurs voisins.", L"Abaixo de 0 fica mais perto do que está ao lado.", L"Sotto 0 si avvicina a ciò che ha accanto.", L"Poniżej 0 jest bliżej sąsiednich części.", L"0'ın altı yanındakilere yaklaştırır.", L"0より小さいと隣に近づきます。", L"0보다 작으면 옆 요소에 더 가까워집니다." },
+    { L"0 fits the taskbar.", L"0: за розміром панелі завдань.", L"0: по размеру панели задач.", L"0 passt zur Taskleiste.", L"0 टास्कबार के अनुसार रहता है।", L"0 为适应任务栏。", L"0 為配合工作列。", L"0 se ajusta a la barra de tareas.", L"0 s'adapte à la barre des tâches.", L"0 se ajusta à barra de tarefas.", L"0 si adatta alla barra delle applicazioni.", L"0 dopasowuje do paska zadań.", L"0, görev çubuğuna uyar.", L"0でタスクバーに合わせます。", L"0이면 작업 표시줄에 맞춥니다." },
+    { L"Text length", L"Довжина тексту", L"Длина текста", L"Textlänge", L"टेक्स्ट की लंबाई", L"文字长度", L"文字長度", L"Largo del texto", L"Longueur du texte", L"Comprimento do texto", L"Lunghezza del testo", L"Długość tekstu", L"Metin uzunluğu", L"テキストの長さ", L"텍스트 길이" },
+    { L"Position & size", L"Розташування й розмір", L"Положение и размер", L"Position & Größe", L"स्थिति और आकार", L"位置和大小", L"位置和大小", L"Posición y tamaño", L"Position et taille", L"Posição e tamanho", L"Posizione e dimensioni", L"Położenie i rozmiar", L"Konum ve boyut", L"位置とサイズ", L"위치 및 크기" },
+    { L"Words for the text", L"Слова для тексту", L"Слова для текста", L"Wörter für den Text", L"टेक्स्ट के लिए शब्द", L"文字可用的词", L"文字可用的詞", L"Palabras para el texto", L"Mots pour le texte", L"Palavras para o texto", L"Parole per il testo", L"Słowa do tekstu", L"Metin için sözcükler", L"テキストに使える語", L"텍스트에 쓸 수 있는 단어" },
+    { L"Put these between % signs", L"Пишіть їх між знаками %", L"Пишите их между знаками %", L"Zwischen %-Zeichen setzen", L"इन्हें % चिह्नों के बीच लिखें", L"写在两个 % 之间", L"寫在兩個 % 之間", L"Escríbelas entre signos %", L"À mettre entre deux signes %", L"Coloque entre sinais de %", L"Mettile tra segni %", L"Wpisz je między znakami %", L"Bunları % işaretleri arasına yazın", L"% で囲んで使います", L"% 기호 사이에 넣으세요" },
+    { L"Right-click menu", L"Меню правої кнопки", L"Меню правой кнопки", L"Rechtsklickmenü", L"राइट-क्लिक मेनू", L"右键菜单", L"右鍵選單", L"Menú del clic derecho", L"Menu du clic droit", L"Menu do botão direito", L"Menu del clic destro", L"Menu prawego przycisku", L"Sağ tık menüsü", L"右クリックメニュー", L"오른쪽 클릭 메뉴" },
+    { L"Settings & tools", L"Налаштування й інструменти", L"Настройки и инструменты", L"Einstellungen & Werkzeuge", L"सेटिंग्स और टूल", L"设置和工具", L"設定和工具", L"Ajustes y herramientas", L"Paramètres et outils", L"Ajustes e ferramentas", L"Impostazioni e strumenti", L"Ustawienia i narzędzia", L"Ayarlar ve araçlar", L"設定とツール", L"설정 및 도구" },
+    { L"Extras", L"Додатково", L"Дополнительно", L"Extras", L"अतिरिक्त", L"附加功能", L"附加功能", L"Extras", L"Extras", L"Extras", L"Extra", L"Dodatki", L"Ekstralar", L"その他の機能", L"추가 기능" },
+    { L"This mod", L"Цей мод", L"Этот мод", L"Dieser Mod", L"यह मॉड", L"此模组", L"此模組", L"Este mod", L"Ce mod", L"Este mod", L"Questo mod", L"Ten mod", L"Bu mod", L"このMod", L"이 모드" },
     { L"Corner radius", L"Радіус заокруглення", L"Радиус скругления", L"Eckenradius", L"कोना त्रिज्या", L"圆角半径", L"圓角半徑", L"Radio de esquina", L"Rayon d'angle", L"Raio do canto", L"Raggio degli angoli", L"Promień narożników", L"Köşe yarıçapı", L"角の半径", L"모서리 반경" },
     { L"Position", L"Розташування", L"Расположение", L"Position", L"स्थिति", L"位置", L"位置", L"Posición", L"Position", L"Posição", L"Posizione", L"Położenie", L"Konum", L"位置", L"위치" },
     { L"Position style", L"Тип розташування", L"Тип расположения", L"Positionsart", L"स्थिति शैली", L"位置方式", L"位置方式", L"Estilo de posición", L"Style de position", L"Estilo da posição", L"Stile della posizione", L"Styl położenia", L"Konum stili", L"位置のスタイル", L"위치 스타일" },
@@ -33233,17 +33267,13 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Detach from player", L"Відокремити від програвача", L"Отделить от плеера", L"Vom Player lösen", L"प्लेयर से अलग करें", L"从播放器分离", L"從播放器分離", L"Separar del reproductor", L"Détacher du lecteur", L"Desanexar do player", L"Stacca dal player", L"Odłącz od odtwarzacza", L"Oynatıcıdan ayır", L"プレーヤーから切り離す", L"플레이어에서 분리" },
     { L"Hover effect", L"Ефект наведення", L"Эффект при наведении", L"Hover-Effekt", L"होवर प्रभाव", L"悬停效果", L"暫留效果", L"Efecto al pasar el cursor", L"Effet de survol", L"Efeito ao passar o mouse", L"Effetto al passaggio del mouse", L"Efekt najechania", L"Üzerine gelme efekti", L"ホバー効果", L"마우스 오버 효과" },
     { L"Icon style", L"Стиль піктограм", L"Вид иконок", L"Symbolstil", L"आइकन शैली", L"图标样式", L"圖示樣式", L"Estilo de iconos", L"Style d'icônes", L"Estilo dos ícones", L"Stile delle icone", L"Styl ikon", L"Simge stili", L"アイコンのスタイル", L"아이콘 스타일" },
-    { L"Seek bar color", L"Колір смуги перемотки", L"Цвет полосы перемотки", L"Farbe der Suchleiste", L"सीक बार रंग", L"进度条颜色", L"進度條顏色", L"Color de la barra de búsqueda", L"Couleur de la barre de progression", L"Cor da barra de busca", L"Colore della barra di ricerca", L"Kolor paska przewijania", L"Arama çubuğu rengi", L"シーク バーの色", L"탐색 막대 색상" },
     { L"The album color by default.", L"Типово — колір альбому.", L"По умолчанию — цвет альбома.", L"Standardmäßig die Albumfarbe.", L"डिफ़ॉल्ट रूप से एल्बम का रंग।", L"默认为专辑颜色。", L"預設為專輯顏色。", L"Por defecto, el color del álbum.", L"Par défaut, la couleur de l'album.", L"Por padrão, a cor do álbum.", L"Di default il colore dell'album.", L"Domyślnie kolor albumu.", L"Varsayılan olarak albüm rengi.", L"既定ではアルバムの色です。", L"기본값은 앨범 색입니다." },
-    { L"For the menu's own buttons.", L"Для власних кнопок меню.", L"Для собственных кнопок меню.", L"Für die eigenen Tasten des Menüs.", L"मेनू के अपने बटनों के लिए।", L"用于菜单自身的按钮。", L"用於選單自身的按鈕。", L"Para los botones del propio menú.", L"Pour les boutons du menu lui-même.", L"Para os botões do próprio menu.", L"Per i pulsanti del menu stesso.", L"Dla własnych przycisków menu.", L"Menünün kendi düğmeleri için.", L"メニュー自体のボタン用。", L"메뉴 자체 버튼용입니다." },
     { L"Button size", L"Розмір кнопок", L"Размер кнопок", L"Schaltflächengröße", L"बटन आकार", L"按钮大小", L"按鈕大小", L"Tamaño de los botones", L"Taille des boutons", L"Tamanho dos botões", L"Dimensione pulsanti", L"Rozmiar przycisków", L"Düğme boyutu", L"ボタンのサイズ", L"버튼 크기" },
     { L"Language", L"Мова", L"Язык", L"Sprache", L"भाषा", L"语言", L"語言", L"Idioma", L"Langue", L"Idioma", L"Lingua", L"Język", L"Dil", L"言語", L"언어" },
     { L"Accent color", L"Акцентний колір", L"Цвет акцента", L"Akzentfarbe", L"एक्सेंट रंग", L"主题色", L"主題色彩", L"Color de énfasis", L"Couleur d'accentuation", L"Cor de destaque", L"Colore principale", L"Kolor akcentu", L"Vurgu rengi", L"アクセント カラー", L"강조색" },
     { L"Rotate album art", L"Повертати обкладинку", L"Поворачивать обложку", L"Albumcover drehen", L"एल्बम कवर घुमाएँ", L"旋转专辑封面", L"旋轉專輯封面", L"Girar la carátula", L"Faire pivoter la pochette", L"Girar a capa do álbum", L"Ruota la copertina", L"Obracaj okładkę", L"Albüm kapağını döndür", L"アルバム アートを回転", L"앨범 아트 회전" },
     { L"Stack buttons vertically", L"Кнопки вертикально", L"Кнопки вертикально", L"Schaltflächen stapeln", L"बटन लंबवत रखें", L"按钮纵向排列", L"按鈕垂直排列", L"Apilar botones verticalmente", L"Empiler les boutons verticalement", L"Empilhar botões verticalmente", L"Impila i pulsanti in verticale", L"Układaj przyciski pionowo", L"Düğmeleri dikey olarak diz", L"ボタンを縦に並べる", L"버튼을 세로로 쌓기" },
-    { L"Text length (px)", L"Довжина тексту (px)", L"Длина текста (px)", L"Textlänge (px)", L"टेक्स्ट लंबाई (px)", L"文字长度 (px)", L"文字長度 (px)", L"Longitud del texto (px)", L"Longueur du texte (px)", L"Comprimento do texto (px)", L"Lunghezza del testo (px)", L"Długość tekstu (px)", L"Metin uzunluğu (px)", L"テキストの長さ (px)", L"텍스트 길이 (px)" },
     { L"Text reads top-to-bottom", L"Текст згори вниз", L"Текст сверху вниз", L"Text von oben nach unten", L"टेक्स्ट ऊपर से नीचे", L"文字自上而下", L"文字由上至下", L"El texto se lee de arriba abajo", L"Le texte se lit de haut en bas", L"O texto é lido de cima para baixo", L"Il testo si legge dall'alto verso il basso", L"Tekst czytany od góry do dołu", L"Metin yukarıdan aşağıya okunur", L"テキストを上から下に読む", L"텍스트를 위에서 아래로 읽기" },
-    { L"Hide when no media", L"Ховати без медіа", L"Скрывать без медиа", L"Ausblenden ohne Medien", L"मीडिया न होने पर छिपाएँ", L"无媒体时隐藏", L"無媒體時隱藏", L"Ocultar sin medios", L"Masquer sans média", L"Ocultar sem mídia", L"Nascondi senza contenuti", L"Ukryj bez multimediów", L"Medya yokken gizle", L"メディアがないときは非表示", L"미디어가 없으면 숨기기" },
     { L"Hide in fullscreen", L"Ховати в повноекранному режимі", L"Скрывать в полноэкранном", L"Im Vollbild ausblenden", L"फ़ुलस्क्रीन में छिपाएँ", L"全屏时隐藏", L"全螢幕時隱藏", L"Ocultar en pantalla completa", L"Masquer en plein écran", L"Ocultar em tela cheia", L"Nascondi a schermo intero", L"Ukryj w trybie pełnoekranowym", L"Tam ekranda gizle", L"全画面表示のときは非表示", L"전체 화면에서 숨기기" },
     { L"Hide native Widgets button", L"Сховати кнопку віджетів", L"Скрыть кнопку виджетов", L"Windows-Widgets ausblenden", L"विंडोज़ विजेट छिपाएँ", L"隐藏 Windows 小组件按钮", L"隱藏 Windows 小工具按鈕", L"Ocultar el botón nativo de Widgets", L"Masquer le bouton Widgets natif", L"Ocultar o botão nativo de Widgets", L"Nascondi il pulsante Widget nativo", L"Ukryj natywny przycisk Widżetów", L"Yerel Pencere Öğeleri düğmesini gizle", L"ネイティブのウィジェット ボタンを非表示", L"기본 위젯 버튼 숨기기" },
     { L"Auto (theme changes automatically)", L"Авто (за темою системи)", L"Авто (по теме системы)", L"Automatisch (Systemdesign)", L"स्वतः (सिस्टम थीम)", L"自动（跟随系统主题）", L"自動（跟隨系統主題）", L"Auto (el tema cambia automáticamente)", L"Auto (le thème change automatiquement)", L"Auto (o tema muda automaticamente)", L"Auto (il tema cambia automaticamente)", L"Auto (motyw zmienia się automatycznie)", L"Otomatik (tema otomatik değişir)", L"自動 (テーマに合わせて自動で変化)", L"자동 (테마에 따라 자동 변경)" },
@@ -33261,7 +33291,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Auto (follow Windows)", L"Авто (як у Windows)", L"Авто (как в Windows)", L"Automatisch (wie Windows)", L"स्वतः (विंडोज़ अनुसार)", L"自动（跟随 Windows）", L"自動（跟隨 Windows）", L"Automático (según Windows)", L"Automatique (comme Windows)", L"Automático (igual ao Windows)", L"Automatico (come Windows)", L"Automatycznie (jak w Windows)", L"Otomatik (Windows'u izle)", L"自動 (Windows に合わせる)", L"자동 (Windows 따름)" },
     { L"Hide text when nothing is playing", L"Приховувати текст, коли нічого не відтворюється", L"Скрывать текст, когда ничего не воспроизводится", L"Text ausblenden, wenn nichts abgespielt wird", L"कुछ न चलने पर टेक्स्ट छिपाएँ", L"无播放内容时隐藏文本", L"沒有播放內容時隱藏文字", L"Ocultar el texto cuando no se reproduce nada", L"Masquer le texte quand rien n'est lu", L"Ocultar o texto quando nada estiver tocando", L"Nascondi il testo quando non è in riproduzione nulla", L"Ukryj tekst, gdy nic nie jest odtwarzane", L"Hiçbir şey çalmıyorken metni gizle", L"何も再生していないときはテキストを非表示", L"재생 중인 항목이 없으면 텍스트 숨기기" },
     { L"Removes the text area when nothing is playing.", L"Прибирає текст, коли нічого не грає.", L"Убирает текст, когда ничего не играет.", L"Entfernt den Textbereich, wenn nichts läuft.", L"कुछ न चलने पर टेक्स्ट हटा देता है।", L"无播放时移除文本区域。", L"無播放時移除文字區域。", L"Quita el texto cuando no suena nada.", L"Retire le texte quand rien ne joue.", L"Remove o texto quando nada toca.", L"Rimuove il testo quando non suona nulla.", L"Usuwa tekst, gdy nic nie gra.", L"Hiçbir şey çalmıyorken metni kaldırır.", L"何も再生していないときはテキストを消します。", L"아무것도 재생 중이 아니면 텍스트를 없앱니다." },
-    { L"Custom widgets", L"Власні віджети", L"Свои виджеты", L"Eigene Widgets", L"कस्टम विजेट", L"自定义小组件", L"自訂小工具", L"Widgets propios", L"Widgets personnalisés", L"Widgets personalizados", L"Widget personalizzati", L"Własne widżety", L"Özel widget'lar", L"カスタム ウィジェット", L"사용자 지정 위젯" },
     { L"Show clock", L"Показувати годинник", L"Показывать часы", L"Uhr anzeigen", L"घड़ी दिखाएँ", L"显示时钟", L"顯示時鐘", L"Mostrar reloj", L"Afficher l'horloge", L"Mostrar relógio", L"Mostra orologio", L"Pokazuj zegar", L"Saati göster", L"時計を表示", L"시계 표시" },
     { L"The time and date in Windows' own format, placed anywhere. Click it to open the calendar.", L"Час і дата у форматі Windows, будь-де на панелі. Клацніть, щоб відкрити календар.", L"Время и дата в формате Windows, где угодно на панели. Нажмите, чтобы открыть календарь.", L"Uhrzeit und Datum im Format von Windows, an beliebiger Stelle. Ein Klick öffnet den Kalender.", L"विंडोज़ के अपने प्रारूप में समय और तारीख, कहीं भी। कैलेंडर खोलने के लिए क्लिक करें।", L"按 Windows 自身格式显示时间和日期，可放在任意位置。点击打开日历。", L"以 Windows 本身的格式顯示時間和日期，可放在任何位置。按一下開啟行事曆。", L"La hora y la fecha en el formato de Windows, donde quieras. Haz clic para abrir el calendario.", L"L'heure et la date au format de Windows, où vous voulez. Cliquez pour ouvrir le calendrier.", L"A hora e a data no formato do Windows, em qualquer lugar. Clique para abrir o calendário.", L"Ora e data nel formato di Windows, dove vuoi. Fai clic per aprire il calendario.", L"Godzina i data w formacie Windows, w dowolnym miejscu. Kliknij, aby otworzyć kalendarz.", L"Windows'un kendi biçiminde saat ve tarih, istediğiniz yerde. Takvimi açmak için tıklayın.", L"Windows の形式の時刻と日付を好きな場所に。クリックするとカレンダーが開きます。", L"Windows 형식의 시간과 날짜를 원하는 곳에 표시합니다. 클릭하면 달력이 열립니다." },
     { L"What it shows", L"Що показувати", L"Что показывать", L"Was angezeigt wird", L"क्या दिखाए", L"显示内容", L"顯示內容", L"Qué muestra", L"Ce qui s'affiche", L"O que mostra", L"Cosa mostra", L"Co pokazuje", L"Ne gösterilsin", L"表示する内容", L"표시 항목" },
@@ -33279,9 +33308,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Date font weight", L"Товщина шрифту дати", L"Насыщенность шрифта даты", L"Schriftstärke des Datums", L"तारीख के फ़ॉन्ट की मोटाई", L"日期字体粗细", L"日期字型粗細", L"Grosor de la fecha", L"Graisse de la date", L"Espessura da data", L"Spessore della data", L"Grubość daty", L"Tarih yazı kalınlığı", L"日付のフォントの太さ", L"날짜 글꼴 두께" },
     { L"Album gradient", L"Градієнт обкладинки", L"Градиент обложки", L"Album-Verlauf", L"एल्बम ग्रेडिएंट", L"专辑渐变", L"專輯漸層", L"Degradado del álbum", L"Dégradé de l'album", L"Gradiente do álbum", L"Sfumatura dell'album", L"Gradient albumu", L"Albüm geçişi", L"アルバムのグラデーション", L"앨범 그라데이션" },
     { L"The album's two colors from left to right, so the played part changes color as the song goes.", L"Два кольори обкладинки зліва направо, тож відтворена частина змінює колір із перебігом пісні.", L"Два цвета обложки слева направо, так что проигранная часть меняет цвет по ходу песни.", L"Die zwei Albumfarben von links nach rechts, so ändert der gespielte Teil im Lauf des Songs seine Farbe.", L"बाएँ से दाएँ एल्बम के दो रंग, जिससे गाना आगे बढ़ने पर चला हुआ हिस्सा रंग बदलता है।", L"专辑的两种颜色从左到右排列，已播放部分的颜色会随歌曲进度变化。", L"專輯的兩種色彩由左到右排列，已播放部分的色彩會隨歌曲進度變化。", L"Los dos colores del álbum de izquierda a derecha, así la parte reproducida cambia de color según avanza la canción.", L"Les deux couleurs de l'album de gauche à droite : la partie jouée change de couleur au fil du morceau.", L"As duas cores do álbum da esquerda para a direita, então a parte tocada muda de cor conforme a música avança.", L"I due colori dell'album da sinistra a destra, così la parte riprodotta cambia colore man mano che il brano avanza.", L"Dwa kolory albumu od lewej do prawej, więc odtworzona część zmienia kolor w miarę trwania utworu.", L"Albümün iki rengi soldan sağa, böylece çalınan kısım şarkı ilerledikçe renk değiştirir.", L"アルバムの 2 色を左から右へ。再生済みの部分の色が曲の進みに合わせて変わります。", L"앨범의 두 색을 왼쪽에서 오른쪽으로 표시해 재생된 부분의 색이 곡 진행에 따라 바뀝니다." },
-    { L"As a visualizer", L"Як візуалізатор", L"Как визуализатор", L"Als Visualizer", L"विज़ुअलाइज़र के रूप में", L"作为可视化效果", L"作為視覺效果", L"Como visualizador", L"En visualiseur", L"Como visualizador", L"Come visualizzatore", L"Jako wizualizator", L"Görselleştirici olarak", L"ビジュアライザーとして", L"비주얼라이저로" },
-    { L"Bars that move with the music, the played part in full color. Click or drag to seek.", L"Смужки, що рухаються під музику, відтворена частина повним кольором. Клацніть або перетягніть для перемотування.", L"Полоски, которые двигаются под музыку, проигранная часть полным цветом. Нажмите или перетащите для перемотки.", L"Balken, die sich zur Musik bewegen, der gespielte Teil in voller Farbe. Zum Spulen klicken oder ziehen.", L"संगीत के साथ हिलती पट्टियाँ, चला हुआ हिस्सा पूरे रंग में। आगे-पीछे जाने के लिए क्लिक करें या खींचें।", L"随音乐跳动的条形，已播放部分为全彩。点击或拖动可跳转。", L"隨音樂跳動的長條，已播放部分為全彩。按一下或拖曳即可跳轉。", L"Barras que se mueven con la música, la parte reproducida a todo color. Haz clic o arrastra para avanzar.", L"Des barres qui bougent avec la musique, la partie jouée en pleine couleur. Cliquez ou faites glisser pour avancer.", L"Barras que se mexem com a música, a parte tocada em cor plena. Clique ou arraste para avançar.", L"Barre che si muovono con la musica, la parte riprodotta a colori pieni. Fai clic o trascina per spostarti.", L"Paski poruszające się z muzyką, odtworzona część w pełnym kolorze. Kliknij lub przeciągnij, aby przewinąć.", L"Müzikle hareket eden çubuklar, çalınan kısım tam renkte. Sarmak için tıklayın veya sürükleyin.", L"音楽に合わせて動くバー。再生済みの部分はフルカラー。クリックまたはドラッグでシークします。", L"음악에 맞춰 움직이는 막대, 재생된 부분은 선명한 색. 클릭하거나 끌어서 이동합니다." },
-    { L"Visualizer bar height", L"Висота смужок візуалізатора", L"Высота полосок визуализатора", L"Höhe der Visualizer-Balken", L"विज़ुअलाइज़र पट्टी की ऊँचाई", L"可视化条高度", L"視覺效果長條高度", L"Altura de las barras", L"Hauteur des barres", L"Altura das barras", L"Altezza delle barre", L"Wysokość pasków", L"Çubuk yüksekliği", L"バーの高さ", L"막대 높이" },
     { L"Two colors", L"Два кольори", L"Два цвета", L"Zwei Farben", L"दो रंग", L"双色", L"雙色", L"Dos colores", L"Deux couleurs", L"Duas cores", L"Due colori", L"Dwa kolory", L"İki renk", L"2 色", L"두 가지 색" },
     { L"A gradient from the color to a second one. The album gradient wins while there's a cover.", L"Градієнт від кольору до другого. Поки є обкладинка, перемагає градієнт обкладинки.", L"Градиент от цвета ко второму. Пока есть обложка, побеждает градиент обложки.", L"Ein Verlauf von der Farbe zu einer zweiten. Mit Cover gewinnt der Album-Verlauf.", L"रंग से दूसरे रंग तक ग्रेडिएंट। कवर होने पर एल्बम ग्रेडिएंट लागू होता है।", L"从该颜色到第二种颜色的渐变。有封面时以专辑渐变为准。", L"從該色彩到第二種色彩的漸層。有封面時以專輯漸層為準。", L"Un degradado del color a un segundo. Con portada, gana el degradado del álbum.", L"Un dégradé de la couleur vers une deuxième. Avec une pochette, le dégradé de l'album l'emporte.", L"Um gradiente da cor para uma segunda. Com capa, vale o gradiente do álbum.", L"Una sfumatura dal colore a un secondo. Con la copertina vince la sfumatura dell'album.", L"Gradient od koloru do drugiego. Gdy jest okładka, wygrywa gradient albumu.", L"Renkten ikinci bir renge geçiş. Kapak varken albüm geçişi geçerlidir.", L"その色から 2 つ目の色へのグラデーション。カバーがあるときはアルバムのグラデーションが優先です。", L"색에서 두 번째 색으로 이어지는 그라데이션. 커버가 있으면 앨범 그라데이션이 우선합니다." },
     { L"Second color", L"Другий колір", L"Второй цвет", L"Zweite Farbe", L"दूसरा रंग", L"第二种颜色", L"第二種色彩", L"Segundo color", L"Deuxième couleur", L"Segunda cor", L"Secondo colore", L"Drugi kolor", L"İkinci renk", L"2 つ目の色", L"두 번째 색" },
@@ -33289,8 +33315,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Seek bar second color", L"Другий колір смуги перемотування", L"Второй цвет полосы перемотки", L"Zweite Farbe der Suchleiste", L"सीक बार का दूसरा रंग", L"进度条第二种颜色", L"進度列第二種色彩", L"Segundo color de la barra", L"Deuxième couleur de la barre", L"Segunda cor da barra", L"Secondo colore della barra", L"Drugi kolor paska", L"Arama çubuğu ikinci rengi", L"シーク バーの 2 つ目の色", L"탐색 막대 두 번째 색" },
     { L"Unplayed color", L"Колір невідтвореного", L"Цвет непроигранного", L"Farbe des Ungespielten", L"न चले हिस्से का रंग", L"未播放部分颜色", L"未播放部分色彩", L"Color de lo no reproducido", L"Couleur de la partie non lue", L"Cor da parte não tocada", L"Colore della parte non riprodotta", L"Kolor nieodtworzonej części", L"Çalınmamış kısım rengi", L"未再生部分の色", L"재생 안 된 부분 색" },
     { L"Unplayed opacity", L"Непрозорість невідтвореного", L"Непрозрачность непроигранного", L"Deckkraft des Ungespielten", L"न चले हिस्से की अपारदर्शिता", L"未播放部分不透明度", L"未播放部分不透明度", L"Opacidad de lo no reproducido", L"Opacité de la partie non lue", L"Opacidade da parte não tocada", L"Opacità della parte non riprodotta", L"Krycie nieodtworzonej części", L"Çalınmamış kısım opaklığı", L"未再生部分の不透明度", L"재생 안 된 부분 불투명도" },
-    { L"The bars still to play, when the seek bar is a visualizer.", L"Смужки, які ще мають прозвучати, коли смуга перемотування є візуалізатором.", L"Полоски, которые ещё не проиграны, когда полоса перемотки работает как визуализатор.", L"Die noch nicht gespielten Balken, wenn die Suchleiste ein Visualizer ist.", L"जब सीक बार विज़ुअलाइज़र हो, तब बची हुई पट्टियाँ।", L"进度条作为可视化效果时尚未播放的条形。", L"進度列作為視覺效果時尚未播放的長條。", L"Las barras que faltan por sonar, cuando la barra es un visualizador.", L"Les barres pas encore lues, quand la barre de lecture est un visualiseur.", L"As barras que ainda vão tocar, quando a barra de busca é um visualizador.", L"Le barre ancora da riprodurre, quando la barra è un visualizzatore.", L"Paski jeszcze do odtworzenia, gdy pasek przewijania jest wizualizatorem.", L"Arama çubuğu görselleştiriciyken henüz çalınmamış çubuklar.", L"シーク バーがビジュアライザーのときの、まだ再生していないバー。", L"탐색 막대가 비주얼라이저일 때 아직 재생되지 않은 막대." },
-    { L"The player hides and the clock shows in its spot until music plays again.", L"Програвач ховається, а на його місці показується годинник, доки знову не заграє музика.", L"Плеер скрывается, а на его месте показываются часы, пока снова не заиграет музыка.", L"Der Player wird ausgeblendet und die Uhr erscheint an seiner Stelle, bis wieder Musik läuft.", L"प्लेयर छिप जाता है और संगीत फिर से चलने तक उसकी जगह घड़ी दिखती है।", L"播放器隐藏，时钟显示在它的位置，直到再次播放音乐。", L"播放器隱藏，時鐘顯示在它的位置，直到再次播放音樂。", L"El reproductor se oculta y el reloj aparece en su lugar hasta que vuelva a sonar música.", L"Le lecteur se masque et l'horloge s'affiche à sa place jusqu'à ce que la musique reprenne.", L"O player se oculta e o relógio aparece no lugar dele até a música tocar de novo.", L"Il lettore si nasconde e l'orologio appare al suo posto finché la musica non riprende.", L"Odtwarzacz się chowa, a na jego miejscu pokazuje się zegar, dopóki muzyka znów nie zagra.", L"Oynatıcı gizlenir ve müzik yeniden çalana kadar yerinde saat görünür.", L"音楽が再び流れるまで、プレーヤーが隠れてその場所に時計が表示されます。", L"음악이 다시 재생될 때까지 플레이어가 숨고 그 자리에 시계가 표시됩니다." },
 };
 
 static UiLanguage WindowsUiLanguage() {
@@ -33778,6 +33802,11 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.ProgressBarSettings.progressBarColor2", 6424, false, L"MainSettings.ProgressBarSettings.progressBarTwoColors", L"true" },
     { L"PlayerMenuSettings.miniPlayerSeekBarColor2", 6425, false, L"PlayerMenuSettings.miniPlayerSeekBarTwoColors", L"true" },
     { L"PlayerMenuSettings.miniPlayerSeekBarWave", 6820, false, L"PlayerMenuSettings.miniPlayerSeekViz", L"false" },
+    { L"PlayerMenuSettings.miniPlayerSeekBarKnob", 6821, false, L"PlayerMenuSettings.miniPlayerSeekViz", L"false" },
+    { L"PlayerMenuSettings.miniPlayerSeekBarThickness", 6822, false, L"PlayerMenuSettings.miniPlayerSeekViz", L"false" },
+    { L"PlayerMenuSettings.miniPlayerSeekBarHoverEffect", 6823, false, L"PlayerMenuSettings.miniPlayerSeekViz", L"false" },
+    { L"MainSettings.ProgressBarSettings.progressBarHeight", 6824, true, L"MainSettings.ProgressBarSettings.progressBarViz", L"true" },
+    { L"MainSettings.ProgressBarSettings.progressBarHeight", 6824, true, L"MainSettings.ProgressBarSettings.progressBarPosition", BAR_IS_STRAIGHT },
     { L"PlayerMenuSettings.miniPlayerSeekBarTrackColor", 6426, false, L"PlayerMenuSettings.miniPlayerSeekViz", L"true" },
     { L"PlayerMenuSettings.miniPlayerSeekBarTrackOpacity", 6427, false, L"PlayerMenuSettings.miniPlayerSeekViz", L"true" },
     { L"MainSettings.ProgressBarSettings.progressBarVizHeight", 6422, false, L"MainSettings.ProgressBarSettings.showProgressBar", L"true" },
@@ -33996,7 +34025,6 @@ static const RowRule ROW_RULES[] = {
     { L"TaskbarStyleSettings.barBackgroundMicaOpacity", 6511, false, L"TaskbarStyleSettings.barBackgroundType", L"mica|mica_alt" },
     { L"TaskbarStyleSettings.barBackgroundCornerRadius", 6512, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"TaskbarStyleSettings.barBackgroundCornerRadius", 6512, false, L"TaskbarStyleSettings.barShape", L"floating|islands" },
-    { L"TaskbarStyleSettings.barMatchCorners", 6523, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"TaskbarStyleSettings.barLine", 6513, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"TaskbarStyleSettings.barLineColor", 6514, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"TaskbarStyleSettings.barLineColor", 6514, false, L"TaskbarStyleSettings.barLine", L"true" },
@@ -34004,6 +34032,8 @@ static const RowRule ROW_RULES[] = {
     { L"TaskbarStyleSettings.barLineOpacity", 6515, false, L"TaskbarStyleSettings.barLine", L"true" },
     { L"TaskbarStyleSettings.barIconSize", 6519, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"TaskbarStyleSettings.barButtons", 6516, false, L"TaskbarStyleSettings.barStyle", L"true" },
+    { L"TaskbarStyleSettings.barButtonCornerRadius", 6825, false, L"TaskbarStyleSettings.barStyle", L"true" },
+    { L"TaskbarStyleSettings.barButtonCornerRadius", 6825, false, L"TaskbarStyleSettings.barButtons", L"custom" },
     { L"TaskbarStyleSettings.barHideIndicators", 6520, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"TaskbarStyleSettings.barHeight", 6522, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"MainSettings.PlayerSetting.playerMakeRoom", 6521, true, L"MainSettings.PlayerSetting.playerPeek", L"true" },
@@ -34097,10 +34127,8 @@ static bool RuleCovers(const RowRule& r, const std::wstring& key) {
     return key == r.key || (key.size() > n && key.compare(0, n, r.key) == 0 && key[n] == L'.');
 }
 
-// The player and the parts have the bar's corners now: their own radius does nothing.
-static bool CornersMatchTheBar() {
-    return RuleClauseHolds(L"TaskbarStyleSettings.barStyle", L"true", {}, {}) && RuleClauseHolds(L"TaskbarStyleSettings.barMatchCorners", L"true", {}, {});
-}
+// Everything has the player's corners while this is on: their own radius does nothing.
+static constexpr const wchar_t* CORNERS_FOR_ALL_KEY = L"AppearanceSettings.BackgroundStyleSettings.cornersForAll";
 
 static bool IsPartBackgroundRowShown(const std::wstring& key, const std::wstring& pageToggle, const std::wstring& cardToggle) {
     for (const auto& p : PART_BACKGROUNDS) {
@@ -34125,14 +34153,21 @@ static bool AnyBackgroundIs(const wchar_t* types) {
 }
 
 // Whether a row applies with the current values. `pageToggle` is the page's
+// The option a RowPick shows: the first whose values are all set, -1 for a mix none has.
+static int PickedOption(const SettingRow& row) {
+    for (size_t i = 0; i < row.sets.size(); i++)
+        if (std::all_of(row.sets[i].begin(), row.sets[i].end(), [](const auto& p) { return RuleCurrentValue(p.first.c_str()) == p.second; })) return (int)i;
+    return -1;
+}
+
 // main switch and `cardToggle` its expander card's: they dim instead of hiding.
 static bool IsRowShown(const std::wstring& rowKey, const std::wstring& pageToggle, const std::wstring& cardToggle = {}) {
     std::wstring key = rowKey, real;
     if (SplitPositionSubKey(rowKey, real) >= 0) key = real;
     if (!IsPartBackgroundRowShown(key, pageToggle, cardToggle)) return false;
-    // Not the bar's own, nor the cover's, buttons' and bars', which aren't backgrounds.
-    if ((key == L"AppearanceSettings.BackgroundStyleSettings.cornerRadius" || key.ends_with(L"BackgroundCornerRadius") || key == L"__allWidgets.CornerRadius") &&
-        !key.starts_with(L"TaskbarStyleSettings.") && CornersMatchTheBar()) return false;
+    if ((key.ends_with(L"BackgroundCornerRadius") || key == L"__allWidgets.CornerRadius" || key.ends_with(L".albumArtCornerRadius") ||
+         key.ends_with(L".buttonCornerRadius") || key.starts_with(L"TaskbarStyleSettings.barButton")) &&
+        RuleClauseHolds(CORNERS_FOR_ALL_KEY, L"true", {}, {})) return false;
     if (key == L"AppearanceSettings.BackgroundStyleSettings.acrylicStrength" && !AnyBackgroundIs(L"acrylic")) return false;
     if (key == L"AppearanceSettings.BackgroundStyleSettings.materialOpacity" && !AnyBackgroundIs(L"acrylic|mica|mica_alt|glass")) return false;
     for (size_t i = 0; i < ARRAYSIZE(ROW_RULES);) {
@@ -34157,7 +34192,7 @@ static void RelayoutIfNeeded(const std::wstring& key, UINT delayMs = 0) {
         affects = sw.key == key ||
                   std::find(sw.linkedKeys.begin(), sw.linkedKeys.end(), key) != sw.linkedKeys.end();
     }
-    affects = affects || key == L"TaskbarStyleSettings.barMatchCorners" || key.starts_with(ALL_WIDGETS_KEY);
+    affects = affects || key == CORNERS_FOR_ALL_KEY || key.starts_with(ALL_WIDGETS_KEY);
     for (const auto& r : ROW_RULES) affects = affects || key == r.cond;
     for (const auto& p : PART_BACKGROUNDS)
         affects = affects || key == p.on || (p.detached && key == p.detached) || key == std::wstring(p.base) + L"Type";
@@ -35569,6 +35604,7 @@ COLD_UNOPTIMIZED static wux::FrameworkElement BuildControl(const SettingRow& row
         return picker;
     }
     if (row.kind == RowKind::Button) {
+        if (row.actionLabel.empty()) return nullptr;
         wuxc::Button b;
         StyleButton(b);
         SetButtonLabel(b, Loc(row.actionLabel));
@@ -35891,7 +35927,15 @@ COLD_UNOPTIMIZED static wux::FrameworkElement BuildControl(const SettingRow& row
             }
         }
         std::function<void(int)> pick;
-        if (isPositionSubRow) {
+        if (!row.sets.empty()) {
+            sel = PickedOption(row);
+            pick = [sets = row.sets](int idx) {
+                if (idx < 0 || idx >= (int)sets.size()) return;
+                for (const auto& [k, v] : sets[idx]) SetOverrideLive(k, v);
+                ApplySettingsLiveNow();
+                for (const auto& [k, v] : sets[idx]) RelayoutIfNeeded(k);
+            };
+        } else if (isPositionSubRow) {
             std::vector<PositionAnchor> anchors = row.anchors;
             pick = [key, values, anchors](int idx) {
                 if (idx < 0 || idx >= (int)values.size()) return;
@@ -36522,13 +36566,14 @@ static const wchar_t* const NEW_SETTINGS[] = {
     L"TaskbarStyleSettings.barPadLeft",
     L"TaskbarStyleSettings.barPadRight",
     L"TaskbarStyleSettings.barIconSize",
+    L"TaskbarStyleSettings.barButtons",
     L"TaskbarStyleSettings.barHideIndicators",
-    L"TaskbarStyleSettings.barMatchCorners",
+    L"AppearanceSettings.BackgroundStyleSettings.cornersForAll",
     L"__allWidgets.CornerRadius",
     L"__allWidgets.HoverEffect",
-    L"MainSettings.PlayerSetting.playerMakeRoom",
+    L"MainSettings.PlayerSetting.playerPeek",
     L"MainSettings.ProgressBarSettings.progressBarPosition",
-    L"PlayerMenuSettings.miniPlayerSeekBarWave",
+    L"PlayerMenuSettings.miniPlayerSeekViz",
     L"AnimationSettings.coverFlip",
     L"BehaviorSettings.pauseOnHeadphonesOff",
     L"ContextMenuSettings.contextMenuItems.__item.sleep_timer",
@@ -36587,14 +36632,16 @@ static wuxc::Grid MakeRow(const SettingRow& row, bool toEdge = false) {
     using winrt::hstring;
     wuxc::Grid g;
     wuxc::ColumnDefinition c1; c1.Width(wux::GridLength{ 1, wux::GridUnitType::Star });
-    wuxc::ColumnDefinition c2; c2.Width(wux::GridLength{ 1, wux::GridUnitType::Star });
+    const bool small = row.kind == RowKind::Bool || row.kind == RowKind::Pair || row.kind == RowKind::Button || row.narrow;   // the text gets the rest
+    wuxc::ColumnDefinition c2; c2.Width(wux::GridLength{ 1, small ? wux::GridUnitType::Auto : wux::GridUnitType::Star });
     g.ColumnDefinitions().Append(c1); g.ColumnDefinitions().Append(c2);
     const double left0 = row.kind == RowKind::Bool ? 14 : 0, right0 = toEdge ? left0 : 0;   // the card's padding
-    g.MinHeight(44); g.Padding(wux::Thickness{ 4 + left0, 6, 4 + right0, 6 });
+    g.MinHeight(54); g.Padding(wux::Thickness{ 4 + left0, 10, 4 + right0, 11 });
     g.Margin(wux::Thickness{ -left0, 0, -right0, 0 });
 
     wuxc::StackPanel left; left.VerticalAlignment(wux::VerticalAlignment::Center);
-    left.Margin(wux::Thickness{ 0, 0, 12, 0 });
+    left.Margin(wux::Thickness{ 0, 0, 20, 0 });
+    left.Spacing(2);
     wuxc::TextBlock lbl; lbl.Text(hstring{ Loc(row.label) }); lbl.TextWrapping(wux::TextWrapping::Wrap);
     if (IsNewSetting(row.key, s_seenNew)) {   // after the label's last word, on whichever line that is
         wuxc::RichTextBlock withBadge;
@@ -36742,7 +36789,7 @@ static const LpPart LP_PARTS[] = {
       L"MainSettings.PlayerSetting.position", L"MainSettings.PlayerSetting.monitor", L"taskbar_after_widgets_left" },
     { L"Album art", L"MainSettings.AlbumArtSetting.showAlbumArt", nullptr, L"MainSettings.AlbumArtSetting.albumArtDetached",
       L"MainSettings.AlbumArtSetting.albumArtDetachedPosition", L"MainSettings.AlbumArtSetting.albumArtDetachedMonitor", L"taskbar_left_edge" },
-    { L"Info", L"MainSettings.TextAreaSetting.showTrackTitle", L"MainSettings.TextAreaSetting.showTrackArtist", L"MainSettings.TextAreaSetting.infoDetached",
+    { L"Title & artist", L"MainSettings.TextAreaSetting.showTrackTitle", L"MainSettings.TextAreaSetting.showTrackArtist", L"MainSettings.TextAreaSetting.infoDetached",
       L"MainSettings.TextAreaSetting.infoDetachedPosition", L"MainSettings.TextAreaSetting.infoDetachedMonitor", L"taskbar_left_edge" },
     { L"Buttons", L"MainSettings.MediaButtonsSettings.showMediaButtons", nullptr, L"MainSettings.MediaButtonsSettings.buttonsDetached",
       L"MainSettings.MediaButtonsSettings.buttonsDetachedPosition", L"MainSettings.MediaButtonsSettings.buttonsDetachedMonitor", L"taskbar_left_edge" },
@@ -37597,7 +37644,7 @@ static void LpOnDoubleClick(wux::UIElement const& el, std::function<void(wux::UI
         })), true);
 }
 
-// Hides or shows a Windows button from the Layout page, and redraws the page.
+// Hides or shows a Windows button from the Position & size page, and redraws the page.
 static void LpSetNativeHidden(const std::wstring& key, bool hidden) {
     SetOverrideLive(key, hidden ? L"1" : L"0");
     ApplySettingsLiveNow();
@@ -39079,7 +39126,12 @@ static wux::FrameworkElement PresetTaskbar(const std::map<std::wstring, std::wst
     } else back(ends, W - 2 * ends);
 
     const std::wstring corners = on ? str(L"barButtons") : L"windows";
-    const double round = corners == L"square" ? 0 : corners == L"rounded" ? 8 : corners == L"round" ? 14 : 4;
+    double round = corners == L"square" ? 0 : corners == L"rounded" ? 8 : corners == L"round" ? 14 : 4;
+    if (corners == L"player" || corners == L"custom") {
+        const double set = _wtof(corners == L"player" ? RowValue(L"AppearanceSettings.BackgroundStyleSettings.cornerRadius").c_str() : str(L"barButtonCornerRadius").c_str());
+        const bool share = (corners == L"player" ? RowValue(L"AppearanceSettings.BackgroundStyleSettings.cornerRadius") : str(L"barButtonCornerRadius")).find(L'%') != std::wstring::npos;
+        round = CornerPx(share ? -set : set, STEP - 2, H - 14);
+    }
     static constexpr BYTE APP_COLORS[APPS][3] = { { 76, 150, 240 }, { 242, 180, 70 }, { 90, 190, 140 }, { 226, 104, 120 } };
     for (int i = 0; i < APPS; i++) {
         const double x = appsX + i * STEP;
@@ -39768,8 +39820,8 @@ static void BuildPage(const SettingCategory& cat, bool animate = false) {
             const bool open = saved != s_expanderOpen.end() && saved->second;
             wuxc::Grid head;
             head.Background(Brush(0, 0, 0, 0));
-            head.MinHeight(44);
-            head.Padding(wux::Thickness{ 4, 6, 0, 6 });
+            head.MinHeight(54);
+            head.Padding(wux::Thickness{ 4, 10, 0, 10 });
             wuxc::ColumnDefinition hc0, hc1;
             hc0.Width(wux::GridLength{ 1, wux::GridUnitType::Star });
             hc1.Width(wux::GridLength{ 1, wux::GridUnitType::Auto });
@@ -40005,6 +40057,7 @@ static SettingCategory BuildSearchResults(const std::wstring& query) {
         if (cat.label == L"Overview") continue;
         auto match = [&](const SettingRow& r) {
             return lower(Loc(r.label)).find(q) != std::wstring::npos ||
+                   (!r.sets.empty() && std::any_of(r.options.begin(), r.options.end(), [&](const ComboOption& o) { return lower(Loc(o.label)).find(q) != std::wstring::npos; })) ||
                    (!r.description.empty() && lower(Loc(r.description)).find(q) != std::wstring::npos);
         };
         if (!cat.enabledRow.key.empty() && match(cat.enabledRow)) {

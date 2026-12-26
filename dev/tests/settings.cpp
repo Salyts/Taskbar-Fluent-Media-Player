@@ -57,7 +57,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         for (auto k : { L"albumArtDetached", L"lyricsEnabled" }) SetSettingOverrideRaw(WholeSettingKey(k), L"1");
         StackPanel body; page.Child(body); page.Height(NAN); xs::s_pagePanel = body; int rows = 0, folded = 0;
         for (const auto& cat : CollectSettingsForDisplay()) {
-            if (cat.label != L"Other" && cat.label != L"Album art" && cat.label != L"Lyrics") continue;
+            if (cat.label != L"Settings & tools" && cat.label != L"Album art" && cat.label != L"Lyrics") continue;
             for (auto const& card : cat.cards) if (card.folded) xs::s_expanderOpen[L"__fold:" + card.title] = true;
             body.Children().Clear(); xs::BuildPage(cat); Pump(300);
             std::function<void(DependencyObject const&)> walk = [&](DependencyObject const& at) {
@@ -74,12 +74,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
                         for (auto const& el : VisualTreeHelper::FindElementsInHostCoordinates(winrt::Windows::Foundation::Point{ (float)(origin.X + px), (float)(origin.Y + ry + row.ActualHeight() / 2) }, page)) found = found || el == row;
                         check(found, "the row takes the click", (cat.label + L" at " + std::to_wstring(px)).c_str()); }
                 } };
-            walk(body); Shot(page, (cat.label == L"Other" ? std::wstring(L"rows_other") : cat.label == L"Lyrics" ? L"rows_lyrics" : L"rows_art").append(L ? L"_light.bmp" : L"_dark.bmp").c_str()); Pump(5000, true);
+            walk(body); Shot(page, (cat.label == L"Settings & tools" ? std::wstring(L"rows_other") : cat.label == L"Lyrics" ? L"rows_lyrics" : L"rows_art").append(L ? L"_light.bmp" : L"_dark.bmp").c_str()); Pump(5000, true);
         }
         fprintf(g_out, "%d switches, %d with a chevron\n", rows, folded); check(rows > 15, "rows were looked at"); page.Child(nullptr);
     }
     { std::lock_guard<std::mutex> lk(g_mediaMtx); g_media.hasMedia = false; g_media.thumbnailBytes.clear(); }
-    {   // Custom widgets > All widgets: one row sets all six, shows what they have, and keeps nothing itself
+    {   // Widgets > All widgets: one row sets all six, shows what they have, and keeps nothing itself
         const auto had = values();
         for (const wchar_t* v2 : { L"22%", L"7%" }) { SetOverrideLive(L"__allWidgets.CornerRadius", v2); check(RowValue(L"__allWidgets.CornerRadius") == v2, "the shared row shows the new value", v2);
             for (auto base : WIDGET_BASES) check(GetSettingOverride(std::wstring(base) + L"BackgroundCornerRadius", L"") == v2, "each widget gets it", base); }
@@ -87,9 +87,18 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         const std::wstring own = std::wstring(WIDGET_BASES[1]) + L"BackgroundCornerRadius", hover = std::wstring(WIDGET_BASES[1]) + L"BackgroundHoverEffect", bar = L"TaskbarStyleSettings.barBackgroundCornerRadius";
         SetSettingOverrideRaw(std::wstring(WIDGET_BASES[1]) + L"Enabled", L"1"); SetSettingOverrideRaw(std::wstring(WIDGET_BASES[1]) + L"BackgroundType", L"inherit");
         check(xs::IsRowShown(own, L"") && xs::IsRowShown(hover, L""), "a widget with the player's background has both");
-        SetSettingOverrideRaw(L"TaskbarStyleSettings.barMatchCorners", L"1"); SetSettingOverrideRaw(L"TaskbarStyleSettings.barStyle", L"0"); check(xs::IsRowShown(own, L""), "still there while the taskbar isn't styled");
-        SetSettingOverrideRaw(L"TaskbarStyleSettings.barStyle", L"1"); check(!xs::IsRowShown(own, L"") && !xs::IsRowShown(L"__allWidgets.CornerRadius", L"") && xs::IsRowShown(hover, L"") && xs::IsRowShown(bar, L""), "matching the taskbar hides the corner rows, not the taskbar's own");
-        SetSettingOverrideRaw(L"TaskbarStyleSettings.barMatchCorners", L"0"); SetSettingOverrideRaw(L"TaskbarStyleSettings.barStyle", L"0");
+        const wchar_t* all = L"AppearanceSettings.BackgroundStyleSettings.cornersForAll", *player = L"AppearanceSettings.BackgroundStyleSettings.cornerRadius"; SetSettingOverrideRaw(L"TaskbarStyleSettings.barStyle", L"1"); check(xs::IsRowShown(own, L"") && xs::IsRowShown(bar, L""), "each has its own corner row");
+        SetSettingOverrideRaw(all, L"1"); check(!xs::IsRowShown(own, L"") && !xs::IsRowShown(L"__allWidgets.CornerRadius", L"") && !xs::IsRowShown(bar, L"") && xs::IsRowShown(hover, L"") && xs::IsRowShown(player, L""), "with the player's corners everywhere only the player's row is left");
+        SetSettingOverrideRaw(all, L"0"); SetSettingOverrideRaw(L"TaskbarStyleSettings.barStyle", L"0");
+    }
+    {   // Several switches as one dropdown: every option can be picked and is the one shown afterwards
+        int picks = 0; for (const auto& cat : CollectSettingsForDisplay()) for (const auto& card : cat.cards) for (const auto& row : card.rows) { if (row.sets.empty()) continue;
+            picks++; const int had = xs::PickedOption(row); check(had >= 0, "shows what's set", row.label.c_str());
+            check(row.sets.size() == row.options.size() && std::any_of(row.sets[0].begin(), row.sets[0].end(), [&](auto const& p) { return p.first == row.key; }), "its key is one it sets", row.label.c_str());
+            for (int i = (int)row.sets.size() - 1; i >= 0; i--) { for (const auto& [k, v] : row.sets[i]) { check(FindSettingSpec(k) != nullptr, "a real setting", k.c_str()); SetSettingOverrideRaw(k, v); } check(xs::PickedOption(row) == i, "the picked option shows", (row.label + L" " + row.options[i].label).c_str()); }
+            for (const auto& [k, v] : row.sets[std::max(had, 0)]) SetSettingOverrideRaw(k, v); }
+        check(picks == 11, "all the merged dropdowns", std::to_wstring(picks).c_str());
+        const wchar_t* viz = L"PlayerMenuSettings.miniPlayerSeekViz"; const wchar_t* knob = L"PlayerMenuSettings.miniPlayerSeekBarKnob"; SetSettingOverrideRaw(viz, L"1"); check(!xs::IsRowShown(knob, L""), "no handle on the bars"); SetSettingOverrideRaw(viz, L"0"); check(xs::IsRowShown(knob, L""), "a handle on the line");
     }
     {   // The sidebar in a short window: fades only at an end with more to scroll to
         Grid area; area.Width(232); area.Height(360); area.HorizontalAlignment(HorizontalAlignment::Left); xs::s_cats = CollectSettingsForDisplay();

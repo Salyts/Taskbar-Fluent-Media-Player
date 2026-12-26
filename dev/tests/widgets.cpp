@@ -86,12 +86,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
     page.Children().Append(parts);
     // the settings pages with their badges
     CollectSettingsForDisplay(); xs::s_cats = CollectSettingsForDisplay();
-    for (const wchar_t* label : { L"Custom widgets", L"Overview" }) {
+    for (const wchar_t* label : { L"Widgets", L"Overview" }) {
         xs::s_pagePanel = StackPanel(); xs::s_pagePanel.Width(780);
         page.Children().Append(xs::s_pagePanel);
         for (auto& cat : xs::s_cats) if (cat.label == label) { Is(xs::HasNewSetting(cat, xs::s_seenNewNow), std::wstring(label) != L"Overview", "page has new"); xs::BuildPage(cat); Is(xs::HasNewSetting(cat, xs::s_seenNewNow), 0, "seen after its page"); }
     }
-    { StackPanel nav; nav.Width(230); nav.HorizontalAlignment(HorizontalAlignment::Left); for (int i = 0; i < (int)xs::s_cats.size(); i++) if (xs::s_cats[i].label == L"Buttons" || xs::s_cats[i].label == L"Custom widgets") nav.Children().Append(xs::MakeNavItem(i)); page.Children().Append(nav); }
+    { StackPanel nav; nav.Width(230); nav.HorizontalAlignment(HorizontalAlignment::Left); for (int i = 0; i < (int)xs::s_cats.size(); i++) if (xs::s_cats[i].label == L"Buttons" || xs::s_cats[i].label == L"Widgets") nav.Children().Append(xs::MakeNavItem(i)); page.Children().Append(nav); }
     auto shown = [](const wchar_t* k) { return xs::IsRowShown(k, L"", L""); };
     Is(shown(L"MainSettings.UtilityWidgetSetting.utilityWidgetOpen"), 1, "program row with open"); Set(L"utilityWidgetClick", L"auto"); Is(shown(L"MainSettings.UtilityWidgetSetting.utilityWidgetOpen"), 0, "no program row"); 
     Is(shown(L"MainSettings.VolumeWidgetSetting.volumeWidgetClick"), 0, "off: no rows"); Is(shown(L"MainSettings.StatsWidgetSetting.statsWidgetInterval"), 1, "on: rows");

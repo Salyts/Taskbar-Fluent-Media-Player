@@ -217,6 +217,15 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         s = on->pills[1].spot; Check("tray island ends before the wall, padding and all", near1(s.X, 862 - 10) && near1(s.X + s.Width, 992), s.X + s.Width);
         b.clock.Margin({ 0, 0, 4, 0 }); Pump(500); s = on->pills[1].spot; Check("and as far from the clock as asked", near1(s.X + s.Width, 992) && near1(span(b.clock, b.root, false).second, 982), span(b.clock, b.root, false).second); b.clock.Margin({ 0, 0, 0, 0 }); Pump(500);
         auto app0 = b.list.Children().GetAt(0).as<Button>(); Check("button corners", app0.CornerRadius().TopLeft == 8, app0.CornerRadius().TopLeft);
+        {   // an own radius, a share of the button, the player's, and everything the player's
+            auto tl = [&] { rev(); ApplyBarStyle(wnd, b.root); Pump(60); return app0.CornerRadius(); };
+            set(L"barButtons", L"custom"); set(L"barButtonCornerRadius", L"3 5 7 9"); LoadSettings(); auto r = tl(); Check("own corners on the apps", r.TopLeft == 3 && r.TopRight == 5 && r.BottomRight == 7 && r.BottomLeft == 9, r.TopLeft);
+            set(L"barButtonCornerRadius", L"50%"); LoadSettings(); r = tl(); const double side = std::min(app0.ActualWidth(), app0.ActualHeight()) - 4; Check("a share of the button", side > 0 && std::abs(r.TopLeft - side / 2) < 0.01, r.TopLeft);
+            set(L"cornerRadius", L"6"); set(L"barButtons", L"player"); LoadSettings(); r = tl(); Check("the player's corners on the apps", r.TopLeft == 6 && r.BottomLeft == 6, r.TopLeft);
+            set(L"barButtons", L"windows"); set(L"cornersForAll", L"1"); LoadSettings(); r = tl(); Check("everywhere means the apps too", r.TopLeft == 6, r.TopLeft);
+            Check("and the cover and the buttons", g_settings.albumArtCornerRadiusTL == 6 && g_settings.buttonCornerRadiusBR == 6, g_settings.albumArtCornerRadiusTL);
+            set(L"cornersForAll", L"0"); set(L"barButtons", L"rounded"); LoadSettings(); r = tl(); Check("and back", r.TopLeft == 8, r.TopLeft);
+        }
         auto parked = b.App(1, 2, 3); parked.Margin({ -10000, 0, 9956, 0 }); b.list.Children().InsertAt(0, parked); Pump(400);
         Check("a parked button is left out", on->shown == 2, (double)on->shown); b.list.Children().RemoveAt(0); Pump(400);
         int passes = 0; auto token = b.root.LayoutUpdated([&](auto&&, auto&&) { passes++; }); Pump(600); Check("layout settles", passes < 5, passes);
@@ -300,14 +309,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
             g_unloading = true; ApplyBarStyle(h, nullptr); g_unloading = false; set(L"barBackgroundType", L"acrylic"); set(L"barLine", L"0"); rev(); DestroyWindow(h);
         }
 
-        // "Match the taskbar's corners": the player and every part, at the bar's own radius
+        // "Use the player's corners everywhere": every part and the taskbar, at the player's radius
         {
             set(L"barStyle", L"1"); set(L"barShape", L"floating"); set(L"barBackgroundCornerRadius", L"30%"); set(L"weatherBackgroundCornerRadius", L"4"); set(L"cornerRadius", L"6"); LoadSettings();
-            const auto& c = g_settings; Check("own corners", c.cornerRadiusTL == 6 && c.weatherBg.cornerRadiusTL == 4, c.cornerRadiusTL);
-            set(L"barMatchCorners", L"1"); LoadSettings(); Check("the bar's corners", c.barBg.cornerRadiusTL == -30 && c.cornerRadiusTL == -30 && c.weatherBg.cornerRadiusBR == -30 && c.albumArtDetachedBg.cornerRadiusTR == -30, c.cornerRadiusTL);
-            set(L"barShape", L"full"); LoadSettings(); Check("square over the whole taskbar", c.cornerRadiusTL == 0 && c.weatherBg.cornerRadiusTL == 0, c.cornerRadiusTL);
-            set(L"barStyle", L"0"); LoadSettings(); Check("without the style, their own", c.cornerRadiusTL == 6 && c.weatherBg.cornerRadiusTL == 4, c.cornerRadiusTL);
-            set(L"barMatchCorners", L"0"); set(L"barStyle", L"1"); set(L"barShape", L"islands"); set(L"barBackgroundCornerRadius", L"12"); LoadSettings(); rev();
+            const auto& c = g_settings; Check("own corners", c.cornerRadiusTL == 6 && c.weatherBg.cornerRadiusTL == 4 && c.barBg.cornerRadiusTL == -30, c.cornerRadiusTL);
+            set(L"cornersForAll", L"1"); LoadSettings(); Check("the player's corners", c.cornerRadiusTL == 6 && c.barBg.cornerRadiusTL == 6 && c.weatherBg.cornerRadiusBR == 6 && c.albumArtDetachedBg.cornerRadiusTR == 6, c.barBg.cornerRadiusTL);
+            set(L"cornerRadius", L"50%"); LoadSettings(); Check("and they follow it", c.barBg.cornerRadiusBL == -50 && c.clockWidgetBg.cornerRadiusTL == -50, c.barBg.cornerRadiusBL);
+            set(L"cornersForAll", L"0"); LoadSettings(); Check("off, their own", c.weatherBg.cornerRadiusTL == 4 && c.barBg.cornerRadiusTL == -30, c.weatherBg.cornerRadiusTL);
+            set(L"cornerRadius", L"6"); set(L"barShape", L"islands"); set(L"barBackgroundCornerRadius", L"12"); LoadSettings(); rev();
         }
 
         // "Reset all settings" gives Windows' taskbar back too, and everything else as it came
@@ -374,8 +383,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         page.Children().Append(xs::BuildPresetTiles(TASKBAR_GALLERY)); Pump(500); Shot(page, g_testLight ? L"barlooks_light.bmp" : L"barlooks_dark.bmp"); Pump(5000, true);
         page.Children().Clear(); xs::s_pagePanel = page; set(L"barShape", L"floating");
         const auto cats = CollectSettingsForDisplay();
-        const auto cat = std::find_if(cats.begin(), cats.end(), [](auto const& c) { return c.label == L"Taskbar style"; });
-        Check("the page is there, under Windows taskbar", cat != cats.end() && cat->group == L"Windows taskbar" && cats.back().group == L"App");
+        const auto cat = std::find_if(cats.begin(), cats.end(), [](auto const& c) { return c.label == L"Taskbar"; });
+        Check("the page is there, under Windows taskbar", cat != cats.end() && cat->group == L"Windows taskbar" && cats.back().group == L"This mod");
         if (cat != cats.end()) { xs::BuildPage(*cat); Pump(600); Shot(page, g_testLight ? L"barpage_light.bmp" : L"barpage_dark.bmp"); Pump(5000, true);
             page.Children().Clear(); set(L"barStyle", L"0"); xs::BuildPage(*cat); Pump(600); Shot(page, L"barpage_off.bmp"); Pump(5000, true); }
         fprintf(g_out, "%d checks, %d failed\n", g_checks, g_bad);

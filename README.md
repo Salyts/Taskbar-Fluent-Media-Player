@@ -232,14 +232,14 @@ Turn on "Only listen to the app in the player" on the Visualizer page (it's on b
 <details>
 <summary><b>I use Windows 11 Taskbar Styler and the player looks off</b></summary>
 
-On the Layout page, "Player offset" moves the player without making the taskbar wider. The margin settings can stretch it, which looks wrong with floating taskbar themes.
+On the Position & size page, "Nudge" moves the player without making the taskbar wider. The margin settings can stretch it, which looks wrong with floating taskbar themes.
 
 </details>
 
 <details>
 <summary><b>The lyrics don't show</b></summary>
 
-Turn on **Show lyrics** and **Get lyrics from LRCLIB** (Lyrics page). Not every song has synced lyrics, and the part hides when there are none unless you turn that off.
+Turn on **Show lyrics** and **Look lyrics up online** (Lyrics page). Not every song has synced lyrics, and the part hides when there are none unless you turn that off.
 
 </details>
 
