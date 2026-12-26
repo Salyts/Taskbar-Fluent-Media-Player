@@ -10,9 +10,9 @@ struct ItemRow : PanelT<ItemRow> {
     uint32_t left = 0; bool centered = true;
     winrt::Windows::Foundation::Size MeasureOverride(winrt::Windows::Foundation::Size const& room) { for (auto const& c : Children()) c.Measure({ 10000, room.Height }); return room; }
     // Windows' own function, with the mod's hook around it
-    static void* WINAPI Windows(void* self, void* result, const void*, const void* all) { *(winrt::Windows::Foundation::Size*)result = ((ItemRow*)self)->Place(*(const winrt::Windows::Foundation::Size*)all); return result; }
+    static void* WINAPI Windows(void* self, void* result, const void*, ULONGLONG all) { *(winrt::Windows::Foundation::Size*)result = ((ItemRow*)self)->Place(std::bit_cast<winrt::Windows::Foundation::Size>(all)); return result; }
     winrt::Windows::Foundation::Size ArrangeOverride(winrt::Windows::Foundation::Size const& all) {
-        winrt::Windows::Foundation::Size out{}; TaskbarLayout_ArrangeOverride_Original = Windows; TaskbarLayout_ArrangeOverride_Hook(this, &out, nullptr, &all); return out;
+        winrt::Windows::Foundation::Size out{}; TaskbarLayout_ArrangeOverride_Original = Windows; TaskbarLayout_ArrangeOverride_Hook(this, &out, nullptr, std::bit_cast<ULONGLONG>(all)); return out;
     }
     winrt::Windows::Foundation::Size Place(winrt::Windows::Foundation::Size const& all) {
         const uint32_t n = Children().Size(); float l = 0, m = 0; const float end = Children().GetAt(n - 1).DesiredSize().Width;
@@ -289,36 +289,16 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         const Thickness ev = EdgeMargin(PlayerPosition::TaskbarLeftEdge, v.root, nullptr, true); Check("standing: padding is at the top", near1(ev.Top, 18 + g_settings.playerMarginLeft) && ev.Left == 0, ev.Top);
         g_unloading = true; ApplyBarStyle(wnd, nullptr); g_unloading = false; on = nullptr;
 
-        // The taskbar's height: Windows' one property, with the window following it
-        for (bool vertical : { false, true }) {
-            auto say = [&](const char* what) { return std::string(vertical ? "standing, " : "") + what; };
-            page.Children().Clear(); Bar t(vertical, 700); Grid frame; frame.Name(L"TaskbarFrame"); frame.Children().Append(t.root);
-            vertical ? t.root.Width(std::nan("")) : t.root.Height(std::nan("")); vertical ? frame.Width(48) : frame.Height(48); page.Children().Append(frame);
-            HWND h = CreateWindowExW(WS_EX_TOOLWINDOW, L"lookt", L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, inst, nullptr);
-            auto size = [&] { return vertical ? frame.Width() : frame.Height(); };
-            auto follow = [&](double to) { const int px = MulDiv((int)to, GetDpiForWindow(h), 96); SetWindowPos(h, nullptr, 0, 0, vertical ? px : 700, vertical ? 700 : px, SWP_NOACTIVATE | SWP_NOZORDER); };
-            // Windows sizes its window after the frame's real size, so the stand-in does too.
-            frame.SizeChanged([&](auto&&, SizeChangedEventArgs const& e) { follow(vertical ? e.NewSize().Width : e.NewSize().Height); });
-            follow(48); rev(); ApplyBarStyle(h, frame); Pump(60); Check(say("48 leaves the height alone").c_str(), size() == 48 && !state(h)->frame, size());
-            set(L"barHeight", L"60"); rev(); ApplyBarStyle(h, frame); Pump(60); ApplyBarStyle(h, frame);
-            { RECT wr{}; GetWindowRect(h, &wr); Check(say("the window follows").c_str(), std::abs((vertical ? wr.right - wr.left : wr.bottom - wr.top) - MulDiv(60, GetDpiForWindow(h), 96)) <= 1 && !state(h)->frameSince); }
-            Check(say("a taller bar").c_str(), size() == 60 && near1(vertical ? t.root.ActualWidth() : t.root.ActualHeight(), 60), size());
-            Check(say("the background is as tall").c_str(), near1(vertical ? state(h)->canvas.ActualWidth() : state(h)->canvas.ActualHeight(), 60));
-            vertical ? frame.Width(32) : frame.Height(32); ApplyBarStyle(h, frame); ApplyBarStyle(h, frame); Check(say("again after Windows set its own").c_str(), size() == 60 && state(h)->frameWas == 32 && !state(h)->frameSince, size());
-            set(L"barHeight", L"40"); rev(); ApplyBarStyle(h, frame); follow(size()); ApplyBarStyle(h, frame); Check(say("a shorter one").c_str(), size() == 40 && state(h)->frameWas == 32, size());
-            set(L"barHeight", L"48"); rev(); ApplyBarStyle(h, frame); Check(say("Windows' own again").c_str(), size() == 32 && !state(h)->frame, size());
-            // A build that has set no height yet: the frame only fills its window
-            vertical ? frame.Width(std::nan("")) : frame.Height(std::nan("")); vertical ? page.Width(48) : page.Height(48); Pump(60);
-            set(L"barHeight", L"60"); rev(); ApplyBarStyle(h, frame); Pump(60); Check(say("no height from Windows: a taller bar all the same").c_str(), size() == 60, size());
-            set(L"barHeight", L"48"); rev(); ApplyBarStyle(h, frame); Check(say("and none again after").c_str(), std::isnan(size()) && !state(h)->frame, size());
-            vertical ? page.Width(std::nan("")) : page.Height(std::nan("")); vertical ? frame.Width(32) : frame.Height(32); Pump(60);
-            set(L"barHeight", L"64"); rev(); ApplyBarStyle(h, frame); SetWindowPos(h, nullptr, 0, 0, 10, 10, SWP_NOACTIVATE | SWP_NOZORDER); state(h)->frameSince -= 6000; ApplyBarStyle(h, frame); ApplyBarStyle(h, frame);
-            Check(say("a Windows whose taskbar doesn't follow keeps its own").c_str(), size() == 32 && !state(h)->frame, size());
-            rev(); ApplyBarStyle(h, frame); Check(say("nor does a new song try it again").c_str(), size() == 32, size());
-            set(L"barHeight", L"56"); rev(); ApplyBarStyle(h, frame); Pump(60); ApplyBarStyle(h, frame); Check(say("another height does").c_str(), size() == 56, size());
-            g_unloading = true; ApplyBarStyle(h, nullptr); g_unloading = false; Check(say("unload gives the height back").c_str(), size() == 32 && !state(h), size());
-            if (vertical) { frame.Width(160); set(L"barHeight", L"60"); rev(); ApplyBarStyle(h, frame); Check("standing with the apps' names: left alone", size() == 160, size()); g_unloading = true; ApplyBarStyle(h, nullptr); g_unloading = false; }
-            set(L"barHeight", L"48"); rev(); DestroyWindow(h);
+        // The whole taskbar, narrower: still at the edge, its content on it, a line at its ends too
+        {
+            page.Children().Clear(); Bar w(false, 1000); page.Children().Append(w.root); Pump(200);
+            set(L"barShape", L"full"); set(L"barWidth", L"60"); set(L"barLine", L"1"); rev(); ApplyBarStyle(wnd, w.root); Pump(200); on = state(wnd);
+            s = on->pills[0].spot; Check("whole taskbar at 60%", near1(s.X, 200) && near1(s.Width, 600) && s.Y == 0 && near1(s.Height, w.root.ActualHeight()), s.Width);
+            Check("the tray came in with it", near1(span(w.tray, w.root, false).second, 800 - g_settings.barPadRight), span(w.tray, w.root, false).second);
+            const auto lines = on->pills[0].box.BorderThickness(); Check("a line at its ends", lines.Left == 1 && lines.Right == 1 && lines.Top + lines.Bottom == 1);
+            set(L"barWidth", L"100"); rev(); ApplyBarStyle(wnd, w.root); Pump(200); s = on->pills[0].spot;
+            Check("and at 100% all of it", s.X == 0 && near1(s.Width, 1000) && on->pills[0].box.BorderThickness().Left == 0, s.Width);
+            set(L"barLine", L"1"); set(L"barShape", L"islands"); g_unloading = true; ApplyBarStyle(wnd, nullptr); g_unloading = false; on = nullptr;
         }
 
         // A new song: the background's colors flow into the next ones, and turn around halfway too
@@ -353,15 +333,15 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
             page.Children().Clear(); Bar t(false, 1000); Grid frame; frame.Name(L"TaskbarFrame"); frame.Children().Append(t.root); t.root.Height(std::nan("")); frame.Height(48); page.Children().Append(frame); Pump(200);
             HWND h = CreateWindowExW(WS_EX_TOOLWINDOW, L"lookt", L"", WS_POPUP, 0, 0, 1000, 48, nullptr, nullptr, inst, nullptr);
             const auto before = std::pair(t.list.Margin(), t.tray.Margin());
-            for (auto [k, v] : { std::pair(L"barStyle", L"1"), { L"barWidth", L"65" }, { L"barHeight", L"60" }, { L"barIconSize", L"32" }, { L"barPadLeft", L"0" }, { L"barHideIndicators", L"1" }, { L"barBackgroundType", L"solid" },
+            for (auto [k, v] : { std::pair(L"barStyle", L"1"), { L"barWidth", L"65" }, { L"barIconSize", L"32" }, { L"barPadLeft", L"0" }, { L"barHideIndicators", L"1" }, { L"barBackgroundType", L"solid" },
                                  { L"hideClock", L"1" }, { L"hideStartButton", L"1" }, { L"playerMakeRoom", L"1" }, { L"vizEnabled", L"1" }, { L"playerWidth", L"300 500" } }) set(k, v);
             SetSettingOverrideRaw(L"MainSettings.MediaButtonsSettings.mediaButtons.__item.play", L"0");
             rev(); ApplyBarStyle(h, frame); Pump(100); ApplyBarStyle(h, frame);
-            Check("before the reset: styled", state(h) && frame.Height() == 60 && g_settings.hideClock && !(t.list.Margin() == before.first), frame.Height());
+            Check("before the reset: styled", state(h) && g_settings.hideClock && !(t.list.Margin() == before.first), frame.Height());
             ResetAllSettings(); rev(); ApplyBarStyle(h, frame); Pump(100);
             Check("reset: Windows' own taskbar is back", !state(h) && frame.Height() == 48 && t.list.Margin() == before.first && t.tray.Margin() == before.second, frame.Height());
             const ModSettings fresh; const auto& c = g_settings;
-            Check("reset: the taskbar's settings", !c.barStyle && c.barHeight == 48 && c.barWidth == 100 && c.barIconSize == 24 && c.barPadLeft == 10 && !c.barHideIndicators && !c.hideClock && !c.hideStartButton);
+            Check("reset: the taskbar's settings", !c.barStyle && c.barWidth == 100 && c.barIconSize == 24 && c.barPadLeft == 10 && !c.barHideIndicators && !c.hideClock && !c.hideStartButton);
             Check("reset: the rest", !c.playerMakeRoom && c.vizEnabled == fresh.vizEnabled && c.playerMinWidth == 0 && c.playerMaxWidth == 0 && GetSettingOverride(L"MainSettings.MediaButtonsSettings.mediaButtons.__item.play", L"") == L"1");
             Check("reset: the clicks", c.playerLeftClick == L"open_mini_player" && c.playerRightClick == L"open_context_menu" && c.albumArtLeftDoubleClick == L"open_app" && g_svNumClickActionCards == 3 && g_svNumWheelActionCards == 2, g_svNumClickActionCards);
             Check("reset: nothing left unsaved", !HasUnsavedSettings());

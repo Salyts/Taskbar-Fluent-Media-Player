@@ -67,7 +67,7 @@ A look at what it does. There are many more layouts, modes and settings than we 
 - **Clock:** the time over the date as a part of its own, in your Windows format, with or without the year, in your colors.
 - **PC stats, battery, volume, and time and text:** four more parts for the taskbar. CPU, memory, graphics and network; this PC's and Bluetooth devices' batteries; the volume with a list of output devices; and a timer, week number, another city's time, a text file or your own words.
 - **"New" badges:** in the settings window, on what a release added, until you've seen its page once.
-- **Taskbar style:** Windows' taskbar as a floating bar or islands behind each group of icons, with eight looks to start from and your own height, width, padding, icon size, colors, corners and edge line, and the icons on the left, in the middle or on the right. Off by default.
+- **Taskbar style:** Windows' taskbar as a floating bar or islands behind each group of icons, with eight looks to start from and your own width, padding, icon size, colors, corners and edge line, and the icons on the left, in the middle or on the right. Off by default.
 - **Shrink when the taskbar is full:** when the apps reach the player, only the cover and the play button stay, until there's room again. Off by default.
 - **Hide Windows' own buttons:** Start, Search, Task View, Widgets, and in the tray the hidden icons arrow, network and volume, language, the clock and Show desktop. You can also hide the year on the clock.
 - **Smooth song changes:** the text fades in and the player glides to its new width.
@@ -2966,7 +2966,7 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
     - "floating": "Floating bar"
     - "islands": "Islands (one behind each group of icons)"
   - barWidth: 100
-    #! $showIf: {barStyle: true, barShape: [floating, islands]}
+    #! $showIf: {barStyle: true}
     $name: Width in percent (40-100)
     $description: Of the screen's width, or its height when the taskbar is on the side. The icons and the tray move in with it.
   - barEnds: 8
@@ -3033,10 +3033,6 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
     #! $showIf: {barStyle: true}
     #! $hideIf: {barLine: 0}
     $name: Edge line opacity (0-100)
-  - barHeight: 48
-    #! $showIf: {barStyle: true}
-    $name: Taskbar height (32-72)
-    $description: 48 is Windows' own size and leaves the height alone. On a taskbar at the side it's the width.
   - barApps: "windows"
     #! $showIf: {barStyle: true}
     $name: App icons
@@ -4498,7 +4494,7 @@ struct ModSettings {
     int          vizBehindOpacity     = 35;
     bool         barStyle             = false;
     BarShape     barShape             = BarShape::Floating;
-    int          barWidth = 100, barEnds = 8, barGap = 4, barPadLeft = 10, barPadRight = 10, barHeight = 48, barIconSize = 24;
+    int          barWidth = 100, barEnds = 8, barGap = 4, barPadLeft = 10, barPadRight = 10, barIconSize = 24;
     DetachedBackgroundSettings barBg;
     int          barLine              = 1;
     std::wstring barLineColor         = L"0 0 0$255 255 255";
@@ -5176,7 +5172,6 @@ static constexpr SettingSpec SETTINGS[] = {
     SInt(L"TaskbarStyleSettings.barLine", 0, 3, &ModSettings::barLine),
     SStr(L"TaskbarStyleSettings.barLineColor", L"0 0 0$255 255 255", &ModSettings::barLineColor),
     SInt(L"TaskbarStyleSettings.barLineOpacity", 0, 100, &ModSettings::barLineOpacity),
-    SInt(L"TaskbarStyleSettings.barHeight", 32, 72, &ModSettings::barHeight),
     SInt(L"TaskbarStyleSettings.barIconSize", 16, 32, &ModSettings::barIconSize),
     SStr(L"TaskbarStyleSettings.barApps", L"windows"),
     SStr(L"TaskbarStyleSettings.barButtons", L"windows"),
@@ -22980,7 +22975,7 @@ static bool BarStyleActive() { return g_settings.barStyle && !g_unloading && !g_
 struct BarInset { double back = 0, start = 0, end = 0; };
 static BarInset BarInsets(double length) {
     if (!BarStyleActive()) return {};
-    const double back = g_settings.barShape == BarShape::Full ? 0 : length * (100 - g_settings.barWidth) / 200 + g_settings.barEnds;
+    const double back = length * (100 - g_settings.barWidth) / 200 + (g_settings.barShape == BarShape::Full ? 0 : g_settings.barEnds);
     return { back, back + g_settings.barPadLeft, back + g_settings.barPadRight };
 }
 
@@ -27766,10 +27761,6 @@ struct BarStyleOn {
     int moves = 0;
     ULONGLONG movesSince = 0;
     bool leaveContent = false;      // it didn't settle: Windows' own places
-    FrameworkElement frame{ nullptr };   // the whole taskbar, while its height is ours
-    double frameWas = 0, frameSet = 0;   // Windows' height for it, and ours
-    ULONGLONG frameSince = 0;       // when it became ours; 0: the taskbar's window has followed
-    int heightRefused = 0;          // the height this Windows didn't follow
     int painted = -1;               // the g_barStyleRevision it was painted for
     int partsFor = -1;              // and the one the player and the parts moved for
     size_t shown = 0;
@@ -28093,62 +28084,7 @@ static void InsetBarContent(BarStyleOn& on, bool vertical) {
     }
 }
 
-// ---- The taskbar's height ---------------------------------------------------------
-// Windows sets one height on its TaskbarFrame (a width at the side), and sizes the
-// taskbar's window and the desktop's work area after that element, as for its own small
-// and large taskbar. So that one property is all there is to change, and to give back.
-static constexpr int WINDOWS_BAR_HEIGHT = 48;
-
-static double BarFrameSize(FrameworkElement const& frame, bool vertical) { return vertical ? frame.Width() : frame.Height(); }
-static void SetBarFrameSize(FrameworkElement const& frame, bool vertical, double size) { vertical ? frame.Width(size) : frame.Height(size); }
-
-static void GiveBackBarHeight(BarStyleOn& on) {
-    if (!on.frame) return;
-    try {
-        for (bool vertical : { false, true })   // unless Windows has set its own since
-            if (BarFrameSize(on.frame, vertical) == on.frameSet) SetBarFrameSize(on.frame, vertical, on.frameWas);
-    } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    on.frame = nullptr;
-}
-
-// Each pass, as Windows sets its own again after some changes. Not from the layout handler.
-static void KeepBarHeight(BarStyleOn& on) {
-    const int size = g_settings.barHeight;
-    if (size != on.heightRefused) on.heightRefused = 0;   // another height: another try
-    if (size == WINDOWS_BAR_HEIGHT || on.heightRefused) { GiveBackBarHeight(on); return; }
-    FrameworkElement frame{ nullptr };
-    for (DependencyObject el = on.rootGrid; el && !frame; el = VisualTreeHelper::GetParent(el))
-        if (auto fe = el.try_as<FrameworkElement>(); fe && IsWinPart(fe, WinPart::Frame)) frame = fe;
-    if (!frame || frame.ActualWidth() < 1 || frame.ActualHeight() < 1) return;
-    // By its real size: until something changes, newer builds may have set no height or
-    // width at all (NaN), and the frame just fills the taskbar's window.
-    const bool vertical = frame.ActualHeight() > frame.ActualWidth();
-    const double now = BarFrameSize(frame, vertical);
-    if (now > 100 || (vertical ? frame.ActualWidth() : frame.ActualHeight()) > 100) return;   // at the side with the apps' names
-    if (now != size) {
-        if (!on.frame || now != on.frameSet) on.frameWas = now;
-        Wh_Log(L"Taskbar style: height %.0f -> %d", now, size);
-        on.frame = frame;
-        on.frameSet = size;
-        on.frameSince = GetTickCount64();
-        SetBarFrameSize(frame, vertical, size);
-        return;
-    }
-    if (!on.frameSince) return;
-    RECT r{};
-    GetWindowRect(on.wnd, &r);
-    const int want = MulDiv(size, GetDpiForWindow(on.wnd), 96), is = vertical ? r.right - r.left : r.bottom - r.top;
-    if (std::abs(is - want) <= 2) on.frameSince = 0;
-    else if (GetTickCount64() - on.frameSince > 5000) {
-        Wh_Log(L"Taskbar style: the taskbar's window is %d px, not %d, with a frame of %.0f: this Windows doesn't follow, its own height is back",
-               is, want, vertical ? frame.ActualWidth() : frame.ActualHeight());
-        on.heightRefused = size;
-        GiveBackBarHeight(on);
-    }
-}
-
 static void TakeBarStyleOff(BarStyleOn& on) {
-    GiveBackBarHeight(on);
     try { if (on.rootGrid) on.rootGrid.LayoutUpdated(on.layoutToken); } catch (...) { LOG_IGNORED_EXCEPTION(); }
     for (auto& p : on.pills) try { if (p.glide) p.glide.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
     try {
@@ -28204,13 +28140,13 @@ static void PaintBarStyle(BarStyleOn& on, bool vertical) {
                                     g_settings.barLine > 0 ? ColorSettingBrush(g_settings.barLineColor, OpacityByte(g_settings.barLineOpacity), vertical) : nullptr);
     const bool shade = BarNeedsShade(bg.backgroundType, bg.solidColor, bg.solidColor2);
 
-    // Over the whole taskbar only the edge towards the screen has the line.
-    const double t = g_settings.barLine;
+    // Over the whole taskbar only the edge towards the screen has the line, and its ends when it's narrower.
+    const double t = g_settings.barLine, e = g_settings.barWidth < 100 ? t : 0;
     Thickness edges{ t, t, t, t };
     if (g_settings.barShape == BarShape::Full) {
         const TaskbarEdge edge = GetTaskbarEdgeForWnd(on.wnd);
-        edges = edge == TaskbarEdge::Top ? Thickness{ 0, 0, 0, t } : edge == TaskbarEdge::Left ? Thickness{ 0, 0, t, 0 }
-              : edge == TaskbarEdge::Right ? Thickness{ t, 0, 0, 0 } : Thickness{ 0, t, 0, 0 };
+        edges = edge == TaskbarEdge::Top ? Thickness{ e, 0, e, t } : edge == TaskbarEdge::Left ? Thickness{ 0, e, t, e }
+              : edge == TaskbarEdge::Right ? Thickness{ t, e, 0, e } : Thickness{ e, t, e, 0 };
     }
     for (auto& p : on.pills) {
         p.box.Background(fill);
@@ -28223,7 +28159,7 @@ static void PaintBarStyle(BarStyleOn& on, bool vertical) {
 
 // Where the background goes now, in the canvas' coordinates.
 static std::vector<BarSpot> BarSpots(BarStyleOn const& on, bool vertical) {
-    const double W = on.canvas.ActualWidth(), H = on.canvas.ActualHeight(), gap = g_settings.barGap;
+    const double W = on.canvas.ActualWidth(), H = on.canvas.ActualHeight(), gap = g_settings.barShape == BarShape::Full ? 0 : g_settings.barGap;
     const double length = vertical ? H : W, thick = vertical ? W : H, back = BarInsets(length).back;
     auto spot = [&](double from, double to) {
         from = std::max(0.0, from);
@@ -28231,8 +28167,7 @@ static std::vector<BarSpot> BarSpots(BarStyleOn const& on, bool vertical) {
         const float along = (float)std::max(1.0, to - from), across = (float)std::max(1.0, thick - 2 * gap);
         return vertical ? BarSpot{ (float)gap, (float)from, across, along } : BarSpot{ (float)from, (float)gap, along, across };
     };
-    if (g_settings.barShape == BarShape::Full) return { BarSpot{ 0, 0, (float)W, (float)H } };
-    if (g_settings.barShape == BarShape::Floating) return { spot(back, length - back) };
+    if (g_settings.barShape != BarShape::Islands) return { spot(back, length - back) };
 
     // Islands: whatever sits close together shares one.
     auto top = on.rootGrid.XamlRoot() ? on.rootGrid.XamlRoot().Content().try_as<FrameworkElement>() : nullptr;
@@ -28550,7 +28485,6 @@ static void ApplyBarStyle(HWND wnd, FrameworkElement const& root) {
                 on->seeThrough.push_back({ shape, shape.ReadLocalValue(UIElement::OpacityProperty()) });
             if (shape.Opacity() != 0.0) shape.Opacity(0.0);   // again each pass: Windows can reset it
         }
-        KeepBarHeight(*on);
         FitBarStyle(*on, false);
         if (on->partsFor != g_barStyleRevision) {
             on->partsFor = g_barStyleRevision;
@@ -29835,10 +29769,10 @@ static void WINAPI RepeatButton_Width_Hook(void* pThis, double width) {
 }
 
 // Windows' layout of the taskbar's icon list. Size has constructors, so it comes back
-// through a pointer the caller passes after `this`, on x64 and ARM64 alike.
-using TaskbarLayout_ArrangeOverride_t = void*(WINAPI*)(void* pThis, void* result, const void* context, const void* finalSize);
+// through a pointer the caller passes after `this`, and goes in as 8 bytes, on x64 and ARM64 alike.
+using TaskbarLayout_ArrangeOverride_t = void*(WINAPI*)(void* pThis, void* result, const void* context, ULONGLONG finalSize);
 static TaskbarLayout_ArrangeOverride_t TaskbarLayout_ArrangeOverride_Original = nullptr;
-static void* WINAPI TaskbarLayout_ArrangeOverride_Hook(void* pThis, void* result, const void* context, const void* finalSize) {
+static void* WINAPI TaskbarLayout_ArrangeOverride_Hook(void* pThis, void* result, const void* context, ULONGLONG finalSize) {
     void* ret = TaskbarLayout_ArrangeOverride_Original(pThis, result, context, finalSize);
     if (g_unloading || g_settings.barApps == BarApps::Windows) return ret;
     try {
@@ -29874,7 +29808,7 @@ static bool HookTaskbarViewDllSymbols(HMODULE h) {
             true,
         },
         {
-            {LR"(public: struct winrt::Windows::Foundation::Size __cdecl winrt::Taskbar::implementation::TaskbarCollapsibleLayoutBase<struct winrt::Taskbar::implementation::TaskbarCollapsibleLayoutXamlTraits>::ArrangeOverride(struct winrt::Microsoft::UI::Xaml::Controls::VirtualizingLayoutContext const &,struct winrt::Windows::Foundation::Size const &))"},
+            {LR"(public: struct winrt::Windows::Foundation::Size __cdecl winrt::Taskbar::implementation::TaskbarCollapsibleLayoutBase<struct winrt::Taskbar::implementation::TaskbarCollapsibleLayoutXamlTraits>::ArrangeOverride(struct winrt::Microsoft::UI::Xaml::Controls::VirtualizingLayoutContext const &,struct winrt::Windows::Foundation::Size))"},
             &TaskbarLayout_ArrangeOverride_Original,
             TaskbarLayout_ArrangeOverride_Hook,
             true,
@@ -30816,7 +30750,7 @@ static constexpr wchar_t BAR_LOOK_BASE[] =
     L"barStyle=1; barShape=floating; barWidth=100; barEnds=8; barGap=4; barPadLeft=10; barPadRight=10; barBackgroundType=acrylic; "
     L"barBackgroundColor=255 255 255$32 32 32; barBackgroundColor2=-2 -2 -2>-5 -5 -5; barBackgroundOpacity=100; "
     L"barBackgroundGradientAngle=0; barBackgroundAcrylicOpacity=50; barBackgroundCornerRadius=12; "
-    L"barLine=1; barLineColor=0 0 0$255 255 255; barLineOpacity=20; barHeight=48; barApps=windows; barIconSize=24; barButtons=windows; barButtonCornerRadius=8";
+    L"barLine=1; barLineColor=0 0 0$255 255 255; barLineOpacity=20; barApps=windows; barIconSize=24; barButtons=windows; barButtonCornerRadius=8";
 static constexpr SettingsPreset BAR_LOOKS[] = {
     { L"Windows", L"barStyle=0" },
     { L"Islands", L"barShape=islands; barGap=3; barPadLeft=6; barPadRight=6; barBackgroundCornerRadius=14; barBackgroundAcrylicOpacity=60; barButtons=rounded" },
@@ -31259,8 +31193,6 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         SettingCard size;
         size.title = L"Size & spacing";
         size.rows = {
-            WithDesc(RowSlider(L"Height", L"TaskbarStyleSettings.barHeight", L"48", 32, 72),
-                     L"48 is Windows' own size. Maximized windows make room for it. On the side it's the width."),
             WithDesc(RowSlider(L"Width (%)", L"TaskbarStyleSettings.barWidth", L"100", 40, 100),
                      L"Of the screen. On the side it's the height. The icons and the tray move in with it."),
             RowSlider(L"Space at the ends", L"TaskbarStyleSettings.barEnds", L"8", 0, 60),
@@ -33577,7 +33509,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"24 is Windows' own size.", L"24 — розмір самої Windows.", L"24 — размер самой Windows.", L"24 ist die Größe von Windows.", L"24 Windows का अपना आकार है।", L"24 是 Windows 自带的大小。", L"24 是 Windows 原本的大小。", L"24 es el tamaño de Windows.", L"24 est la taille de Windows.", L"24 é o tamanho do Windows.", L"24 è la dimensione di Windows.", L"24 to rozmiar systemu Windows.", L"24, Windows'un kendi boyutudur.", L"24 は Windows 標準のサイズです。", L"24는 Windows 기본 크기입니다." },
     { L"Hide the lines under open apps", L"Ховати риски під відкритими застосунками", L"Скрывать полоски под открытыми приложениями", L"Striche unter offenen Apps ausblenden", L"खुले ऐप्स के नीचे की रेखाएँ छिपाएँ", L"隐藏已打开应用下方的短线", L"隱藏已開啟應用程式下方的短線", L"Ocultar las líneas bajo las apps abiertas", L"Masquer les traits sous les applis ouvertes", L"Ocultar as linhas sob os apps abertos", L"Nascondi le linee sotto le app aperte", L"Ukryj kreski pod otwartymi aplikacjami", L"Açık uygulamaların altındaki çizgileri gizle", L"開いているアプリの下の線を隠す", L"열린 앱 아래의 선 숨기기" },
     { L"The small lines Windows draws under the icons of running apps.", L"Маленькі риски, які Windows малює під значками запущених застосунків.", L"Маленькие полоски, которые Windows рисует под значками запущенных приложений.", L"Die kleinen Striche, die Windows unter den Symbolen laufender Apps zeigt.", L"चल रहे ऐप्स के आइकन के नीचे Windows की छोटी रेखाएँ।", L"Windows 在正在运行的应用图标下方绘制的短线。", L"Windows 在執行中應用程式圖示下方繪製的短線。", L"Las pequeñas líneas que Windows dibuja bajo los iconos de las apps en ejecución.", L"Les petits traits que Windows affiche sous les icônes des applis en cours.", L"As pequenas linhas que o Windows desenha sob os ícones dos apps em execução.", L"Le piccole linee che Windows disegna sotto le icone delle app in esecuzione.", L"Małe kreski, które Windows rysuje pod ikonami uruchomionych aplikacji.", L"Windows'un çalışan uygulama simgelerinin altına çizdiği küçük çizgiler.", L"実行中のアプリのアイコンの下に Windows が表示する小さな線です。", L"실행 중인 앱 아이콘 아래에 Windows가 그리는 작은 선입니다." },
-    { L"48 is Windows' own size. Maximized windows make room for it. On the side it's the width.", L"48 — розмір самої Windows. Розгорнуті вікна залишають для неї місце. Збоку це ширина.", L"48 — размер самой Windows. Развёрнутые окна оставляют для неё место. Сбоку это ширина.", L"48 ist die Größe von Windows. Maximierte Fenster lassen dafür Platz. An der Seite ist es die Breite.", L"48 Windows का अपना आकार है। बड़ी की गई विंडो इसके लिए जगह छोड़ती हैं। किनारे पर यह चौड़ाई है।", L"48 是 Windows 自带的大小。最大化的窗口会为它留出空间。在侧边时是宽度。", L"48 是 Windows 原本的大小。最大化的視窗會為它留出空間。在側邊時是寬度。", L"48 es el tamaño de Windows. Las ventanas maximizadas le dejan sitio. En el lateral es la anchura.", L"48 est la taille de Windows. Les fenêtres agrandies lui laissent la place. Sur le côté, c'est la largeur.", L"48 é o tamanho do Windows. As janelas maximizadas abrem espaço para ela. Na lateral, é a largura.", L"48 è la dimensione di Windows. Le finestre ingrandite le lasciano spazio. Di lato è la larghezza.", L"48 to rozmiar systemu Windows. Zmaksymalizowane okna robią na niego miejsce. Z boku to szerokość.", L"48, Windows'un kendi boyutudur. Ekranı kaplayan pencereler ona yer açar. Yanda genişliktir.", L"48 は Windows 標準のサイズです。最大化したウィンドウはその分の場所を空けます。横にある場合は幅です。", L"48은 Windows 기본 크기입니다. 최대화한 창이 그만큼 자리를 비웁니다. 옆에 있으면 너비입니다." },
     { L"All widgets", L"Усі віджети", L"Все виджеты", L"Alle Widgets", L"सभी विजेट", L"所有小组件", L"所有小工具", L"Todos los widgets", L"Tous les widgets", L"Todos os widgets", L"Tutti i widget", L"Wszystkie widżety", L"Tüm widget'lar", L"すべてのウィジェット", L"모든 위젯" },
     { L"For all the widgets here at once. Each has its own further down too.", L"Для всіх віджетів тут одразу. Нижче кожен має ще й власне.", L"Для всех виджетов здесь сразу. Ниже у каждого есть и своё.", L"Für alle Widgets hier auf einmal. Weiter unten hat jedes auch ein eigenes.", L"यहाँ के सभी विजेट के लिए एक साथ। नीचे हर एक का अपना भी है।", L"一次应用到这里的所有小组件。下面每个也有自己的设置。", L"一次套用到這裡的所有小工具。下方每個也有自己的設定。", L"Para todos los widgets de aquí a la vez. Más abajo, cada uno tiene también el suyo.", L"Pour tous les widgets ici à la fois. Chacun a aussi le sien plus bas.", L"Para todos os widgets daqui de uma vez. Cada um também tem o seu mais abaixo.", L"Per tutti i widget qui in una volta. Più in basso ognuno ha anche il suo.", L"Dla wszystkich widżetów tutaj naraz. Niżej każdy ma też własne.", L"Buradaki tüm widget'lar için birden. Aşağıda her birinin kendi ayarı da var.", L"ここのすべてのウィジェットにまとめて適用します。下に個別の設定もあります。", L"여기 있는 모든 위젯에 한 번에 적용됩니다. 아래에 위젯별 설정도 있습니다." },
     { L"Under the pointer", L"Під вказівником", L"Под указателем", L"Unter dem Mauszeiger", L"पॉइंटर के नीचे", L"指针悬停时", L"指標停留時", L"Bajo el puntero", L"Sous le pointeur", L"Sob o ponteiro", L"Sotto il puntatore", L"Pod wskaźnikiem", L"İmlecin altında", L"ポインターを重ねたとき", L"포인터를 올렸을 때" },
@@ -34478,7 +34409,6 @@ static const RowRule ROW_RULES[] = {
     { L"TaskbarStyleSettings.barEnds", 6502, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"TaskbarStyleSettings.barEnds", 6502, false, L"TaskbarStyleSettings.barShape", L"floating|islands" },
     { L"TaskbarStyleSettings.barWidth", 6503, false, L"TaskbarStyleSettings.barStyle", L"true" },
-    { L"TaskbarStyleSettings.barWidth", 6503, false, L"TaskbarStyleSettings.barShape", L"floating|islands" },
     { L"TaskbarStyleSettings.barPadLeft", 6517, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"TaskbarStyleSettings.barPadRight", 6518, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"TaskbarStyleSettings.barBackgroundType", 6504, false, L"TaskbarStyleSettings.barStyle", L"true" },
@@ -34509,7 +34439,6 @@ static const RowRule ROW_RULES[] = {
     { L"TaskbarStyleSettings.barButtonCornerRadius", 6825, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"TaskbarStyleSettings.barButtonCornerRadius", 6825, false, L"TaskbarStyleSettings.barButtons", L"custom" },
     { L"TaskbarStyleSettings.barHideIndicators", 6520, false, L"TaskbarStyleSettings.barStyle", L"true" },
-    { L"TaskbarStyleSettings.barHeight", 6522, false, L"TaskbarStyleSettings.barStyle", L"true" },
     { L"MainSettings.PlayerSetting.playerMakeRoom", 6521, true, L"MainSettings.PlayerSetting.playerPeek", L"true" },
     { L"NotificationSettings.successSound", 6431, false, L"NotificationSettings.showSuccessNotification", L"true" },
     { L"NotificationSettings.successSoundFile", 6432, false, L"NotificationSettings.showSuccessNotification", L"true" },
@@ -37088,7 +37017,6 @@ static const wchar_t* const NEW_SETTINGS[] = {
     L"MainSettings.LyricsSetting.lyricsOffsetBluetooth",
     L"MainSettings.VisualizerFunctionsSettings.vizEvenVolume",
     L"TaskbarStyleSettings.barStyle",
-    L"TaskbarStyleSettings.barHeight",
     L"TaskbarStyleSettings.barWidth",
     L"TaskbarStyleSettings.barPadLeft",
     L"TaskbarStyleSettings.barPadRight",

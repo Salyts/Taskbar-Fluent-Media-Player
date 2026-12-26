@@ -9,7 +9,7 @@
 - **Or make your own:** solid, gradient, Acrylic, Mica or Glass, corners, an edge line, app icons from 16 to 32 pixels (Windows loads them at that size, so they stay sharp), and app buttons with a corner radius of your own, the player's, square, rounded or round. The small lines under open apps can be hidden.
 - **App icons on the left, in the middle or on the right** (Taskbar page): Start and the apps move together, whatever is set in Windows. On a taskbar at the side that's top, middle and bottom.
 - **Width and padding.** Make the bar shorter than the screen, and set the padding on the left and right (top and bottom when the taskbar is on the side). Windows' icons, the tray, the player and the widgets all move in with it, so nothing sits past the bar's ends. With nothing playing, the play icon starts where the cover would, so both ends look the same.
-- **Taskbar height**, from 32 to 72 (48 is Windows' own). Windows resizes the taskbar itself, so maximized windows make room for it, and the height goes back when you turn it off.
+- **Width of the whole taskbar.** The "Whole taskbar" shape has a width too, like the floating bar: at 65% it stays on the screen's edge, in the middle, and the icons and the tray move in with it.
 - **Use the player's corners everywhere** (Appearance page): one switch gives the album art, the buttons, the widgets, the taskbar and its app buttons the player's corner radius, instead of their own.
 - **A new song's colors flow in.** With the album's colors, the taskbar's background, its edge line and the player's own background change over from the old song's colors instead of jumping.
 - It's made for the bottom, top, left and right edges and for several monitors. Turning it off gives Windows' look back.

@@ -51,7 +51,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
     for (auto& d : DEFS) SetSettingOverrideRaw(d.k, d.v);
     for (auto k : { L"clockWidgetEnabled", L"statsWidgetEnabled", L"batteryWidgetEnabled", L"volumeWidgetEnabled" }) set(k, L"1");
     set(L"partStacks", L"clock+volume+battery"); set(L"clockWidgetPosition", L"taskbar_left_edge"); set(L"clockWidgetBackgroundType", L"solid");
-    set(L"clockWidgetBackgroundPadding", L"10 6"); LoadSettings();
+    set(L"clockWidgetBackgroundPadding", L"10 6"); set(L"hideFullscreen", L"0"); LoadSettings();   // a video in full screen on this PC would hide them
     { std::lock_guard<std::mutex> lk(g_mediaMtx); g_media.hasMedia = true; }
     auto text = [](int part, const wchar_t* t) { { std::lock_guard<std::mutex> lk(g_textPartsMtx); g_textPartViews[part].text = t; } if (TEXT_PARTS[part].state->grid) PaintTextPart(part, TEXT_PARTS[part].state->grid); };
     text(TEXT_PART_STATS, L"CPU 12%"); text(TEXT_PART_VOLUME, L"40%"); text(TEXT_PART_BATTERY, L"88%");
