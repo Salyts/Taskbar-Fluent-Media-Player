@@ -32,7 +32,7 @@ yleaf = {k: v for k, v in ykeys.items() if v != '' and not any(o.startswith(k + 
 
 # ---- SETTINGS table
 spec = {}
-for m in re.finditer(r'\b(SBool|SStr|SStrRaw|SInt|SIntRaw)\(L"([^"]+)"(?:,\s*L"([^"]*)")?(?:,\s*(-?\d+),\s*(-?\d+))?(?:,\s*&ModSettings::(\w+))?\)', s):
+for m in re.finditer(r'\b(SBool|SStr|SStrRaw|SInt|SIntRaw)\(L"([^"]+)"(?:,\s*L"([^"]*)")?(?:,\s*(-?\d+)(?:,\s*(-?\d+))?)?(?:,\s*&ModSettings::(\w+))?\)', s):
     kind, key, sdef, lo, hi, field = m.groups()
     spec[key] = (kind, sdef, lo, hi, field)
 

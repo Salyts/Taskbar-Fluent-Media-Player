@@ -58,6 +58,41 @@ for k, lo, hi, d in iload:
         if isinstance(y, int) and int(d) != y: bad.append('int default  %s: loader %s, Windhawk page %s' % (k, d, y))
     if k in ranges and ranges[k] != (int(lo), int(hi)):
         bad.append('int range    %s: loader %s..%s, table %d..%d' % (k, lo, hi, *ranges[k]))
+# ---- What Reset gives (DefaultSettings): Windhawk page's defaults, all of them
+struct = src[src.index('struct ModSettings {'):]; struct = struct[:struct.index('\n};')]
+struct = re.sub(r'//[^\n]*', '', struct)
+part = re.search(r'#define TEXT_PART_FIELDS\(p, text\)(.*?)\n    DetachedBackgroundSettings', src, re.S)[1].replace('\\', '')
+struct += ''.join(part.replace('p##', p).replace('text;', t + ';') for p, t in re.findall(r'TEXT_PART_FIELDS\((\w+), (L"[^"]*")\)', struct))
+fields = {}
+for typ, names in re.findall(r'(?:^|;)\s*(bool|int|std::wstring)\s+([^;]*)(?=;)', struct, re.M):
+    for one in re.findall(r'(\w+)\s*(?:=\s*(L"(?:[^"\\]|\\.)*"|[^,]+))?\s*(?:,|$)', names.strip()):
+        v = one[1].strip(); fields[one[0]] = text_of(v[2:-1]) if v.startswith('L"') else {'true': '1', 'false': '0'}.get(v, v)
+specs = src[src.index('static constexpr SettingSpec SETTINGS[]'):]; specs = specs[:specs.index('\n};')]
+STR = r'((?:L"(?:[^"\\]|\\.)*"\s*)+)'
+joined = lambda s: text_of(''.join(re.findall(r'L"((?:[^"\\]|\\.)*)"', s)))
+given = {}
+for kind, k, rest in re.findall(r'\bS(Bool|Int|IntRaw|Str|StrRaw)\(\s*' + STR + r'((?:,\s*(?:L"(?:[^"\\]|\\.)*"|&ModSettings::\w+|-?\d+)\s*)*)\)', specs):
+    f = re.search(r'&ModSettings::(\w+)', rest); d = re.search(r'L"((?:[^"\\]|\\.)*)"', rest); n = re.match(r',\s*(-?\d+)', rest)
+    given[joined(k)] = (text_of(d[1]) if d and d[1] else fields.get(f[1], '?') if f else n[1] if kind == 'IntRaw' and n else '' if 'Str' in kind else '?')
+lists = dict(re.findall(r'\{ L"([^"]+\[\d+\][^"]*)", L"([^"]*)" \}', src[src.index('LIST_DEFAULTS[]'):][:6000])) if 'LIST_DEFAULTS[]' in src else {}
+flat = {}
+def flatten(node, path):
+    if isinstance(node, list) and node and all(isinstance(x, dict) for x in node):
+        for x in node: flatten(x, path)
+    elif isinstance(node, dict):
+        for k, v in node.items():
+            if not str(k).startswith('$'): flatten(v, path + '.' + k if path else k)
+    elif isinstance(node, list):
+        for i, x in enumerate(node): flatten(x, '%s[%d]' % (path, i))
+    else: flat[path] = norm(node)
+flatten(yaml.safe_load(text), '')
+for k, y in flat.items():
+    if k in ('settingsView', 'MainSettings.VisualizerFunctionsSettings.vizPosition'): continue   # 1.6's, does nothing
+    got = lists.get(k) if '[' in k else given.get(k)
+    if got is None or (y != got and not (y == '' and k in table and '[' not in k and 'SStrRaw(L"%s"' % k not in src)):
+        bad.append('reset        %s: gives "%s", Windhawk page "%s"' % (k, got, y))
+for k in lists:
+    if k not in flat: bad.append('reset        %s: not on Windhawk\'s page' % k)
 print('checked: %d table, %d loader, %d row, %d slider, %d int' % (len(table), len(loads), len(rows), len(sliders), len(iload)))
 for b in sorted(set(bad)): print(' ', b)
 print('mismatches:', len(set(bad)))

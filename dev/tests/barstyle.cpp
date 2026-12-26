@@ -274,6 +274,26 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
             set(L"barHeight", L"48"); rev(); DestroyWindow(h);
         }
 
+        // "Reset all settings" gives Windows' taskbar back too, and everything else as it came
+        {
+            page.Children().Clear(); Bar t(false, 1000); Grid frame; frame.Name(L"TaskbarFrame"); frame.Children().Append(t.root); t.root.Height(std::nan("")); frame.Height(48); page.Children().Append(frame); Pump(200);
+            HWND h = CreateWindowExW(WS_EX_TOOLWINDOW, L"lookt", L"", WS_POPUP, 0, 0, 1000, 48, nullptr, nullptr, inst, nullptr);
+            const auto before = std::pair(t.list.Margin(), t.tray.Margin());
+            for (auto [k, v] : { std::pair(L"barStyle", L"1"), { L"barWidth", L"65" }, { L"barHeight", L"60" }, { L"barIconSize", L"32" }, { L"barPadLeft", L"0" }, { L"barHideIndicators", L"1" }, { L"barBackgroundType", L"solid" },
+                                 { L"hideClock", L"1" }, { L"hideStartButton", L"1" }, { L"playerMakeRoom", L"1" }, { L"vizEnabled", L"1" }, { L"playerWidth", L"300 500" } }) set(k, v);
+            SetSettingOverrideRaw(L"MainSettings.MediaButtonsSettings.mediaButtons.__item.play", L"0");
+            rev(); ApplyBarStyle(h, frame); Pump(100); ApplyBarStyle(h, frame);
+            Check("before the reset: styled", state(h) && frame.Height() == 60 && g_settings.hideClock && !(t.list.Margin() == before.first), frame.Height());
+            ResetAllSettings(); rev(); ApplyBarStyle(h, frame); Pump(100);
+            Check("reset: Windows' own taskbar is back", !state(h) && frame.Height() == 48 && t.list.Margin() == before.first && t.tray.Margin() == before.second, frame.Height());
+            const ModSettings fresh; const auto& c = g_settings;
+            Check("reset: the taskbar's settings", !c.barStyle && c.barHeight == 48 && c.barWidth == 100 && c.barIconSize == 24 && c.barPadLeft == 10 && !c.barHideIndicators && !c.hideClock && !c.hideStartButton);
+            Check("reset: the rest", !c.playerMakeRoom && c.vizEnabled == fresh.vizEnabled && c.playerMinWidth == 0 && c.playerMaxWidth == 0 && GetSettingOverride(L"MainSettings.MediaButtonsSettings.mediaButtons.__item.play", L"") == L"1");
+            Check("reset: the clicks", c.playerLeftClick == L"open_mini_player" && c.playerRightClick == L"open_context_menu" && c.albumArtLeftDoubleClick == L"open_app" && g_svNumClickActionCards == 3 && g_svNumWheelActionCards == 2, g_svNumClickActionCards);
+            Check("reset: nothing left unsaved", !HasUnsavedSettings());
+            DestroyWindow(h); set(L"barStyle", L"1"); rev();
+        }
+
         // Every look, lying and standing, for the pictures
         page.Children().Clear(); Pump(50);
         StackPanel lying, standing; lying.Spacing(10); standing.Orientation(Orientation::Horizontal); standing.Spacing(14); page.Children().Append(lying); page.Children().Append(standing);

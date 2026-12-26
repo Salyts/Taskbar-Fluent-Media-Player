@@ -139,7 +139,7 @@ A look at what it does. There are many more layouts, modes and settings than we 
 
 - **Where settings are kept:** in the mod's own storage, which also works with portable Windhawk. Windhawk's Settings tab doesn't show what you save in the settings window, so it can show older values. A setting you change and save on that tab still comes in, even while the mod is off.
 - **After a Windows update:** if the mod can't start or can't reach the taskbar, a message says so. If Explorer closes twice right after the mod starts, the mod stays off until you turn it off and on in Windhawk, or until the mod or Windows is updated.
-- **If something goes wrong:** use **Reset to Windhawk's settings** on the Other page of the settings window. The storage is in the registry under `HKEY_LOCAL_MACHINE\SOFTWARE\Windhawk\Engine\ModsWritable\taskbar-fluent-media-player\LocalStorage` (portable Windhawk keeps it in its own data folder), and deleting that key also starts over from Windhawk's Settings tab.
+- **If something goes wrong:** use **Reset all settings** on the Other page of the settings window. The player, the widgets and Windows' taskbar all go back to how the mod came. The storage is in the registry under `HKEY_LOCAL_MACHINE\SOFTWARE\Windhawk\Engine\ModsWritable\taskbar-fluent-media-player\LocalStorage` (portable Windhawk keeps it in its own data folder), and deleting that key starts over from Windhawk's Settings tab.
 - **Hex colors in Windhawk's code view:** put quotes around them (`'#1ED760'`), since YAML reads a bare `#` as a comment.
 
 Made by [Salyts](https://github.com/Salyts) & [GR0UD](https://github.com/GR0UD).
@@ -4653,7 +4653,7 @@ struct SettingSpec {
     const wchar_t* key;
     SettingKind kind;
     const wchar_t* def = L"";    // Str: used when the value is empty
-    int lo = 0, hi = 0;          // Int: load range
+    int lo = 0, hi = 0;          // Int: load range; IntRaw without a field: lo is the default
     bool ModSettings::* boolField = nullptr;
     int ModSettings::* intField = nullptr;
     std::wstring ModSettings::* strField = nullptr;
@@ -4665,8 +4665,11 @@ static constexpr SettingSpec SBool(const wchar_t* key, bool ModSettings::* f = n
 static constexpr SettingSpec SInt(const wchar_t* key, int lo, int hi, int ModSettings::* f = nullptr) {
     SettingSpec s{key, SettingKind::Int}; s.lo = lo; s.hi = hi; s.intField = f; return s;
 }
-static constexpr SettingSpec SIntRaw(const wchar_t* key, int ModSettings::* f = nullptr) {
+static constexpr SettingSpec SIntRaw(const wchar_t* key, int ModSettings::* f) {
     SettingSpec s{key, SettingKind::IntRaw}; s.intField = f; return s;
+}
+static constexpr SettingSpec SIntRaw(const wchar_t* key, int def) {   // loaded elsewhere
+    SettingSpec s{key, SettingKind::IntRaw}; s.lo = def; return s;
 }
 static constexpr SettingSpec SStr(const wchar_t* key, const wchar_t* def, std::wstring ModSettings::* f = nullptr) {
     SettingSpec s{key, SettingKind::Str}; s.def = def; s.strField = f; return s;
@@ -4687,11 +4690,11 @@ static constexpr SettingSpec SList(const wchar_t* key) {
     SStr(base L"Color", L"35 35 35"),            \
     SStr(base L"Color2", L"35 35 35"),           \
     SStr(base L"GradientColor2", L"128 128 128"), \
-    SIntRaw(base L"Opacity"),                    \
-    SIntRaw(base L"GradientAngle"),              \
-    SIntRaw(base L"GradientBalance"),            \
-    SIntRaw(base L"AcrylicOpacity"),             \
-    SIntRaw(base L"MicaOpacity"),                \
+    SIntRaw(base L"Opacity", 100),               \
+    SIntRaw(base L"GradientAngle", 50),          \
+    SIntRaw(base L"GradientBalance", 50),        \
+    SIntRaw(base L"AcrylicOpacity", 50),         \
+    SIntRaw(base L"MicaOpacity", 50),            \
     SStr(base L"CornerRadius", L"10%"),          \
     SStr(base L"HoverEffect", L"auto"),          \
     SStr(base L"Padding", L"8 8"),               \
@@ -4705,11 +4708,11 @@ static constexpr SettingSpec SList(const wchar_t* key) {
     SStr(base L"Color", L"0 0 0$255 255 255", &ModSettings::p##Color),             \
     SInt(base L"ColorOpacity", 0, 100, &ModSettings::p##ColorOpacity),             \
     SStr(base L"Position", L"tray_left"),                                          \
-    SIntRaw(base L"Monitor"),                                                      \
+    SIntRaw(base L"Monitor", 1),                                                   \
     PART_BACKGROUND_SETTINGS(base L"Background")
 
 static constexpr SettingSpec SETTINGS[] = {
-    SIntRaw(L"MainSettings.PlayerSetting.monitor"),
+    SIntRaw(L"MainSettings.PlayerSetting.monitor", 1),
     SStr(L"MainSettings.PlayerSetting.position", L"taskbar_after_widgets_left", &ModSettings::positionValue),
     SStr(L"MainSettings.PlayerSetting.playerWidth", L"0 0"),
     SStr(L"MainSettings.PlayerSetting.playerHeight", L"40 40"),
@@ -4754,7 +4757,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SInt(L"MainSettings.AlbumArtSetting.albumArtOrder", 1, 5, &ModSettings::albumArtOrder),
     SBool(L"MainSettings.AlbumArtSetting.albumArtDetached", &ModSettings::albumArtDetached),
     SStr(L"MainSettings.AlbumArtSetting.albumArtDetachedPosition", L"taskbar_left_edge"),
-    SIntRaw(L"MainSettings.AlbumArtSetting.albumArtDetachedMonitor"),
+    SIntRaw(L"MainSettings.AlbumArtSetting.albumArtDetachedMonitor", 1),
     PART_BACKGROUND_SETTINGS(L"MainSettings.AlbumArtSetting.albumArtDetachedBackground"),
     SStr(L"MainSettings.AlbumArtSetting.albumArtWidth", L"32 64"),
     SStr(L"MainSettings.AlbumArtSetting.albumArtHeight", L"32 32"),
@@ -4781,7 +4784,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SInt(L"MainSettings.TextAreaSetting.infoOrder", 1, 5, &ModSettings::infoOrder),
     SBool(L"MainSettings.TextAreaSetting.infoDetached", &ModSettings::infoDetached),
     SStr(L"MainSettings.TextAreaSetting.infoDetachedPosition", L"taskbar_left_edge"),
-    SIntRaw(L"MainSettings.TextAreaSetting.infoDetachedMonitor"),
+    SIntRaw(L"MainSettings.TextAreaSetting.infoDetachedMonitor", 1),
     PART_BACKGROUND_SETTINGS(L"MainSettings.TextAreaSetting.infoDetachedBackground"),
     SStr(L"MainSettings.TextAreaSetting.textAreaWidth", L"0 120"),
     SStr(L"MainSettings.TextAreaSetting.textAreaHeight", L"0 0"),
@@ -4805,7 +4808,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SInt(L"MainSettings.MediaButtonsSettings.buttonsOrder", 1, 5, &ModSettings::buttonsOrder),
     SBool(L"MainSettings.MediaButtonsSettings.buttonsDetached", &ModSettings::buttonsDetached),
     SStr(L"MainSettings.MediaButtonsSettings.buttonsDetachedPosition", L"taskbar_left_edge"),
-    SIntRaw(L"MainSettings.MediaButtonsSettings.buttonsDetachedMonitor"),
+    SIntRaw(L"MainSettings.MediaButtonsSettings.buttonsDetachedMonitor", 1),
     PART_BACKGROUND_SETTINGS(L"MainSettings.MediaButtonsSettings.buttonsDetachedBackground"),
     SList(L"MainSettings.MediaButtonsSettings.mediaButtons"),
     SList(L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden"),
@@ -4831,7 +4834,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"MainSettings.WeatherSetting.weatherOnlyWhenIdle", &ModSettings::weatherOnlyWhenIdle),
     SBool(L"MainSettings.WeatherSetting.weatherReplacesPlayer", &ModSettings::weatherReplacesPlayer),
     SStr(L"MainSettings.WeatherSetting.weatherPosition", L"tray_left"),
-    SIntRaw(L"MainSettings.WeatherSetting.weatherMonitor"),
+    SIntRaw(L"MainSettings.WeatherSetting.weatherMonitor", 1),
     PART_BACKGROUND_SETTINGS(L"MainSettings.WeatherSetting.weatherBackground"),
     SBool(L"MainSettings.ClockWidgetSetting.clockWidgetEnabled", &ModSettings::clockWidgetEnabled),
     SBool(L"MainSettings.ClockWidgetSetting.clockWidgetOnlyWhenIdle", &ModSettings::clockWidgetOnlyWhenIdle),
@@ -4848,7 +4851,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SStrRaw(L"MainSettings.ClockWidgetSetting.clockWidgetTimeFontWeight", &ModSettings::clockWidgetTimeFontWeight),
     SStrRaw(L"MainSettings.ClockWidgetSetting.clockWidgetDateFontWeight", &ModSettings::clockWidgetDateFontWeight),
     SStr(L"MainSettings.ClockWidgetSetting.clockWidgetPosition", L"tray_left"),
-    SIntRaw(L"MainSettings.ClockWidgetSetting.clockWidgetMonitor"),
+    SIntRaw(L"MainSettings.ClockWidgetSetting.clockWidgetMonitor", 1),
     PART_BACKGROUND_SETTINGS(L"MainSettings.ClockWidgetSetting.clockWidgetBackground"),
     SBool(L"MainSettings.LyricsSetting.lyricsEnabled", &ModSettings::lyricsEnabled),
     SBool(L"MainSettings.LyricsSetting.lyricsDetached", &ModSettings::lyricsDetached),
@@ -4867,7 +4870,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"MainSettings.LyricsSetting.lyricsKaraoke", &ModSettings::lyricsKaraoke),
     SBool(L"MainSettings.LyricsSetting.lyricsKeep", &ModSettings::lyricsKeep),
     SStr(L"MainSettings.LyricsSetting.lyricsPosition", L"tray_left"),
-    SIntRaw(L"MainSettings.LyricsSetting.lyricsMonitor"),
+    SIntRaw(L"MainSettings.LyricsSetting.lyricsMonitor", 1),
     PART_BACKGROUND_SETTINGS(L"MainSettings.LyricsSetting.lyricsBackground"),
     TEXT_PART_SETTINGS(L"MainSettings.StatsWidgetSetting.statsWidget", statsWidget, L"CPU %cpu%|RAM %ram%"),
     SInt(L"MainSettings.StatsWidgetSetting.statsWidgetInterval", 1, 60, &ModSettings::statsWidgetInterval),
@@ -4883,7 +4886,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SInt(L"MainSettings.UtilityWidgetSetting.utilityWidgetFileSeconds", 2, 3600, &ModSettings::utilityWidgetFileSeconds),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizPlacement", L"player"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizDetachedPosition", L"taskbar_left_edge"),
-    SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizDetachedMonitor"),
+    SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizDetachedMonitor", 1),
     PART_BACKGROUND_SETTINGS(L"MainSettings.VisualizerFunctionsSettings.vizDetachedBackground"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizStyle", L"bars"),
     SStr(L"MainSettings.VisualizerFunctionsSettings.vizShape", L"stereo"),
@@ -4896,13 +4899,13 @@ static constexpr SettingSpec SETTINGS[] = {
     SInt(L"MainSettings.VisualizerFunctionsSettings.vizMaxBarHeight", 0, 2000, &ModSettings::vizMaxBarHeight),
     SInt(L"MainSettings.VisualizerFunctionsSettings.vizSensitivity", 0, 300, &ModSettings::vizSensitivity),
     SBool(L"MainSettings.VisualizerFunctionsSettings.vizEvenVolume", &ModSettings::vizEvenVolume),
-    SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizBand1Sensitivity"),
-    SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizBand2Sensitivity"),
-    SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizBand3Sensitivity"),
-    SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizBand4Sensitivity"),
-    SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizBand5Sensitivity"),
-    SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizBand6Sensitivity"),
-    SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizBand7Sensitivity"),
+    SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizBand1Sensitivity", 100),
+    SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizBand2Sensitivity", 100),
+    SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizBand3Sensitivity", 100),
+    SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizBand4Sensitivity", 100),
+    SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizBand5Sensitivity", 100),
+    SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizBand6Sensitivity", 100),
+    SIntRaw(L"MainSettings.VisualizerFunctionsSettings.vizBand7Sensitivity", 100),
     SStr(L"AppearanceSettings.BackgroundStyleSettings.backgroundType", L"none"),
     SStr(L"AppearanceSettings.BackgroundStyleSettings.solidColor", L"35 35 35", &ModSettings::solidColor),
     SStr(L"AppearanceSettings.BackgroundStyleSettings.solidColor2", L"35 35 35", &ModSettings::solidColor2),
@@ -4987,7 +4990,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"BehaviorSettings.hideWhenNoMedia", &ModSettings::hideWhenNoMedia),
     SBool(L"BehaviorSettings.pauseOnHeadphonesOff", &ModSettings::pauseOnHeadphonesOff),
     SBool(L"BehaviorSettings.hideFullscreen", &ModSettings::hideFullscreen),
-    SIntRaw(L"BehaviorSettings.idleHideSeconds"),
+    SIntRaw(L"BehaviorSettings.idleHideSeconds", 0),
     SBool(L"BehaviorSettings.showFullTitleOnHover", &ModSettings::showFullTitleOnHover),
     SBool(L"AnimationSettings.enableSmoothPositionAnimation", &ModSettings::enableSmoothPositionAnimation),
     SBool(L"AnimationSettings.enableAlbumArtFade", &ModSettings::enableAlbumArtFade),
@@ -5005,12 +5008,12 @@ static constexpr SettingSpec SETTINGS[] = {
     SStr(L"NotificationSettings.successSound", L"chime", &ModSettings::successSound),
     SStrRaw(L"NotificationSettings.successSoundFile", &ModSettings::successSoundFile),
     SStr(L"PlayerMenuSettings.placementMode", L"near"),
-    SIntRaw(L"PlayerMenuSettings.PlayerMenuSettingsNear.miniPlayerHorizontalOffsetNear"),
+    SIntRaw(L"PlayerMenuSettings.PlayerMenuSettingsNear.miniPlayerHorizontalOffsetNear", 0),
     SStr(L"PlayerMenuSettings.PlayerMenuSettingsNear.miniPlayerVerticalPlacementNear", L"top"),
     SStr(L"PlayerMenuSettings.PlayerMenuSettingsScreen.miniPlayerHorizontalPlacement", L"right"),
-    SIntRaw(L"PlayerMenuSettings.PlayerMenuSettingsScreen.horizontalDistanceFromScreenEdge"),
+    SIntRaw(L"PlayerMenuSettings.PlayerMenuSettingsScreen.horizontalDistanceFromScreenEdge", 0),
     SStr(L"PlayerMenuSettings.PlayerMenuSettingsScreen.miniPlayerVerticalPlacement", L"bottom"),
-    SIntRaw(L"PlayerMenuSettings.PlayerMenuSettingsScreen.verticalDistanceFromScreenEdge"),
+    SIntRaw(L"PlayerMenuSettings.PlayerMenuSettingsScreen.verticalDistanceFromScreenEdge", 0),
     SStr(L"PlayerMenuSettings.PlayerMenuSettingsScreen.miniPlayerAnimation", L"auto"),
     SBool(L"PlayerMenuSettings.miniPlayerEnabled", &ModSettings::miniPlayerEnabled),
     SStrRaw(L"PlayerMenuSettings.miniPlayerHotkey", &ModSettings::miniPlayerHotkey),
@@ -5074,11 +5077,11 @@ static constexpr SettingSpec SETTINGS[] = {
     SStr(L"TaskbarStyleSettings.barBackgroundType", L"acrylic"),
     SStr(L"TaskbarStyleSettings.barBackgroundColor", L"255 255 255$32 32 32"),
     SStr(L"TaskbarStyleSettings.barBackgroundColor2", L"-2 -2 -2>-5 -5 -5"),
-    SIntRaw(L"TaskbarStyleSettings.barBackgroundOpacity"),
-    SIntRaw(L"TaskbarStyleSettings.barBackgroundGradientAngle"),
-    SIntRaw(L"TaskbarStyleSettings.barBackgroundGradientBalance"),
-    SIntRaw(L"TaskbarStyleSettings.barBackgroundAcrylicOpacity"),
-    SIntRaw(L"TaskbarStyleSettings.barBackgroundMicaOpacity"),
+    SIntRaw(L"TaskbarStyleSettings.barBackgroundOpacity", 100),
+    SIntRaw(L"TaskbarStyleSettings.barBackgroundGradientAngle", 0),
+    SIntRaw(L"TaskbarStyleSettings.barBackgroundGradientBalance", 50),
+    SIntRaw(L"TaskbarStyleSettings.barBackgroundAcrylicOpacity", 50),
+    SIntRaw(L"TaskbarStyleSettings.barBackgroundMicaOpacity", 50),
     SStr(L"TaskbarStyleSettings.barBackgroundCornerRadius", L"12"),
     SInt(L"TaskbarStyleSettings.barLine", 0, 3, &ModSettings::barLine),
     SStr(L"TaskbarStyleSettings.barLineColor", L"0 0 0$255 255 255", &ModSettings::barLineColor),
@@ -31366,8 +31369,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
         tools.rows = {
             WithDesc(RowAction(L"Paste settings", L"Paste", L"paste_settings"),
                      L"Settings copied with \"Copy settings to clipboard\", from here or from someone else. Only what they name changes; Save keeps them."),
-            WithDesc(RowAction(L"Reset to Windhawk's settings", L"Reset", L"reset_settings"),
-                     L"Replaces everything here with Windhawk's own settings page."),
+            WithDesc(RowAction(L"Reset all settings", L"Reset", L"reset_settings"),
+                     L"Everything goes back to how the mod came: the player, the widgets and Windows' taskbar."),
         };
         {
             tools.rows.push_back(WithDesc(RowAction(L"Report a bug", L"Report", L"report_bug"),
@@ -31802,32 +31805,77 @@ static bool WriteStoredText(const std::wstring& prefix, const std::wstring& text
     return Wh_SetIntValue((prefix + L"Slot").c_str(), slot) != FALSE;
 }
 
-// What Windhawk's settings page holds, keyed and written the way the overrides
-// are (lists as the window keeps them). `clickLines`/`wheelLines`: how many
-// action lines its two action lists have.
-static SettingsMap WindhawkSettingsSnapshot(int* clickLines = nullptr, int* wheelLines = nullptr) {
+// The lists as they come, the way Windhawk's page numbers them. The rest of the
+// defaults are in SETTINGS and ModSettings; check_defaults.py holds all of them
+// against the page's.
+static constexpr struct { const wchar_t* key; const wchar_t* value; } LIST_DEFAULTS[] = {
+    { L"MainSettings.MediaButtonsSettings.mediaButtons[0]", L"prev" },
+    { L"MainSettings.MediaButtonsSettings.mediaButtons[1]", L"play" },
+    { L"MainSettings.MediaButtonsSettings.mediaButtons[2]", L"next" },
+    { L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden[0]", L"none" },
+    { L"BehaviorSettings.ClickActionSettings[0].object", L"player" },
+    { L"BehaviorSettings.ClickActionSettings[0].click", L"left_click" },
+    { L"BehaviorSettings.ClickActionSettings[0].action", L"open_mini_player" },
+    { L"BehaviorSettings.ClickActionSettings[1].object", L"player" },
+    { L"BehaviorSettings.ClickActionSettings[1].click", L"right_click" },
+    { L"BehaviorSettings.ClickActionSettings[1].action", L"open_context_menu" },
+    { L"BehaviorSettings.ClickActionSettings[2].object", L"album_art" },
+    { L"BehaviorSettings.ClickActionSettings[2].click", L"left_double_click" },
+    { L"BehaviorSettings.ClickActionSettings[2].action", L"open_app" },
+    { L"BehaviorSettings.MouseWheelActionSettings[0].object", L"player" },
+    { L"BehaviorSettings.MouseWheelActionSettings[0].click", L"mouse_wheel" },
+    { L"BehaviorSettings.MouseWheelActionSettings[0].action", L"switch_tracks" },
+    { L"BehaviorSettings.MouseWheelActionSettings[1].object", L"album_art" },
+    { L"BehaviorSettings.MouseWheelActionSettings[1].click", L"mouse_wheel" },
+    { L"BehaviorSettings.MouseWheelActionSettings[1].action", L"switch_sessions" },
+    { L"ContextMenuSettings.contextMenuItems[0]", L"repeat" },
+    { L"ContextMenuSettings.contextMenuItems[1]", L"shuffle" },
+    { L"ContextMenuSettings.contextMenuItems[2]", L"switch_sessions" },
+    { L"ContextMenuSettings.contextMenuItems[3]", L"open_app" },
+    { L"ContextMenuSettings.contextMenuItems[4]", L"sleep_timer" },
+    { L"ContextMenuSettings.contextMenuItems[5]", L"find_song" },
+    { L"ContextMenuSettings.contextMenuItems[6]", L"open_windhawk" },
+    { L"ContextMenuSettings.contextMenuItems[7]", L"move_monitor" },
+};
+
+// Every setting, keyed and written the way the overrides are (lists as the window
+// keeps them): as Windhawk's settings page has it, or as it comes with the mod.
+// `clickLines`/`wheelLines`: how many action lines the two action lists have.
+static SettingsMap SettingsSnapshot(int* clickLines = nullptr, int* wheelLines = nullptr, bool defaults = false) {
     SettingsMap out;
-    auto str = [](PCWSTR p) {
+    const auto fresh = std::make_unique<ModSettings>();
+    auto str = [&](const std::wstring& key) {
+        if (defaults) {
+            for (const auto& d : LIST_DEFAULTS) if (key == d.key) return std::wstring(d.value);
+            return std::wstring();
+        }
+        PCWSTR p = Wh_GetStringSetting(key.c_str());
         std::wstring r = p ? p : L"";
         Wh_FreeStringSetting(p);
         return r;
     };
     for (const auto& spec : SETTINGS) {
         switch (spec.kind) {
-            case SettingKind::Bool:   out[spec.key] = Wh_GetIntSetting(spec.key) ? L"1" : L"0"; break;
+            case SettingKind::Bool:
+                out[spec.key] = (defaults ? spec.boolField && (*fresh).*spec.boolField : Wh_GetIntSetting(spec.key) != 0) ? L"1" : L"0";
+                break;
             case SettingKind::Int:
-            case SettingKind::IntRaw: out[spec.key] = std::to_wstring(Wh_GetIntSetting(spec.key)); break;
+            case SettingKind::IntRaw:
+                out[spec.key] = std::to_wstring(!defaults ? Wh_GetIntSetting(spec.key) : spec.intField ? (*fresh).*spec.intField : spec.lo);
+                break;
             case SettingKind::Str:
-            case SettingKind::StrRaw: out[spec.key] = str(Wh_GetStringSetting(spec.key)); break;
+            case SettingKind::StrRaw:
+                out[spec.key] = !defaults ? str(spec.key) : *spec.def || !spec.strField ? spec.def : (*fresh).*spec.strField;
+                break;
             case SettingKind::List:   break;
         }
     }
     // Checklists: "<base>.__order" plus "<base>.__item.<keyword>" = 1/0.
-    auto checklist = [&](const wchar_t* fmt, int max, const std::wstring& base,
+    auto checklist = [&](const std::wstring& base, int max,
                          const std::vector<std::wstring>& known, bool emptyMeansAll) {
         std::vector<std::wstring> on;
         for (int i = 0; i < max; i++) {
-            std::wstring v = str(Wh_GetStringSetting(fmt, i));
+            std::wstring v = str(base + L"[" + std::to_wstring(i) + L"]");
             if (v.empty()) break;
             if (std::find(on.begin(), on.end(), v) == on.end()) on.push_back(v);
         }
@@ -31841,9 +31889,9 @@ static SettingsMap WindhawkSettingsSnapshot(int* clickLines = nullptr, int* whee
     };
     std::vector<std::wstring> buttons;
     for (const auto& def : g_mediaButtonDefinitions) buttons.push_back(def.keyword);
-    checklist(L"MainSettings.MediaButtonsSettings.mediaButtons[%d]", 10, L"MainSettings.MediaButtonsSettings.mediaButtons", buttons, false);
-    checklist(L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden[%d]", 10, L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden", buttons, false);
-    checklist(L"ContextMenuSettings.contextMenuItems[%d]", 20, L"ContextMenuSettings.contextMenuItems",
+    checklist(L"MainSettings.MediaButtonsSettings.mediaButtons", 10, buttons, false);
+    checklist(L"MainSettings.MediaButtonsSettings.mediaButtonsWhenHidden", 10, buttons, false);
+    checklist(L"ContextMenuSettings.contextMenuItems", 20,
               std::vector<std::wstring>(std::begin(CONTEXT_MENU_KEYWORDS), std::end(CONTEXT_MENU_KEYWORDS)), true);
     // Action lists: "<list>[i].object/click/action", then an empty line where they end.
     auto actions = [&](const std::wstring& list) -> int {
@@ -31853,7 +31901,7 @@ static SettingsMap WindhawkSettingsSnapshot(int* clickLines = nullptr, int* whee
             std::wstring v[3];
             bool end = false;
             for (int f = 0; f < 3; f++) {
-                v[f] = str(Wh_GetStringSetting((list + L"[%d]." + FIELDS[f]).c_str(), n));
+                v[f] = str(list + L"[" + std::to_wstring(n) + L"]." + FIELDS[f]);
                 end = end || v[f].empty();
             }
             if (end) break;
@@ -31899,7 +31947,7 @@ static void ResetOverridesToSaved() {
 // (with g_storeMutex held). Returns the keys taken.
 static std::vector<std::wstring> TakeWindhawkPageChanges() {
     int clicks = 1, wheels = 1;
-    SettingsMap now = WindhawkSettingsSnapshot(&clicks, &wheels);
+    SettingsMap now = SettingsSnapshot(&clicks, &wheels);
     std::vector<std::wstring> taken;
     bool clickList = false, wheelList = false;
     for (const auto& kv : now) {
@@ -31920,7 +31968,7 @@ static std::vector<std::wstring> TakeWindhawkPageChanges() {
 // in under anything saved before. With g_storeMutex held.
 static void CopyInWindhawkPage(SettingsMap saved, bool keepLines) {
     int clicks = 1, wheels = 1;
-    g_windhawkBaseline = WindhawkSettingsSnapshot(&clicks, &wheels);
+    g_windhawkBaseline = SettingsSnapshot(&clicks, &wheels);
     for (const auto& kv : g_windhawkBaseline) saved.emplace(kv.first, kv.second);  // keeps what was saved
     if (!keepLines) { g_savedClickLines = clicks; g_savedWheelLines = wheels; }
     g_savedOverrides = std::unordered_map<std::wstring, std::wstring>(saved.begin(), saved.end());
@@ -32004,13 +32052,15 @@ static void AdoptWindhawkEdits() {
     RefreshOpenSettingsWindow();
 }
 
-// Settings window > Reset to Windhawk's settings: the store starts over from
-// that page, as on the first run.
-static bool ResetToWindhawkSettings() {
+// Settings window > Reset all settings: everything as it comes with the mod, the
+// taskbar too. Windhawk's page is only noted, so what it still says doesn't come
+// back; what's changed there from now on does.
+static bool ResetAllSettings() {
     std::lock_guard<std::mutex> lk(g_storeMutex);
     int clicks = 1, wheels = 1;
-    g_windhawkBaseline = WindhawkSettingsSnapshot(&clicks, &wheels);
-    g_savedOverrides = std::unordered_map<std::wstring, std::wstring>(g_windhawkBaseline.begin(), g_windhawkBaseline.end());
+    g_windhawkBaseline = SettingsSnapshot();
+    const SettingsMap fresh = SettingsSnapshot(&clicks, &wheels, /*defaults*/ true);
+    g_savedOverrides = std::unordered_map<std::wstring, std::wstring>(fresh.begin(), fresh.end());
     g_savedClickLines = clicks;
     g_savedWheelLines = wheels;
     const bool ok = PersistStore();
@@ -32768,8 +32818,8 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Right-click the player and pick Settings. Changes show up live.", L"Клацніть правою кнопкою на програвачі й виберіть «Налаштування». Зміни видно одразу.", L"Щёлкните правой кнопкой по плееру и выберите «Настройки». Изменения видны сразу.", L"Klicken Sie mit der rechten Maustaste auf den Player und wählen Sie Einstellungen. Änderungen sind sofort sichtbar.", L"प्लेयर पर राइट-क्लिक करें और सेटिंग्स चुनें। बदलाव तुरंत दिखते हैं।", L"右键单击播放器并选择“设置”。更改会立即显示。", L"在播放器上按右鍵並選擇「設定」。變更會立即顯示。", L"Haz clic derecho en el reproductor y elige Configuración. Los cambios se ven al instante.", L"Faites un clic droit sur le lecteur et choisissez Paramètres. Les modifications s’affichent aussitôt.", L"Clique com o botão direito no player e escolha Configurações. As alterações aparecem na hora.", L"Fai clic destro sul player e scegli Impostazioni. Le modifiche si vedono subito.", L"Kliknij odtwarzacz prawym przyciskiem i wybierz Ustawienia. Zmiany widać od razu.", L"Oynatıcıya sağ tıklayıp Ayarlar'ı seçin. Değişiklikler hemen görünür.", L"プレーヤーを右クリックして [設定] を選びます。変更はすぐに反映されます。", L"플레이어를 마우스 오른쪽 단추로 클릭하고 설정을 선택하세요. 변경 사항이 바로 보입니다." },
     { L"Open settings", L"Відкрити налаштування", L"Открыть настройки", L"Einstellungen öffnen", L"सेटिंग्स खोलें", L"打开设置", L"開啟設定", L"Abrir configuración", L"Ouvrir les paramètres", L"Abrir configurações", L"Apri impostazioni", L"Otwórz ustawienia", L"Ayarları aç", L"設定を開く", L"설정 열기" },
     { L"Got it", L"Зрозуміло", L"Понятно", L"Verstanden", L"समझ गया", L"知道了", L"知道了", L"Entendido", L"Compris", L"Entendi", L"Ho capito", L"Rozumiem", L"Anladım", L"OK", L"확인" },
-    { L"Reset to Windhawk's settings", L"Скинути до налаштувань Windhawk", L"Сбросить к настройкам Windhawk", L"Auf Windhawk-Einstellungen zurücksetzen", L"Windhawk की सेटिंग्स पर रीसेट करें", L"重置为 Windhawk 中的设置", L"重設為 Windhawk 中的設定", L"Restablecer a la configuración de Windhawk", L"Rétablir les paramètres de Windhawk", L"Redefinir para as configurações do Windhawk", L"Ripristina le impostazioni di Windhawk", L"Przywróć ustawienia z Windhawk", L"Windhawk ayarlarına sıfırla", L"Windhawk の設定に戻す", L"Windhawk 설정으로 재설정" },
-    { L"Replace every setting here with the ones on Windhawk's own settings page for this mod?", L"Замінити всі налаштування тут на ті, що на сторінці налаштувань цього мода у Windhawk?", L"Заменить все настройки здесь на те, что на странице настроек этого мода в Windhawk?", L"Alle Einstellungen hier durch die von Windhawks Einstellungsseite für diesen Mod ersetzen?", L"यहाँ की हर सेटिंग को इस मॉड के Windhawk सेटिंग्स पेज वाली सेटिंग्स से बदलें?", L"要用 Windhawk 中此模组设置页面上的设置替换这里的所有设置吗？", L"要用 Windhawk 中此模組設定頁面上的設定取代這裡的所有設定嗎？", L"¿Reemplazar todos los ajustes de aquí por los de la página de configuración de Windhawk para este mod?", L"Remplacer tous les paramètres d'ici par ceux de la page de paramètres Windhawk de ce mod ?", L"Substituir todas as configurações daqui pelas da página de configurações do Windhawk para este mod?", L"Sostituire tutte le impostazioni qui con quelle della pagina impostazioni di Windhawk per questa mod?", L"Zastąpić wszystkie ustawienia tutaj tymi ze strony ustawień Windhawk dla tego moda?", L"Buradaki tüm ayarlar Windhawk'ın bu mod için ayarlar sayfasındakilerle değiştirilsin mi?", L"ここのすべての設定を、Windhawk のこの Mod の設定ページの内容に置き換えますか?", L"여기의 모든 설정을 Windhawk의 이 모드 설정 페이지에 있는 설정으로 바꿀까요?" },
+    { L"Reset all settings", L"Скинути всі налаштування", L"Сбросить все настройки", L"Alle Einstellungen zurücksetzen", L"सभी सेटिंग्स रीसेट करें", L"重置所有设置", L"重設所有設定", L"Restablecer toda la configuración", L"Réinitialiser tous les paramètres", L"Redefinir todas as configurações", L"Ripristina tutte le impostazioni", L"Zresetuj wszystkie ustawienia", L"Tüm ayarları sıfırla", L"すべての設定をリセット", L"모든 설정 재설정" },
+    { L"Put every setting back to how the mod came, the taskbar too? To keep yours, copy them to the clipboard first.", L"Повернути всі налаштування до початкових, разом із панеллю завдань? Щоб зберегти свої, спершу скопіюйте їх у буфер обміну.", L"Вернуть все настройки к исходным, вместе с панелью задач? Чтобы сохранить свои, сначала скопируйте их в буфер обмена.", L"Alle Einstellungen auf den Auslieferungszustand zurücksetzen, auch die Taskleiste? Um Ihre zu behalten, kopieren Sie sie zuerst in die Zwischenablage.", L"टास्कबार सहित हर सेटिंग को मॉड की मूल स्थिति में लौटाएँ? अपनी सेटिंग्स रखने के लिए पहले उन्हें क्लिपबोर्ड पर कॉपी करें।", L"要将所有设置（包括任务栏）恢复为模组的初始状态吗？如需保留您的设置，请先将其复制到剪贴板。", L"要將所有設定（包括工作列）恢復為模組的初始狀態嗎？如要保留您的設定，請先將其複製到剪貼簿。", L"¿Devolver todos los ajustes a como venían con el mod, también la barra de tareas? Para conservar los tuyos, cópialos antes al portapapeles.", L"Remettre tous les paramètres comme à l'origine, barre des tâches comprise ? Pour garder les vôtres, copiez-les d'abord dans le presse-papiers.", L"Voltar todas as configurações ao padrão do mod, inclusive a barra de tarefas? Para guardar as suas, copie-as antes para a área de transferência.", L"Riportare tutte le impostazioni a com'erano all'inizio, anche la barra delle applicazioni? Per conservare le tue, copiale prima negli appunti.", L"Przywrócić wszystkie ustawienia do początkowych, także pasek zadań? Aby zachować swoje, najpierw skopiuj je do schowka.", L"Görev çubuğu dahil tüm ayarlar modun ilk haline dönsün mü? Kendi ayarlarınızı saklamak için önce panoya kopyalayın.", L"タスクバーも含め、すべての設定を最初の状態に戻しますか？今の設定を残すには、先にクリップボードへコピーしてください。", L"작업 표시줄을 포함한 모든 설정을 모드의 처음 상태로 되돌릴까요? 지금 설정을 보관하려면 먼저 클립보드에 복사하세요." },
     { L"Reset settings", L"Скидання налаштувань", L"Сброс настроек", L"Einstellungen zurücksetzen", L"सेटिंग्स रीसेट करें", L"重置设置", L"重設設定", L"Restablecer configuración", L"Réinitialiser les paramètres", L"Redefinir configurações", L"Ripristina impostazioni", L"Resetuj ustawienia", L"Ayarları sıfırla", L"設定のリセット", L"설정 재설정" },
     { L"Report a bug", L"Повідомити про помилку", L"Сообщить об ошибке", L"Fehler melden", L"बग की रिपोर्ट करें", L"报告错误", L"回報錯誤", L"Informar de un error", L"Signaler un bug", L"Relatar um bug", L"Segnala un bug", L"Zgłoś błąd", L"Hata bildir", L"バグを報告", L"버그 신고" },
     { L"Describe what went wrong", L"Опишіть, що пішло не так", L"Опишите, что пошло не так", L"Beschreiben Sie, was schiefgelaufen ist", L"बताएं कि क्या गलत हुआ", L"描述出了什么问题", L"描述發生了什麼問題", L"Describe qué salió mal", L"Décrivez ce qui ne va pas", L"Descreva o que deu errado", L"Descrivi cosa è andato storto", L"Opisz, co poszło nie tak", L"Neyin yanlış gittiğini açıklayın", L"何が起きたかを説明してください", L"무엇이 잘못되었는지 설명해 주세요" },
@@ -32782,7 +32832,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Tools", L"Інструменти", L"Инструменты", L"Werkzeuge", L"टूल", L"工具", L"工具", L"Herramientas", L"Outils", L"Ferramentas", L"Strumenti", L"Narzędzia", L"Araçlar", L"ツール", L"도구" },
     { L"Reset", L"Скинути", L"Сбросить", L"Zurücksetzen", L"रीसेट करें", L"重置", L"重設", L"Restablecer", L"Réinitialiser", L"Redefinir", L"Ripristina", L"Resetuj", L"Sıfırla", L"リセット", L"재설정" },
     { L"Report", L"Повідомити", L"Сообщить", L"Melden", L"रिपोर्ट करें", L"报告", L"回報", L"Informar", L"Signaler", L"Relatar", L"Segnala", L"Zgłoś", L"Bildir", L"報告", L"신고" },
-    { L"Replaces everything here with Windhawk's own settings page.", L"Замінює все тут налаштуваннями зі сторінки Windhawk.", L"Заменяет всё здесь настройками со страницы Windhawk.", L"Ersetzt alles hier durch Windhawks eigene Einstellungsseite.", L"यहाँ की हर चीज़ को Windhawk के अपने सेटिंग्स पेज से बदलता है।", L"用 Windhawk 自身的设置页面替换这里的所有内容。", L"用 Windhawk 本身的設定頁面取代這裡的所有內容。", L"Reemplaza todo lo de aquí por la página de configuración de Windhawk.", L"Remplace tout ici par la page de paramètres de Windhawk.", L"Substitui tudo aqui pela página de configurações do Windhawk.", L"Sostituisce tutto qui con la pagina impostazioni di Windhawk.", L"Zastępuje wszystko tutaj stroną ustawień Windhawk.", L"Buradaki her şeyi Windhawk'ın kendi ayarlar sayfasıyla değiştirir.", L"ここのすべてを Windhawk の設定ページの内容に置き換えます。", L"여기의 모든 내용을 Windhawk 설정 페이지로 바꿉니다." },
+    { L"Everything goes back to how the mod came: the player, the widgets and Windows' taskbar.", L"Усе стає таким, як було спочатку: програвач, віджети й панель завдань Windows.", L"Всё становится таким, как было изначально: плеер, виджеты и панель задач Windows.", L"Alles wird wie am Anfang: der Player, die Widgets und die Taskleiste von Windows.", L"सब कुछ शुरुआती स्थिति में लौट आता है: प्लेयर, विजेट और Windows का टास्कबार।", L"一切恢复为初始状态：播放器、小组件和 Windows 任务栏。", L"一切恢復為初始狀態：播放器、小工具和 Windows 工作列。", L"Todo vuelve a como venía con el mod: el reproductor, los widgets y la barra de tareas de Windows.", L"Tout redevient comme à l'origine : le lecteur, les widgets et la barre des tâches de Windows.", L"Tudo volta ao padrão do mod: o player, os widgets e a barra de tarefas do Windows.", L"Tutto torna com'era all'inizio: il lettore, i widget e la barra delle applicazioni di Windows.", L"Wszystko wraca do stanu początkowego: odtwarzacz, widżety i pasek zadań Windows.", L"Her şey modun ilk haline döner: oynatıcı, araçlar ve Windows görev çubuğu.", L"プレーヤー、ウィジェット、Windows のタスクバーがすべて最初の状態に戻ります。", L"플레이어, 위젯, Windows 작업 표시줄이 모두 처음 상태로 돌아갑니다." },
     { L"Tell the developers what went wrong.", L"Розкажіть розробникам, що пішло не так.", L"Расскажите разработчикам, что пошло не так.", L"Teilen Sie den Entwicklern mit, was schiefgelaufen ist.", L"डेवलपर्स को बताएं कि क्या गलत हुआ।", L"告诉开发者出了什么问题。", L"告訴開發者發生了什麼問題。", L"Cuenta a los desarrolladores qué salió mal.", L"Dites aux développeurs ce qui ne va pas.", L"Conte aos desenvolvedores o que deu errado.", L"Racconta agli sviluppatori cosa è andato storto.", L"Powiedz twórcom, co poszło nie tak.", L"Geliştiricilere neyin yanlış gittiğini söyleyin.", L"何が起きたかを開発者に伝えます。", L"무엇이 잘못되었는지 개발자에게 알려 주세요." },
     { L"Copy settings to clipboard", L"Копіювати налаштування в буфер обміну", L"Копировать настройки в буфер обмена", L"Einstellungen in die Zwischenablage kopieren", L"सेटिंग्स क्लिपबोर्ड पर कॉपी करें", L"将设置复制到剪贴板", L"將設定複製到剪貼簿", L"Copiar la configuración al portapapeles", L"Copier les paramètres dans le presse-papiers", L"Copiar configurações para a área de transferência", L"Copia le impostazioni negli appunti", L"Kopiuj ustawienia do schowka", L"Ayarları panoya kopyala", L"設定をクリップボードにコピー", L"설정을 클립보드에 복사" },
     { L"Sidebar icons above Save", L"Значки бічної панелі над кнопкою «Зберегти»", L"Значки боковой панели над кнопкой «Сохранить»", L"Seitenleisten-Symbole über „Speichern“", L"साइडबार आइकन \"सहेजें\" के ऊपर", L"侧边栏图标位于“保存”上方", L"側邊欄圖示位於「儲存」上方", L"Iconos de la barra lateral sobre Guardar", L"Icônes de la barre latérale au-dessus d'Enregistrer", L"Ícones da barra lateral acima de Salvar", L"Icone della barra laterale sopra Salva", L"Ikony paska bocznego nad przyciskiem Zapisz", L"Kenar çubuğu simgeleri Kaydet'in üstünde", L"サイドバーのアイコンを [保存] の上に表示", L"사이드바 아이콘을 저장 위에 표시" },
@@ -34513,10 +34563,10 @@ static void WireActionButton(wuxc::Button const& b, const std::wstring& id) {
     using winrt::Windows::Foundation::IInspectable;
     if (id == L"reset_settings") {
         b.Click([](IInspectable const&, wux::RoutedEventArgs const&) {
-            if (MessageBoxW(s_hostWnd, Loc(L"Replace every setting here with the ones on Windhawk's own settings page for this mod?").c_str(),
+            if (MessageBoxW(s_hostWnd, Loc(L"Put every setting back to how the mod came, the taskbar too? To keep yours, copy them to the clipboard first.").c_str(),
                             Loc(L"Reset settings").c_str(), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
                 return;
-            if (!ResetToWindhawkSettings())
+            if (!ResetAllSettings())
                 MessageBoxW(s_hostWnd, Loc(L"Couldn't save").c_str(), Loc(L"Reset settings").c_str(), MB_OK | MB_ICONERROR);
             g_settingsDraftDirty = false;
             ApplySettingsLiveNow();
