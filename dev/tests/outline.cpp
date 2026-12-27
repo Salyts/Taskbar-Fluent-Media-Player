@@ -68,6 +68,21 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         Grid row; row.Height(48); row.HorizontalAlignment(HorizontalAlignment::Left); Grid player = BuildPlayerGrid(); g_playerGrid = player; row.Children().Append(player); page.Children().Append(row); Pump(200); RefreshPlayerContents(); RefreshMainProgressBar(); Pump(300);
         check("the straight bar still fills", g_mainProgressFillRef && !g_progressOutline.host && std::abs(g_mainProgressFillRef.RenderTransform().as<ScaleTransform>().ScaleX() - 0.3) < 0.01);
     }
+    {   // The round handle: hidden until the pointer comes, then on the line where the song is, whole at both ends
+        auto check = [&](const char* what, bool ok, double got = 0) { checks++; if (!ok) { bad++; fprintf(g_out, "FAILED handle: %s (%.2f)\n", what, got); } };
+        for (const bool top : { false, true }) for (const double ratio : { 0.0, 0.45, 1.0 }) {
+            g_settings.progressBarKnob = true; g_settings.progressBarHeight = 2; g_settings.progressBarPosition = top ? ProgressBarPosition::AboveBoth : ProgressBarPosition::UnderBoth; g_settings.progressBarColor = L"255 40 70"; at(ratio); ForgetPlayerHandles();
+            Grid row; row.Height(48); row.HorizontalAlignment(HorizontalAlignment::Left); Grid player = BuildPlayerGrid(); g_playerGrid = player; row.Children().Append(player); page.Children().Append(row); Pump(200); RefreshPlayerContents(); RefreshMainProgressBar(); Pump(300);
+            auto knob = g_mainProgressKnob; check("there", (bool)knob); if (!knob) continue;
+            check("hidden", knob.Opacity() == 0, knob.Opacity());
+            const double w = g_mainProgressFillRef.ActualWidth(), d = knob.ActualWidth(); const auto p = knob.TransformToVisual(g_mainProgressFillRef.Parent().as<UIElement>()).TransformPoint({ 0, 0 });
+            check("at the song's place", w > 50 && d == 10 && std::abs(p.X - std::clamp(ratio * w - d / 2, 0.0, w - d)) < 1, p.X);
+            check("on the line", std::abs(p.Y + d / 2 - g_mainProgressFillRef.ActualHeight() / 2) < 1, p.Y);
+            knob.Opacity(1);   // for the photo
+        }
+        g_settings.progressBarSeekable = false; { auto bar = BuildMainProgressBar(); check("not on a bar that can't be dragged", bar && !g_mainProgressKnob); }
+        g_settings.progressBarSeekable = true; g_settings.progressBarKnob = false; { auto bar = BuildMainProgressBar(); check("off", bar && !g_mainProgressKnob); }
+    }
     Shot(page, L"outline.bmp"); Pump(5000, true);
     {   // its settings: only what an outline uses
         for (auto& d : DEFS) SetSettingOverrideRaw(d.k, d.v);

@@ -233,6 +233,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
                         Check((name + ": nor is it given up while the part glides").c_str(), state(h)->appMoves <= 12, state(h)->appMoves);
                         DetachTrackingMember(part); Pump(100);
                     }
+                    // An odd width: the middle is on a half pixel. The apps stay put there instead of being given back to Windows.
+                    for (const double wide : { 120.0, 121.0, 122.5 }) {
+                        set(L"barApps", L"middle"); rev(); part.Width(wide); Automation::AutomationProperties::SetAutomationId(apps[0], L"StartButton"); AttachTrackingMember(h, PlayerPosition::TaskbarRightStart, part, n.root, n.root, list); ApplyBarStyle(h, n.root); Pump(300);
+                        const double from = span(apps[0], n.root, false).first, to = span(apps[4], n.root, false).second;
+                        Check(("right of Start, " + std::to_string(wide) + " wide: they're in the middle together").c_str(), std::abs((from + to) / 2 - 500) <= 1 && state(h)->appMoves <= 3, from);
+                        DetachTrackingMember(part); Automation::AutomationProperties::SetAutomationId(apps[0], L""); apps[0].ClearValue(FrameworkElement::MarginProperty()); Pump(50);
+                    }
                     // In the middle, with room of its own: beside the apps when it doesn't fit there
                     const double ml = g_settings.playerMarginLeft, mr = g_settings.playerMarginRight;
                     for (const wchar_t* where : { L"windows", L"left", L"middle", L"right" }) for (const double wide : { 120.0, 500.0 }) for (const bool start : { false, true }) {

@@ -41,6 +41,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
     }
     Pump(1380); RefreshMiniPlayerSeekPosition(); Pump(700);
     auto wave = FindChildByName(mini, L"FluentMediaMiniPlayerSeekWave"); Is((bool)wave, true, "wave there");
+    {   // The round handle: hidden until the pointer comes, where the played part ends
+        auto knob = FindChildByName(mini, L"FluentMedia_SeekKnob"); auto fill = FindChildByName(mini, L"HorizontalDecreaseRect"); Is((bool)knob, true, "handle there");
+        if (knob) { const auto at = knob.TransformToVisual(fill).TransformPoint({ 0, 0 }); fprintf(g_out, "handle at %.1f, %.1f of %.1f x %.1f\n", at.X, at.Y, fill.ActualWidth(), fill.ActualHeight());
+            Is(knob.Opacity(), 0.0, "handle hidden"); Is(fill.ActualWidth() > 20 && std::fabs(at.X + knob.ActualWidth() / 2 - fill.ActualWidth()) < 1.5, true, "handle at the end of the played part"); Is(std::fabs(at.Y + knob.ActualHeight() / 2 - fill.ActualHeight() / 2) < 1.1, true, "handle on the line");
+            knob.Opacity(1); Shot(page, L"vis_handle.bmp"); Pump(3000, true); knob.Opacity(0); }
+    }
     if (wave) { auto line = wave.as<Canvas>().Children().GetAt(0).as<winrt::Windows::UI::Xaml::Shapes::Path>(); auto fill = FindChildByName(mini, L"HorizontalDecreaseRect"); Is(fill.Opacity(), 0.0, "own fill hidden"); auto clip = wave.Clip().Rect(); fprintf(g_out, "fill %.1f x %.1f, wave clip x %.1f w %.1f, stroke %.1f\n", fill.ActualWidth(), fill.ActualHeight(), clip.X, clip.Width, line.StrokeThickness()); Is(std::fabs(clip.Width - fill.ActualWidth()) < 1, true, "as long as the fill");
       const double x0 = line.RenderTransform().as<TranslateTransform>().X(); Pump(300); Is(line.RenderTransform().as<TranslateTransform>().X() != x0, true, "it runs"); auto swell = line.Data().as<PathGeometry>().Transform().as<ScaleTransform>(); Is(swell.ScaleY(), 1.0, "swollen");
       Shot(page, L"vis_wave.bmp"); Pump(3000, true); { std::lock_guard<std::mutex> lk(g_mediaMtx); g_media.isPlaying = false; } Pump(1800); Is(swell.ScaleY(), 0.0, "flat while paused"); { auto at = line.RenderTransform().as<TranslateTransform>(); const double x = at.X(); Pump(300); Is(at.X(), x, "stands still while paused"); } Shot(page, L"vis_pause.bmp"); Pump(3000, true); }

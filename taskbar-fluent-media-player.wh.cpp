@@ -45,7 +45,7 @@ A look at what it does. There are many more layouts, modes and settings than we 
 **Right-click the player on your taskbar and pick Settings.** The mod has its own settings window, so skip the Settings tab up here in Windhawk.
 
 - Every option is in there, sorted into pages, in the Windows 11 style.
-- Changes show up on the player while you make them, and **Save** keeps them.
+- Changes show up on the player while you make them, and **Save** keeps them and closes the window.
 - It comes in 15 languages and follows your Windows language by default.
 - Its background can be Mica, Acrylic, a blurred album cover or a color of your own, with adjustable transparency and blur.
 - The Layout page has a copy of your taskbar: drag the player and its parts to where you want them.
@@ -381,6 +381,10 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       #! $showIf: {showProgressBar: true}
       $name: Progress bar height on hover (px, 0 = same)
       $description: The bar grows to this height while the pointer is over the player, so it's easier to grab.
+    - progressBarKnob: false
+      #! $showIf: {showProgressBar: true, progressBarSeekable: true, progressBarViz: false}
+      $name: Progress bar round handle
+      $description: A round handle at the song's place, only while the pointer is over the bar.
     $name: Progress bar
 
   - AlbumArtSetting:
@@ -2905,7 +2909,7 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
     $description: 0 is Windows' own (2 px). Up to 10.
   - miniPlayerSeekBarKnob: true
     $name: Seek bar knob
-    $description: The round handle on the mini player's seek bar. Off, the bar is a plain line; click or drag it as before.
+    $description: A round handle on the mini player's seek bar, only while the pointer is over it. Off, the bar is a plain line; click or drag it as before.
   - miniPlayerSeekBarWave: false
     $name: Wavy seek bar
     $description: The played part of the mini player's seek bar is a wave that runs along while music plays and lies flat while it's paused.
@@ -4301,6 +4305,7 @@ struct ModSettings {
     bool         playerPeek           = false;
     bool         playerMakeRoom       = false;
     int          progressBarHoverHeight = 0;
+    bool         progressBarKnob = false;
     bool         miniPlayerSeekBarGradient = true;
     bool         miniPlayerSeekBarKnob = true;
     bool         miniPlayerSeekBarWave = false;
@@ -5129,6 +5134,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"MainSettings.PlayerSetting.playerPeek", &ModSettings::playerPeek),
     SBool(L"MainSettings.PlayerSetting.playerMakeRoom", &ModSettings::playerMakeRoom),
     SInt(L"MainSettings.ProgressBarSettings.progressBarHoverHeight", 0, 20, &ModSettings::progressBarHoverHeight),
+    SBool(L"MainSettings.ProgressBarSettings.progressBarKnob", &ModSettings::progressBarKnob),
     SBool(L"PlayerMenuSettings.miniPlayerSeekBarKnob", &ModSettings::miniPlayerSeekBarKnob),
     SBool(L"PlayerMenuSettings.miniPlayerSeekBarWave", &ModSettings::miniPlayerSeekBarWave),
     SBool(L"PlayerMenuSettings.miniPlayerSeekBarGradient", &ModSettings::miniPlayerSeekBarGradient),
@@ -15625,9 +15631,50 @@ static uint64_t g_miniPlayerBgKey = 0;  // track + palette the background was bu
 // The menu seek bar's brushes, one per look (normal, hover, pressed). The
 // template holds these same objects, so recoloring them in place repaints it.
 // The fill is always a gradient laid out across the whole track.
+// ---- The round handle of both seek bars ----
+// Drawn over the bar at the song's place, only while the pointer is over `area` or
+// drags there.
+using SeekKnob = winrt::Windows::UI::Xaml::Shapes::Ellipse;
+static void FadeElement(UIElement const& el, double to, int ms = 160);
+static SeekKnob MakeSeekKnob(double size, UIElement const& area) {
+    SeekKnob knob;
+    knob.Name(L"FluentMedia_SeekKnob");
+    knob.Width(size);
+    knob.Height(size);
+    knob.Margin({ 0, -size, 0, -size });   // taller than the bar, without making it taller
+    knob.HorizontalAlignment(HorizontalAlignment::Left);
+    knob.VerticalAlignment(VerticalAlignment::Center);
+    knob.IsHitTestVisible(false);
+    knob.Opacity(0.0);
+    knob.Fill(SolidColorBrush());
+    knob.RenderTransform(TranslateTransform());
+    struct Pointer { bool over = false, held = false; };
+    auto on = [weakKnob = winrt::make_weak(knob), at = std::make_shared<Pointer>()](bool Pointer::* what, bool now) {
+        return PointerEventHandler([weakKnob, at, what, now](auto const&, auto const&) {
+            const bool was = at->over || at->held;
+            (*at).*what = now;
+            const bool show = at->over || at->held;
+            if (auto k = weakKnob.get(); k && show != was) FadeElement(k, show ? 1.0 : 0.0, 120);
+        });
+    };
+    // Handled ones too: a slider takes its presses for itself.
+    area.AddHandler(UIElement::PointerEnteredEvent(), winrt::box_value(on(&Pointer::over, true)), true);
+    area.AddHandler(UIElement::PointerExitedEvent(), winrt::box_value(on(&Pointer::over, false)), true);
+    area.AddHandler(UIElement::PointerPressedEvent(), winrt::box_value(on(&Pointer::held, true)), true);
+    area.AddHandler(UIElement::PointerReleasedEvent(), winrt::box_value(on(&Pointer::held, false)), true);
+    area.AddHandler(UIElement::PointerCaptureLostEvent(), winrt::box_value(on(&Pointer::held, false)), true);
+    return knob;
+}
+// On a bar `width` long, whole at both ends.
+static void PlaceSeekKnob(SeekKnob const& knob, double ratio, double width, winrt::Windows::UI::Color color) {
+    color.A = 255;   // solid at any bar opacity
+    knob.Fill().as<SolidColorBrush>().Color(color);
+    knob.RenderTransform().as<TranslateTransform>().X(std::clamp(ratio * width - knob.Width() / 2, 0.0, std::max(0.0, width - knob.Width())));
+}
+
 struct MiniSeekPaint {
     std::array<winrt::Windows::UI::Xaml::Media::LinearGradientBrush, 3> fill{ nullptr, nullptr, nullptr };
-    std::array<SolidColorBrush, 3> thumb{ nullptr, nullptr, nullptr };
+    SeekKnob knob{ nullptr };
     winrt::Windows::UI::Color left{}, right{}, mid{};
     size_t paletteHash = 0;
     bool   painted = false;
@@ -15645,18 +15692,14 @@ static winrt::Windows::UI::Color MiniSeekShade(winrt::Windows::UI::Color c, int 
     return winrt::Windows::UI::Color{ c.A, mix(c.R), mix(c.G), mix(c.B) };
 }
 
-static void UpdateMiniSeekThumb() {
-    if (!g_miniSeekPaint.thumb[0]) return;
-    double ratio = 0.0;
-    if (g_miniPlayerSeekRef) {
-        try {
-            double range = g_miniPlayerSeekRef.Maximum() - g_miniPlayerSeekRef.Minimum();
-            if (range > 0) ratio = std::clamp((g_miniPlayerSeekRef.Value() - g_miniPlayerSeekRef.Minimum()) / range, 0.0, 1.0);
-        } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    }
-    auto c = VizLerp3(g_miniSeekPaint.left, g_miniSeekPaint.mid, g_miniSeekPaint.right, (float)ratio);
-    c.A = 255;  // the thumb stays solid at any bar opacity
-    for (int look = 0; look < 3; look++) g_miniSeekPaint.thumb[look].Color(MiniSeekShade(c, look));
+static void PlaceMiniSeekKnob() {
+    if (!g_miniSeekPaint.knob || !g_miniPlayerSeekRef) return;
+    try {
+        const double range = g_miniPlayerSeekRef.Maximum() - g_miniPlayerSeekRef.Minimum();
+        const double ratio = range > 0 ? std::clamp((g_miniPlayerSeekRef.Value() - g_miniPlayerSeekRef.Minimum()) / range, 0.0, 1.0) : 0.0;
+        PlaceSeekKnob(g_miniSeekPaint.knob, ratio, g_miniPlayerSeekRef.ActualWidth(),
+                      MiniSeekShade(VizLerp3(g_miniSeekPaint.left, g_miniSeekPaint.mid, g_miniSeekPaint.right, (float)ratio), 1));
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
 }
 
 // The seek bar's colors at its two ends: the album's two colors with "Album
@@ -15692,7 +15735,7 @@ static void RecolorMiniSeekBar(bool force) {
             stops.GetAt(1).Color(MiniSeekShade(g_miniSeekPaint.mid, look));
             stops.GetAt(2).Color(MiniSeekShade(g_miniSeekPaint.right, look));
         }
-        UpdateMiniSeekThumb();
+        PlaceMiniSeekKnob();
         g_miniSeekPaint.paletteHash = hash;
         g_miniSeekPaint.painted = true;
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
@@ -15815,6 +15858,7 @@ static void ResetMiniSeekPaint() {
 
 // The player's own display-only progress bar; the fill scales instead of resizing.
 [[clang::no_destroy]] static Border g_mainProgressFillRef{nullptr};
+[[clang::no_destroy]] static SeekKnob g_mainProgressKnob{nullptr};
 // The progress bar as the player's outline (BuildProgressOutline).
 struct ProgressOutline {
     Canvas host{ nullptr };
@@ -18153,11 +18197,9 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
                     grad.GradientStops().Append(stop);
                 }
                 g_miniSeekPaint.fill[look]  = grad;
-                g_miniSeekPaint.thumb[look] = SolidColorBrush(winrt::Windows::UI::Color{255, 255, 255, 255});
             }
             RecolorMiniSeekBar(true);
             auto fillBrushes  = g_miniSeekPaint.fill;
-            auto thumbBrushes = g_miniSeekPaint.thumb;
 
             // Lightweight-styling keys, picked up when the template is applied.
             try {
@@ -18166,9 +18208,6 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
                     { L"SliderTrackValueFill",              fillBrushes[0] },
                     { L"SliderTrackValueFillPointerOver",   fillBrushes[1] },
                     { L"SliderTrackValueFillPressed",       fillBrushes[2] },
-                    { L"SliderThumbBackground",             thumbBrushes[0] },
-                    { L"SliderThumbBackgroundPointerOver",  thumbBrushes[1] },
-                    { L"SliderThumbBackgroundPressed",      thumbBrushes[2] },
                 };
                 for (auto const& [key, brush] : overrides)
                     res.Insert(winrt::box_value(winrt::hstring(key)), brush);
@@ -18182,11 +18221,12 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
                     if (auto track = FindChildByName(slider, L"HorizontalTrackRect"))
                         if (track.ActualWidth() > 1.0) w = track.ActualWidth();
                     SetMiniSeekTrackWidth(w);
+                    PlaceMiniSeekKnob();
                 } catch (...) { LOG_IGNORED_EXCEPTION(); }
             });
-            seekSlider.ValueChanged([](auto const&, auto const&) { UpdateMiniSeekThumb(); });
+            seekSlider.ValueChanged([](auto const&, auto const&) { PlaceMiniSeekKnob(); });
 
-            seekSlider.Loaded([fillBrushes, thumbBrushes](winrt::Windows::Foundation::IInspectable const& sender,
+            seekSlider.Loaded([fillBrushes](winrt::Windows::Foundation::IInspectable const& sender,
                                            winrt::Windows::UI::Xaml::RoutedEventArgs const&) {
                 try {
                     auto slider = sender.try_as<FrameworkElement>();
@@ -18209,16 +18249,10 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
                         }
                     }
                     for (const wchar_t* thumbName : { L"HorizontalThumb", L"VerticalThumb" }) {
-                        if (auto fe = FindChildByName(slider, thumbName)) {
-                            if (!g_settings.miniPlayerSeekBarKnob) {   // no width either: the fill ends at the song's place
-                                fe.Width(0);
-                                fe.MinWidth(0);
-                                fe.Opacity(0);
-                            }
-                            if (auto ctl = fe.try_as<Control>())
-                                ctl.Background(thumbBrushes[0]);
-                            else if (auto brd = fe.try_as<Border>())
-                                brd.Background(thumbBrushes[0]);
+                        if (auto fe = FindChildByName(slider, thumbName)) {   // Windows' own always shows: ours is drawn over it
+                            fe.Width(0);   // so the fill ends at the song's place
+                            fe.MinWidth(0);
+                            fe.Opacity(0);
                         }
                     }
                     if (auto track = FindChildByName(slider, L"HorizontalTrackRect"))
@@ -18227,12 +18261,10 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
                         if (auto row = VisualTreeHelper::GetParent(slider).try_as<Grid>())
                             AddMiniSeekWave(row, sender.as<Controls::Slider>(), fill, FindChildByName(slider, L"HorizontalTrackRect"), fillBrushes[0]);
 
-                    // Also rewrite the fill/thumb values in CommonStates, in case the template
-                    // hardcodes them. 1 = fill, 2 = thumb, 0 = other.
-                    auto seekPart = [](std::wstring_view name) {
-                        if (name == L"HorizontalDecreaseRect" || name == L"VerticalDecreaseRect") return 1;
-                        if (name == L"HorizontalThumb" || name == L"VerticalThumb") return 2;
-                        return 0;
+                    // Also rewrite the fill's values in CommonStates, in case the template
+                    // hardcodes them.
+                    auto isFill = [](std::wstring_view name) {
+                        return name == L"HorizontalDecreaseRect" || name == L"VerticalDecreaseRect";
                     };
                     auto isPaintProperty = [](std::wstring_view prop) {
                         return prop.find(L"Fill") != std::wstring_view::npos ||
@@ -18247,17 +18279,12 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
                                     if (state.Name() == L"PointerOver") look = 1;
                                     else if (state.Name() == L"Pressed") look = 2;
                                     else continue;
-                                    auto brushFor = [&](int part) -> Brush {
-                                        if (part == 1) return fillBrushes[look];
-                                        return thumbBrushes[look];
-                                    };
                                     if (auto sb = state.Storyboard()) {
                                         for (auto const& tl : sb.Children()) {
                                             auto anim = tl.try_as<ObjectAnimationUsingKeyFrames>();
                                             if (!anim) continue;
-                                            int part = seekPart(Storyboard::GetTargetName(anim));
-                                            if (!part || !isPaintProperty(Storyboard::GetTargetProperty(anim))) continue;
-                                            for (auto const& kf : anim.KeyFrames()) kf.Value(brushFor(part));
+                                            if (!isFill(Storyboard::GetTargetName(anim)) || !isPaintProperty(Storyboard::GetTargetProperty(anim))) continue;
+                                            for (auto const& kf : anim.KeyFrames()) kf.Value(fillBrushes[look]);
                                         }
                                     }
                                     for (auto const& sbase : state.Setters()) {
@@ -18266,9 +18293,8 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
                                             if (!setter || !setter.Target()) continue;
                                             auto targetEl = setter.Target().Target().try_as<FrameworkElement>();
                                             if (!targetEl) continue;
-                                            int part = seekPart(targetEl.Name());
-                                            if (!part || !isPaintProperty(setter.Target().Path().Path())) continue;
-                                            setter.Value(brushFor(part));
+                                            if (!isFill(targetEl.Name()) || !isPaintProperty(setter.Target().Path().Path())) continue;
+                                            setter.Value(fillBrushes[look]);
                                         } catch (...) { LOG_IGNORED_EXCEPTION(); }
                                     }
                                 }
@@ -18301,6 +18327,13 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
         seekRow.Children().Append(elapsedBlock);
         seekRow.Children().Append(seekSlider);
         seekRow.Children().Append(durationBlock);
+        if (g_settings.miniPlayerSeekBarKnob && !g_settings.miniPlayerSeekViz && !g_settings.miniPlayerWave) {
+            auto knob = MakeSeekKnob(std::max(12.0, g_settings.miniPlayerSeekBarThickness + 6.0), seekSlider);
+            Grid::SetColumn(knob, 1);
+            Canvas::SetZIndex(knob, 1);   // over the wave, which comes later
+            seekRow.Children().Append(knob);
+            g_miniSeekPaint.knob = knob;
+        }
         // "Seek bar as visualizer": bars in the slider's place. The slider stays,
         // hidden, so the time labels keep updating as before.
         if (g_settings.miniPlayerSeekViz || g_settings.miniPlayerWave) {   // Wave is its waveform
@@ -19552,7 +19585,7 @@ static bool g_mainProgressDragging = false;
 
 // "Only on hover": the bar fades in while the pointer is over the player, or
 // over the part it sits under, and out again (not mid-drag).
-static void FadeElement(UIElement const& el, double to, int ms = 160) {
+static void FadeElement(UIElement const& el, double to, int ms) {
     try {
         Storyboard sb;
         DoubleAnimation a;
@@ -19794,9 +19827,19 @@ static Brush MainProgressBrush() {
     }
     return g;
 }
+// "Round handle": where the fill ends, in its color there.
+static void PlaceMainProgressKnob() {
+    if (!g_mainProgressKnob || !g_mainProgressFillRef) return;
+    const double ratio = g_mainProgressFillRef.RenderTransform().as<winrt::Windows::UI::Xaml::Media::ScaleTransform>().ScaleX();
+    winrt::Windows::UI::Color left, right, mid;
+    MainProgressColors(left, right, mid);
+    PlaceSeekKnob(g_mainProgressKnob, ratio, g_mainProgressFillRef.ActualWidth(), VizLerp3(left, mid, right, (float)ratio));
+}
+
 static void PaintMainProgressFill() {
     if (g_progressOutline.played) g_progressOutline.played.Stroke(MainProgressBrush());
     if (g_mainProgressFillRef) g_mainProgressFillRef.Background(MainProgressBrush());
+    PlaceMainProgressKnob();
 }
 
 static void SetMainProgressFill(Border const& fill, double ratio) {
@@ -19806,6 +19849,7 @@ static void SetMainProgressFill(Border const& fill, double ratio) {
     // out so it still spans the whole bar.
     if (auto g = fill.Background().try_as<LinearGradientBrush>())
         g.EndPoint({ (float)(1.0 / std::max(ratio, 0.01)), 0 });
+    PlaceMainProgressKnob();
 }
 
 // "Progress bar as visualizer": the seek bars across the player's bar. The
@@ -19900,6 +19944,7 @@ static void AttachMainProgressSeek(Border const& grab, Border const& track, Bord
 // The player's progress bar: a track with a fill; the caller places it.
 static Border BuildMainProgressBar() {
     g_mainProgressDragging = false;
+    g_mainProgressKnob = nullptr;
     const bool viz = g_settings.progressBarViz;
     double h = viz ? (double)g_settings.progressBarVizHeight : std::max(1.0, (double)g_settings.progressBarHeight);
     double r = viz ? 0.0 : h / 2.0;
@@ -19907,7 +19952,6 @@ static Border BuildMainProgressBar() {
     Border track;
     track.Name(L"FluentMedia_ProgressBarTrack");
     track.Height(h);
-    track.CornerRadius({r, r, r, r});
     // 0 keeps the long-standing behaviour: stretch across whatever the caller
     // attaches this to. A real value pins it and centres it instead, which is
     // the only way to get a bar narrower than its container.
@@ -19919,8 +19963,7 @@ static Border BuildMainProgressBar() {
     }
     // Caller sets VerticalAlignment (Top for "above", Bottom for "under").
     track.IsHitTestVisible(g_settings.progressBarSeekable);
-    track.Background(viz ? static_cast<Brush>(MakeBrush({ 0x00, 0, 0, 0 }))   // the bars draw their own dimmed rest
-                         : ColorSettingBrush(g_settings.progressBarTrackColor, OpacityToAlpha(g_settings.progressBarTrackOpacity)));
+    track.Background(MakeBrush({ 0x00, 0, 0, 0 }));
     if (g_settings.progressBarOnHover || g_settings.progressBarHoverHeight > (int)h) WireProgressBarHover(track);
 
     Border fill;
@@ -19937,6 +19980,13 @@ static Border BuildMainProgressBar() {
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
 
     Grid content;
+    if (!viz) {   // the bars draw their own dimmed rest
+        Border rest;   // not the track itself: rounded, that would cut off the handle and the part you can grab
+        rest.CornerRadius({r, r, r, r});
+        rest.Background(ColorSettingBrush(g_settings.progressBarTrackColor, OpacityToAlpha(g_settings.progressBarTrackOpacity)));
+        rest.IsHitTestVisible(false);
+        content.Children().Append(rest);
+    }
     content.Children().Append(fill);
     if (viz) {
         fill.Opacity(0.0);   // still there: it says how far the bars are played
@@ -19954,6 +20004,11 @@ static Border BuildMainProgressBar() {
         grab.Background(MakeBrush({0x00, 0, 0, 0}));
         AttachMainProgressSeek(grab, track, fill);
         content.Children().Append(grab);
+        if (g_settings.progressBarKnob && !viz) {
+            g_mainProgressKnob = MakeSeekKnob(std::max(10.0, std::max(h, (double)g_settings.progressBarHoverHeight) + 6.0), grab);
+            content.Children().Append(g_mainProgressKnob);
+            track.SizeChanged([](auto const&, auto const&) { try { PlaceMainProgressKnob(); } catch (...) { LOG_IGNORED_EXCEPTION(); } });
+        }
         winrt::weak_ref<Border> weakGrab = grab;
         track.Loaded([weakGrab, reach](winrt::Windows::Foundation::IInspectable const& sender, RoutedEventArgs const&) {
             try {
@@ -24224,6 +24279,7 @@ static void ForgetPlayerHandles() {
     g_injectionParent        = nullptr;
     g_playerColumn           = -1;
     g_mainProgressFillRef    = nullptr;
+    g_mainProgressKnob       = nullptr;
     g_progressOutline        = {};
     g_artistTimeTextRef      = nullptr;
     g_playerInjectedOnWnd    = nullptr;
@@ -25469,41 +25525,43 @@ static StackPanel BuildWeatherForecastPanel(const WeatherForecast& f, const std:
     return root;
 }
 
-// The forecast's popup on this thread, so unload can close it first.
-[[clang::no_destroy]] static thread_local Flyout t_weatherFlyout{ nullptr };
-[[clang::no_destroy]] static thread_local winrt::event_token t_weatherOpenedToken{}, t_weatherClosingToken{};
-[[clang::no_destroy]] static thread_local Storyboard t_weatherCloseSb{ nullptr };   // stopped at unload: no Completed then
-static thread_local bool t_weatherLetClose = false;   // the slide out is done
-[[clang::no_destroy]] static thread_local DispatcherTimer t_weatherRevealTimer{ nullptr };
-static void CloseWeatherFlyoutOnThread() {
-    try { if (t_weatherRevealTimer) t_weatherRevealTimer.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    t_weatherRevealTimer = nullptr;
-    try { if (t_weatherCloseSb) t_weatherCloseSb.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    t_weatherCloseSb = nullptr;
-    if (t_weatherFlyout) {
+// The popup of a part (the forecast, the lyrics) on this thread, so unload can close it first.
+[[clang::no_destroy]] static thread_local Flyout t_partFlyout{ nullptr };
+[[clang::no_destroy]] static thread_local winrt::event_token t_partOpenedToken{}, t_partClosingToken{};
+[[clang::no_destroy]] static thread_local Storyboard t_partCloseSb{ nullptr };   // stopped at unload: no Completed then
+static thread_local bool t_partLetClose = false;   // the slide out is done
+[[clang::no_destroy]] static thread_local DispatcherTimer t_partRevealTimer{ nullptr };
+[[clang::no_destroy]] static thread_local winrt::weak_ref<FrameworkElement> t_partFlyoutOf;   // the part it's open for
+static void ClosePartFlyoutOnThread() {
+    try { if (t_partRevealTimer) t_partRevealTimer.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    t_partRevealTimer = nullptr;
+    try { if (t_partCloseSb) t_partCloseSb.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    t_partCloseSb = nullptr;
+    if (t_partFlyout) {
         try {
-            if (t_weatherOpenedToken.value) t_weatherFlyout.Opened(t_weatherOpenedToken);
-            if (t_weatherClosingToken.value) t_weatherFlyout.Closing(t_weatherClosingToken);
-            t_weatherFlyout.Hide();
+            if (t_partOpenedToken.value) t_partFlyout.Opened(t_partOpenedToken);
+            if (t_partClosingToken.value) t_partFlyout.Closing(t_partClosingToken);
+            t_partFlyout.Hide();
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
     }
-    t_weatherFlyout = nullptr;
-    t_weatherOpenedToken = t_weatherClosingToken = {};
+    t_partFlyout = nullptr;
+    t_partOpenedToken = t_partClosingToken = {};
 }
 
 // Like the mini player: its card (material, border, shadow, corners), 13 px
-// from the widget, sliding out of the taskbar and back into it.
-[[maybe_unused]] static void ShowWeatherFlyout(FrameworkElement const& anchor) {
+// from the part, sliding out of the taskbar and back into it. `build` makes what's
+// in it, with a width, for a light or dark card.
+static void ShowPartFlyout(FrameworkElement const& anchor, std::function<FrameworkElement(bool light)> const& build) {
     if (!anchor || g_unloading) return;
-    if (t_weatherFlyout && t_weatherFlyout.IsOpen()) { t_weatherFlyout.Hide(); return; }   // a second click closes it
-    WeatherForecast f;
-    std::wstring problem;
-    {
-        std::lock_guard<std::mutex> lk(g_weatherMtx);
-        f = g_forecast;
-        problem = g_forecastProblem;
+    if (t_partFlyout && t_partFlyout.IsOpen()) {
+        if (t_partFlyoutOf.get() == anchor) {   // a second click closes it, if it isn't closing already
+            if (!t_partCloseSb) t_partFlyout.Hide();
+            return;
+        }
+        ClosePartFlyoutOnThread();
     }
-    t_weatherLetClose = false;
+    t_partFlyoutOf = anchor;
+    t_partLetClose = false;
     try {
         const bool light = IsSystemLightTheme();
         const double radius = MiniPlayerCornerRadius();
@@ -25529,7 +25587,7 @@ static void CloseWeatherFlyoutOnThread() {
                 card.Translation({ 0.f, 0.f, (float)g_settings.miniPlayerShadow * 0.64f });
             }
         } catch (...) { LOG_IGNORED_EXCEPTION(); }
-        StackPanel panel = BuildWeatherForecastPanel(f, problem, light);
+        FrameworkElement panel = build(light);
         card.Child(panel);
         Grid outer;   // what slides
         outer.Children().Append(card);
@@ -25583,7 +25641,7 @@ static void CloseWeatherFlyoutOnThread() {
         };
 
         // In once it has a size: from its own length out, like the mini player.
-        t_weatherOpenedToken = fly.Opened([weakOuter = winrt::make_weak(outer), slideTo, sideways, sign](auto const& sender, auto const&) {
+        t_partOpenedToken = fly.Opened([weakOuter = winrt::make_weak(outer), slideTo, sideways, sign](auto const& sender, auto const&) {
             auto outer = weakOuter.get();
             if (!outer) return;
             try {   // the presenter's own shadow: the card has one
@@ -25600,8 +25658,8 @@ static void CloseWeatherFlyoutOnThread() {
             auto reveal = [weakOuter, fired, slideTo, sideways, sign]() {
                 if (*fired) return;
                 *fired = true;
-                try { if (t_weatherRevealTimer) t_weatherRevealTimer.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
-                t_weatherRevealTimer = nullptr;
+                try { if (t_partRevealTimer) t_partRevealTimer.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+                t_partRevealTimer = nullptr;
                 auto el = weakOuter.get();
                 if (!el) return;
                 try {
@@ -25622,15 +25680,15 @@ static void CloseWeatherFlyoutOnThread() {
                 DispatcherTimer timer;
                 timer.Interval(std::chrono::milliseconds(80));
                 timer.Tick([reveal](auto const&, auto const&) { reveal(); });
-                t_weatherRevealTimer = timer;
+                t_partRevealTimer = timer;
                 timer.Start();
             } catch (...) { LOG_IGNORED_EXCEPTION(); reveal(); }
         });
         // Out the same way, then closed; a second close while it slides closes at once.
-        t_weatherClosingToken = fly.Closing([weakOuter = winrt::make_weak(outer), slideTo, sideways, sign](
+        t_partClosingToken = fly.Closing([weakOuter = winrt::make_weak(outer), slideTo, sideways, sign](
                 Controls::Primitives::FlyoutBase const& sender, Controls::Primitives::FlyoutBaseClosingEventArgs const& e) {
             auto outer = weakOuter.get();
-            if (!outer || g_unloading || t_weatherLetClose || t_weatherCloseSb) return;
+            if (!outer || g_unloading || t_partLetClose || t_partCloseSb) return;
             try {
                 const double size = sideways ? outer.ActualWidth() : outer.ActualHeight();
                 if (size <= 0) return;
@@ -25639,15 +25697,15 @@ static void CloseWeatherFlyoutOnThread() {
                 e.Cancel(true);
                 auto sb = slideTo(outer, from, (size + 16.0) * sign, false);
                 sb.Completed([weakFly = winrt::make_weak(sender)](auto const&, auto const&) {
-                    t_weatherLetClose = true;
-                    t_weatherCloseSb = nullptr;
+                    t_partLetClose = true;
+                    t_partCloseSb = nullptr;
                     if (auto f = weakFly.get()) { try { f.Hide(); } catch (...) { LOG_IGNORED_EXCEPTION(); } }
                 });
-                t_weatherCloseSb = sb;
+                t_partCloseSb = sb;
                 sb.Begin();
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
         });
-        t_weatherFlyout = fly;
+        t_partFlyout = fly;
         if (placed) {
             Controls::Primitives::FlyoutShowOptions opts;
             opts.Placement(where.placement);
@@ -25660,6 +25718,27 @@ static void CloseWeatherFlyoutOnThread() {
     } catch (...) { LOG_IGNORED_EXCEPTION(); }
 }
 
+[[maybe_unused]] static void ShowWeatherFlyout(FrameworkElement const& anchor) {
+    ShowPartFlyout(anchor, [](bool light) -> FrameworkElement {
+        WeatherForecast f;
+        std::wstring problem;
+        {
+            std::lock_guard<std::mutex> lk(g_weatherMtx);
+            f = g_forecast;
+            problem = g_forecastProblem;
+        }
+        return BuildWeatherForecastPanel(f, problem, light);
+    });
+}
+
+// Click the lyrics: all of the song's lines, following along like the mini player's.
+[[maybe_unused]] static void ShowLyricsFlyout(FrameworkElement const& anchor) {
+    ShowPartFlyout(anchor, [](bool) {
+        FrameworkElement panel = BuildMiniLyricsPanel(340, 20);
+        panel.Width(340);
+        return panel;
+    });
+}
 
 static FrameworkElement BuildWeatherContainer() {
     Grid host;
@@ -26850,6 +26929,17 @@ static FrameworkElement BuildLyricsContainer() {
         shift.Y(g_settings.lyricsShiftY);
         host.RenderTransform(shift);
     }
+    // The left button is the lyrics' own; the others go on to the player, or the part's menu.
+    host.PointerPressed([](auto const& sender, PointerRoutedEventArgs const& e) {
+        if (e.GetCurrentPoint(nullptr).Properties().PointerUpdateKind() != winrt::Windows::UI::Input::PointerUpdateKind::LeftButtonPressed) return;
+        sender.template as<UIElement>().CapturePointer(e.Pointer());
+        e.Handled(true);
+    });
+    host.PointerReleased([](auto const& sender, PointerRoutedEventArgs const& e) {
+        if (e.GetCurrentPoint(nullptr).Properties().PointerUpdateKind() != winrt::Windows::UI::Input::PointerUpdateKind::LeftButtonReleased) return;
+        e.Handled(true);
+        if (ReleasePointerOver(sender, e) && !g_unloading) ShowLyricsFlyout(sender.template as<FrameworkElement>());
+    });
     RectangleGeometry clip;
     host.Clip(clip);
     host.SizeChanged([clip](auto const&, SizeChangedEventArgs const& e) {
@@ -27878,6 +27968,7 @@ struct BarStyleOn {
     double appsMiddle = 0, appsEnd = 1e9;   // the middle between the paddings, and a tray of its own, in their list
     double cornerEnd = 0;           // where the parts at the taskbar's start end (CornerPartsEnd)
     int appMoves = 0;               // like moves, for the icons alone
+    ULONGLONG appsRestUntil = 0;    // past 12 of them: left to Windows until then
     int moves = 0;
     ULONGLONG movesSince = 0;
     bool leaveContent = false;      // it didn't settle: Windows' own places
@@ -28031,7 +28122,7 @@ static bool PlaceBarApps(BarStyleOn const& on, bool move) {
     double want = where == BarApps::Left ? start : where == BarApps::Right ? end - size : on.appsMiddle - (size - lead) / 2 - lead;
     want = std::max(start, std::min(want, end - size));
     const double by = std::round(want - from);
-    if (std::abs(by) < 1) return false;
+    if (std::abs(want - from) < 1) return false;   // not `by`: half a pixel off would round to one, back and forth
     if (move)
         for (auto& a : apps) {
             (vertical ? a.slot.Y : a.slot.X) += (float)by;
@@ -28168,7 +28259,7 @@ static void InsetBarContent(BarStyleOn& on, bool vertical) {
     if (const ULONGLONG now = GetTickCount64(); now - on.movesSince > 1000) {
         on.movesSince = now;
         on.moves = 0;
-        if (on.appMoves <= 12) on.appMoves = 0;
+        if (on.appMoves <= 12 || now > on.appsRestUntil) on.appMoves = 0;
     }
     for (auto& m : on.moved) m.used = false;
     const FrameworkElement trayItem = TrayItemOf(on.buttonList, on.tray);
@@ -28202,7 +28293,10 @@ static void InsetBarContent(BarStyleOn& on, bool vertical) {
     on.cornerEnd = cornerEnd;
     if (g_barAppsHooked && on.appMoves <= 12 && (other || PlaceBarApps(on, false))) {   // another pass, by Windows, puts them right
         on.buttonList.InvalidateArrange();
-        if (!partsMoved && ++on.appMoves > 12) Wh_Log(L"Taskbar style: the icons don't stay where they're put on taskbar %p, leaving them where Windows has them", on.wnd);
+        if (!partsMoved && ++on.appMoves > 12) {
+            on.appsRestUntil = GetTickCount64() + 10000;
+            Wh_Log(L"Taskbar style: the icons don't stay where they're put on taskbar %p, leaving them where Windows has them for a while", on.wnd);
+        }
     }
     if (on.moves > 12) {
         Wh_Log(L"Taskbar style: the icons didn't settle on taskbar %p, leaving them where Windows has them", on.wnd);
@@ -29981,7 +30075,9 @@ static HMODULE WINAPI LoadLibraryExW_Hook(LPCWSTR name, HANDLE file, DWORD flags
 
 // The setting can be turned on after the mod started.
 static void HookTaskbarViewIfWanted() {
-    if (WantsTaskbarView() && !g_taskbarViewHooked) HookTaskbarViewNow(FindTaskbarViewModule(), true);
+    if (!WantsTaskbarView() || g_taskbarViewHooked) return;
+    HookTaskbarViewNow(FindTaskbarViewModule(), true);
+    EnsureBarStyle();   // the apps go to their place now, not at the next look
 }
 
 // ============================================================================
@@ -30079,7 +30175,6 @@ struct SettingCard {
     // Windows 11's expander: rows[0] is the switch for the rest, which stay visible
     // but dimmed while it's off, under a chevron that folds them away.
     bool expander = false;
-    bool foldedWhenOff = false;  // starts folded while off (long cards)
     // Two-column layout hint for the XAML page: -1 = full width (default);
     // 0 = left column, 1 = right column. Used to put click actions next to
     // mouse-wheel actions in Controls.
@@ -30731,7 +30826,7 @@ COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
                                            { L"Wave", { { bars, L"0" }, { wave, L"1" } } },
                                            { L"Bars that move with the music", { { bars, L"1" } } } }),
                  L"Click or drag any of them to seek. The wave lies flat while paused."),
-        WithDesc(RowBool(L"Round handle", pm + L"miniPlayerSeekBarKnob"), L"At the song's place on the line."),
+        WithDesc(RowBool(L"Round handle", pm + L"miniPlayerSeekBarKnob"), L"At the song's place, while the pointer is over the bar."),
         WithDesc(RowSlider(L"Thickness", pm + L"miniPlayerSeekBarThickness", L"0", 0, 10), L"0 is Windows' own."),
         RowColorAlpha(L"Color", pm + L"miniPlayerSeekBarColor", L"-3 -3 -3", L"Seek bar opacity", pm + L"miniPlayerSeekBarOpacity"),
         WithDesc(RowColorAlpha(L"Unplayed color", pm + L"miniPlayerSeekBarTrackColor", L"-2 -2 -2",
@@ -31154,6 +31249,7 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                 RowSlider(L"Height", pb + L"progressBarHeight", L"2", 1, 20),
                 WithDesc(RowSlider(L"Height on hover", pb + L"progressBarHoverHeight", L"0", 0, 20),
                          L"Grows to this while you hover the player. 0 = same."),
+                WithDesc(RowBool(L"Round handle", pb + L"progressBarKnob"), L"At the song's place, while the pointer is over the bar."),
                 RowSlider(L"Bar height", pb + L"progressBarVizHeight", L"12", 4, 40),
                 RowSlider(L"Bar width", pb + L"progressBarVizBarWidth", L"3", 2, 10),
                 RowSlider(L"Bar gap", pb + L"progressBarVizGap", L"2", 1, 8),
@@ -31683,7 +31779,6 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
             SettingCard c;
             c.title = title;
             c.expander = true;
-            c.foldedWhenOff = true;
             c.rows = {
                 WithDesc(RowBool(L"On its own", detachKey),
                          L"Its own spot on the taskbar, with its own background. Off keeps it in the player."),
@@ -33353,7 +33448,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Animations", L"Анімації", L"Анимации", L"Animationen", L"एनिमेशन", L"动画", L"動畫", L"Animaciones", L"Animations", L"Animações", L"Animazioni", L"Animacje", L"Animasyonlar", L"アニメーション", L"애니메이션" },
     { L"Off: nothing here moves. Windows' Animation effects switch does the same.", L"Вимкнено: тут нічого не рухається. Перемикач «Ефекти анімації» Windows робить те саме.", L"Выкл.: здесь ничего не движется. Переключатель «Эффекты анимации» Windows делает то же.", L"Aus: Hier bewegt sich nichts. Der Windows-Schalter „Animationseffekte“ tut dasselbe.", L"बंद: यहाँ कुछ भी नहीं हिलता। Windows का एनिमेशन इफ़ेक्ट्स स्विच भी यही करता है।", L"关闭：此处不再有动画。Windows 的“动画效果”开关也会如此。", L"關閉：此處不再有動畫。Windows 的「動畫效果」開關也會如此。", L"Desactivado: aquí nada se mueve. El interruptor Efectos de animación de Windows hace lo mismo.", L"Désactivé : rien ne bouge ici. L’option Effets d’animation de Windows fait de même.", L"Desligado: nada se move aqui. A opção Efeitos de animação do Windows faz o mesmo.", L"Disattivato: qui non si muove nulla. L'opzione Effetti di animazione di Windows fa lo stesso.", L"Wył.: nic się tu nie porusza. Przełącznik Efekty animacji w Windows działa tak samo.", L"Kapalı: burada hiçbir şey hareket etmez. Windows'un Animasyon efektleri anahtarı da aynısını yapar.", L"オフ: ここでは何も動きません。Windows のアニメーション効果のスイッチでも同じになります。", L"끄기: 여기서는 아무것도 움직이지 않습니다. Windows의 애니메이션 효과 스위치도 같습니다." },
     { L"Save", L"Зберегти", L"Сохранить", L"Speichern", L"सहेजें", L"保存", L"儲存", L"Guardar", L"Enregistrer", L"Salvar", L"Salva", L"Zapisz", L"Kaydet", L"保存", L"저장" },
-    { L"Saved", L"Збережено", L"Сохранено", L"Gespeichert", L"सहेजा गया", L"已保存", L"已儲存", L"Guardado", L"Enregistré", L"Salvo", L"Salvato", L"Zapisano", L"Kaydedildi", L"保存しました", L"저장됨" },
     { L"Couldn't save", L"Не вдалося зберегти", L"Не удалось сохранить", L"Speichern fehlgeschlagen", L"सहेजा नहीं जा सका", L"无法保存", L"無法儲存", L"No se pudo guardar", L"Échec de l'enregistrement", L"Não foi possível salvar", L"Impossibile salvare", L"Nie udało się zapisać", L"Kaydedilemedi", L"保存できませんでした", L"저장할 수 없음" },
     { L"New: a settings window", L"Нове: вікно налаштувань", L"Новое: окно настроек", L"Neu: ein Einstellungsfenster", L"नया: सेटिंग्स विंडो", L"新功能：设置窗口", L"新功能：設定視窗", L"Novedad: una ventana de configuración", L"Nouveau : une fenêtre de paramètres", L"Novo: uma janela de configurações", L"Novità: una finestra delle impostazioni", L"Nowość: okno ustawień", L"Yeni: ayarlar penceresi", L"新機能: 設定ウィンドウ", L"새 기능: 설정 창" },
     { L"Right-click the player and pick Settings. Changes show up live.", L"Клацніть правою кнопкою на програвачі й виберіть «Налаштування». Зміни видно одразу.", L"Щёлкните правой кнопкой по плееру и выберите «Настройки». Изменения видны сразу.", L"Klicken Sie mit der rechten Maustaste auf den Player und wählen Sie Einstellungen. Änderungen sind sofort sichtbar.", L"प्लेयर पर राइट-क्लिक करें और सेटिंग्स चुनें। बदलाव तुरंत दिखते हैं।", L"右键单击播放器并选择“设置”。更改会立即显示。", L"在播放器上按右鍵並選擇「設定」。變更會立即顯示。", L"Haz clic derecho en el reproductor y elige Configuración. Los cambios se ven al instante.", L"Faites un clic droit sur le lecteur et choisissez Paramètres. Les modifications s’affichent aussitôt.", L"Clique com o botão direito no player e escolha Configurações. As alterações aparecem na hora.", L"Fai clic destro sul player e scegli Impostazioni. Le modifiche si vedono subito.", L"Kliknij odtwarzacz prawym przyciskiem i wybierz Ustawienia. Zmiany widać od razu.", L"Oynatıcıya sağ tıklayıp Ayarlar'ı seçin. Değişiklikler hemen görünür.", L"プレーヤーを右クリックして [設定] を選びます。変更はすぐに反映されます。", L"플레이어를 마우스 오른쪽 단추로 클릭하고 설정을 선택하세요. 변경 사항이 바로 보입니다." },
@@ -33670,7 +33764,6 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Bars that move with the music", L"Смужки, що рухаються під музику", L"Полоски, движущиеся под музыку", L"Balken, die sich zur Musik bewegen", L"संगीत के साथ हिलती पट्टियाँ", L"随音乐跳动的条形", L"隨音樂跳動的長條", L"Barras que se mueven con la música", L"Barres qui bougent avec la musique", L"Barras que se movem com a música", L"Barre che si muovono con la musica", L"Słupki poruszające się z muzyką", L"Müzikle hareket eden çubuklar", L"音楽に合わせて動くバー", L"음악에 맞춰 움직이는 막대" },
     { L"Click or drag any of them to seek. The wave lies flat while paused.", L"Клацніть або тягніть будь-яку, щоб перемотати. На паузі хвиля стає рівною.", L"Щёлкните или тяните любую, чтобы перемотать. На паузе волна ровная.", L"Klicken oder ziehen zum Spulen. In der Pause ist die Welle flach.", L"खोजने के लिए किसी पर भी क्लिक करें या खींचें। रुकने पर लहर सपाट रहती है।", L"点击或拖动即可跳转。暂停时波浪变平。", L"點擊或拖曳即可跳轉。暫停時波浪變平。", L"Haz clic o arrastra para buscar. La onda se aplana en pausa.", L"Cliquez ou glissez pour avancer. La vague est plate en pause.", L"Clique ou arraste para buscar. A onda fica reta na pausa.", L"Fai clic o trascina per spostarti. In pausa l'onda è piatta.", L"Kliknij lub przeciągnij, by przewinąć. W pauzie fala jest płaska.", L"Sarmak için tıklayın veya sürükleyin. Duraklatınca dalga düzleşir.", L"どれもクリックやドラッグでシークできます。一時停止中、波は平らです。", L"클릭하거나 끌어서 탐색합니다. 일시 정지 중에는 물결이 평평합니다." },
     { L"Round handle", L"Круглий повзунок", L"Круглый ползунок", L"Runder Griff", L"गोल हैंडल", L"圆形滑块", L"圓形滑桿", L"Tirador redondo", L"Poignée ronde", L"Alça redonda", L"Cursore rotondo", L"Okrągły uchwyt", L"Yuvarlak tutamaç", L"丸いつまみ", L"둥근 손잡이" },
-    { L"At the song's place on the line.", L"На лінії, там, де зараз пісня.", L"На линии, там, где сейчас песня.", L"An der Stelle des Songs auf der Linie.", L"रेखा पर गाने की जगह।", L"位于线上歌曲当前的位置。", L"位於線上歌曲目前的位置。", L"En el punto de la línea por el que va la canción.", L"À l'endroit du morceau sur la ligne.", L"No ponto da música na linha.", L"Nel punto del brano sulla linea.", L"W miejscu utworu na linii.", L"Çizgide şarkının bulunduğu yerde.", L"線上の曲の現在位置に表示。", L"선 위의 곡 위치에 표시됩니다." },
     { L"Thickness", L"Товщина", L"Толщина", L"Dicke", L"मोटाई", L"粗细", L"粗細", L"Grosor", L"Épaisseur", L"Espessura", L"Spessore", L"Grubość", L"Kalınlık", L"太さ", L"두께" },
     { L"The bars still to play.", L"Смужки, які ще не зіграли.", L"Полоски, которые ещё не сыграли.", L"Die Balken, die noch kommen.", L"जो पट्टियाँ अभी बजनी हैं।", L"尚未播放的条形。", L"尚未播放的長條。", L"Las barras que faltan por sonar.", L"Les barres qui restent à jouer.", L"As barras que ainda vão tocar.", L"Le barre ancora da riprodurre.", L"Słupki, które jeszcze zagrają.", L"Henüz çalmamış çubuklar.", L"まだ再生していないバー。", L"아직 재생되지 않은 막대." },
     { L"Lighter under the pointer", L"Світліша під курсором", L"Светлее под курсором", L"Heller unter dem Mauszeiger", L"पॉइंटर के नीचे हल्का", L"指针悬停时变亮", L"指標停留時變亮", L"Más clara bajo el puntero", L"Plus claire sous le pointeur", L"Mais clara sob o ponteiro", L"Più chiara sotto il puntatore", L"Jaśniejszy pod wskaźnikiem", L"İşaretçi altında daha açık", L"ポインターを合わせると明るく", L"포인터를 올리면 밝게" },
@@ -33794,6 +33887,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Drag them to the left, the middle or the right", L"Перетягніть їх ліворуч, посередину або праворуч", L"Перетащите их влево, в середину или вправо", L"Nach links, in die Mitte oder nach rechts ziehen", L"इन्हें बाएँ, बीच में या दाएँ खींचें", L"拖到左侧、中间或右侧", L"拖到左側、中間或右側", L"Arrástralos a la izquierda, al centro o a la derecha", L"Faites-les glisser à gauche, au milieu ou à droite", L"Arraste-os para a esquerda, o meio ou a direita", L"Trascinale a sinistra, al centro o a destra", L"Przeciągnij je w lewo, na środek lub w prawo", L"Sola, ortaya veya sağa sürükleyin", L"左、中央、右のいずれかにドラッグします", L"왼쪽, 가운데 또는 오른쪽으로 끌어 놓으세요" },
     { L"To move them, turn on \"Style the taskbar\"", L"Щоб перемістити їх, увімкніть «Оформити панель завдань»", L"Чтобы переместить их, включите «Оформить панель задач»", L"Zum Verschieben „Taskleiste gestalten“ einschalten", L"इन्हें हिलाने के लिए “टास्कबार को सजाएँ” चालू करें", L"要移动它们，请开启“美化任务栏”", L"若要移動它們，請開啟「美化工作列」", L"Para moverlos, activa «Dar estilo a la barra de tareas»", L"Pour les déplacer, activez « Styliser la barre des tâches »", L"Para movê-los, ative “Estilizar a barra de tarefas”", L"Per spostarle, attiva «Personalizza la barra delle applicazioni»", L"Aby je przesunąć, włącz „Zmień wygląd paska zadań”", L"Taşımak için “Görev çubuğunu biçimlendir” ayarını açın", L"移動するには「タスクバーを装飾する」をオンにします", L"옮기려면 “작업 표시줄 꾸미기”를 켜세요" },
     { L"Taskbar - Middle", L"Панель завдань - посередині", L"Панель задач - посередине", L"Taskleiste - Mitte", L"टास्कबार - बीच में", L"任务栏 - 中间", L"工作列 - 中間", L"Barra de tareas - Medio", L"Barre des tâches - Milieu", L"Barra de tarefas - Meio", L"Barra delle applicazioni - Metà", L"Pasek zadań - Środek", L"Görev çubuğu - Orta", L"タスクバー - 中間", L"작업 표시줄 - 중간" },
+    { L"At the song's place, while the pointer is over the bar.", L"Там, де зараз пісня, поки вказівник над смугою.", L"Там, где сейчас песня, пока указатель над полосой.", L"An der Stelle des Songs, solange der Mauszeiger über der Leiste ist.", L"गाने की जगह पर, जब तक पॉइंटर बार पर हो।", L"指针在进度条上时，显示在歌曲当前的位置。", L"指標在進度列上時，顯示在歌曲目前的位置。", L"En el punto por el que va la canción, mientras el puntero está sobre la barra.", L"À l'endroit du morceau, tant que le pointeur survole la barre.", L"No ponto da música, enquanto o ponteiro está sobre a barra.", L"Nel punto del brano, mentre il puntatore è sulla barra.", L"W miejscu utworu, gdy wskaźnik jest nad paskiem.", L"İmleç çubuğun üzerindeyken şarkının bulunduğu yerde.", L"ポインターがバーの上にある間、曲の現在位置に表示。", L"포인터가 막대 위에 있는 동안 곡 위치에 표시됩니다." },
     { L"Corner radius", L"Радіус заокруглення", L"Радиус скругления", L"Eckenradius", L"कोना त्रिज्या", L"圆角半径", L"圓角半徑", L"Radio de esquina", L"Rayon d'angle", L"Raio do canto", L"Raggio degli angoli", L"Promień narożników", L"Köşe yarıçapı", L"角の半径", L"모서리 반경" },
     { L"Position", L"Розташування", L"Расположение", L"Position", L"स्थिति", L"位置", L"位置", L"Posición", L"Position", L"Posição", L"Posizione", L"Położenie", L"Konum", L"位置", L"위치" },
     { L"Position style", L"Тип розташування", L"Тип расположения", L"Positionsart", L"स्थिति शैली", L"位置方式", L"位置方式", L"Estilo de posición", L"Style de position", L"Estilo da posição", L"Stile della posizione", L"Styl położenia", L"Konum stili", L"位置のスタイル", L"위치 스타일" },
@@ -34312,6 +34406,10 @@ static const RowRule ROW_RULES[] = {
     { L"MainSettings.ProgressBarSettings.progressBarVizRound", 6442, false, L"MainSettings.ProgressBarSettings.progressBarPosition", BAR_IS_STRAIGHT },
     { L"MainSettings.ProgressBarSettings.progressBarVizAnchor", 6443, false, L"MainSettings.ProgressBarSettings.progressBarPosition", BAR_IS_STRAIGHT },
     { L"MainSettings.ProgressBarSettings.progressBarVizSensitivity", 6444, false, L"MainSettings.ProgressBarSettings.progressBarPosition", BAR_IS_STRAIGHT },
+    { L"MainSettings.ProgressBarSettings.progressBarKnob", 6827, false, L"MainSettings.ProgressBarSettings.progressBarPosition", BAR_IS_STRAIGHT },
+    { L"MainSettings.ProgressBarSettings.progressBarKnob", 6827, false, L"MainSettings.ProgressBarSettings.showProgressBar", L"true" },
+    { L"MainSettings.ProgressBarSettings.progressBarKnob", 6827, false, L"MainSettings.ProgressBarSettings.progressBarSeekable", L"true" },
+    { L"MainSettings.ProgressBarSettings.progressBarKnob", 6827, false, L"MainSettings.ProgressBarSettings.progressBarViz", L"false" },
     { L"MainSettings.PlayerSetting.sidebarTextLength", 0, false, L"MainSettings.PlayerSetting.sidebarEnabled", L"true" },
     { L"MainSettings.PlayerSetting.sidebarFlipTextDirection", 1, false, L"MainSettings.PlayerSetting.sidebarEnabled", L"true" },
     { L"MainSettings.PlayerSetting.sidebarRotateAlbumArt", 2, false, L"MainSettings.PlayerSetting.sidebarEnabled", L"true" },
@@ -34623,7 +34721,7 @@ static bool RowSwitchOn(const SettingRow& r) {
 
 // Whether the setting `cond` is one of `values`.
 static bool RuleClauseHolds(const wchar_t* cond, const wchar_t* values, const std::wstring& pageToggle, const std::wstring& cardToggle) {
-    // These switches dim their rows instead of hiding them: read as on.
+    // While these are off nothing under them shows at all: read as on.
     const std::wstring v = pageToggle == cond || cardToggle == cond ? L"1" : RuleCurrentValue(cond);
     std::wstring_view vals = values;
     for (;;) {
@@ -34669,7 +34767,6 @@ static bool AnyBackgroundIs(const wchar_t* types) {
     });
 }
 
-// Whether a row applies with the current values. `pageToggle` is the page's
 // The option a RowPick shows: the first whose values are all set, -1 for a mix none has.
 static int PickedOption(const SettingRow& row) {
     for (size_t i = 0; i < row.sets.size(); i++)
@@ -34677,7 +34774,6 @@ static int PickedOption(const SettingRow& row) {
     return -1;
 }
 
-// main switch and `cardToggle` its expander card's: they dim instead of hiding.
 static bool PartIsOnItsOwn(int part) {
     const PartBackground& p = PART_BACKGROUNDS[part];
     return RuleClauseHolds(p.on, L"true", {}, {}) && (!p.detached || RuleClauseHolds(p.detached, L"true", {}, {}));
@@ -34689,6 +34785,8 @@ static bool StackOffers(int part, const std::wstring& word) {
     return other < 0 || other == PartLeadNow(part) || (PartIsOnItsOwn(other) && PartLeadNow(other) == other);
 }
 
+// Whether a row applies with the current values. `pageToggle` is the page's main switch
+// and `cardToggle` its expander card's.
 static bool IsRowShown(const std::wstring& rowKey, const std::wstring& pageToggle, const std::wstring& cardToggle = {}) {
     std::wstring key = rowKey, real;
     if (SplitPositionSubKey(rowKey, real) >= 0) key = real;
@@ -37160,6 +37258,7 @@ static const wchar_t* const NEW_SETTINGS[] = {
     L"__allWidgets.HoverEffect",
     L"MainSettings.PlayerSetting.playerPeek",
     L"MainSettings.ProgressBarSettings.progressBarPosition",
+    L"MainSettings.ProgressBarSettings.progressBarKnob",
     L"PlayerMenuSettings.miniPlayerSeekViz",
     L"AnimationSettings.coverFlip",
     L"BehaviorSettings.pauseOnHeadphonesOff",
@@ -37463,104 +37562,7 @@ enum LpKind {
     LpStart = 1, LpSearchIcon, LpSearchBox, LpTaskView, LpWidgets, LpApp, LpOtherButton, LpWidgetsHidden,
     LpChevron = 10, LpTrayIcons, LpLanguage, LpOmni, LpClock, LpShowDesktop, LpOtherTray,
 };
-// A picture of one of the taskbar's own icons for the copy: BGRA, premultiplied.
-struct LpPic { int w = 0, h = 0; std::vector<BYTE> px; };
-struct LpItem { int kind; double x, w; std::shared_ptr<const std::vector<LpPic>> pics = nullptr; int count = 1; };
-
-// The tray's icons and the open apps', photographed on their taskbar's thread (RenderTargetBitmap)
-// a few seconds apart at most while the copy shows, so it has real logos.
-static std::mutex g_lpPicsMtx;
-struct LpPics { std::shared_ptr<const std::vector<LpPic>> pics; ULONGLONG at = 0; };
-[[clang::no_destroy]] static std::map<std::pair<HWND, int>, LpPics> g_lpPics;   // by taskbar and LpKind
-static std::atomic<int> g_lpPicRenders{0};   // Wh_ModUninit waits for these
-// The photo in the making, so unload can cancel it. The taskbar's thread only: the coroutine resumes there.
-[[clang::no_destroy]] static std::vector<winrt::Windows::Foundation::IAsyncInfo> g_lpPending;
-struct LpPending {
-    winrt::Windows::Foundation::IAsyncInfo op;
-    explicit LpPending(winrt::Windows::Foundation::IAsyncInfo o) : op(o) { g_lpPending.push_back(o); }
-    ~LpPending() { g_lpPending.erase(std::remove(g_lpPending.begin(), g_lpPending.end(), op), g_lpPending.end()); }
-};
-static void CancelLpPicRenders() {
-    auto copy = g_lpPending;
-    for (auto& op : copy) { try { op.Cancel(); } catch (...) { LOG_IGNORED_EXCEPTION(); } }
-}
-static void ClearLpPics() {
-    std::lock_guard<std::mutex> lk(g_lpPicsMtx);
-    g_lpPics.clear();
-}
-
-static void FindLpTrayIcons(DependencyObject const& n, std::vector<FrameworkElement>& out, int depth) {
-    if (!n || depth > 12 || out.size() >= 16) return;
-    auto fe = n.try_as<FrameworkElement>();
-    if (fe && fe.Visibility() == Visibility::Collapsed) return;
-    if (fe && fe.Name() == L"NotifyItemIcon" && fe.ActualWidth() > 0) {
-        // The picture inside the button, so the photo is just the icon.
-        std::function<FrameworkElement(DependencyObject const&, int)> image = [&](DependencyObject const& d, int lvl) -> FrameworkElement {
-            if (lvl > 8) return nullptr;
-            if (auto im = d.try_as<Controls::Image>(); im && im.ActualWidth() > 0) return im;
-            const int c = VisualTreeHelper::GetChildrenCount(d);
-            for (int i = 0; i < c; i++) if (auto r = image(VisualTreeHelper::GetChild(d, i), lvl + 1)) return r;
-            return nullptr;
-        };
-        auto im = image(fe, 0);
-        out.push_back(im ? im : fe);
-        return;
-    }
-    const int c = VisualTreeHelper::GetChildrenCount(n);
-    for (int i = 0; i < c; i++) FindLpTrayIcons(VisualTreeHelper::GetChild(n, i), out, depth + 1);
-}
-
-static winrt::fire_and_forget CaptureLpPics(HWND hwnd, int kind, std::vector<FrameworkElement> icons) {
-    g_lpPicRenders++;
-    auto pics = std::make_shared<std::vector<LpPic>>();
-    for (auto const& el : icons) {
-        if (g_unloading) break;
-        try {
-            Media::Imaging::RenderTargetBitmap rtb;
-            auto render = rtb.RenderAsync(el);
-            LpPending renderHeld{ render };
-            co_await render;
-            if (g_unloading) break;
-            auto pixels = rtb.GetPixelsAsync();
-            LpPending pixelsHeld{ pixels };
-            auto buf = co_await pixels;
-            LpPic pic;
-            pic.w = rtb.PixelWidth();
-            pic.h = rtb.PixelHeight();
-            const size_t bytes = (size_t)pic.w * pic.h * 4;
-            if (pic.w > 0 && pic.h > 0 && buf.Length() >= bytes) {
-                pic.px.assign(buf.data(), buf.data() + bytes);
-                pics->push_back(std::move(pic));
-            }
-        } catch (...) { LOG_IGNORED_EXCEPTION(); }
-    }
-    bool changed = false;
-    if (!g_unloading) {
-        std::lock_guard<std::mutex> lk(g_lpPicsMtx);
-        auto& old = g_lpPics[{ hwnd, kind }].pics;
-        changed = !old || old->size() != pics->size();   // a blinking icon alone doesn't redraw the page
-        old = pics;
-    }
-    // The settings window draws its copy again with them.
-    if (changed && s_hostWnd) PostMessageW(s_hostWnd, WM_TIMER, SETTLE_TIMER, 0);
-    g_lpPicRenders--;
-}
-
-// The last photos of these icons; new ones are taken when they're a few seconds old.
-static std::shared_ptr<const std::vector<LpPic>> LpPicsOf(HWND hwnd, int kind, std::function<std::vector<FrameworkElement>()> const& find) {
-    std::shared_ptr<const std::vector<LpPic>> pics;
-    bool stale = false;
-    const ULONGLONG now = GetTickCount64();
-    {
-        std::lock_guard<std::mutex> lk(g_lpPicsMtx);
-        auto& kept = g_lpPics[{ hwnd, kind }];
-        pics = kept.pics;
-        if (now - kept.at > 4000) { kept.at = now; stale = true; }
-    }
-    if (stale && !g_unloading)
-        if (auto icons = find(); !icons.empty()) CaptureLpPics(hwnd, kind, std::move(icons));
-    return pics;
-}
+struct LpItem { int kind; double x, w; };
 
 // A Windows button the mod hides, going by the setting: the copy leaves it out
 // even when it's read a moment before the hide has landed.
@@ -37618,15 +37620,13 @@ static void AddLpFreeSpots(LpSnap& snap) {
     snap.slots.push_back({ PositionKey(PlayerPosition::TaskbarMiddle), middle, false });
 }
 
-// The open apps are one container on the copy, with the first few icons in it.
-static constexpr size_t LP_APPS_SHOWN = 8;
+// The open apps are one container on the copy.
 static void LpJoinApps(LpSnap& snap) {
     LpItem all{ LpApp, 1e9, 0 };
-    all.count = 0;
     double end = 0;
     for (const auto& it : snap.items)
-        if (it.kind == LpApp) { all.x = std::min(all.x, it.x); end = std::max(end, it.x + it.w); all.count++; }
-    if (!all.count) return;
+        if (it.kind == LpApp) { all.x = std::min(all.x, it.x); end = std::max(end, it.x + it.w); }
+    if (end <= 0) return;
     std::erase_if(snap.items, [](const LpItem& it) { return it.kind == LpApp; });
     all.w = end - all.x;
     snap.items.push_back(all);
@@ -37665,7 +37665,6 @@ static void TakeLpSnapOnThread(void* param) {
 
         auto repeater = FindWinPart(rootGrid, WinPart::ButtonList);
         bool hiddenWidgetsShell = false;
-        std::vector<std::pair<double, FrameworkElement>> appIcons;
         if (repeater) {
             const int n = VisualTreeHelper::GetChildrenCount(repeater);
             for (int i = 0; i < n; i++) {
@@ -37702,16 +37701,8 @@ static void TakeLpSnapOnThread(void* param) {
                 else if (HasClassOf(cls, WinPart::AppButton)) kind = LpApp;
                 if (LpKindHiddenByMod(kind)) continue;
                 snap->items.push_back({ kind, x, w });
-                if (kind == LpApp) if (auto icon = BarButtonPart(c, L"Icon"); icon && icon.ActualWidth() > 0) appIcons.push_back({ x, icon });
             }
             LpJoinApps(*snap);
-            for (auto& it : snap->items)
-                if (it.kind == LpApp) it.pics = LpPicsOf(snap->hwnd, LpApp, [&] {
-                    std::sort(appIcons.begin(), appIcons.end(), [](auto const& a, auto const& b) { return a.first < b.first; });
-                    std::vector<FrameworkElement> icons;
-                    for (auto const& [x, icon] : appIcons) if (icons.size() < LP_APPS_SHOWN) icons.push_back(icon);
-                    return icons;
-                });
             // No Widgets button at all (off in Windows): the start of the taskbar is
             // still a spot, where parts sit side by side and take their room.
             bool sawWidgets = hiddenWidgetsShell;
@@ -37767,10 +37758,7 @@ static void TakeLpSnapOnThread(void* param) {
                 int kind = LpOtherTray;
                 for (auto& k : known) if (k.first == c) { kind = k.second; break; }
                 if (LpKindHiddenByMod(kind)) continue;
-                std::shared_ptr<const std::vector<LpPic>> pics;
-                if (kind == LpTrayIcons)
-                    pics = LpPicsOf(snap->hwnd, kind, [&] { std::vector<FrameworkElement> icons; FindLpTrayIcons(c, icons, 0); return icons; });
-                snap->items.push_back({ kind, x, w, pics });
+                snap->items.push_back({ kind, x, w });
                 if (kind == LpClock && clockX < 0) { clockX = x; clockR = x + w; }
                 if (kind == LpShowDesktop) { sdX = x; sdR = x + w; }
             }
@@ -37870,12 +37858,9 @@ static bool LpOrderFor(const LpSlot& slot, int moved, std::wstring& outOrder) {
     return true;
 }
 
-// How wide the open apps' box is, `ih` tall: MakeLpItem's icons, the "+3" after them and room at the ends.
-static constexpr double LP_APPS_GAP = 0.22;
-static double LpAppsWidth(int count, double ih) {
-    const int shown = std::min(count, (int)LP_APPS_SHOWN);
-    return ih * (0.5 * shown + LP_APPS_GAP * (shown - 1) + (count > shown ? 0.7 : 0) + 0.5);
-}
+// The open apps' box, `ih` tall: three squares, whatever is open, and room at the ends.
+static constexpr int LP_APPS = 3;
+static constexpr double LP_APP = 0.5, LP_APPS_GAP = 0.22, LP_APPS_WIDTH = LP_APP * LP_APPS + LP_APPS_GAP * (LP_APPS - 1) + 0.5;
 
 // One box on the copy: in the left end (0), the icon group (1) or the tray (2),
 // at `order` along the real taskbar (only that order is used), `w` pixels wide.
@@ -38859,20 +38844,6 @@ static wux::FrameworkElement MakeLpItem(const LpItem& it, double w, double ih,
         p.VerticalAlignment(wux::VerticalAlignment::Center);
         return p;
     };
-    auto photos = [&](double size, double spacing) -> wuxc::StackPanel {   // the real icons, once there are any
-        if (!it.pics || it.pics->empty()) return nullptr;
-        auto r = rowOf(spacing);
-        for (auto const& pic : *it.pics) {
-            if (auto wb = MakeWriteableBitmapPBGRA(pic.px, pic.w, pic.h)) {
-                wuxc::Image im;
-                im.Source(wb);
-                im.Height(size);
-                im.Stretch(wuxm::Stretch::Uniform);
-                r.Children().Append(im);
-            }
-        }
-        return r;
-    };
     switch (it.kind) {
         case LpStart: {
             const double q = ih * 0.22;
@@ -38924,19 +38895,13 @@ static wux::FrameworkElement MakeLpItem(const LpItem& it, double w, double ih,
             break;
         }
         case LpApp: {
-            const int shown = std::min(it.count, (int)LP_APPS_SHOWN);
-            auto r = photos(ih * 0.5, ih * LP_APPS_GAP);
-            if (!r) {
-                r = rowOf(ih * LP_APPS_GAP);
-                for (int k = 0; k < shown; k++) r.Children().Append(icon(ih * 0.5));
-            }
-            if (it.count > shown) r.Children().Append(label(L"+" + std::to_wstring(it.count - shown), ih * 0.32));
+            auto r = rowOf(ih * LP_APPS_GAP);
+            for (int k = 0; k < LP_APPS; k++) r.Children().Append(icon(ih * LP_APP));
             box.Child(r);
             break;
         }
         case LpChevron: box.Child(LpGlyph(L"\uE70E", ih * 0.32)); break;
         case LpTrayIcons: {
-            if (auto r = photos(ih * 0.45, ih * 0.16)) { box.Child(r); break; }
             const int n = std::clamp((int)std::lround(w / (ih * 0.75)), 1, 12);
             auto r = rowOf(ih * 0.18);
             for (int k = 0; k < n; k++) r.Children().Append(icon(ih * 0.4));
@@ -39075,7 +39040,7 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
         for (size_t i = 0; i < snap.items.size(); i++) {
             const LpItem& it = snap.items[i];
             const double w = it.kind == LpWidgets ? ih * 2.8 : it.kind == LpClock ? ih * 2.3   // their stand-ins' sizes
-                           : it.kind == LpApp ? LpAppsWidth(it.count, ih) : it.w * scale;
+                           : it.kind == LpApp ? LP_APPS_WIDTH * ih : it.w * scale;
             const double mid = it.x + it.w / 2;
             boxes.push_back({ sectionAt(it.kind >= LpChevron, LpIsGroupKind(it.kind), mid), mid, std::max(2.0, w), (int)i, -1, LpIsGroupKind(it.kind) ? LpWithApps : LpStays });
         }
@@ -39801,8 +39766,8 @@ static std::map<std::wstring, bool> s_expanderOpen;
 static std::map<std::wstring, bool> s_expanderWasOn;
 
 // Turns the card's first row (already in `inner`) into the header of `body`: a
-// chevron beside its switch, the row clickable, and `body` dimmed while it's off.
-static void AttachExpander(wuxc::StackPanel const& inner, wuxc::StackPanel const& body, const SettingCard& card, bool pageOff) {
+// chevron beside its switch, the row clickable. While it's off there's only the row.
+static void AttachExpander(wuxc::StackPanel const& inner, wuxc::StackPanel const& body, const SettingCard& card) {
     using winrt::hstring;
     const SettingRow& master = card.rows[0];
     const std::wstring key = master.key;
@@ -39822,7 +39787,7 @@ static void AttachExpander(wuxc::StackPanel const& inner, wuxc::StackPanel const
     inner.Children().InsertAt(0, header);
 
     auto saved = s_expanderOpen.find(key);
-    const bool open = saved != s_expanderOpen.end() ? saved->second : (on || !card.foldedWhenOff);
+    const bool open = on && (saved == s_expanderOpen.end() || saved->second);
     body.Visibility(open ? wux::Visibility::Visible : wux::Visibility::Collapsed);
 
     wuxc::TextBlock glyph;
@@ -39844,14 +39809,15 @@ static void AttachExpander(wuxc::StackPanel const& inner, wuxc::StackPanel const
     wuxc::Grid::SetColumn(chevron, 1);
     header.Children().Append(chevron);
 
-    const double level = on || pageOff ? 1.0 : 0.45;  // a dimmed page already dims its cards
-    body.Opacity(level);
-    body.IsHitTestVisible(on);
-    if (auto was = s_expanderWasOn.find(key); was != s_expanderWasOn.end() && was->second != on && !pageOff)
-        AnimateTo(body, L"Opacity", level, 180, was->second ? 1.0 : 0.45);
+    if (auto was = s_expanderWasOn.find(key); open && was != s_expanderWasOn.end() && !was->second) AnimateTo(body, L"Opacity", 1.0, 180, 0.0);
     s_expanderWasOn[key] = on;
+    if (!on) {   // its place stays, so the switches line up
+        chevron.Opacity(0);
+        chevron.IsEnabled(false);
+        return;
+    }
 
-    auto toggle = [body, turn, key, level]() {
+    auto toggle = [body, turn, key]() {
         const bool opening = body.Visibility() != wux::Visibility::Visible;
         s_expanderOpen[key] = opening;
         AnimateTo(turn, L"Angle", opening ? 180.0 : 0.0, 200);
@@ -39859,7 +39825,7 @@ static void AttachExpander(wuxc::StackPanel const& inner, wuxc::StackPanel const
         wuxm::TranslateTransform slide;
         body.RenderTransform(slide);
         body.Visibility(wux::Visibility::Visible);
-        AnimateTo(body, L"Opacity", level, 180, 0.0);
+        AnimateTo(body, L"Opacity", 1.0, 180, 0.0);
         AnimateTo(slide, L"Y", 0.0, 220, -8.0);
     };
     chevron.Click([toggle](winrt::Windows::Foundation::IInspectable const&, wux::RoutedEventArgs const&) { toggle(); });
@@ -40469,10 +40435,7 @@ static void BuildPage(const SettingCategory& cat, bool animate = false) {
     s_pagePanel.ChildrenTransitions(animate ? EntranceTransitions(16) : nullptr);
     s_pagePanel.Children().Clear();
 
-    // With the page's main switch off, everything below it dims and stops
-    // taking input, the way Windows shows settings that don't apply.
     const std::wstring pageToggle = cat.enabledRow.key;
-    const bool pageOff = !pageToggle.empty() && !RowSwitchOn(cat.enabledRow);
 
     wuxc::TextBlock title; title.Text(hstring{ Loc(cat.label) });
     title.FontSize(28); title.FontWeight(wut::FontWeights::SemiBold());
@@ -40483,9 +40446,10 @@ static void BuildPage(const SettingCategory& cat, bool animate = false) {
         wuxc::Border card = MakeCard();
         card.Child(MakeRow(cat.enabledRow, true));
         s_pagePanel.Children().Append(card);
+        if (!RowSwitchOn(cat.enabledRow)) return;   // nothing below it applies
     }
 
-    auto renderCardInto = [pageToggle, pageOff](wuxc::Panel const& panel, const SettingCard& card) {
+    auto renderCardInto = [pageToggle](wuxc::Panel const& panel, const SettingCard& card) {
         using winrt::hstring;
         if (card.layoutPreview) {
             wuxc::TextBlock sec; sec.Text(hstring{ Loc(card.title) });
@@ -40658,11 +40622,9 @@ static void BuildPage(const SettingCategory& cat, bool animate = false) {
             wuxc::TextBlock sec; sec.Text(hstring{ Loc(headerText) });
             sec.FontWeight(wut::FontWeights::SemiBold()); sec.FontSize(14);
             sec.Margin(wux::Thickness{ 2, 24, 0, 8 });
-            if (pageOff) sec.Opacity(0.45);
             panel.Children().Append(sec);
         }
         wuxc::Border b = MakeCard();
-        if (pageOff) { b.Opacity(0.45); b.IsHitTestVisible(false); }
         if (!card.actionAddId.empty()) {
             b.Child(BuildActionList(card));
             panel.Children().Append(b);
@@ -40733,7 +40695,7 @@ static void BuildPage(const SettingCategory& cat, bool animate = false) {
             if (ri == 1 && !cardToggle.empty()) {
                 rowsPanel = wuxc::StackPanel();
                 inner.Children().Append(rowsPanel);
-                AttachExpander(inner, rowsPanel, card, pageOff);
+                AttachExpander(inner, rowsPanel, card);
             }
             if (ri > 0 || card.folded) {
                 wuxc::Border div; div.Height(1);
@@ -41367,9 +41329,9 @@ COLD_UNOPTIMIZED static void BuildUi() {
         StyleAccentButton(saveBtn);
         saveBtn.Click([](winrt::Windows::Foundation::IInspectable const& sender, wux::RoutedEventArgs const&) {
             const bool ok = SaveSettingsNow();
-            if (ok) g_settingsDraftDirty = false;
-            FlashButtonLabel(sender.as<wuxc::Button>(),
-                             ok ? Loc(L"Saved") : Loc(L"Couldn't save"), Loc(L"Save"));
+            if (!ok) { FlashButtonLabel(sender.as<wuxc::Button>(), Loc(L"Couldn't save"), Loc(L"Save")); return; }
+            g_settingsDraftDirty = false;
+            if (s_hostWnd) PostMessageW(s_hostWnd, WM_CLOSE, 0, 0);
         });
         // Everything else, as icons: names in their tooltips.
         wuxc::Grid iconRow;
@@ -41850,7 +41812,10 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 return 0;
             }
             g_settingsDraftDirty = false;
-            try { if (s_applyTimer) s_applyTimer.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+            try {
+                if (s_applyTimer && s_applyTimer.IsEnabled()) g_svLiveApplied = true;   // changed and saved at once: in effect from here
+                if (s_applyTimer) s_applyTimer.Stop();
+            } catch (...) { LOG_IGNORED_EXCEPTION(); }
             DiscardSettingsDraftOnClose();
             DestroyWindow(h);  // ends the thread, which releases its XAML
             return 0;
@@ -42255,7 +42220,7 @@ static void StopTaskbarCallbacksOnThread() {
         *t = nullptr;
     }
     ReleaseSettleTimerOnThread();
-    CloseWeatherFlyoutOnThread();
+    ClosePartFlyoutOnThread();
     g_miniPlayerOpenedFrom = nullptr;
 }
 
@@ -42281,14 +42246,6 @@ void Wh_ModUninit() {
     // First: while open, the window applies settings on the taskbar's thread.
     xs::CloseWindow();
     HWND const tbWnd = UnloadTaskbarWnd();
-    // Tray icon photos still being taken for the layout preview: cancelled on the
-    // taskbar's thread, where they resume, then waited for as long as they take
-    // (they resume in this DLL).
-    {
-        const bool cancelled = tbWnd && RunFromWindowThread(tbWnd, [](void*) { xs::CancelLpPicRenders(); }, nullptr);
-        for (int i = 0; xs::g_lpPicRenders.load() > 0 && (cancelled || i < 100); i++) Sleep(10);
-    }
-
     // Every thread the mod started, with no timeout: the DLL is freed as soon as
     // this returns. New workers are refused from here on. Workers go before the
     // media thread, which releases the session manager they use.
@@ -42387,7 +42344,6 @@ void Wh_ModUninit() {
     if (g_readoutsWake) { CloseHandle(g_readoutsWake); g_readoutsWake = nullptr; }
     { std::lock_guard<std::mutex> lk(g_materialMtx); g_materialBrushes.clear(); }
     { std::lock_guard<std::mutex> lk(g_lyricsMtx); g_lyrics = {}; g_lyricsCache.clear(); }
-    xs::ClearLpPics();
     xs::s_searchResults = {};
     ShutdownGdiplusIfStarted();
 }

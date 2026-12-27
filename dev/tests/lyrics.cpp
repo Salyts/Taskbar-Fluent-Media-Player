@@ -99,6 +99,22 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
     Shot(page, L"kar1.bmp"); Pump(4000, true);
     { std::lock_guard<std::mutex> lk(g_mediaMtx); g_media.positionTicks = 130000000ll; g_mediaPositionTimestamp = std::chrono::steady_clock::now(); }
     Pump(900); Shot(page, L"kar2.bmp"); Pump(4000, true);
+    {   // Click the lyrics: all of them in a popup, the line being sung bright; a second click closes it
+        auto host = bar; Taskbar::ShowLyricsFlyout(host); Pump(1200);
+        auto pops = [&] { return VisualTreeHelper::GetOpenPopupsForXamlRoot(page.XamlRoot()); };
+        Is(pops().Size(), 1u, "the lyrics popup opens"); FrameworkElement lines{ nullptr };
+        for (auto const& pop : pops()) if (auto c = pop.Child().try_as<FrameworkElement>()) lines = FindChildByName(c, L"FluentMediaMiniPlayerLyrics");
+        Is((bool)lines, true, "with the lyrics in it");
+        if (lines) {
+            Is(lines.ActualWidth() == 340 && lines.ActualHeight() == 340, true, "its size"); std::vector<double> lit;
+            std::function<void(DependencyObject const&)> walk = [&](DependencyObject const& o) { if (auto t = o.try_as<TextBlock>()) lit.push_back(t.Opacity()); for (int i = 0; i < VisualTreeHelper::GetChildrenCount(o); i++) walk(VisualTreeHelper::GetChild(o, i)); }; walk(lines);
+            Is(lit.size() >= 3 && std::count_if(lit.begin(), lit.end(), [](double v) { return v > 0.9; }) == 1, true, "one line lit");
+            auto card = lines; while (auto up = VisualTreeHelper::GetParent(card).try_as<FrameworkElement>()) { card = up; if (up.try_as<Border>() && up.as<Border>().Margin().Left == 13) break; }
+            Shot(card, L"lyrics_popup.bmp"); Pump(3000, true);
+        }
+        Taskbar::ShowLyricsFlyout(host); Pump(700); Is(pops().Size(), 0u, "a second click closes it");
+        Taskbar::ShowLyricsFlyout(host); Pump(600); Taskbar::ShowLyricsFlyout(mini); Pump(900); Is(pops().Size(), 1u, "another part's takes its place"); Taskbar::ClosePartFlyoutOnThread(); Pump(300); Is(pops().Size(), 0u, "closed at unload");
+    }
     { TextBlock b; b.Text(L"I said ooh I'm blinded by the lights"); b.FontSize(18); page.Children().Append(b); KaraokeLine k; k.Colors(MiniTitleBrush()); LARGE_INTEGER hz, q0, q1; QueryPerformanceFrequency(&hz); QueryPerformanceCounter(&q0); int n = 0; for (double at = 0; at < 36; at += 0.25, n++) { k.Paint(b, at); b.UpdateLayout(); } QueryPerformanceCounter(&q1); fprintf(g_out, "a step costs %.3f ms\n", 1000.0 * (q1.QuadPart - q0.QuadPart) / hz.QuadPart / n); k.Paint(b, 20.5); Is(b.TextHighlighters().Size(), 2u, "two parts"); k.Paint(b, -1); Is(b.TextHighlighters().Size(), 0u, "none after"); }
     fprintf(g_out, "%d checks, %d failed\n", checks, bad); fflush(g_out);
     } catch (winrt::hresult_error const& e) { fprintf(g_out, "threw %ls\n", e.message().c_str()); }

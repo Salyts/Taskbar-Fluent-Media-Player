@@ -1,5 +1,9 @@
 // Tests the settings window; "settings.exe light" for the light theme.
 #define TEST_HAS_SESSION (g_currentSession != nullptr)
+static bool g_storeOk = true;   // no Windhawk here to store anything
+static BOOL TestStore() { return g_storeOk; }
+#define Wh_SetStringValue(...) TestStore()
+#define Wh_SetIntValue(...) TestStore()
 #include "common.h"
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
     g_out = fopen(wcsstr(GetCommandLineW(), L"light") ? "settings_light.txt" : "settings_dark.txt", "w");
@@ -14,6 +18,22 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
     g_testLight = wcsstr(GetCommandLineW(), L"light"); xs::s_light = g_testLight;
     const bool L = g_testLight; int bad = 0, checks = 0;
     auto check = [&](bool ok, const char* what, const wchar_t* which = L"") { checks++; if (!ok) { bad++; fprintf(g_out, "FAILED %s %ls\n", what, which); } };
+    if (!L) {   // The real window: change something and press Save at once. It's kept, the window closes, and the change is put into effect
+        HANDLE th = CreateThread(nullptr, 0, xs::ThreadProc, nullptr, 0, nullptr);
+        for (int i = 0; i < 100 && !(xs::s_hostWnd && xs::s_root && xs::s_applyTimer); i++) Pump(100);
+        Pump(800); const std::wstring key = WholeSettingKey(L"solidOpacity"); g_applyingSettings = true; g_taskbarWnd = wnd; g_svLiveApplied = false; bool pressed = false;
+        check(xs::s_hostWnd != nullptr, "the settings window opens");
+        std::function<void(DependencyObject const&)> press = [&](DependencyObject const& o) {
+            if (auto b = o.try_as<Button>()) if (winrt::Windows::UI::Xaml::Automation::Peers::ButtonAutomationPeer p(b); p.GetName() == SettingsUI::Loc(L"Save")) { pressed = true; p.Invoke(); return; }
+            for (int i = 0; i < VisualTreeHelper::GetChildrenCount(o) && !pressed; i++) press(VisualTreeHelper::GetChild(o, i)); };
+        auto save = [&](bool ok) { g_storeOk = ok; pressed = false; if (xs::s_root) xs::s_root.Dispatcher().RunAsync(winrt::Windows::UI::Core::CoreDispatcherPriority::Normal, [&] { SetOverrideLive(key, L"37"); xs::ScheduleApply(); press(xs::s_root); }); };
+        save(false); Pump(800); check(pressed && xs::s_hostWnd, "it stays open when nothing could be saved");
+        Pump(2000); g_svLiveApplied = false; save(true);   // the button says "Couldn't save" for a moment
+        for (int i = 0; i < 50 && WaitForSingleObject(th, 0) != WAIT_OBJECT_0; i++) Pump(100);
+        check(pressed, "Save is there"); check(WaitForSingleObject(th, 0) == WAIT_OBJECT_0 && !xs::s_hostWnd, "Save closes the window");
+        check(SettingsUI::g_savedOverrides.count(key) && SettingsUI::g_savedOverrides[key] == L"37", "and keeps the change"); check(g_svLiveApplied, "in effect, though saved before it was");
+        SettingsUI::g_savedOverrides.clear(); g_settingOverrides.clear(); g_applyingSettings = false; g_taskbarWnd = nullptr; g_svLiveApplied = false; CloseHandle(th);
+    }
     for (auto k : { L"showAlbumArt", L"showTrackTitle", L"showTrackArtist", L"showMediaButtons" }) SetSettingOverrideRaw(WholeSettingKey(k), L"1");
     for (auto k : { L"solidOpacity", L"gradientAngle", L"blurOverlayStrength", L"artistColorOpacity", L"vizBehindOpacity", L"vizBarCornerRadius", L"progressBarHeight", L"progressBarVizHeight", L"progressBarVizBarWidth", L"progressBarVizGap" })
         SetSettingOverrideRaw(WholeSettingKey(k), LookValues(SETTINGS_PRESETS[0])[k]);   // numbers: this test has no Windhawk to read them from
@@ -77,6 +97,23 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
             walk(body); Shot(page, (cat.label == L"Settings" ? std::wstring(L"rows_other") : cat.label == L"Lyrics" ? L"rows_lyrics" : L"rows_art").append(L ? L"_light.bmp" : L"_dark.bmp").c_str()); Pump(5000, true);
         }
         fprintf(g_out, "%d switches, %d with a chevron\n", rows, folded); check(rows > 15, "rows were looked at"); page.Child(nullptr);
+    }
+    {   // With its main switch off a page has only that switch, and so does a card
+        StackPanel body; page.Child(body); xs::s_pagePanel = body; int pages = 0;
+        auto flip = [&](const auto& row, const wchar_t* v) { SetSettingOverrideRaw(row.key, v); for (const auto& k : row.linkedKeys) SetSettingOverrideRaw(k, v); };
+        for (const auto& cat : CollectSettingsForDisplay()) {
+            if (cat.enabledRow.key.empty()) continue;
+            pages++;
+            flip(cat.enabledRow, L"0"); body.Children().Clear(); xs::BuildPage(cat); check(body.Children().Size() == 2, "off: the title and the switch", cat.label.c_str());
+            flip(cat.enabledRow, L"1"); body.Children().Clear(); xs::BuildPage(cat); check(body.Children().Size() > 3, "on: the rest too", cat.label.c_str());
+        }
+        check(pages == 7, "every page with a main switch", std::to_wstring(pages).c_str());
+        for (const auto& cat : CollectSettingsForDisplay()) for (const auto& card : cat.cards) {
+            if (card.title != L"Clock" || !card.expander) continue;
+            double tall[2]; for (const bool on : { false, true }) { flip(card.rows[0], on ? L"1" : L"0"); SettingCategory one; one.label = L"x"; one.cards = { card }; body.Children().Clear(); xs::BuildPage(one); Pump(200); tall[on] = body.ActualHeight(); }
+            check(tall[0] < 180 && tall[1] > tall[0] + 100, "a card that's off is one row", (std::to_wstring(tall[0]) + L" " + std::to_wstring(tall[1])).c_str()); pages++; flip(card.rows[0], L"0");
+        }
+        check(pages == 8, "the clock's card was looked at"); page.Child(nullptr);
     }
     { std::lock_guard<std::mutex> lk(g_mediaMtx); g_media.hasMedia = false; g_media.thumbnailBytes.clear(); }
     {   // Widgets > All widgets: one row sets all six, shows what they have, and keeps nothing itself
