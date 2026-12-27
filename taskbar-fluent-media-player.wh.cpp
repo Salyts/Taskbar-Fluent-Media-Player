@@ -28409,6 +28409,8 @@ struct BarStyleOn {
     struct Icon { FrameworkElement el{ nullptr }; winrt::Windows::Foundation::IInspectable width, height; };
     std::vector<Icon> icons;        // and their own size
     std::vector<std::pair<FrameworkElement, winrt::Windows::Foundation::IInspectable>> lines;   // under open apps, and their own opacity
+    FrameworkElement moreApps{ nullptr };   // the list in the popup of the "..." button, while it's open: its apps' lines are in `lines` too
+    winrt::event_token moreLayout{}, moreGone{};
     struct Moved { FrameworkElement el; winrt::Windows::Foundation::IInspectable was; Thickness own; bool used = false; };
     std::vector<Moved> moved;       // the icons and the tray, with their own margin
     BarRooms rooms;
@@ -28844,7 +28846,17 @@ static void InsetBarContent(BarStyleOn& on, bool vertical) {
     }
 }
 
+static void LeaveMoreApps(BarStyleOn& on) {
+    if (!on.moreApps) return;
+    try {
+        on.moreApps.LayoutUpdated(on.moreLayout);
+        on.moreApps.Unloaded(on.moreGone);
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    on.moreApps = nullptr;   // HideBarLines gives back its lines, as it does a closed app's
+}
+
 static void TakeBarStyleOff(BarStyleOn& on) {
+    LeaveMoreApps(on);
     try { if (on.rootGrid) on.rootGrid.LayoutUpdated(on.layoutToken); } catch (...) { LOG_IGNORED_EXCEPTION(); }
     for (auto& p : on.pills) try { if (p.glide) p.glide.Stop(); } catch (...) { LOG_IGNORED_EXCEPTION(); }
     try {
@@ -29100,7 +29112,7 @@ static void LoadBarIconsAt(HWND wnd, int size) {
 // XAML lets go of an element's object that nothing holds. So a closed app's is given back.
 static bool InBarList(BarStyleOn const& on, DependencyObject part) {
     for (int up = 0; part && up < 8; up++, part = VisualTreeHelper::GetParent(part))
-        if (part == on.buttonList) return true;
+        if (part == on.buttonList || part == on.moreApps) return true;
     return false;
 }
 
@@ -29140,7 +29152,7 @@ static void HideBarLines(BarStyleOn& on) {
         GiveBack(l.first, UIElement::OpacityProperty(), l.second);
         return true;
     });
-    if (!on.buttonList || (!under && !beside)) return;
+    if (!under && !beside) return;
     auto hide = [&](DependencyObject const& button, const wchar_t* name) {
         auto line = BarButtonPart(button, name);
         if (!line || line.Opacity() == 0) return;
@@ -29148,12 +29160,33 @@ static void HideBarLines(BarStyleOn& on) {
             on.lines.push_back({ line, line.ReadLocalValue(UIElement::OpacityProperty()) });
         line.Opacity(0);
     };
-    for (int i = 0, n = VisualTreeHelper::GetChildrenCount(on.buttonList); i < n; i++) {
+    if (under && on.moreApps)
+        for (int i = 0, n = VisualTreeHelper::GetChildrenCount(on.moreApps); i < n; i++) hide(VisualTreeHelper::GetChild(on.moreApps, i), UNDER);
+    for (int i = 0, n = on.buttonList ? VisualTreeHelper::GetChildrenCount(on.buttonList) : 0; i < n; i++) {
         auto button = VisualTreeHelper::GetChild(on.buttonList, i);
         if (under) hide(button, UNDER);
         if (auto el = button.try_as<FrameworkElement>(); beside && el && IsWinPart(el, WinPart::MoreApps))
             for (const wchar_t* name : { L"LeftOverflowButtonDivider", L"RightOverflowButtonDivider" }) hide(button, name);
     }
+}
+
+// The popup of the "..." button is a window of its own, with a new list each time it opens:
+// its layout passes are looked at until it closes.
+static void WatchMoreApps(std::shared_ptr<BarStyleOn> const& on, FrameworkElement const& list) {
+    if (!list || on->moreApps == list) return;
+    LeaveMoreApps(*on);
+    std::weak_ptr<BarStyleOn> weak = on;
+    on->moreApps = list;
+    on->moreLayout = list.LayoutUpdated([weak](auto const&, auto const&) {
+        if (g_unloading) return;
+        try { if (auto self = weak.lock()) HideBarLines(*self); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    });
+    on->moreGone = list.Unloaded([weak](auto const&, auto const&) {
+        auto self = weak.lock();
+        if (!self) return;
+        LeaveMoreApps(*self);
+        try { HideBarLines(*self); } catch (...) { LOG_IGNORED_EXCEPTION(); }
+    });
 }
 
 // After every layout pass of the taskbar, so an opened app gets its place at once.
@@ -30218,7 +30251,7 @@ static void ApplySettings() {
         // Every rebuild comes through here, and each one can mean a new Widgets
         // button, so the hide state is re-applied here.
         // Off this thread: the symbols may have to be downloaded first.
-        if (g_settings.hideNativeWidgetsButton || g_settings.barApps != BarApps::Windows || g_settings.barAppsCollapse) SpawnTrackedWorker([]() { HookTaskbarViewIfWanted(); });
+        if (g_settings.hideNativeWidgetsButton || g_settings.barApps != BarApps::Windows || g_settings.barAppsCollapse || g_settings.barHideIndicators) SpawnTrackedWorker([]() { HookTaskbarViewIfWanted(); });
         try { EnsureWidgetsHideStateApplied(); } catch (...) { Wh_Log(L"ApplySettings: Exception in EnsureWidgetsHideStateApplied"); }
         // The text may have moved to another taskbar's thread.
         if (g_settings.enableTitleScrolling || g_settings.enableArtistScrolling) StartScrollTimer();
@@ -30594,6 +30627,18 @@ static int WINAPI TaskbarLayout_MeasureOverride_Hook(void* pThis, void* context,
     return TaskbarLayout_MeasureOverride_Original(pThis, context, room, result);
 }
 
+// Windows puts an app into the popup of the "..." button. Both come as references to
+// XAML's objects; a missing or changed function only leaves the lines there as they are.
+using OverflowFlyoutList_OnElementPrepared_t = void(WINAPI*)(void* pThis, const winrt::Windows::Foundation::IInspectable* list, const void* args);
+static OverflowFlyoutList_OnElementPrepared_t OverflowFlyoutList_OnElementPrepared_Original = nullptr;
+static void WINAPI OverflowFlyoutList_OnElementPrepared_Hook(void* pThis, const winrt::Windows::Foundation::IInspectable* list, const void* args) {
+    OverflowFlyoutList_OnElementPrepared_Original(pThis, list, args);
+    if (g_unloading || !list || !*list) return;
+    try {
+        if (auto here = BarStylesHere(); !here.empty()) WatchMoreApps(here.front(), list->try_as<FrameworkElement>());
+    } catch (...) { LOG_IGNORED_EXCEPTION(); }
+}
+
 static HMODULE FindTaskbarViewModule() {
     HMODULE h = GetModuleHandleW(L"Taskbar.View.dll");
     if (!h) h = GetModuleHandleW(L"ExplorerExtensions.dll");
@@ -30627,6 +30672,12 @@ static bool HookTaskbarViewDllSymbols(HMODULE h) {
             TaskbarLayout_MeasureOverride_Hook,
             true,
         },
+        {
+            {LR"(private: void __cdecl winrt::Taskbar::implementation::OverflowFlyoutList::OnElementPrepared(struct winrt::Microsoft::UI::Xaml::Controls::ItemsRepeater const &,struct winrt::Microsoft::UI::Xaml::Controls::ItemsRepeaterElementPreparedEventArgs const &))"},
+            &OverflowFlyoutList_OnElementPrepared_Original,
+            OverflowFlyoutList_OnElementPrepared_Hook,
+            true,
+        },
     };
 
     if (!WindhawkUtils::HookSymbols(h, taskbarViewHooks, ARRAYSIZE(taskbarViewHooks))) {
@@ -30644,7 +30695,7 @@ static std::atomic<bool> g_beforeUninit{false};   // set by Wh_ModBeforeUninit: 
 using LoadLibraryExW_t = decltype(&LoadLibraryExW);
 static LoadLibraryExW_t LoadLibraryExW_Original = nullptr;
 
-static bool WantsTaskbarView() { return g_settings.hideNativeWidgetsButton || (BarStyleActive() && (g_settings.barApps != BarApps::Windows || g_settings.barAppsCollapse)); }
+static bool WantsTaskbarView() { return g_settings.hideNativeWidgetsButton || (BarStyleActive() && (g_settings.barApps != BarApps::Windows || g_settings.barAppsCollapse || g_settings.barHideIndicators)); }
 static void HookTaskbarViewNow(HMODULE h, bool afterInit) {
     if (g_beforeUninit || g_unloading) return;   // Windhawk forbids hooking once the unload has begun
     if (!h || !WantsTaskbarView() || g_taskbarViewHooked.exchange(true)) return;

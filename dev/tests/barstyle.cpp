@@ -138,6 +138,24 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
             set(L"barHideIndicators", L"1"); rev(); ApplyBarStyle(wnd, b.root); Pump(100); Check("hidden", line.Opacity() == 0 && line.ActualWidth() == 6, line.Opacity());
             auto [second, late] = app(); b.list.Children().Append(second); Pump(100); Check("an app opened later too", late.Opacity() == 0, late.Opacity());
             set(L"barHideIndicators", L"0"); rev(); ApplyBarStyle(wnd, b.root); Pump(100); Check("shown again", line.Opacity() == 1 && late.Opacity() == 1 && line.ReadLocalValue(UIElement::OpacityProperty()) == DependencyProperty::UnsetValue(), line.Opacity());
+            {   // The popup of the "..." button has a list of its own, new each time
+                OverflowFlyoutList_OnElementPrepared_Original = [](void*, const winrt::Windows::Foundation::IInspectable*, const void*) {};
+                auto lineOf = [](Button const& x) { return BarButtonPart(x, L"RunningIndicator"); };
+                auto open = [&](StackPanel const& apps) { Primitives::Popup up; up.Child(apps); b.root.Children().Append(up); up.IsOpen(true); return up; };
+                auto prepare = [&](StackPanel const& apps) { auto [x, l] = app(); apps.Children().Append(x); winrt::Windows::Foundation::IInspectable as = apps; OverflowFlyoutList_OnElementPrepared_Hook(nullptr, &as, nullptr); return x; };
+                auto state = [&] { return g_barStyles->at(wnd); };
+                StackPanel apps; auto one = prepare(apps); auto up = open(apps); Pump(100);
+                Check("popup: its lines stay with the setting off", lineOf(one).Opacity() == 1, lineOf(one).Opacity());
+                set(L"barHideIndicators", L"1"); rev(); ApplyBarStyle(wnd, b.root); Pump(100); Check("popup: hidden", lineOf(one).Opacity() == 0, lineOf(one).Opacity());
+                auto two = prepare(apps); Pump(100); Check("popup: an app that comes later too", lineOf(two).Opacity() == 0, lineOf(two).Opacity());
+                set(L"barHideIndicators", L"0"); rev(); ApplyBarStyle(wnd, b.root); Pump(100); Check("popup: shown again", lineOf(one).Opacity() == 1 && lineOf(two).Opacity() == 1, lineOf(one).Opacity());
+                set(L"barHideIndicators", L"1"); rev(); ApplyBarStyle(wnd, b.root); Pump(100); up.IsOpen(false); Pump(200);
+                Check("popup: closed, let go of", !state()->moreApps && state()->lines.size() == 2, (double)state()->lines.size());
+                StackPanel next; auto three = prepare(next); auto again = open(next); Pump(100); Check("popup: the next one too", lineOf(three).Opacity() == 0 && state()->moreApps == next, lineOf(three).Opacity());
+                set(L"barStyle", L"0"); rev(); ApplyBarStyle(wnd, b.root); Pump(100); Check("popup: style off while it's open", lineOf(three).Opacity() == 1, lineOf(three).Opacity());
+                again.IsOpen(false); set(L"barStyle", L"1"); rev(); ApplyBarStyle(wnd, b.root); Pump(100);
+                b.root.Children().RemoveAtEnd(); b.root.Children().RemoveAtEnd(); OverflowFlyoutList_OnElementPrepared_Original = nullptr;
+            }
             set(L"barHideIndicators", L"1"); rev(); ApplyBarStyle(wnd, b.root); Pump(50); set(L"barStyle", L"0"); rev(); ApplyBarStyle(wnd, b.root); Pump(50); Check("style off: shown", line.Opacity() == 1, line.Opacity());
             set(L"barHideIndicators", L"0"); set(L"barStyle", L"1"); b.list.Children().RemoveAtEnd(); b.list.Children().RemoveAtEnd(); rev(); ApplyBarStyle(wnd, b.root); Pump(100);
         }
