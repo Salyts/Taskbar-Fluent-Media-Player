@@ -28408,9 +28408,9 @@ struct BarStyleOn {
     std::vector<BarPill> pills;
     std::vector<std::pair<UIElement, winrt::Windows::Foundation::IInspectable>> seeThrough;   // Windows' shapes and their own opacity
     std::vector<std::pair<winrt::weak_ref<Control>, winrt::Windows::Foundation::IInspectable>> buttons;   // and their own corners
-    struct Icon { winrt::weak_ref<FrameworkElement> el; winrt::Windows::Foundation::IInspectable width, height; };
+    struct Icon { FrameworkElement el{ nullptr }; winrt::Windows::Foundation::IInspectable width, height; };
     std::vector<Icon> icons;        // and their own size
-    std::vector<std::pair<winrt::weak_ref<UIElement>, winrt::Windows::Foundation::IInspectable>> lines;   // under open apps, and their own opacity
+    std::vector<std::pair<FrameworkElement, winrt::Windows::Foundation::IInspectable>> lines;   // under open apps, and their own opacity
     struct Moved { FrameworkElement el; winrt::Windows::Foundation::IInspectable was; Thickness own; bool used = false; };
     std::vector<Moved> moved;       // the icons and the tray, with their own margin
     BarRooms rooms;
@@ -28447,18 +28447,17 @@ static void GiveBackBarButtons(BarStyleOn& on) {
 }
 
 static constexpr int WINDOWS_ICON_SIZE = 24;
+static void GiveBackBarIcon(BarStyleOn::Icon const& i) {
+    GiveBack(i.el, FrameworkElement::WidthProperty(), i.width);
+    GiveBack(i.el, FrameworkElement::HeightProperty(), i.height);
+}
 static void GiveBackBarIcons(BarStyleOn& on) {
-    for (auto& i : on.icons)
-        if (auto el = i.el.get()) {
-            GiveBack(el, FrameworkElement::WidthProperty(), i.width);
-            GiveBack(el, FrameworkElement::HeightProperty(), i.height);
-        }
+    for (auto const& i : on.icons) GiveBackBarIcon(i);
     on.icons.clear();
 }
 
 static void GiveBackBarLines(BarStyleOn& on) {
-    for (auto& [weak, was] : on.lines)
-        if (auto el = weak.get()) GiveBack(el, UIElement::OpacityProperty(), was);
+    for (auto const& [line, was] : on.lines) GiveBack(line, UIElement::OpacityProperty(), was);
     on.lines.clear();
 }
 
@@ -29058,12 +29057,24 @@ static void LoadBarIconsAt(HWND wnd, int size) {
     g_barIconsLoading = false;
 }
 
+// Whether a part of a button is still on the taskbar. What's changed there is held, not weak:
+// XAML lets go of an element's object that nothing holds. So a closed app's is given back.
+static bool InBarList(BarStyleOn const& on, DependencyObject part) {
+    for (int up = 0; part && up < 8; up++, part = VisualTreeHelper::GetParent(part))
+        if (part == on.buttonList) return true;
+    return false;
+}
+
 // How big the icons are shown. Where LoadBarIconsAt can't work, XAML stretches Windows' picture.
 static void SizeBarIcons(BarStyleOn& on) {
     const double size = g_settings.barIconSize;
     if (size == WINDOWS_ICON_SIZE) { if (!on.icons.empty()) GiveBackBarIcons(on); return; }
     if (!on.buttonList) return;
-    std::erase_if(on.icons, [](auto const& i) { return !i.el.get(); });
+    std::erase_if(on.icons, [&](auto const& i) {
+        if (InBarList(on, i.el)) return false;
+        GiveBackBarIcon(i);
+        return true;
+    });
     for (int i = 0, n = VisualTreeHelper::GetChildrenCount(on.buttonList); i < n; i++) {
         auto button = VisualTreeHelper::GetChild(on.buttonList, i).try_as<Control>();
         if (!button) continue;
@@ -29071,26 +29082,38 @@ static void SizeBarIcons(BarStyleOn& on) {
         if (std::wstring_view{ cls }.find(L"Button") == std::wstring_view::npos || HasClassOf(cls, WinPart::Widgets)) continue;   // the weather keeps its size
         auto icon = BarButtonPart(button, L"Icon");
         if (!icon || (icon.Width() == size && icon.Height() == size)) continue;
-        if (std::none_of(on.icons.begin(), on.icons.end(), [&](auto const& o) { return o.el.get() == icon; }))
-            on.icons.push_back({ winrt::make_weak(icon), icon.ReadLocalValue(FrameworkElement::WidthProperty()),
+        if (std::none_of(on.icons.begin(), on.icons.end(), [&](auto const& o) { return o.el == icon; }))
+            on.icons.push_back({ icon, icon.ReadLocalValue(FrameworkElement::WidthProperty()),
                                  icon.ReadLocalValue(FrameworkElement::HeightProperty()) });
         icon.Width(size);
         icon.Height(size);
     }
 }
 
+// The lines under open apps, and with all apps behind the "..." button the two beside it.
 // See-through rather than collapsed: Windows changes the line's color and width as
 // apps come to the front, and nothing in the button moves.
 static void HideBarLines(BarStyleOn& on) {
-    if (!g_settings.barHideIndicators) { if (!on.lines.empty()) GiveBackBarLines(on); return; }
-    if (!on.buttonList) return;
-    std::erase_if(on.lines, [](auto const& l) { return !l.first.get(); });
-    for (int i = 0, n = VisualTreeHelper::GetChildrenCount(on.buttonList); i < n; i++) {
-        auto line = BarButtonPart(VisualTreeHelper::GetChild(on.buttonList, i), L"RunningIndicator");
-        if (!line || line.Opacity() == 0) continue;
-        if (std::none_of(on.lines.begin(), on.lines.end(), [&](auto const& l) { return l.first.get() == line; }))
-            on.lines.push_back({ winrt::make_weak(line.as<UIElement>()), line.ReadLocalValue(UIElement::OpacityProperty()) });
+    static constexpr const wchar_t* UNDER = L"RunningIndicator";
+    const bool under = g_settings.barHideIndicators, beside = BarAppsCollapsed();
+    std::erase_if(on.lines, [&](auto const& l) {
+        if ((l.first.Name() == UNDER ? under : beside) && InBarList(on, l.first)) return false;
+        GiveBack(l.first, UIElement::OpacityProperty(), l.second);
+        return true;
+    });
+    if (!on.buttonList || (!under && !beside)) return;
+    auto hide = [&](DependencyObject const& button, const wchar_t* name) {
+        auto line = BarButtonPart(button, name);
+        if (!line || line.Opacity() == 0) return;
+        if (std::none_of(on.lines.begin(), on.lines.end(), [&](auto const& l) { return l.first == line; }))
+            on.lines.push_back({ line, line.ReadLocalValue(UIElement::OpacityProperty()) });
         line.Opacity(0);
+    };
+    for (int i = 0, n = VisualTreeHelper::GetChildrenCount(on.buttonList); i < n; i++) {
+        auto button = VisualTreeHelper::GetChild(on.buttonList, i);
+        if (under) hide(button, UNDER);
+        if (auto el = button.try_as<FrameworkElement>(); beside && el && IsWinPart(el, WinPart::MoreApps))
+            for (const wchar_t* name : { L"LeftOverflowButtonDivider", L"RightOverflowButtonDivider" }) hide(button, name);
     }
 }
 

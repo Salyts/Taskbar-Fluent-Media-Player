@@ -123,6 +123,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         b.list.Children().Append(b.App(9, 9, 9)); Pump(100); Check("a new app's too", b.list.Children().GetAt(4).as<Button>().Content().as<Border>().ActualWidth() == 32); b.list.Children().RemoveAtEnd();
         set(L"barIconSize", L"24"); rev(); ApplyBarStyle(wnd, b.root); Pump(100); Check("and their own size again", icon0.Width() == 24, icon0.Width());
 
+        {   // An icon only the tree holds, as Windows' are, and one whose app closed
+            auto app = [&] { Button x; x.Width(44); x.Height(44); Border icon; icon.Name(L"Icon"); icon.Width(20); icon.Height(20); x.Content(icon); b.list.Children().Append(x); return x; };
+            auto stays = app(), closes = app(); auto wide = [](Button const& x) { return BarButtonPart(x, L"Icon").Width(); };
+            Pump(100); set(L"barIconSize", L"32"); rev(); ApplyBarStyle(wnd, b.root); Pump(100); Check("a loose icon grows", wide(stays) == 32 && wide(closes) == 32, wide(stays));
+            b.list.Children().RemoveAtEnd(); Pump(100); Check("a closed app's is given back", closes.Content().as<Border>().Width() == 20 && wide(stays) == 32, closes.Content().as<Border>().Width());
+            set(L"barIconSize", L"24"); rev(); ApplyBarStyle(wnd, b.root); Pump(100); Check("and so is the other", wide(stays) == 20, wide(stays)); b.list.Children().RemoveAtEnd(); Pump(50);
+        }
+
         // The lines under open apps
         {
             auto app = [&] { Button x; x.Width(44); x.Height(44); Grid panel; winrt::Windows::UI::Xaml::Shapes::Rectangle line; line.Name(L"RunningIndicator"); line.Width(6); line.Height(3); line.Fill(Bar::Paint(255, 200, 200, 200)); panel.Children().Append(line); x.Content(panel); return std::pair{ x, line }; };
@@ -286,7 +294,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
                 const double fixed = (widgets ? 158 : 0) + 5 * 44 + 120 + 8;   // Widgets with its margin, what isn't an app, the tray, the first button's room
                 Check("collapse: room for the rest and one button", std::abs(told() - (fixed + 45)) <= 1 && g_told.Height == 48, told());
                 Check("the bar noticed", state(h)->collapsed);
-                Button dots = winrt::make<MoreBtn>().as<Button>(); dots.Width(38); dots.Height(44); dots.MinWidth(0); list.Children().InsertAt(list.Children().Size() - 1, dots); Pump(200);
+                Button dots = winrt::make<MoreBtn>().as<Button>(); dots.Width(38); dots.Height(44); dots.MinWidth(0);
+                { Grid in; for (const wchar_t* name : { L"LeftOverflowButtonDivider", L"RightOverflowButtonDivider", L"Dots" }) { Border side; side.Name(name); side.Width(1); side.Height(24); in.Children().Append(side); } dots.Content(in); }   // held by the tree only, as Windows' are
+                auto sees = [&](const wchar_t* name) { auto side = BarButtonPart(dots, name); return side ? side.Opacity() : -1.0; };
+                list.Children().InsertAt(list.Children().Size() - 1, dots); Pump(200);
+                Check("the lines beside it are gone, its dots aren't", sees(L"LeftOverflowButtonDivider") == 0 && sees(L"RightOverflowButtonDivider") == 0 && sees(L"Dots") == 1, sees(L"LeftOverflowButtonDivider"));
                 Check("and for that button's own size", std::abs(told() - (fixed + 39)) <= 1, told());
                 Check("the player doesn't take it for a full taskbar", BarAppsCollapsed());
                 n.tray.Width(60); Pump(300);
@@ -294,6 +306,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
                 Check("without going on about it", state(h)->appMoves <= 13, state(h)->appMoves);
                 n.tray.Width(120); set(L"barAppsCollapse", L"0"); rev(); ApplyBarStyle(h, n.root); Pump(200);
                 Check("off: all the room again", told() == 1000 && !state(h)->collapsed, told());
+                Check("and its lines", sees(L"LeftOverflowButtonDivider") == 1 && sees(L"RightOverflowButtonDivider") == 1, sees(L"LeftOverflowButtonDivider"));
                 list.Children().RemoveAt(list.Children().Size() - 2); for (int i = 0; i < 3; i++) list.Children().RemoveAt(list.Children().Size() - 2);
                 g_barCollapseHooked = false; TaskbarLayout_MeasureOverride_Original = nullptr; g_barStyles->emplace(wnd, away[0]); rev(); ApplyBarStyle(h, n.root); Pump(200);
             }
