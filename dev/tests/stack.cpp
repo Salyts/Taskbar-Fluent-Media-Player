@@ -152,6 +152,28 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         page.Background(SolidColorBrush(light ? winrt::Windows::UI::Color{ 255, 243, 243, 243 } : winrt::Windows::UI::Color{ 255, 32, 32, 32 }));
         page.Children().Clear(); page.Children().Append(xs::BuildLayoutPreviewAt(980)); Pump(500); Shot(page, name); Pump(3000, true);
     }
+    {   // The open apps are one box on the copy, where they are on the taskbar, and the player at the start stays there
+        xs::s_light = false; page.RequestedTheme(ElementTheme::Dark); page.Background(SolidColorBrush(winrt::Windows::UI::Color{ 255, 32, 32, 32 }));
+        for (const wchar_t* k : { L"clockWidgetEnabled", L"volumeWidgetEnabled", L"batteryWidgetEnabled", L"statsWidgetEnabled" }) set(k, L"0");
+        set(L"barStyle", L"1"); set(L"hideNativeWidgetsButton", L"1"); set(L"position", L"taskbar_after_widgets_left");
+        const std::wstring tip = Loc(L"App icons") + L"\n";
+        for (const auto& [where, name] : { std::pair{ L"left", L"apps_left.bmp" }, std::pair{ L"middle", L"apps_middle.bmp" }, std::pair{ L"right", L"apps_right.bmp" } }) {
+            set(L"barApps", where); LoadSettings();
+            page.Children().Clear(); page.Children().Append(xs::BuildLayoutPreviewAt(980)); Pump(500);
+            std::vector<std::pair<double, double>> boxes;
+            std::function<void(DependencyObject const&)> look = [&](DependencyObject const& d) {
+                if (auto fe = d.try_as<FrameworkElement>()) if (auto t = Controls::ToolTipService::GetToolTip(fe))
+                    if (std::wstring(winrt::unbox_value_or<winrt::hstring>(t, L"")).starts_with(tip)) boxes.push_back({ Controls::Canvas::GetLeft(fe), fe.ActualWidth() });
+                for (int i = 0, n = VisualTreeHelper::GetChildrenCount(d); i < n; i++) look(VisualTreeHelper::GetChild(d, i));
+            };
+            look(page);
+            const double middle = boxes.empty() ? -1 : boxes[0].first + boxes[0].second / 2;
+            Check((std::string("one box for the apps, ") + ToUtf8(where)).c_str(), boxes.size() == 1 && (where[0] == L'l' ? middle > 250 && middle < 400 : where[0] == L'm' ? middle > 400 && middle < 650 : middle > 580), std::to_wstring(middle));
+            Shot(page, name); Pump(3000, true);
+        }
+        xs::LpMoveApps(0); Check("dropped at the left", GetSettingOverride(L"TaskbarStyleSettings.barApps", L"") == L"left");
+        xs::LpMoveApps(2); Check("at the right", GetSettingOverride(L"TaskbarStyleSettings.barApps", L"") == L"right");
+    }
     fprintf(g_out, "%d checks, %d failed\n", g_checks, g_bad); fflush(g_out);
     } catch (winrt::hresult_error const& e) { fprintf(g_out, "threw %ls\n", e.message().c_str()); }
     fclose(g_out); TerminateProcess(GetCurrentProcess(), 0);

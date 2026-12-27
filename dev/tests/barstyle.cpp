@@ -219,6 +219,23 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
                     Check("apps right: up to a tray outside the list", near1(span(apps[4], n.root, false).second, span(n.tray, n.root, false).first), span(apps[4], n.root, false).second);
                     n.root.Children().IndexOf(n.tray, i); n.root.Children().RemoveAt(i); holder.Children().Append(n.tray); ApplyBarStyle(h, n.root); Pump(200);
                 }
+                if (widgets) {   // Windows' icons on the left: its hidden Widgets button is by the tray. A part next to it is at the taskbar's start all the same.
+                    list.Children().RemoveAt(0); items->left = 0; items->centered = false; weather.Width(0); list.Children().InsertAt(5, weather);
+                    set(L"hideNativeWidgetsButton", L"1");
+                    Grid part; part.Width(120); part.Height(40); part.HorizontalAlignment(HorizontalAlignment::Left); n.root.Children().Append(part);
+                    for (const wchar_t* where : { L"left", L"middle", L"right" }) for (const double wide : { 120.0, 500.0 }) {
+                        set(L"barApps", where); rev(); part.Width(wide); AttachTrackingMember(h, PlayerPosition::TaskbarAfterWidgetsLeft, part, n.root, n.root, list); ApplyBarStyle(h, n.root); Pump(300);
+                        const std::string name = "apps " + ToUtf8(where) + (wide > 200 ? ", a long part" : ", a part") + " at the start";
+                        const double from = span(apps[0], n.root, false).first, to = span(apps[4], n.root, false).second, trayAt = span(n.tray, n.root, false).first, partEnd = span(part, n.root, false).second + g_settings.playerMarginRight;
+                        Check((name + ": it's there").c_str(), near1(span(part, n.root, false).first, 18 + g_settings.playerMarginLeft), span(part, n.root, false).first);
+                        Check((name + ": the apps are in place, past it").c_str(), near1(from, where[0] == L'l' ? partEnd : where[0] == L'r' ? trayAt - 220 : std::max(partEnd, 390.0)) && near1(to - from, 220) && state(h)->appMoves <= 12, from);
+                        if (wide > 200) for (double w = wide; w > 380; w -= 5) { part.Width(w); Pump(16); }   // a song change glides
+                        Check((name + ": nor is it given up while the part glides").c_str(), state(h)->appMoves <= 12, state(h)->appMoves);
+                        DetachTrackingMember(part); Pump(100);
+                    }
+                    n.root.Children().RemoveAtEnd(); set(L"hideNativeWidgetsButton", L"0");
+                    list.Children().RemoveAt(5); weather.Width(150); list.Children().InsertAt(0, weather); items->left = 1;
+                }
                 set(L"barApps", L"windows"); set(L"barPadRight", L"0"); rev(); items->centered = TaskbarIconsCentered(); ApplyBarStyle(h, n.root); Pump(200);
                 const double a = span(apps[0], n.root, false).first; list.InvalidateArrange(); Pump(100);
                 Check("apps as in Windows: nothing of ours is left", near1(a, span(apps[0], n.root, false).first) && state(h)->apps == BarApps::Windows && near1(items->centered ? 0 : a, items->centered ? 0 : widgets ? span(weather, n.root, false).second : 18), a);

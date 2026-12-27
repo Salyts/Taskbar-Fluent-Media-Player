@@ -23346,6 +23346,11 @@ static bool TaskbarIconsCentered() {
     return v != 0;
 }
 
+// With the icons where our setting puts them, the spot next to a Widgets button that
+// isn't shown is the taskbar's start. Windows keeps the empty button by the tray when
+// its own icons are on the left, and "left of Widgets" ended up on the right.
+static bool HiddenWidgetsSpotIsStart() { return BarStyleActive() && g_settings.barApps != BarApps::Windows; }
+
 // A zero-size stand-in at the start of the taskbar, for parts whose Windows
 // button isn't there (Widgets turned off, a button hidden). A group built on it
 // lays its parts out side by side from the corner, each taking its own room,
@@ -23404,8 +23409,10 @@ static bool AttachTrackingMember(HWND hWnd, PlayerPosition position, Grid const&
     // Widgets turned off in Windows leaves an empty shell, which can sit at the
     // far end of the icons: anchoring there put "left of Widgets" on the right.
     // The empty shell is only the right spot when we hide the button ourselves.
-    if (usable && laidOut && !g_settings.hideNativeWidgetsButton &&
-        (position == PlayerPosition::TaskbarAfterWidgetsLeft || position == PlayerPosition::TaskbarAfterWidgetsRight)) {
+    const bool besideWidgets = position == PlayerPosition::TaskbarAfterWidgetsLeft || position == PlayerPosition::TaskbarAfterWidgetsRight;
+    if (usable && besideWidgets && g_settings.hideNativeWidgetsButton) {
+        usable = !HiddenWidgetsSpotIsStart();
+    } else if (usable && laidOut && besideWidgets) {
         bool shown = false;
         try {
             auto inner = WidgetsInnerPanelOf(anchor);
@@ -23450,8 +23457,7 @@ static bool AttachTrackingMember(HWND hWnd, PlayerPosition position, Grid const&
         grp.anchorOriginalMargin = anchor.Margin();
         grp.hasOriginalMargin = true;
         grp.targetGrid = targetGrid;
-        if (originalAnchor &&
-            (position == PlayerPosition::TaskbarAfterWidgetsLeft || position == PlayerPosition::TaskbarAfterWidgetsRight)) {
+        if (originalAnchor && besideWidgets) {
             // Read only: writing this element fights Windows (see FindWidgetsAnchorElement).
             grp.positionReferenceElement = WidgetsInnerPanelOf(anchor);
         }
@@ -27757,6 +27763,7 @@ struct BarStyleOn {
     bool centered = false;          // Windows' icons are in the middle
     BarApps apps = BarApps::Windows;   // where the icons were asked to be
     double appsMiddle = 0, appsEnd = 1e9;   // the middle between the paddings, and a tray of its own, in their list
+    double cornerEnd = 0;           // where the parts at the taskbar's start end (CornerPartsEnd)
     int appMoves = 0;               // like moves, for the icons alone
     int moves = 0;
     ULONGLONG movesSince = 0;
@@ -27868,6 +27875,24 @@ static FrameworkElement TrayItemOf(FrameworkElement const& list, FrameworkElemen
     return nullptr;
 }
 
+// Where the parts at the taskbar's start (EnsureCornerAnchor) end, in the icon list, which
+// doesn't know of them. 0 without any.
+static double CornerPartsEnd(HWND wnd, FrameworkElement const& list, bool vertical) {
+    double end = 0;
+    for (auto const& [key, grp] : *g_trackingGroups) {
+        if (grp.hWnd != wnd || !grp.anchorElement || grp.anchorElement.Name() != CORNER_ANCHOR_NAME) continue;
+        double x = 0, y = 0;
+        if (!LayoutOffsetWithin(list, grp.targetGrid, x, y)) continue;
+        for (auto const& m : grp.members) {
+            if (!m.grid || m.grid.Visibility() != Visibility::Visible) continue;
+            const double size = vertical ? m.grid.ActualHeight() : m.grid.ActualWidth();
+            const auto at = m.grid.Margin();
+            if (size >= 1) end = std::max(end, (vertical ? at.Top - y : at.Left - x) + size + g_settings.playerMarginRight);
+        }
+    }
+    return end;
+}
+
 // Windows lays its icons out from the left or in the middle, and has no other place for
 // them. Once it has, inside the same layout pass (TaskbarLayout_ArrangeOverride_Hook), Start
 // and the apps are laid out again further along, all by the same amount. Their sizes and
@@ -27907,6 +27932,7 @@ static bool PlaceBarApps(BarStyleOn const& on, bool move) {
         else end = std::min(end, o.from);
     }
     const double size = to - from;
+    if (on.cornerEnd > 0) start = std::max(start, std::min(on.cornerEnd - lead, end - size));   // `lead` is empty, and may lie under them
     double want = where == BarApps::Left ? start : where == BarApps::Right ? end - size : on.appsMiddle - (size - lead) / 2 - lead;
     want = std::max(start, std::min(want, end - size));
     const double by = std::round(want - from);
@@ -27940,6 +27966,7 @@ static bool PlayerLacksRoom(FrameworkElement const& top, PlayerPosition position
 
     const bool over = IsEdgePosition(position);
     double from = along(g_playerGrid), to = from + PlayerLength(), used = 0;
+    if (!over) if (HWND wnd = g_playerInjectedOnWnd) used = CornerPartsEnd(wnd, list, vertical);
     const double fixed = position == PlayerPosition::TaskbarCenterEdge ? (from + to) / 2 : position == PlayerPosition::TaskbarRightEdge ? to : from;
     if (position == PlayerPosition::TaskbarCenterEdge) { from -= grow / 2; to += grow / 2; }
     else if (position == PlayerPosition::TaskbarRightEdge) from -= grow;
@@ -28073,9 +28100,12 @@ static void InsetBarContent(BarStyleOn& on, bool vertical) {
     on.apps = g_settings.barApps;
     on.appsMiddle = middle;
     on.appsEnd = trayAt;
+    const double cornerEnd = CornerPartsEnd(on.wnd, on.buttonList, vertical);
+    const bool partsMoved = std::abs(cornerEnd - on.cornerEnd) >= 0.5;   // a part's glide is many moves, and no fight with Windows
+    on.cornerEnd = cornerEnd;
     if (g_barAppsHooked && on.appMoves <= 12 && (other || PlaceBarApps(on, false))) {   // another pass, by Windows, puts them right
         on.buttonList.InvalidateArrange();
-        if (++on.appMoves > 12) Wh_Log(L"Taskbar style: the icons don't stay where they're put on taskbar %p, leaving them where Windows has them", on.wnd);
+        if (!partsMoved && ++on.appMoves > 12) Wh_Log(L"Taskbar style: the icons don't stay where they're put on taskbar %p, leaving them where Windows has them", on.wnd);
     }
     if (on.moves > 12) {
         Wh_Log(L"Taskbar style: the icons didn't settle on taskbar %p, leaving them where Windows has them", on.wnd);
@@ -33663,6 +33693,8 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Drop a part on another one to stack them.", L"Перетягніть частину на іншу, щоб об'єднати їх.", L"Перетащите часть на другую, чтобы объединить их.", L"Lege einen Teil auf einen anderen, um sie zu stapeln.", L"किसी हिस्से को दूसरे पर छोड़ें ताकि दोनों साथ रहें।", L"把一个部件拖到另一个上即可合并。", L"把一個部件拖到另一個上即可合併。", L"Suelta una parte sobre otra para agruparlas.", L"Déposez un élément sur un autre pour les regrouper.", L"Solte uma parte sobre outra para agrupá-las.", L"Rilascia una parte su un'altra per raggrupparle.", L"Upuść część na inną, aby je połączyć.", L"Birleştirmek için bir parçayı diğerinin üzerine bırakın.", L"パーツを別のパーツの上に置くとまとまります。", L"한 부분을 다른 부분 위에 놓으면 묶입니다." },
     { L"Appearance", L"Зовнішній вигляд", L"Внешний вид", L"Darstellung", L"दिखावट", L"外观", L"外觀", L"Apariencia", L"Apparence", L"Aparência", L"Aspetto", L"Wygląd", L"Görünüm", L"外観", L"모양" },
     { L"Media", L"Медіа", L"Медиа", L"Medien", L"मीडिया", L"媒体", L"媒體", L"Multimedia", L"Médias", L"Mídia", L"Contenuti", L"Multimedia", L"Medya", L"メディア", L"미디어" },
+    { L"Drag them to the left, the middle or the right", L"Перетягніть їх ліворуч, посередину або праворуч", L"Перетащите их влево, в середину или вправо", L"Nach links, in die Mitte oder nach rechts ziehen", L"इन्हें बाएँ, बीच में या दाएँ खींचें", L"拖到左侧、中间或右侧", L"拖到左側、中間或右側", L"Arrástralos a la izquierda, al centro o a la derecha", L"Faites-les glisser à gauche, au milieu ou à droite", L"Arraste-os para a esquerda, o meio ou a direita", L"Trascinale a sinistra, al centro o a destra", L"Przeciągnij je w lewo, na środek lub w prawo", L"Sola, ortaya veya sağa sürükleyin", L"左、中央、右のいずれかにドラッグします", L"왼쪽, 가운데 또는 오른쪽으로 끌어 놓으세요" },
+    { L"To move them, turn on \"Style the taskbar\"", L"Щоб перемістити їх, увімкніть «Оформити панель завдань»", L"Чтобы переместить их, включите «Оформить панель задач»", L"Zum Verschieben „Taskleiste gestalten“ einschalten", L"इन्हें हिलाने के लिए “टास्कबार को सजाएँ” चालू करें", L"要移动它们，请开启“美化任务栏”", L"若要移動它們，請開啟「美化工作列」", L"Para moverlos, activa «Dar estilo a la barra de tareas»", L"Pour les déplacer, activez « Styliser la barre des tâches »", L"Para movê-los, ative “Estilizar a barra de tarefas”", L"Per spostarle, attiva «Personalizza la barra delle applicazioni»", L"Aby je przesunąć, włącz „Zmień wygląd paska zadań”", L"Taşımak için “Görev çubuğunu biçimlendir” ayarını açın", L"移動するには「タスクバーを装飾する」をオンにします", L"옮기려면 “작업 표시줄 꾸미기”를 켜세요" },
     { L"Corner radius", L"Радіус заокруглення", L"Радиус скругления", L"Eckenradius", L"कोना त्रिज्या", L"圆角半径", L"圓角半徑", L"Radio de esquina", L"Rayon d'angle", L"Raio do canto", L"Raggio degli angoli", L"Promień narożników", L"Köşe yarıçapı", L"角の半径", L"모서리 반경" },
     { L"Position", L"Розташування", L"Расположение", L"Position", L"स्थिति", L"位置", L"位置", L"Posición", L"Position", L"Posição", L"Posizione", L"Położenie", L"Konum", L"位置", L"위치" },
     { L"Position style", L"Тип розташування", L"Тип расположения", L"Positionsart", L"स्थिति शैली", L"位置方式", L"位置方式", L"Estilo de posición", L"Style de position", L"Estilo da posição", L"Stile della posizione", L"Styl położenia", L"Konum stili", L"位置のスタイル", L"위치 스타일" },
@@ -37333,13 +37365,13 @@ enum LpKind {
 };
 // A picture of one of the taskbar's own icons for the copy: BGRA, premultiplied.
 struct LpPic { int w = 0, h = 0; std::vector<BYTE> px; };
-struct LpItem { int kind; double x, w; std::shared_ptr<const std::vector<LpPic>> pics = nullptr; };
+struct LpItem { int kind; double x, w; std::shared_ptr<const std::vector<LpPic>> pics = nullptr; int count = 1; };
 
-// The tray's app icons, photographed on their taskbar's thread (RenderTargetBitmap)
+// The tray's icons and the open apps', photographed on their taskbar's thread (RenderTargetBitmap)
 // a few seconds apart at most while the copy shows, so it has real logos.
 static std::mutex g_lpPicsMtx;
-[[clang::no_destroy]] static std::map<HWND, std::shared_ptr<const std::vector<LpPic>>> g_lpTrayPics;
-[[clang::no_destroy]] static std::map<HWND, ULONGLONG> g_lpTrayPicsAt;
+struct LpPics { std::shared_ptr<const std::vector<LpPic>> pics; ULONGLONG at = 0; };
+[[clang::no_destroy]] static std::map<std::pair<HWND, int>, LpPics> g_lpPics;   // by taskbar and LpKind
 static std::atomic<int> g_lpPicRenders{0};   // Wh_ModUninit waits for these
 // The photo in the making, so unload can cancel it. The taskbar's thread only: the coroutine resumes there.
 [[clang::no_destroy]] static std::vector<winrt::Windows::Foundation::IAsyncInfo> g_lpPending;
@@ -37354,8 +37386,7 @@ static void CancelLpPicRenders() {
 }
 static void ClearLpPics() {
     std::lock_guard<std::mutex> lk(g_lpPicsMtx);
-    g_lpTrayPics.clear();
-    g_lpTrayPicsAt.clear();
+    g_lpPics.clear();
 }
 
 static void FindLpTrayIcons(DependencyObject const& n, std::vector<FrameworkElement>& out, int depth) {
@@ -37379,7 +37410,7 @@ static void FindLpTrayIcons(DependencyObject const& n, std::vector<FrameworkElem
     for (int i = 0; i < c; i++) FindLpTrayIcons(VisualTreeHelper::GetChild(n, i), out, depth + 1);
 }
 
-static winrt::fire_and_forget CaptureLpTrayPics(HWND hwnd, std::vector<FrameworkElement> icons) {
+static winrt::fire_and_forget CaptureLpPics(HWND hwnd, int kind, std::vector<FrameworkElement> icons) {
     g_lpPicRenders++;
     auto pics = std::make_shared<std::vector<LpPic>>();
     for (auto const& el : icons) {
@@ -37406,13 +37437,29 @@ static winrt::fire_and_forget CaptureLpTrayPics(HWND hwnd, std::vector<Framework
     bool changed = false;
     if (!g_unloading) {
         std::lock_guard<std::mutex> lk(g_lpPicsMtx);
-        auto& old = g_lpTrayPics[hwnd];
+        auto& old = g_lpPics[{ hwnd, kind }].pics;
         changed = !old || old->size() != pics->size();   // a blinking icon alone doesn't redraw the page
         old = pics;
     }
     // The settings window draws its copy again with them.
     if (changed && s_hostWnd) PostMessageW(s_hostWnd, WM_TIMER, SETTLE_TIMER, 0);
     g_lpPicRenders--;
+}
+
+// The last photos of these icons; new ones are taken when they're a few seconds old.
+static std::shared_ptr<const std::vector<LpPic>> LpPicsOf(HWND hwnd, int kind, std::function<std::vector<FrameworkElement>()> const& find) {
+    std::shared_ptr<const std::vector<LpPic>> pics;
+    bool stale = false;
+    const ULONGLONG now = GetTickCount64();
+    {
+        std::lock_guard<std::mutex> lk(g_lpPicsMtx);
+        auto& kept = g_lpPics[{ hwnd, kind }];
+        pics = kept.pics;
+        if (now - kept.at > 4000) { kept.at = now; stale = true; }
+    }
+    if (stale && !g_unloading)
+        if (auto icons = find(); !icons.empty()) CaptureLpPics(hwnd, kind, std::move(icons));
+    return pics;
 }
 
 // A Windows button the mod hides, going by the setting: the copy leaves it out
@@ -37443,11 +37490,26 @@ struct LpPartRect { int part; double x, w; };
 struct LpSnap {
     HWND hwnd = nullptr;
     bool ok = false;
+    bool widgetsAtStart = false;   // no Widgets button: the spots next to it are the taskbar's start
     double width = 0, height = 0;
     std::vector<LpItem> items;
     std::vector<LpSlot> slots;
     std::vector<LpPartRect> parts;
 };
+
+// The open apps are one container on the copy, with the first few icons in it.
+static constexpr size_t LP_APPS_SHOWN = 8;
+static void LpJoinApps(LpSnap& snap) {
+    LpItem all{ LpApp, 1e9, 0 };
+    all.count = 0;
+    double end = 0;
+    for (const auto& it : snap.items)
+        if (it.kind == LpApp) { all.x = std::min(all.x, it.x); end = std::max(end, it.x + it.w); all.count++; }
+    if (!all.count) return;
+    std::erase_if(snap.items, [](const LpItem& it) { return it.kind == LpApp; });
+    all.w = end - all.x;
+    snap.items.push_back(all);
+}
 
 // Runs on the taskbar's thread; only plain values leave it.
 static void TakeLpSnapOnThread(void* param) {
@@ -37482,6 +37544,7 @@ static void TakeLpSnapOnThread(void* param) {
 
         auto repeater = FindWinPart(rootGrid, WinPart::ButtonList);
         bool hiddenWidgetsShell = false;
+        std::vector<std::pair<double, FrameworkElement>> appIcons;
         if (repeater) {
             const int n = VisualTreeHelper::GetChildrenCount(repeater);
             for (int i = 0; i < n; i++) {
@@ -37492,7 +37555,7 @@ static void TakeLpSnapOnThread(void* param) {
                 if (ours(name)) continue;
                 if (!rectOf(c, x, w)) {
                     // The Widgets button we hide is still there, just zero wide.
-                    if (HasNameOf(name, WinPart::Widgets) && g_settings.hideNativeWidgetsButton) {
+                    if (HasNameOf(name, WinPart::Widgets) && g_settings.hideNativeWidgetsButton && !HiddenWidgetsSpotIsStart()) {
                         try {
                             const double hx = c.TransformToVisual(root).TransformPoint({ 0, 0 }).X;
                             if (hx >= 0 && hx < W) {
@@ -37518,12 +37581,23 @@ static void TakeLpSnapOnThread(void* param) {
                 else if (HasClassOf(cls, WinPart::AppButton)) kind = LpApp;
                 if (LpKindHiddenByMod(kind)) continue;
                 snap->items.push_back({ kind, x, w });
+                if (kind == LpApp) if (auto icon = BarButtonPart(c, L"Icon"); icon && icon.ActualWidth() > 0) appIcons.push_back({ x, icon });
             }
+            LpJoinApps(*snap);
+            for (auto& it : snap->items)
+                if (it.kind == LpApp) it.pics = LpPicsOf(snap->hwnd, LpApp, [&] {
+                    std::sort(appIcons.begin(), appIcons.end(), [](auto const& a, auto const& b) { return a.first < b.first; });
+                    std::vector<FrameworkElement> icons;
+                    for (auto const& [x, icon] : appIcons) if (icons.size() < LP_APPS_SHOWN) icons.push_back(icon);
+                    return icons;
+                });
             // No Widgets button at all (off in Windows): the start of the taskbar is
             // still a spot, where parts sit side by side and take their room.
             bool sawWidgets = hiddenWidgetsShell;
             for (auto& it : snap->items) sawWidgets = sawWidgets || it.kind == LpWidgets || it.kind == LpWidgetsHidden;
-            if (!sawWidgets && TaskbarIconsCentered()) slot(PlayerPosition::TaskbarAfterWidgetsRight, 8);
+            snap->widgetsAtStart = !sawWidgets && HiddenWidgetsSpotIsStart();
+            if (!sawWidgets && (TaskbarIconsCentered() || snap->widgetsAtStart))
+                for (PlayerPosition p : { PlayerPosition::TaskbarAfterWidgetsRight, PlayerPosition::TaskbarAfterWidgetsLeft }) slot(p, 2);
             static const PlayerPosition anchored[] = {
                 PlayerPosition::TaskbarLeftStart, PlayerPosition::TaskbarRightStart,
                 PlayerPosition::TaskbarAfterSearchLeft, PlayerPosition::TaskbarAfterSearchRight,
@@ -37572,21 +37646,8 @@ static void TakeLpSnapOnThread(void* param) {
                 for (auto& k : known) if (k.first == c) { kind = k.second; break; }
                 if (LpKindHiddenByMod(kind)) continue;
                 std::shared_ptr<const std::vector<LpPic>> pics;
-                if (kind == LpTrayIcons) {
-                    bool stale = false;
-                    const ULONGLONG now = GetTickCount64();
-                    {
-                        std::lock_guard<std::mutex> lk(g_lpPicsMtx);
-                        pics = g_lpTrayPics[snap->hwnd];
-                        ULONGLONG& at = g_lpTrayPicsAt[snap->hwnd];
-                        if (now - at > 4000) { at = now; stale = true; }
-                    }
-                    if (stale && !g_unloading) {
-                        std::vector<FrameworkElement> icons;
-                        FindLpTrayIcons(c, icons, 0);
-                        if (!icons.empty()) CaptureLpTrayPics(snap->hwnd, icons);
-                    }
-                }
+                if (kind == LpTrayIcons)
+                    pics = LpPicsOf(snap->hwnd, kind, [&] { std::vector<FrameworkElement> icons; FindLpTrayIcons(c, icons, 0); return icons; });
                 snap->items.push_back({ kind, x, w, pics });
                 if (kind == LpClock && clockX < 0) { clockX = x; clockR = x + w; }
                 if (kind == LpShowDesktop) { sdX = x; sdR = x + w; }
@@ -37642,7 +37703,7 @@ static bool LpIsGroupPosition(const std::wstring& v) {
            v == L"taskbar_after_taskview_left" || v == L"taskbar_after_taskview_right";
 }
 static bool LpIsGroupKind(int kind) {
-    return kind == LpStart || kind == LpSearchIcon || kind == LpSearchBox || kind == LpTaskView || kind == LpOtherButton;
+    return kind == LpStart || kind == LpSearchIcon || kind == LpSearchBox || kind == LpTaskView || kind == LpApp || kind == LpOtherButton;
 }
 
 // Parts sharing a spot: +1 when left to right is the order they're placed in.
@@ -37685,6 +37746,13 @@ static bool LpOrderFor(const LpSlot& slot, int moved, std::wstring& outOrder) {
         if (std::find(order.begin(), order.end(), LpWord(p)) == order.end()) order.push_back(LpWord(p));
     outOrder = JoinCommaList(order);
     return true;
+}
+
+// How wide the open apps' box is, `ih` tall: MakeLpItem's icons, the "+3" after them and room at the ends.
+static constexpr double LP_APPS_GAP = 0.22;
+static double LpAppsWidth(int count, double ih) {
+    const int shown = std::min(count, (int)LP_APPS_SHOWN);
+    return ih * (0.5 * shown + LP_APPS_GAP * (shown - 1) + (count > shown ? 0.7 : 0) + 0.5);
 }
 
 // One box on the copy: in the left end (0), the icon group (1) or the tray (2),
@@ -37755,8 +37823,14 @@ static void BuildLpSketch(LpSnap& s) {
     s.slots.push_back({ PositionKey(PlayerPosition::TaskbarRightEdge), trayX - 6, true });
 
     const double wx = centered ? 12 : trayX - 120;
-    s.items.push_back({ LpWidgets, wx, 96 });
-    around(wx, 96, PlayerPosition::TaskbarAfterWidgetsLeft, PlayerPosition::TaskbarAfterWidgetsRight);
+    if (g_settings.hideNativeWidgetsButton) {
+        s.widgetsAtStart = HiddenWidgetsSpotIsStart();
+        for (PlayerPosition p : { PlayerPosition::TaskbarAfterWidgetsRight, PlayerPosition::TaskbarAfterWidgetsLeft })
+            s.slots.push_back({ PositionKey(p), s.widgetsAtStart ? 2 : wx, false });
+    } else {
+        s.items.push_back({ LpWidgets, wx, 96 });
+        around(wx, 96, PlayerPosition::TaskbarAfterWidgetsLeft, PlayerPosition::TaskbarAfterWidgetsRight);
+    }
     const double groupW = 7 * ic + 6 * gap;
     double x = centered ? W / 2 - groupW / 2 : 12;
     s.items.push_back({ LpStart, x, ic });      around(x, ic, PlayerPosition::TaskbarLeftStart, PlayerPosition::TaskbarRightStart);
@@ -37765,6 +37839,7 @@ static void BuildLpSketch(LpSnap& s) {
     x += ic + gap;
     s.items.push_back({ LpTaskView, x, ic });   around(x, ic, PlayerPosition::TaskbarAfterTaskViewLeft, PlayerPosition::TaskbarAfterTaskViewRight);
     for (int i = 0; i < 4; i++) { x += ic + gap; s.items.push_back({ LpApp, x, ic }); }
+    LpJoinApps(s);
 }
 
 // A sunny sky's icon, filled like the one on Windows' Widgets button.
@@ -37990,6 +38065,11 @@ static double LpDefaultWidth(int part, double h) {
     }
 }
 
+// Where Start and the apps are: 0 left, 1 middle, 2 right.
+static int LpGroupAt() {
+    return !TaskbarIconsCentered() ? 0 : HiddenWidgetsSpotIsStart() && g_settings.barApps == BarApps::Right ? 2 : 1;
+}
+
 struct LpStrip {
     winrt::weak_ref<wuxc::Canvas> canvas;
     double width = 0, height = 0, ih = 0, y0 = 0;
@@ -38007,7 +38087,7 @@ struct LpStrip {
     double V(double x) const { return (gapW > 0 && x >= gapFrom - 1 && Section(x) == Section(gapFrom - 1)) ? x - gapW : x; }
     winrt::weak_ref<winrt::Windows::UI::Xaml::Shapes::Rectangle> dropBox;   // dashed outline where it would land
     struct Mover { winrt::weak_ref<wux::FrameworkElement> el; double x, w; bool floats = false; double off = 0; bool group = false; int part = 0; };   // off: where it's slid to; group: in the icon group; part: which of ours, 0 any other
-    bool centered = true;    // the icon group is centered (else at the left)
+    int groupAt = 1;         // the icon group: 0 at the left, 1 in the middle, 2 at the right (LpGroupAt)
     double boxX = 0;         // where the dashed outline goes, from the layout pass
     std::vector<Mover> movers;   // what slides aside to make room
     std::vector<winrt::weak_ref<wuxc::Border>> frames;   // around each stack
@@ -38035,6 +38115,23 @@ struct LpDrag {
     double srcX = 0, srcW = 0;
 };
 
+// What was dropped goes to the taskbar, and the page shows it.
+static void LpApply() {
+    ApplySettingsLiveNow();
+    if (!s_hostWnd) return;
+    PostMessageW(s_hostWnd, WM_XS_REFRESH, 0, 0);
+    // Once the taskbar has laid itself out again, so the copy shows the real
+    // result, and again once its animations (a part sliding in or out) are done.
+    SetTimer(s_hostWnd, RELAYOUT_TIMER, 450, nullptr);
+    SetTimer(s_hostWnd, SETTLE_TIMER, 1300, nullptr);
+}
+
+// Start and the apps: 0 left, 1 middle, 2 right.
+static void LpMoveApps(int to) {
+    SetOverrideLive(L"TaskbarStyleSettings.barApps", to == 0 ? L"left" : to == 1 ? L"middle" : L"right");
+    LpApply();
+}
+
 static void LpCommit(int part, int zone, int monitor, const std::wstring& position, int onto = 0) {
     const LpPart& p = LP_PARTS[part];
     if (zone == 1 && part != 0 && !p.detachKey) return;   // widgets never go inside the player
@@ -38057,14 +38154,7 @@ static void LpCommit(int part, int zone, int monitor, const std::wstring& positi
         SetOverrideLive(p.positionKey, position);
         SetOverrideLive(p.monitorKey, std::to_wstring(monitor));
     }
-    ApplySettingsLiveNow();
-    if (s_hostWnd) {
-        PostMessageW(s_hostWnd, WM_XS_REFRESH, 0, 0);
-        // Once the taskbar has laid itself out again, so the copy shows the real
-        // result, and again once its animations (a part sliding in or out) are done.
-        SetTimer(s_hostWnd, RELAYOUT_TIMER, 450, nullptr);
-        SetTimer(s_hostWnd, SETTLE_TIMER, 1300, nullptr);
-    }
+    LpApply();
 }
 
 // The hide switch for a Windows button drawn on the taskbar copy, or null.
@@ -38108,12 +38198,7 @@ static void LpOnDoubleClick(wux::UIElement const& el, std::function<void(wux::UI
 // Hides or shows a Windows button from the Layout page, and redraws the page.
 static void LpSetNativeHidden(const std::wstring& key, bool hidden) {
     SetOverrideLive(key, hidden ? L"1" : L"0");
-    ApplySettingsLiveNow();
-    if (s_hostWnd) {
-        PostMessageW(s_hostWnd, WM_XS_REFRESH, 0, 0);
-        SetTimer(s_hostWnd, RELAYOUT_TIMER, 450, nullptr);
-        SetTimer(s_hostWnd, SETTLE_TIMER, 1300, nullptr);
-    }
+    LpApply();
 }
 
 // Where a spot's dot belongs while things are slid aside: with the box it's
@@ -38211,7 +38296,7 @@ static void LpShowMarkers(LpDrag& st, bool on) {
             std::sort(group.begin(), group.end(), [](const Entry& a, const Entry& b) { return a.key < b.key; });
             double total = 0;
             for (size_t i = 0; i < group.size(); i++) total += group[i].w + (i > 0 && (group[i].box || group[i - 1].box) ? 4 : 0);
-            double at = strip.centered ? (gL + gR) / 2 - total / 2 : gL;
+            double at = gL + (gR - gL - total) * strip.groupAt / 2;
             for (size_t i = 0; i < group.size(); i++) {
                 if (i > 0 && (group[i].box || group[i - 1].box)) at += 4;
                 group[i].np = at;
@@ -38514,6 +38599,83 @@ static void WireLpDrag(wuxc::Border const& el, int part, std::shared_ptr<LpDrag>
     el.ManipulationMode(wux::Input::ManipulationModes::None);
 }
 
+// The box with the open apps: dragged to the left, the middle or the right, Start and
+// the rest of the icon group come along. `at`: which copy it's on.
+static void WireLpApps(wux::FrameworkElement const& el, std::shared_ptr<LpDrag> st, size_t at) {
+    const bool can = BarStyleActive();   // Windows' own places, without the style
+    ToolTipService::SetToolTip(el, winrt::box_value(winrt::hstring{ Loc(L"App icons") + L"\n" +
+        Loc(can ? L"Drag them to the left, the middle or the right" : L"To move them, turn on \"Style the taskbar\"") }));
+    if (!can) return;
+    struct Drag { bool pressed = false, dragging = false; double from = 0; int to = 0; std::vector<wuxm::TranslateTransform> moved; };
+    auto drag = std::make_shared<Drag>();
+    // Where the group starts at each of the three places, and how wide it is.
+    auto place = [](const LpStrip& strip, int to, double& w) {
+        double gL = 1e9, gR = 0;
+        for (const auto& mv : strip.movers) if (mv.group) { gL = std::min(gL, mv.x); gR = std::max(gR, mv.x + mv.w); }
+        w = gR - gL;
+        return to == strip.groupAt ? gL : to == 0 ? strip.pad : to == 1 ? (strip.width - w) / 2 : std::max(strip.pad, strip.trayX - 4 - w);
+    };
+    auto put = [st, at](double x, double w, bool on) {
+        auto box = st->strips[at].dropBox.get();
+        if (!box) return;
+        box.Opacity(on ? 1 : 0);
+        if (!on) return;
+        box.Width(w);
+        box.Height(st->strips[at].ih);
+        if (auto tr = box.RenderTransform().try_as<wuxm::TranslateTransform>()) AnimateTo(tr, L"X", x, 120);
+    };
+    el.ManipulationMode(wux::Input::ManipulationModes::None);   // the page's scrolling doesn't take the pointer
+    el.PointerPressed([drag, st, at](winrt::Windows::Foundation::IInspectable const& sender, wux::Input::PointerRoutedEventArgs const& e) {
+        auto cv = at < st->strips.size() ? st->strips[at].canvas.get() : nullptr;
+        if (!cv || !e.GetCurrentPoint(nullptr).Properties().IsLeftButtonPressed()) return;
+        *drag = { true, false, e.GetCurrentPoint(cv).Position().X, st->strips[at].groupAt };
+        sender.as<wux::UIElement>().CapturePointer(e.Pointer());
+        e.Handled(true);
+    });
+    el.PointerMoved([drag, st, at, place, put](winrt::Windows::Foundation::IInspectable const&, wux::Input::PointerRoutedEventArgs const& e) {
+        auto cv = drag->pressed ? st->strips[at].canvas.get() : nullptr;
+        if (!cv) return;
+        auto& strip = st->strips[at];
+        const double x = e.GetCurrentPoint(cv).Position().X, by = x - drag->from;
+        if (!drag->dragging) {
+            if (std::abs(by) < 4) return;
+            drag->dragging = true;
+            for (auto& mv : strip.movers)
+                if (auto part = mv.group ? mv.el.get() : nullptr) {
+                    drag->moved.push_back(wuxm::TranslateTransform());   // a new one: an animation may hold the old one's X
+                    part.RenderTransform(drag->moved.back());
+                    part.Opacity(0.8);
+                }
+        }
+        for (auto& tr : drag->moved) tr.X(by);
+        drag->to = std::clamp((int)(x * 3 / strip.width), 0, 2);
+        double w = 0;
+        const double to = place(strip, drag->to, w);
+        put(to, w, true);
+        if (auto cap = st->caption.get())
+            cap.Text(winrt::hstring{ Loc(L"App icons") + L" \u00B7 " + Loc(drag->to == 0 ? L"Left" : drag->to == 1 ? L"Middle" : L"Right") });
+        e.Handled(true);
+    });
+    auto finish = [drag, st, at, place, put](winrt::Windows::Foundation::IInspectable const& sender, bool drop) {
+        if (!drag->pressed) return;
+        drag->pressed = false;   // first: letting go of the pointer comes back here
+        sender.as<wux::UIElement>().ReleasePointerCaptures();
+        if (!drag->dragging) return;
+        auto& strip = st->strips[at];
+        put(0, 0, false);
+        if (auto cap = st->caption.get()) cap.Text(winrt::hstring{ st->hint });
+        for (auto& mv : strip.movers) if (auto part = mv.group ? mv.el.get() : nullptr) part.Opacity(1);
+        const int to = drop ? drag->to : strip.groupAt;
+        double w = 0;
+        const double by = place(strip, to, w) - place(strip, strip.groupAt, w);
+        for (auto& tr : drag->moved) AnimateTo(tr, L"X", by, 150);
+        if (to != strip.groupAt) LpMoveApps(to);
+    };
+    el.PointerReleased([finish](auto const& sender, auto const&) { finish(sender, true); });
+    el.PointerCanceled([finish](auto const& sender, auto const&) { finish(sender, false); });
+    el.PointerCaptureLost([finish](auto const& sender, auto const&) { finish(sender, false); });
+}
+
 // One taskbar item, drawn at strip size.
 static wux::FrameworkElement MakeLpItem(const LpItem& it, double w, double ih,
                                        std::wstring const& timeText, std::wstring const& dateText) {
@@ -38543,6 +38705,20 @@ static wux::FrameworkElement MakeLpItem(const LpItem& it, double w, double ih,
         p.HorizontalAlignment(wux::HorizontalAlignment::Center);
         p.VerticalAlignment(wux::VerticalAlignment::Center);
         return p;
+    };
+    auto photos = [&](double size, double spacing) -> wuxc::StackPanel {   // the real icons, once there are any
+        if (!it.pics || it.pics->empty()) return nullptr;
+        auto r = rowOf(spacing);
+        for (auto const& pic : *it.pics) {
+            if (auto wb = MakeWriteableBitmapPBGRA(pic.px, pic.w, pic.h)) {
+                wuxc::Image im;
+                im.Source(wb);
+                im.Height(size);
+                im.Stretch(wuxm::Stretch::Uniform);
+                r.Children().Append(im);
+            }
+        }
+        return r;
     };
     switch (it.kind) {
         case LpStart: {
@@ -38594,23 +38770,20 @@ static wux::FrameworkElement MakeLpItem(const LpItem& it, double w, double ih,
             box.Child(r);
             break;
         }
-        case LpApp: box.Child(icon(ih * 0.6)); break;
+        case LpApp: {
+            const int shown = std::min(it.count, (int)LP_APPS_SHOWN);
+            auto r = photos(ih * 0.5, ih * LP_APPS_GAP);
+            if (!r) {
+                r = rowOf(ih * LP_APPS_GAP);
+                for (int k = 0; k < shown; k++) r.Children().Append(icon(ih * 0.5));
+            }
+            if (it.count > shown) r.Children().Append(label(L"+" + std::to_wstring(it.count - shown), ih * 0.32));
+            box.Child(r);
+            break;
+        }
         case LpChevron: box.Child(LpGlyph(L"\uE70E", ih * 0.32)); break;
         case LpTrayIcons: {
-            if (it.pics && !it.pics->empty()) {   // the real icons
-                auto r = rowOf(ih * 0.16);
-                for (auto const& pic : *it.pics) {
-                    if (auto wb = MakeWriteableBitmapPBGRA(pic.px, pic.w, pic.h)) {
-                        wuxc::Image im;
-                        im.Source(wb);
-                        im.Height(ih * 0.45);
-                        im.Stretch(wuxm::Stretch::Uniform);
-                        r.Children().Append(im);
-                    }
-                }
-                box.Child(r);
-                break;
-            }
+            if (auto r = photos(ih * 0.45, ih * 0.16)) { box.Child(r); break; }
             const int n = std::clamp((int)std::lround(w / (ih * 0.75)), 1, 12);
             auto r = rowOf(ih * 0.18);
             for (int k = 0; k < n; k++) r.Children().Append(icon(ih * 0.4));
@@ -38730,25 +38903,25 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
         const double ih = std::round(H * 0.74);
         const double y0 = std::round((H - ih) / 2);
 
-        const bool centered = TaskbarIconsCentered(), right = BarStyleActive() && g_settings.barApps == BarApps::Right;
+        const int groupAt = LpGroupAt();
         double groupEnd = 0;
         for (const auto& it : snap.items)
-            if (LpIsGroupKind(it.kind) || it.kind == LpApp) groupEnd = std::max(groupEnd, it.x + it.w);
+            if (LpIsGroupKind(it.kind)) groupEnd = std::max(groupEnd, it.x + it.w);
         auto sectionAt = [&](bool tray, bool group, double order) {
             if (tray) return 2;
-            if (group) return right ? 2 : centered ? 1 : 0;
-            return !centered && order > groupEnd ? 2 : 0;   // left-aligned: Widgets sit by the tray
+            if (group) return groupAt;
+            return groupEnd > 0 && order > groupEnd ? 2 : 0;   // Windows' icons on the left: Widgets sit by the tray
         };
         auto spotSection = [&](const std::wstring& position, double order) {
+            if (snap.widgetsAtStart && position.starts_with(L"taskbar_after_widgets")) return 0;
             return sectionAt(position.starts_with(L"tray"), LpIsGroupPosition(position), order);
         };
 
         std::vector<LpBox> boxes;
         for (size_t i = 0; i < snap.items.size(); i++) {
             const LpItem& it = snap.items[i];
-            if (it.kind == LpApp) continue;   // running apps aren't shown
             const double w = it.kind == LpWidgets ? ih * 2.8 : it.kind == LpClock ? ih * 2.3   // their stand-ins' sizes
-                                                                                : it.w * scale;
+                           : it.kind == LpApp ? LpAppsWidth(it.count, ih) : it.w * scale;
             const double mid = it.x + it.w / 2;
             boxes.push_back({ sectionAt(it.kind >= LpChevron, LpIsGroupKind(it.kind), mid), mid, std::max(2.0, w), (int)i });
         }
@@ -38828,8 +39001,8 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
             cv.Children().Append(el);
             movers.push_back({ winrt::make_weak(el), ex, box.w, false, 0, LpIsGroupKind(it.kind) });
             if (it.kind >= LpChevron) trayX = std::min(trayX, ex);
-            if (it.kind == LpStart || it.kind == LpSearchIcon || it.kind == LpSearchBox || it.kind == LpTaskView || it.kind == LpOtherButton)
-                groupX = std::min(groupX, ex);
+            if (LpIsGroupKind(it.kind)) groupX = std::min(groupX, ex);
+            if (it.kind == LpApp) WireLpApps(el, st, st->strips.size());
         }
 
         LpStrip strip;
@@ -38840,7 +39013,7 @@ static wuxc::Grid BuildLayoutPreviewAt(double W) {
         strip.ih = ih;
         strip.y0 = y0;
         strip.trayX = trayX;
-        strip.centered = TaskbarIconsCentered();
+        strip.groupAt = groupAt;
         strip.groupX = std::min(groupX, trayX);
         strip.movers = std::move(movers);
         // Above the copy: the spots that float over the taskbar instead of making room.
