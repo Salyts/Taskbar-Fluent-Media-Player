@@ -103,6 +103,24 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
     bool forgotten = true; EachPartContainer([&](DetachedWidgetState& d) { forgotten = forgotten && !d.grid && !d.stack && !d.injectionParent && d.lead == -1; });
     Check("taken out, nothing left behind", Named(root, L"FluentMedia") == 0 && forgotten);
 
+    // The visualizer ahead of the player on the same spot: it's in before the player is built, and its bars still move.
+    for (const wchar_t* style : { L"bars", L"line", L"dots" }) {
+        set(L"vizEnabled", L"1"); set(L"vizDetached", L"1"); set(L"vizStyle", style); set(L"vizDetachedPosition", L"taskbar_left_edge"); LoadSettings();
+        const std::string name = "visualizer (" + ToUtf8(style) + ") before the player: ";
+        const PartGroup viz{ 3, { 3 }, false }; Check((name + "it goes in").c_str(), put(viz)); Pump(200);
+        const auto bars = *g_vizBars; const auto line = g_vizLine; const auto cells = *g_vizCells;
+        auto lit = [&] { double sum = 0; for (auto const& b : bars) sum += b.Height(); if (line) { sum = 0; for (auto const& q : line.Points()) sum += std::abs(q.Y - VizZoneExtent(false) / 2); } if (!cells.empty()) { sum = 0; for (auto const& col : cells) for (auto const& c : col) sum += c.Opacity(); } return sum; };
+        for (auto& band : g_vizBands) band = 0.f;
+        for (int i = 0; i < 60; i++) VizApplyFrame();
+        const double rest = lit();
+        Grid player = BuildPlayerGrid(); Check((name + "the player is built").c_str(), (bool)player);
+        for (auto& band : g_vizBands) band = 0.8f;
+        for (int i = 0; i < 60; i++) VizApplyFrame();
+        Check((name + "the bars on the taskbar move").c_str(), !bars.empty() && lit() > rest * 1.5, std::to_wstring(rest) + L" -> " + std::to_wstring(lit()));
+        RemoveAllDetachedContainers(); Pump(50); BuildPlayerGrid(); Check((name + "taken out, they're forgotten").c_str(), g_vizBars->empty() && !g_vizLine && g_vizCells->empty());
+    }
+    set(L"vizEnabled", L"0"); set(L"vizDetached", L"0"); set(L"vizStyle", L"bars"); LoadSettings();
+
     // The first one off: the others keep its place and look.
     set(L"clockWidgetEnabled", L"0"); LoadSettings(); groups = WantedPartGroups();
     Check("the first one off", !groups.empty() && groups[0].stacked && groups[0].lead == 5 && groups[0].parts == std::vector<int>{ 9, 8 });

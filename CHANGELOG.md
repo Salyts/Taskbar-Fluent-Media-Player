@@ -80,6 +80,7 @@ If you arranged the right-click menu yourself, tick Sleep timer and Find song un
 
 ### Fixed
 
+- **A visualizer that stood still.** On its own, on the same spot as the player and ahead of it, its bars never moved. The title's scrolling and the progress bar stopped the same way in parts placed there, and after "Restart Player".
 - **Windows 11 21H2.** The mod never showed up on builds that lack one of Windows' internal functions (#148). It finds the taskbar's element another way there.
 - **At the edge of a dock.** With a theme that makes the taskbar shorter, "Left edge", "Right edge" and "Center" follow the visible bar instead of the whole screen (#134). If you moved the player there with "Player offset" (now "Nudge"), set that back to 0.
 - **Skip 5 seconds** back or forward could land in the wrong place, or at the start of the song, as it counted from the media app's last report. It counts from where the song is now.

@@ -14670,17 +14670,9 @@ static void ShowMediaContextMenu(FrameworkElement const& target, bool withVizSou
             menu.Items().Append(MakeActionContextMenuItem(L"\uE72C", Loc(L"Restart Player").c_str(), []() {
                 try {
                     Wh_Log(L"Restart Player: Starting");
-                    StopVizTimer();
-                    g_vizCurrentlyVisible = false;
-                    RemovePlayerGrid();
                     auto dispatcher = winrt::Windows::UI::Core::CoreWindow::GetForCurrentThread().Dispatcher();
-                    QueueOnDispatcher(dispatcher, winrt::Windows::UI::Core::CoreDispatcherPriority::Normal, [=]() {
-                        try {
-                            InjectPlayerGrid();
-                            Wh_Log(L"Restart Player: Player reinjected successfully");
-                        } catch (...) {
-                            Wh_Log(L"Restart Player: Exception in InjectPlayerGrid");
-                        }
+                    QueueOnDispatcher(dispatcher, winrt::Windows::UI::Core::CoreDispatcherPriority::Normal, []() {
+                        if (!g_unloading && !g_applyingSettings) RebuildPlayerOnThread();   // the parts too: some share the player's timers
                     });
                 } catch (...) {
                     Wh_Log(L"Restart Player: exception");
@@ -20207,9 +20199,11 @@ static bool PlayerHoldsTextOrButtons() {
 COLD_UNOPTIMIZED static Grid BuildPlayerGrid() {
     g_playerSmall = false;   // it starts whole; KeepPlayerRoom looks again right after
     try {
-        g_vizBars->clear();
-        g_vizBrushes->clear();
-        ClearVizLine();
+        if (!g_detachedViz.grid) {   // on its own it's on the taskbar already, with these bars
+            g_vizBars->clear();
+            g_vizBrushes->clear();
+            ClearVizLine();
+        }
 
         auto bgBrush = MakeBackgroundBrush();
 
@@ -27705,8 +27699,9 @@ static void InjectPartGroup(const PartGroup& g) {
 
 // In "partOrder" first, then the rest; a stack goes where its first part is in it.
 // Parts sharing a spot line up in the order they go in, and the player is in before
-// this is called: parts listed before "player" (on its spot) go in now, and the
-// player again after them.
+// this is called: with parts listed before "player" (on its spot) it's taken out first,
+// and goes in again after them. Taken out later it would take what drives the parts with
+// it (the visualizer's bars, the title's scrolling, the progress bar), and they'd stand still.
 static void InjectAllDetachedContainers() {
     std::vector<PartGroup> groups = WantedPartGroups();
     auto run = [&](const std::wstring& word, auto when) {
@@ -27722,10 +27717,13 @@ static void InjectAllDetachedContainers() {
     const auto order = SplitCommaList(g_settings.partOrder);
     const auto playerAt = std::find(order.begin(), order.end(), L"player");
     if (playerAt != order.end() && g_playerGrid) {
-        bool before = false;
         for (auto kw = order.begin(); kw != playerAt; ++kw)
-            if (run(*kw, [](const PartGroup& g) { return g_settings.*DETACHED_PART_TABLE[g.lead].position == g_settings.position; })) before = true;
-        if (before) InjectPlayerGrid();   // takes the one that's in out first
+            run(*kw, [](const PartGroup& g) {
+                if (g_settings.*DETACHED_PART_TABLE[g.lead].position != g_settings.position) return false;
+                if (g_playerGrid) RemovePlayerGrid();
+                return true;
+            });
+        if (!g_playerGrid) InjectPlayerGrid();
     }
     for (const auto& kw : order) run(kw, [](const PartGroup&) { return true; });
     for (const PartGroup& g : groups) InjectPartGroup(g);
