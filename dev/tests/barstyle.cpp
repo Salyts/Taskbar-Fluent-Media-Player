@@ -8,7 +8,10 @@ static void Check(const char* what, bool ok, double got = 0) { g_checks++; if (!
 // it), the tray at the end, each as wide as it asked to be.
 struct ItemRow : PanelT<ItemRow> {
     uint32_t left = 0; bool centered = true;
-    winrt::Windows::Foundation::Size MeasureOverride(winrt::Windows::Foundation::Size const& room) { for (auto const& c : Children()) c.Measure({ 10000, room.Height }); return room; }
+    winrt::Windows::Foundation::Size MeasureOverride(winrt::Windows::Foundation::Size const& room) {
+        if (g_barCollapseHooked) TaskbarLayout_MeasureOverride_Hook(nullptr, nullptr, room, nullptr);   // as in Windows
+        for (auto const& c : Children()) c.Measure({ 10000, room.Height }); return room;
+    }
     // Windows' own function, with the mod's hook around it
     static void* WINAPI Windows(void* self, void* result, const void*, ULONGLONG all) { *(winrt::Windows::Foundation::Size*)result = ((ItemRow*)self)->Place(std::bit_cast<winrt::Windows::Foundation::Size>(all)); return result; }
     winrt::Windows::Foundation::Size ArrangeOverride(winrt::Windows::Foundation::Size const& all) {
@@ -22,6 +25,11 @@ struct ItemRow : PanelT<ItemRow> {
         return all;
     }
 };
+
+// Windows' own buttons, by the class names the mod knows them by
+struct AppBtn : winrt::Windows::UI::Xaml::Controls::ButtonT<AppBtn> { winrt::hstring GetRuntimeClassName() const { return L"Taskbar.TaskListButton"; } };
+struct MoreBtn : winrt::Windows::UI::Xaml::Controls::ButtonT<MoreBtn> { winrt::hstring GetRuntimeClassName() const { return L"Taskbar.OverflowToggleButton"; } };
+static winrt::Windows::Foundation::Size g_told{};
 
 struct Bar {
     Grid root, control, host, tray, clock;
@@ -202,33 +210,37 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
             }
             {   // The icons on the left, in the middle or on the right, whatever Windows does with them
                 g_barAppsHooked = true;
-                for (const bool windowsMiddle : { true, false }) for (auto& c : cases) for (const wchar_t* where : { L"left", L"middle", L"right" }) {
+                for (const bool windowsMiddle : { true, false }) for (auto& c : cases) for (const wchar_t* where : { L"left", L"middle", L"right", L"end" }) {
                     items->centered = windowsMiddle; set(L"barApps", where); set(L"barPadLeft", c.left); set(L"barPadRight", c.right); set(L"barWidth", c.width); rev(); list.InvalidateArrange(); ApplyBarStyle(h, n.root); Pump(150);
                     const double a = span(apps[0], n.root, false).first, b = span(apps[4], n.root, false).second, trayAt = span(n.tray, n.root, false).first, free = widgets ? span(weather, n.root, false).second : c.start;
-                    const double want = where[0] == L'l' ? free : where[0] == L'r' ? trayAt - (b - a) : std::max(free, (c.start + c.end - (b - a)) / 2);
+                    const double want = where[0] == L'l' ? free : where[0] == L'r' ? trayAt - (b - a) : where[0] == L'e' ? trayAt + 120 : std::max(free, (c.start + c.end - (b - a)) / 2);
                     const std::string name = label(c, (", apps " + ToUtf8(where) + (windowsMiddle ? "" : ", Windows' on the left")).c_str());
                     Check(name.c_str(), near1(a, want), a);
-                    Check((name + ": side by side, tray and Widgets in place").c_str(), near1(b - a, 220) && near1(trayAt + 120, c.end) && (!widgets || near1(span(weather, n.root, false).first, c.start)) && !state(h)->leaveContent && state(h)->appMoves <= 12, b - a);
+                    Check((name + ": side by side, tray and Widgets in place").c_str(), near1(b - a, 220) && near1(where[0] == L'e' ? b : trayAt + 120, c.end) && (!widgets || near1(span(weather, n.root, false).first, c.start)) && !state(h)->leaveContent && state(h)->appMoves <= 12, b - a);
                 }
-                set(L"barPadLeft", L"10"); set(L"barPadRight", L"10"); set(L"barWidth", L"100"); rev(); ApplyBarStyle(h, n.root); Pump(150);
+                set(L"barPadLeft", L"10"); set(L"barPadRight", L"10"); set(L"barWidth", L"100"); set(L"barApps", L"right"); rev(); ApplyBarStyle(h, n.root); Pump(150);
                 Button more = n.App(200, 90, 90); list.Children().InsertAt(widgets ? 1 : 0, more); Pump(200);   // an app opens: the rest makes room
                 Check("apps right: another one opens", near1(span(apps[4], n.root, false).second, span(n.tray, n.root, false).first) && near1(span(more, n.root, false).second, span(apps[0], n.root, false).first), span(more, n.root, false).first);
                 list.Children().RemoveAt(widgets ? 1 : 0); Pump(200);
                 {   // a tray of its own, over the list's end
                     uint32_t i = 0; holder.Children().Clear(); n.root.Children().Append(n.tray); ApplyBarStyle(h, n.root); Pump(300);
                     Check("apps right: up to a tray outside the list", near1(span(apps[4], n.root, false).second, span(n.tray, n.root, false).first), span(apps[4], n.root, false).second);
+                    set(L"barApps", L"end"); rev(); ApplyBarStyle(h, n.root); Pump(300);
+                    Check("apps last: a tray outside the list makes room", near1(span(apps[4], n.root, false).second, 982) && near1(span(n.tray, n.root, false).second, span(apps[0], n.root, false).first), span(n.tray, n.root, false).second);
+                    set(L"barApps", L"right"); rev(); ApplyBarStyle(h, n.root); Pump(300);
+                    Check("and is back at the end", near1(span(apps[4], n.root, false).second, span(n.tray, n.root, false).first) && near1(span(n.tray, n.root, false).second, 982), span(n.tray, n.root, false).second);
                     n.root.Children().IndexOf(n.tray, i); n.root.Children().RemoveAt(i); holder.Children().Append(n.tray); ApplyBarStyle(h, n.root); Pump(200);
                 }
                 if (widgets) {   // Windows' icons on the left: its hidden Widgets button is by the tray. A part next to it is at the taskbar's start all the same, after the apps if those are there.
                     list.Children().RemoveAt(0); items->left = 0; items->centered = false; weather.Width(0); list.Children().InsertAt(5, weather);
                     set(L"hideNativeWidgetsButton", L"1");
                     Grid part; part.Width(120); part.Height(40); part.HorizontalAlignment(HorizontalAlignment::Left); n.root.Children().Append(part);
-                    for (const wchar_t* where : { L"left", L"middle", L"right" }) for (const double wide : { 120.0, 500.0 }) {
+                    for (const wchar_t* where : { L"left", L"middle", L"right", L"end" }) for (const double wide : { 120.0, 500.0 }) {
                         set(L"barApps", where); rev(); part.Width(wide); AttachTrackingMember(h, PlayerPosition::TaskbarAfterWidgetsLeft, part, n.root, n.root, list); ApplyBarStyle(h, n.root); Pump(300);
                         const std::string name = "apps " + ToUtf8(where) + (wide > 200 ? ", a long part" : ", a part") + " at the start";
                         const double from = span(apps[0], n.root, false).first, to = span(apps[4], n.root, false).second, trayAt = span(n.tray, n.root, false).first, partEnd = span(part, n.root, false).second + g_settings.playerMarginRight;
                         Check((name + ": it's there").c_str(), near1(span(part, n.root, false).first, (where[0] == L'l' ? 238 : 18) + g_settings.playerMarginLeft), span(part, n.root, false).first);
-                        Check((name + ": the apps are in place, past it").c_str(), near1(from, where[0] == L'l' ? 18 : where[0] == L'r' ? trayAt - 220 : std::max(partEnd, 390.0)) && near1(to - from, 220) && state(h)->appMoves <= 12, from);
+                        Check((name + ": the apps are in place, past it").c_str(), near1(from, where[0] == L'l' ? 18 : where[0] == L'r' ? trayAt - 220 : where[0] == L'e' ? trayAt + 120 : std::max(partEnd, 390.0)) && near1(to - from, 220) && state(h)->appMoves <= 12, from);
                         if (wide > 200) for (double w = wide; w > 380; w -= 5) { part.Width(w); Pump(16); }   // a song change glides
                         Check((name + ": nor is it given up while the part glides").c_str(), state(h)->appMoves <= 12, state(h)->appMoves);
                         DetachTrackingMember(part); Pump(100);
@@ -242,16 +254,16 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
                     }
                     // In the middle, with room of its own: beside the apps when it doesn't fit there
                     const double ml = g_settings.playerMarginLeft, mr = g_settings.playerMarginRight;
-                    for (const wchar_t* where : { L"windows", L"left", L"middle", L"right" }) for (const double wide : { 120.0, 500.0 }) for (const bool start : { false, true }) {
+                    for (const wchar_t* where : { L"windows", L"left", L"middle", L"right", L"end" }) for (const double wide : { 120.0, 500.0 }) for (const bool start : { false, true }) {
                         if (start && where[0] != L'm') continue;   // Start only matters in the middle
                         set(L"barApps", where); rev(); part.Width(wide); if (start) Automation::AutomationProperties::SetAutomationId(apps[0], L"StartButton"); AttachTrackingMember(h, PlayerPosition::TaskbarMiddle, part, n.root, n.root, list); ApplyBarStyle(h, n.root); Pump(300);
                         const std::string name = "in the middle, apps " + ToUtf8(where) + (wide > 200 ? ", long" : "") + (start ? ", with Start" : "");
                         const auto p = span(part, n.root, false); const double from = span(apps[0], n.root, false).first, to = span(apps[4], n.root, false).second, trayAt = span(n.tray, n.root, false).first;
                         const bool together = where[0] == L'm' && start;
                         if (together) Check((name + ": centered together").c_str(), near1(p.second + mr, from) && near1((p.first - ml + to) / 2, 500), p.first);
-                        else if (where[0] != L'm') Check((name + ": it's there, or as near as it can").c_str(), near1(p.first - ml, where[0] == L'r' ? std::min(500 - (wide + ml + mr) / 2, from - 18 - wide - ml - mr) : std::max(500 - (wide + ml + mr) / 2, to)), p.first);
-                        if (wide < 200 || where[0] != L'm' || start) Check((name + ": on nothing else").c_str(), p.first >= 17 && p.second <= trayAt + 1 && (p.second <= from + 1 || p.first >= to - 1), p.second);
-                        Check((name + ": the apps are where they were").c_str(), near1(to - from, 220) && (together || near1(from, where[0] == L'm' ? 390 : where[0] == L'r' ? trayAt - 220 : 18)) && state(h)->appMoves <= 12, from);
+                        else if (where[0] != L'm') Check((name + ": it's there, or as near as it can").c_str(), near1(p.first - ml, where[0] == L'r' ? std::min(500 - (wide + ml + mr) / 2, from - 18 - wide - ml - mr) : where[0] == L'e' ? std::min(500 - (wide + ml + mr) / 2, trayAt - wide - ml - mr) : std::max(500 - (wide + ml + mr) / 2, to)), p.first);
+                        if (wide < 200 || where[0] != L'm' || start) Check((name + ": on nothing else").c_str(), p.first >= 17 && (p.second <= trayAt + 1 || where[0] == L'e' && p.first >= trayAt + 119) && (p.second <= from + 1 || p.first >= to - 1), p.second);
+                        Check((name + ": the apps are where they were").c_str(), near1(to - from, 220) && (together || near1(from, where[0] == L'm' ? 390 : where[0] == L'r' ? trayAt - 220 : where[0] == L'e' ? trayAt + 120 : 18)) && state(h)->appMoves <= 12, from);
                         DetachTrackingMember(part); Automation::AutomationProperties::SetAutomationId(apps[0], L""); Pump(50);
                         Check((name + ": the room is given back").c_str(), apps[0].Margin().Left == 0 || apps[0].Margin().Left == 18, apps[0].Margin().Left); if (start) apps[0].ClearValue(FrameworkElement::MarginProperty());
                     }
@@ -262,6 +274,28 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
                 const double a = span(apps[0], n.root, false).first; list.InvalidateArrange(); Pump(100);
                 Check("apps as in Windows: nothing of ours is left", near1(a, span(apps[0], n.root, false).first) && state(h)->apps == BarApps::Windows && near1(items->centered ? 0 : a, items->centered ? 0 : widgets ? span(weather, n.root, false).second : 18), a);
                 g_barAppsHooked = false;
+            }
+            {   // All apps behind Windows' "..." button: it's told there's only room for that, and for what can't go there
+                TaskbarLayout_MeasureOverride_Original = [](void*, void*, winrt::Windows::Foundation::Size room, winrt::Windows::Foundation::Size*) { g_told = room; return 0; };
+                auto told = [&] { TaskbarLayout_MeasureOverride_Hook(nullptr, nullptr, { 1000, 48 }, nullptr); return (double)g_told.Width; };
+                const HWND others[] = { wnd }; std::vector<std::shared_ptr<BarStyleOn>> away; for (HWND o : others) { away.push_back(g_barStyles->at(o)); g_barStyles->erase(o); }
+                std::vector<Button> open; for (int i = 0; i < 3; i++) { Button x = winrt::make<AppBtn>().as<Button>(); x.Width(44); x.Height(44); x.MinWidth(0); x.Padding({ 0, 0, 0, 0 }); open.push_back(x); list.Children().InsertAt(list.Children().Size() - 1, x); }
+                set(L"barPadLeft", L"0"); set(L"barAppsCollapse", L"1"); rev(); ApplyBarStyle(h, n.root); Pump(200);
+                Check("collapse: not before Windows' function is hooked", told() == 1000, told());
+                g_barCollapseHooked = true; Pump(100); ApplyBarStyle(h, n.root); Pump(200);
+                const double fixed = (widgets ? 158 : 0) + 5 * 44 + 120 + 8;   // Widgets with its margin, what isn't an app, the tray, the first button's room
+                Check("collapse: room for the rest and one button", std::abs(told() - (fixed + 45)) <= 1 && g_told.Height == 48, told());
+                Check("the bar noticed", state(h)->collapsed);
+                Button dots = winrt::make<MoreBtn>().as<Button>(); dots.Width(38); dots.Height(44); dots.MinWidth(0); list.Children().InsertAt(list.Children().Size() - 1, dots); Pump(200);
+                Check("and for that button's own size", std::abs(told() - (fixed + 39)) <= 1, told());
+                Check("the player doesn't take it for a full taskbar", BarAppsCollapsed());
+                n.tray.Width(60); Pump(300);
+                Check("the tray got shorter: Windows is asked again, and it settles", std::abs(state(h)->room - (fixed - 60 + 39)) <= 1, state(h)->room);
+                Check("without going on about it", state(h)->appMoves <= 13, state(h)->appMoves);
+                n.tray.Width(120); set(L"barAppsCollapse", L"0"); rev(); ApplyBarStyle(h, n.root); Pump(200);
+                Check("off: all the room again", told() == 1000 && !state(h)->collapsed, told());
+                list.Children().RemoveAt(list.Children().Size() - 2); for (int i = 0; i < 3; i++) list.Children().RemoveAt(list.Children().Size() - 2);
+                g_barCollapseHooked = false; TaskbarLayout_MeasureOverride_Original = nullptr; g_barStyles->emplace(wnd, away[0]); rev(); ApplyBarStyle(h, n.root); Pump(200);
             }
             {   // Windows takes the tray out of the list, and puts it back
                 uint32_t i = 0; set(L"barPadLeft", L"60"); rev(); holder.Children().Clear(); n.root.Children().Append(n.tray); ApplyBarStyle(h, n.root); Pump(200);

@@ -57,7 +57,7 @@ Updating from an older version? Your settings are copied over the first time it 
 ## What's new in 1.7.1
 
 - **Synced lyrics:** the line being sung, on your taskbar, plus a lyrics button in the mini player.
-- **Taskbar style:** Windows' taskbar as a floating bar or islands, with eight looks to start from, and your own width, padding, icon size, and icons on the left, in the middle or on the right. Off by default.
+- **Taskbar style:** Windows' taskbar as a floating bar or islands, with eight looks to start from, and your own width, padding, icon size, and icons on the left, in the middle, on the right or behind one "..." button. Off by default.
 - **Shrink when the taskbar is full:** when the apps reach the player, only the cover and the play button stay, until there's room again. Off by default.
 - **Karaoke:** words light up as they're sung. Also new: a progress bar that runs around the player as its outline, a sleep timer, Find song, pausing when headphones disconnect, a wavy seek bar and a flipping cover.
 - **A new color picker:** gradients with up to three colors, colors that fill up as the song plays, five colors from the album cover, and RGB and HEX boxes.
@@ -153,6 +153,7 @@ Updating from an older version? Your settings are copied over the first time it 
 - The progress bar can be a visualizer too, with its own bar width, gap, roundness and sensitivity.
 - Sits in the player, next to the artist name, or behind the whole player.
 - Tune each of its 7 frequency bands, or pick which audio device it listens to.
+- Click it for a big one, with the song's controls and the styles to pick from.
 - Moves the same at a low volume as at a high one.
 - Runs at 60, 30 or 15 fps, pauses on battery saver, and stops while the screen is off or a game is fullscreen.
 

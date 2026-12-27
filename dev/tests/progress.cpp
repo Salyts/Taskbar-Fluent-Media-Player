@@ -59,6 +59,52 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
             holder.Children().Clear();
         }
 
+        // Dots and blocks: filled from where the anchor says, flat blocks
+        Set(L"vizColor", L"120 200 255"); Set(L"vizBarSize", L"4 4"); Set(L"vizBarCountGap", L"16 2"); page.Children().Clear();
+        for (const wchar_t* style : { L"dots", L"blocks" }) for (const wchar_t* anchor : { L"middle", L"bottom", L"top" }) {
+            Set(L"vizStyle", style); Set(L"vizAnchor", anchor); LoadSettings(); g_vizBaseColorDirty = true;
+            Grid holder; holder.Height(48); auto viz = BuildVisualizerElement(false, false); holder.Children().Append(viz); page.Children().Append(holder); Pump(100);
+            for (int b2 = 0; b2 < VIZ_NUM_BANDS; b2++) g_vizBands[b2] = 0.75f - 0.08f * b2; for (int i = 0; i < 40; i++) VizApplyFrame();
+            const std::string name = ToUtf8(style) + ", " + ToUtf8(anchor); int lit = 0; bool inRow = true, flat = true;
+            for (auto const& column : *g_vizCells) for (size_t k = 0; k < column.size(); k++) {
+                lit += column[k].Opacity() == 1; if (!k) continue;
+                const double up = Controls::Canvas::GetTop(column[k - 1]) - Controls::Canvas::GetTop(column[k]);
+                inRow = inRow && (anchor[0] == L'm' || (anchor[0] == L't' ? up < 0 : up > 0)) && column[k].Opacity() <= column[k - 1].Opacity(); flat = flat && column[k].Height() < column[k].Width();
+            }
+            Is(inRow, (name + ": filled from its end").c_str()); Is(lit > 8, (name + ": some are lit").c_str(), lit); Is(flat == (style[0] == L'b'), (name + ": its shape").c_str());
+        }
+        Pump(200); Shot(page, L"progress_cells.bmp"); Pump(3000, true); for (auto& b2 : g_vizBands) b2 = 0; page.Children().Clear();
+
+        // Its popup: the same visualizer, big, in its own colors, the song's controls and the four styles
+        g_cachedAlbumPalette.primary = { 255, 190, 70, 160 }; g_cachedAlbumPalette.secondary = { 255, 50, 90, 200 }; g_cachedPaletteHash = 5;
+        Set(L"vizColor", L"255 90 160>90 200 255"); Set(L"vizAnchor", L"middle"); Set(L"titleColor", L"0 0 0$255 255 255"); Set(L"artistColor", L"90 90 90$170 170 170");
+        for (int run = 0; run < 6; run++) {   // the styles on dark, one on light, one with the music paused
+            const bool light = run == 4, playing = run != 5; const wchar_t* style = VIZ_STYLES[run % 4].key; g_testLight = light;
+            { std::lock_guard<std::mutex> lk(g_mediaMtx); g_media.hasMedia = true; g_media.isPlaying = playing; g_media.title = L"A song"; g_media.artist = L"Someone"; g_media.durationTicks = 2000000000; g_media.positionTicks = 700000000; g_media.thumbnailBytes = run == 2 || run == 4 ? MakeGeneratedCover(L"lanterns2") : std::vector<BYTE>(); g_media.thumbnailHash = run == 2 || run == 4; }
+            Set(L"vizStyle", style); LoadSettings(); g_vizBaseColorDirty = true; auto viz = Taskbar::BuildClickableVisualizer(false, false); Is(viz.IsHitTestVisible(), "it takes the click"); page.Children().Append(viz); Pump(200);
+            for (int b2 = 0; b2 < VIZ_NUM_BANDS; b2++) g_vizBands[b2] = playing ? 0.85f - 0.07f * b2 : 0.f; for (int i = 0; i < 60; i++) VizApplyFrame();
+            Taskbar::ShowVisualizerFlyout(viz); Pump(1200); int on = 0, all = 0, buttons = 0; std::wstring said, words; bool seen = false, stage = false, colors = false;
+            for (auto const& pop : VisualTreeHelper::GetOpenPopupsForXamlRoot(page.XamlRoot())) if (auto panel = pop.Child() ? FindChildByName(pop.Child().as<FrameworkElement>(), L"FluentMedia_VisualizerPanel") : nullptr) {
+                seen = true;
+                std::function<void(DependencyObject const&)> look = [&](DependencyObject const& o) {
+                    if (auto b = o.try_as<Button>()) buttons += b.IsEnabled(); if (auto x = o.try_as<TextBlock>()) words += L"|" + x.Text();
+                    if (auto b = o.try_as<Controls::Primitives::ToggleButton>()) { all++; if (b.IsChecked().Value()) { on++; said = winrt::Windows::UI::Xaml::Automation::AutomationProperties::GetName(b); } }
+                    for (int i = 0; i < VisualTreeHelper::GetChildrenCount(o); i++) look(VisualTreeHelper::GetChild(o, i)); };
+                look(panel);
+                if (auto grid = FindChildByName(panel, L"FluentMedia_VisualizerStage").try_as<Grid>()) if (auto canvas = grid.Children().GetAt(0).try_as<Controls::Canvas>(); canvas && canvas.Children().Size()) {
+                    stage = true; const auto a = g_vizShown[0], z = g_vizShown[g_vizBars->size() - 1]; auto first = canvas.Children().GetAt(0).as<winrt::Windows::UI::Xaml::Shapes::Shape>(), last = canvas.Children().GetAt(canvas.Children().Size() - 1).as<winrt::Windows::UI::Xaml::Shapes::Shape>();
+                    if (auto line = first.Stroke().try_as<LinearGradientBrush>()) colors = line.GradientStops().GetAt(0).Color() == a && line.GradientStops().GetAt(line.GradientStops().Size() - 1).Color() == z;
+                    else colors = first.Fill().as<SolidColorBrush>().Color() == a && last.Fill().as<SolidColorBrush>().Color() == z;
+                    colors = colors && a != z;
+                }
+                Shot(VisualTreeHelper::GetParent(panel).as<FrameworkElement>(), (L"viz_popup" + std::to_wstring(run) + L".bmp").c_str()); Pump(2000, true);
+            }
+            Is(seen && all == 4 && on == 1 && said == std::wstring(run % 4 == 0 ? L"Bars" : run % 4 == 1 ? L"Line" : run % 4 == 2 ? L"Dots" : L"Blocks"), "its popup: four styles, the one in use marked", all);
+            Is(buttons == 3, "previous, play and next", buttons); Is(words.find(L"|A song|Someone|") != std::wstring::npos && words.find(L"|1:") != std::wstring::npos && words.find(L"|3:20") != std::wstring::npos, ToUtf8(words).c_str()); Is(stage && colors, "the big one has the taskbar's colors");
+            Taskbar::ShowVisualizerFlyout(viz); Pump(700); page.Children().Clear();
+        }
+        g_testLight = false; g_cachedPaletteHash = 0; { std::lock_guard<std::mutex> lk(g_mediaMtx); g_media.thumbnailBytes.clear(); g_media.thumbnailHash = 0; } for (auto& b2 : g_vizBands) b2 = 0;
+
         // The picker
         const std::wstring key = WholeSettingKey(L"titleColor"); xs::s_light = false; SetSettingOverrideRaw(key, L"255 255 255"); page.Children().Clear();
         xs::ColorPickerState st; st.key = key; st.value = L"255 255 255"; auto value = [&] { return GetSettingOverride(key, L""); };

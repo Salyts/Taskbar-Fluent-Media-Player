@@ -157,7 +157,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         for (const wchar_t* k : { L"clockWidgetEnabled", L"volumeWidgetEnabled", L"batteryWidgetEnabled", L"statsWidgetEnabled" }) set(k, L"0");
         set(L"barStyle", L"1"); set(L"hideNativeWidgetsButton", L"1"); set(L"position", L"taskbar_after_widgets_left");
         const std::wstring tip = Loc(L"App icons") + L"\n";
-        for (const auto& [where, name] : { std::pair{ L"left", L"apps_left.bmp" }, std::pair{ L"middle", L"apps_middle.bmp" }, std::pair{ L"right", L"apps_right.bmp" } }) {
+        for (const auto& [where, name] : { std::pair{ L"left", L"apps_left.bmp" }, std::pair{ L"middle", L"apps_middle.bmp" }, std::pair{ L"right", L"apps_right.bmp" }, std::pair{ L"end", L"apps_end.bmp" } }) {
             set(L"barApps", where); LoadSettings();
             page.Children().Clear(); page.Children().Append(xs::BuildLayoutPreviewAt(980)); Pump(500);
             std::vector<std::pair<double, double>> boxes;
@@ -168,12 +168,19 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
             };
             look(page);
             const double middle = boxes.empty() ? -1 : boxes[0].first + boxes[0].second / 2;
-            Check((std::string("one box for the apps, ") + ToUtf8(where)).c_str(), boxes.size() == 1 && (where[0] == L'l' ? middle < 250 : where[0] == L'm' ? middle > 400 && middle < 650 : middle > 580), std::to_wstring(middle));
+            Check((std::string("one box for the apps, ") + ToUtf8(where)).c_str(), boxes.size() == 1 && (where[0] == L'l' ? middle < 250 : where[0] == L'm' ? middle > 400 && middle < 650 : where[0] == L'r' ? middle > 580 : middle > 800), std::to_wstring(middle));
             Shot(page, name); Pump(3000, true);
         }
-        for (const wchar_t* where : { L"left", L"middle", L"right" }) {   // the player in the middle, with room of its own
+        for (const wchar_t* where : { L"left", L"middle", L"right", L"end" }) {   // the player in the middle, with room of its own
             set(L"position", L"taskbar_middle"); set(L"barApps", where); LoadSettings();
             page.Children().Clear(); page.Children().Append(xs::BuildLayoutPreviewAt(980)); Pump(500); Shot(page, (std::wstring(L"apps_mid_") + where + L".bmp").c_str()); Pump(3000, true);
+        }
+        for (const wchar_t* where : { L"left", L"middle" }) {   // the apps behind one "..." button
+            set(L"barApps", where); set(L"barAppsCollapse", L"1"); LoadSettings(); Check("the copy knows", xs::LpAppsCollapsed(), L"");
+            page.Children().Clear(); page.Children().Append(xs::BuildLayoutPreviewAt(980)); Pump(500); int dots = 0;
+            std::function<void(DependencyObject const&)> look = [&](DependencyObject const& d) { if (auto x = d.try_as<TextBlock>()) dots += x.Text() == L"\uE712"; for (int i = 0; i < VisualTreeHelper::GetChildrenCount(d); i++) look(VisualTreeHelper::GetChild(d, i)); };
+            look(page); Check("one ... for the apps", dots == 1, std::to_wstring(dots));
+            Shot(page, (std::wstring(L"apps_dots_") + where + L".bmp").c_str()); Pump(3000, true); set(L"barAppsCollapse", L"0"); LoadSettings();
         }
         {   // What slides where while the apps are dragged
             xs::LpStrip strip; strip.width = 980; strip.pad = 12;
@@ -183,9 +190,42 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
             Check("fully left: the apps, then the player", at(0, 0) == 12 && at(0, 1) == 56 && at(0, -1) == 140 && at(0, 2) == 908, std::to_wstring(at(0, -1)));
             Check("in the middle", at(1, -1) == 12 && at(1, 0) == 428 && at(1, 1) == 472, std::to_wstring(at(1, 0)));
             Check("fully right: up to the tray", at(2, -1) == 12 && at(2, 1) == 824 && at(2, 0) == 780 && at(2, 2) == 908, std::to_wstring(at(2, 1)));
+            Check("after the tray", at(3, -1) == 12 && at(3, 1) == 888 && at(3, 0) == 844 && at(3, 2) < 844, std::to_wstring(at(3, 1)));
+            // A part of ours next to Start isn't Windows': it stays
+            set(L"barApps", L"middle"); LoadSettings(); strip.boxes = { { 1, 470, 60, -1, 0, xs::LpWithApps, 0, 0, 5 }, { 1, 480, 40, 0, -1, xs::LpWithApps }, { 1, 500, 80, 1, -1, xs::LpWithApps }, { 2, 900, 60, 2, -1 } }; xs::LayLpStrip(strip.boxes, 980, 12);
+            for (int to : { 0, 2, 3 }) Check("ours stays in the middle", std::abs(at(to, -1) + 30 - 490) < 2 && std::abs(at(to, 0) - at(to, -1)) > 60, std::to_wstring(at(to, -1)));
+            const double places[4] = { 12, 428, 780, 844 };
+            Check("the nearest place", xs::LpNearestPlace(places, 12, -1) == 0 && xs::LpNearestPlace(places, 300, 0) == 1 && xs::LpNearestPlace(places, 700, 1) == 2 && xs::LpNearestPlace(places, 860, 2) == 3);
+            Check("and it's kept a little longer", xs::LpNearestPlace(places, 814, 2) == 2 && xs::LpNearestPlace(places, 814, 3) == 3 && xs::LpNearestPlace(places, 814, -1) == 3);
         }
-        xs::LpMoveApps(0); Check("dropped at the left", GetSettingOverride(L"TaskbarStyleSettings.barApps", L"") == L"left");
-        xs::LpMoveApps(2); Check("at the right", GetSettingOverride(L"TaskbarStyleSettings.barApps", L"") == L"right");
+        {   // A part lands by its place along the copy alone, however far above or below the pointer is
+            xs::LpStrip strip; strip.y0 = 6; strip.ih = 30; strip.width = 980; strip.trayX = strip.groupX = 1000;
+            for (double x : { 20.0, 400.0, 900.0 }) strip.slots.push_back({ L"taskbar_middle", x, false });
+            for (double x : { 10.0, 490.0 }) strip.slots.push_back({ L"taskbar_left_edge", x, true });
+            xs::LpStrip::Mover m; m.x = 600; m.w = 40; m.part = 6; strip.movers.push_back(m);
+            auto to = [&](double x, bool above, xs::LpTarget was = {}) { const auto t = xs::LpTargetOn(strip, 8, x, above, was); return t.zone * 100 + t.slot; };
+            Check("the nearest spot", to(0, false) == 0 && to(300, false) == 1 && to(980, false) == 2);
+            Check("the buttons above", to(0, true) == 3 && to(980, true) == 4);
+            Check("onto another part", to(620, false) == 306 && to(620, true) == 4);
+            Check("no flicker", to(212, false, { 0, 0 }) == 0 && to(212, false) == 1);
+        }
+        auto now = [](const wchar_t* k) { return GetSettingOverride(WholeSettingKey(k), L""); };
+        set(L"barApps", L"left"); LoadSettings();
+        xs::LpMoveApps(0); Check("dropped at the left", now(L"barApps") == L"left");
+        xs::LpMoveApps(2); Check("at the right", now(L"barApps") == L"right");
+        xs::LpMoveApps(3); Check("after the clock", now(L"barApps") == L"end");
+        // What was next to Start stays where it was, in the same order
+        for (const auto& [from, spot] : { std::pair{ L"left", L"taskbar_after_widgets_right" }, std::pair{ L"middle", L"taskbar_middle" }, std::pair{ L"right", L"tray_left" }, std::pair{ L"end", L"tray_right" } }) for (int to = 0; to < 4; to++) {
+            set(L"barApps", from); set(L"weatherEnabled", L"1"); set(L"weatherPosition", L"taskbar_right_start"); set(L"clockWidgetEnabled", L"1"); set(L"clockWidgetPosition", L"taskbar_left_start"); set(L"position", L"taskbar_left_edge"); LoadSettings();
+            const bool moves = xs::LpGroupAt() != to;
+            xs::LpMoveApps(to, { { 0, 0, 40, -1, 0, xs::LpWithApps, 100, 0, 6 }, { 0, 0, 40, -1, 1, xs::LpWithApps, 200, 0, 5 } }); LoadSettings();
+            const std::string name = ToUtf8(from) + " to " + std::to_string(to);
+            Check((name + ": the parts stay").c_str(), now(L"weatherPosition") == (moves ? spot : L"taskbar_right_start") && now(L"clockWidgetPosition") == (moves ? spot : L"taskbar_left_start") && now(L"position") == L"taskbar_left_edge", now(L"weatherPosition"));
+            if (!moves) continue;
+            const std::wstring order = now(L"partOrder"); const bool clockFirst = order.find(L"clock") < order.find(L"weather");
+            Check((name + ": the clock is still left of the weather").c_str(), clockFirst == (xs::LpStackDir(ParseSettingChoice(std::wstring(spot), PLAYER_POSITIONS, PlayerPosition::TrayLeft)) > 0), order);
+        }
+        set(L"hideNativeWidgetsButton", L"0");
     }
     fprintf(g_out, "%d checks, %d failed\n", g_checks, g_bad); fflush(g_out);
     } catch (winrt::hresult_error const& e) { fprintf(g_out, "threw %ls\n", e.message().c_str()); }

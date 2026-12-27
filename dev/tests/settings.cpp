@@ -23,6 +23,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         for (int i = 0; i < 100 && !(xs::s_hostWnd && xs::s_root && xs::s_applyTimer); i++) Pump(100);
         Pump(800); const std::wstring key = WholeSettingKey(L"solidOpacity"); g_applyingSettings = true; g_taskbarWnd = wnd; g_svLiveApplied = false; bool pressed = false;
         check(xs::s_hostWnd != nullptr, "the settings window opens");
+        SetWindowPos(xs::s_hostWnd, nullptr, 60, 60, 1000, 760, SWP_NOZORDER | SWP_NOACTIVATE); Pump(300);
+        for (int part : { 0, 1, 2, 3, 5, 6, 9, 4 }) {   // "Settings" in a part's menu: that part's page, and its card in sight
+            std::wstring at; double y = -1; xs::s_askedPart = part; PostMessageW(xs::s_hostWnd, xs::WM_XS_PART, 0, 0); Pump(600);
+            xs::s_root.Dispatcher().RunAsync(winrt::Windows::UI::Core::CoreDispatcherPriority::Normal, [&] { at = xs::s_cats[xs::s_selectedIdx].label;
+                for (auto const& c : xs::s_pagePanel.Children()) if (auto t = c.try_as<TextBlock>(); t && t.FontSize() == 14 && t.Text() == SettingsUI::Loc(xs::LP_PARTS[part + 1].label)) y = t.TransformToVisual(xs::s_pageScroll).TransformPoint({ 0, 0 }).Y; }); Pump(200);
+            const wchar_t* want = part == 0 ? L"Media" : part == 1 ? L"Info" : part == 2 ? L"Buttons" : part == 3 ? L"Visualizer" : part == 6 ? L"Lyrics" : L"Widgets";
+            check(at == want, "a part's settings: its page", at.c_str()); if (want[0] == L'W') check(y >= 0 && y < 400, "its card in sight", std::to_wstring(y).c_str());
+        }
         std::function<void(DependencyObject const&)> press = [&](DependencyObject const& o) {
             if (auto b = o.try_as<Button>()) if (winrt::Windows::UI::Xaml::Automation::Peers::ButtonAutomationPeer p(b); p.GetName() == SettingsUI::Loc(L"Save")) { pressed = true; p.Invoke(); return; }
             for (int i = 0; i < VisualTreeHelper::GetChildrenCount(o) && !pressed; i++) press(VisualTreeHelper::GetChild(o, i)); };

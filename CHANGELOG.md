@@ -8,6 +8,8 @@
 - **Eight looks to start from:** Windows, Islands, Glass, Now playing (the album cover's colors), Aurora, Outline, Ink and See-through. Each is drawn as a small taskbar, and one click takes you back.
 - **Or make your own:** solid, gradient, Acrylic, Mica or Glass, corners, an edge line, app icons from 16 to 32 pixels (Windows loads them at that size, so they stay sharp), and app buttons with a corner radius of your own, the player's, square, rounded or round. The small lines under open apps can be hidden.
 - **App icons on the left, in the middle or on the right** (Taskbar page): Start and the apps move together, whatever is set in Windows. On a taskbar at the side that's top, middle and bottom. The Layout page's taskbar copy shows the open apps in a box of their own: drag it to the left, the middle or the right, and the rest slides aside. With Widgets hidden, a player next to the Widgets button sits at the taskbar's start, or right after the apps when those are on the left.
+- **The apps behind one "..." button** (Layout page, App icons, off by default; needs "Style the taskbar"). Windows' own button for apps that don't fit: click it to see them all. It goes where the apps go: left, middle, right or far right.
+- **Apps at the far right**, after the clock. Dragging their box on the Layout page moves only the apps, and what you drag there stays inside the taskbar copy.
 - **The middle, with room of its own.** "Taskbar - Middle" is a new spot for the player and every part. It isn't an overlay: they stay off the apps, the tray and each other, and move over when the apps reach them. With the apps in the middle too, they're centered together.
 - **App icons that stay put.** With the apps in the middle or on the right, some widths put them on half a pixel: the mod kept correcting itself, gave up, and they went back to the left.
 - **Width and padding.** Make the bar shorter than the screen, and set the padding on the left and right (top and bottom when the taskbar is on the side). Windows' icons, the tray, the player and the widgets all move in with it, so nothing sits past the bar's ends. With nothing playing, the play icon starts where the cover would, so both ends look the same.
@@ -20,6 +22,9 @@
 ### New: karaoke, sleep timer and more
 
 - **Click the lyrics to see them all.** A popup with only the song's lyrics opens over them, follows along, and takes you to any line you click. A second click closes it.
+- **Click the visualizer for a big one** in the same colors, with the song, its controls, and the four styles as small pictures to pick from.
+- **Dots and blocks look different now:** dots are round, with the unlit ones faint, and blocks are flat, like a level meter.
+- **Settings in a part's right-click menu** opens that part's own settings.
 - **Save closes the settings window** once your changes are kept.
 - **A round handle on the progress bar** (Progress bar page, off by default): it marks the song's place while the pointer is over the bar. The mini player's handle now also shows only then.
 - **Smaller when the taskbar is full** (Layout, When it shows, off by default). When the apps reach the player, only the cover and the play button stay, and it grows back once there's room again (#153, #137).
