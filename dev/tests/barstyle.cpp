@@ -283,6 +283,46 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
                 Check("apps as in Windows: nothing of ours is left", near1(a, span(apps[0], n.root, false).first) && state(h)->apps == BarApps::Windows && near1(items->centered ? 0 : a, items->centered ? 0 : widgets ? span(weather, n.root, false).second : 18), a);
                 g_barAppsHooked = false;
             }
+            {   // A button lights up inside its own edges, with 2 px of Windows' in front: the paddings go by what's seen
+                g_barAppsHooked = true;
+                auto lit = [](FrameworkElement const& button) { return BarButtonPart(button, L"BackgroundElement"); };
+                auto fill = [](Button const& x, double wide) { Grid in; in.Width(wide); in.Height(44); Border seen; seen.Name(L"BackgroundElement"); seen.Margin({ 5, 2, 5, 2 }); in.Children().Append(seen); x.Content(in); x.Padding({ 0, 0, 0, 0 }); x.BorderThickness({ 0, 0, 0, 0 }); x.MinWidth(0); x.Width(wide); x.Height(44); };
+                Button dots = winrt::make<MoreBtn>().as<Button>(); fill(dots, 50); dots.Margin({ 2, 0, 0, 0 }); if (widgets) fill(weather, 150);
+                const uint32_t first = widgets ? 1 : 0; const bool was = items->centered;
+                for (const bool last : { false, true }) for (auto& c : cases) for (const wchar_t* ends : { L"8", L"0" }) {
+                    items->centered = false; if (uint32_t i = 0; list.Children().IndexOf(dots, i)) list.Children().RemoveAt(i);
+                    list.Children().InsertAt(last ? list.Children().Size() - 1 : first, dots);
+                    set(L"barApps", last ? L"end" : L"left"); set(L"barEnds", ends); set(L"barPadLeft", c.left); set(L"barPadRight", c.right); set(L"barWidth", c.width); rev(); ApplyBarStyle(h, n.root); Pump(200);
+                    const double less = ends[0] == L'0' ? 8 : 0, start = c.start - less, end = c.end + less; const std::string name = label(c, last ? ", seen, last" : ", seen, first") + (less ? ", no ends" : "");
+                    if (widgets || !last) { const double at = span(lit(widgets ? weather : dots), n.root, false).first; Check((name + ": starts at the padding").c_str(), near1(at, start), at); }
+                    if (last) { const double at = span(lit(dots), n.root, false).second; Check((name + ": ends at the padding").c_str(), near1(at, end), at); }
+                    else Check((name + ": the tray's end").c_str(), near1(span(n.tray, n.root, false).second, end), span(n.tray, n.root, false).second);
+                    Check((name + ": settled").c_str(), !state(h)->leaveContent && state(h)->appMoves <= 12 && state(h)->moves <= 12, state(h)->moves);
+                    if (last) Check((name + ": the tray's right before the apps").c_str(), near1(span(n.tray, n.root, false).second, span(apps[0], n.root, false).first), span(n.tray, n.root, false).second);
+                }
+                uint32_t i = 0; list.Children().IndexOf(dots, i); list.Children().RemoveAt(i); list.Children().InsertAt(first, dots);
+                set(L"barWidth", L"100"); set(L"barApps", L"left"); set(L"barEnds", L"8"); set(L"barPadLeft", L"0"); set(L"barPadRight", L"0"); set(L"barShape", L"islands"); rev(); ApplyBarStyle(h, n.root); Pump(200);
+                Check("islands, seen: the first starts where the bar does", near1(state(h)->pills[0].spot.X, 8) && near1(span(lit(widgets ? weather : dots), n.root, false).first, 8), state(h)->pills[0].spot.X);
+                set(L"barShape", L"floating"); rev(); ApplyBarStyle(h, n.root); Pump(100);
+                if (!widgets) {   // the player before it is what's at the start, then
+                    Grid part; part.Width(120); part.Height(40); part.HorizontalAlignment(HorizontalAlignment::Left); n.root.Children().Append(part); Automation::AutomationProperties::SetAutomationId(dots, L"StartButton");
+                    AttachTrackingMember(h, PlayerPosition::TaskbarLeftStart, part, n.root, n.root, list); ApplyBarStyle(h, n.root); Pump(300);
+                    Check("seen: the player at the start keeps its place", span(part, n.root, false).first >= 7, span(part, n.root, false).first); Check("and nothing lies on it", span(lit(dots), n.root, false).first >= span(part, n.root, false).second - 1, span(lit(dots), n.root, false).first);
+                    DetachTrackingMember(part); Pump(300); n.root.Children().RemoveAtEnd(); Automation::AutomationProperties::SetAutomationId(dots, L"");
+                    dots.Margin({ 2, 0, 0, 0 }); ApplyBarStyle(h, n.root); Pump(200); Check("seen: at the start again", near1(span(lit(dots), n.root, false).first, 8), span(lit(dots), n.root, false).first);
+                }
+                {   // a tray of its own: the list goes along
+                    holder.Children().Clear(); n.root.Children().Append(n.tray); set(L"barEnds", L"0"); rev(); ApplyBarStyle(h, n.root); Pump(300);
+                    Check("seen, a tray outside the list: at the start", near1(span(lit(widgets ? weather : dots), n.root, false).first, 0) && !state(h)->leaveContent, span(lit(widgets ? weather : dots), n.root, false).first);
+                    list.Children().IndexOf(dots, i); list.Children().RemoveAt(i); list.Children().InsertAt(list.Children().Size() - 1, dots); set(L"barApps", L"end"); rev(); ApplyBarStyle(h, n.root); Pump(300);
+                    Check("seen, last: at the end, the tray right before", near1(span(lit(dots), n.root, false).second, 1000) && near1(span(n.tray, n.root, false).second, span(apps[0], n.root, false).first), span(lit(dots), n.root, false).second);
+                    n.root.Children().IndexOf(n.tray, i); n.root.Children().RemoveAt(i); holder.Children().Append(n.tray); set(L"barEnds", L"8"); set(L"barApps", L"left"); rev(); ApplyBarStyle(h, n.root); Pump(200);
+                }
+                set(L"barStyle", L"0"); rev(); ApplyBarStyle(h, n.root); Pump(100); Check("seen: off, Windows' margins", dots.Margin().Left == 2 && weather.Margin().Left == 0, dots.Margin().Left);
+                set(L"barStyle", L"1"); set(L"barApps", L"windows"); list.Children().IndexOf(dots, i); list.Children().RemoveAt(i); items->centered = was; g_barAppsHooked = false;
+                if (widgets) { weather.Content(nullptr); weather.Width(150); }
+                rev(); ApplyBarStyle(h, n.root); Pump(200);
+            }
             {   // All apps behind Windows' "..." button: it's told there's only room for that, and for what can't go there
                 TaskbarLayout_MeasureOverride_Original = [](void*, void*, winrt::Windows::Foundation::Size room, winrt::Windows::Foundation::Size*) { g_told = room; return 0; };
                 auto told = [&] { TaskbarLayout_MeasureOverride_Hook(nullptr, nullptr, { 1000, 48 }, nullptr); return (double)g_told.Width; };

@@ -28492,6 +28492,42 @@ static void DropBarRoom(HWND hWnd, FrameworkElement const& el) {
     });
 }
 
+// Windows' buttons light up a few pixels inside their edges, and the "..." button more, for
+// the lines beside it. The paddings go by what's seen: with none it touches the bar's end.
+static FrameworkElement BarButtonPart(DependencyObject const& button, const wchar_t* name, int depth = 4);
+static double RoomInButton(FrameworkElement const& button, bool vertical) {
+    for (const wchar_t* name : { L"SearchPillBackgroundElement", L"BackgroundElement" }) {
+        double x = 0, y = 0;
+        if (auto seen = BarButtonPart(button, name); seen && seen.ActualWidth() >= 2 && LayoutOffsetWithin(seen, button, x, y))
+            return std::clamp(vertical ? y : x, 0.0, 12.0);
+    }
+    return 0;
+}
+
+// The same from the bar's start to its first button, with what Windows leaves in front of
+// it. None when it isn't at the start, or the player or a part is there.
+static double RoomBeforeFirst(BarStyleOn const& on, FrameworkElement const& first, bool vertical) {
+    auto start = [vertical](Thickness const& m) { return vertical ? m.Top : m.Left; };
+    auto own = [&](FrameworkElement const& el) {   // its own margin, without ours
+        for (auto const& m : on.moved) if (m.el == el) return start(m.own);
+        return start(el.Margin());
+    };
+    bool anchored = false;
+    for (auto const& [key, grp] : *g_trackingGroups) {
+        if (grp.anchorElement != first) continue;
+        anchored = true;   // its margin is the group's
+        for (auto const& m : grp.members)
+            if (m.side == L"left" && m.grid && m.grid.Visibility() == Visibility::Visible) return 0;
+    }
+    double x = 0, y = 0, x0 = 0, y0 = 0;
+    LayoutOffsetWithin(on.buttonList, nullptr, x, y);   // all the way up
+    LayoutOffsetWithin(on.canvas, nullptr, x0, y0);
+    const auto slot = winrt::Windows::UI::Xaml::Controls::Primitives::LayoutInformation::GetLayoutSlot(first);
+    const double list = (vertical ? y - y0 : x - x0) - start(on.buttonList.Margin()) + own(on.buttonList);
+    const double at = list + (vertical ? slot.Y : slot.X) + (anchored ? 0 : own(first));
+    return at < -1 || at > 12 ? 0 : at + RoomInButton(first, vertical);
+}
+
 // The buttons in Windows' icon list that need room in front of them, and how much, so
 // that the icons start `room` further in: the one at the start. With Widgets there and
 // the icons centered, the first of those too, to be in the middle of the paddings.
@@ -28509,8 +28545,8 @@ static BarRooms FirstBarItems(BarStyleOn const& on, FrameworkElement const& tray
         if (at < icon.from) icon = { el, at, at + size };
         iconsEnd = std::max(iconsEnd, at + size);
     }
-    if (!widgets.el || widgets.from > icon.from) return icon.el ? BarRooms{ { icon.el, room } } : BarRooms{};
-    BarRooms out{ { widgets.el, room } };
+    if (!widgets.el || widgets.from > icon.from) return icon.el ? BarRooms{ { icon.el, room - (on.centered ? 0 : RoomBeforeFirst(on, icon.el, vertical)) } } : BarRooms{};
+    BarRooms out{ { widgets.el, room - RoomBeforeFirst(on, widgets.el, vertical) } };
     if (!on.centered || !icon.el || g_settings.barApps != BarApps::Windows) return out;   // PlaceBarApps counts it in
     // Windows counts the room as part of the icons: half of it moves them. Next to a wide
     // Widgets they need less, and two more apps always fit, or Windows would hide some for it.
@@ -28572,7 +28608,9 @@ static bool PlaceBarApps(BarStyleOn& on, bool move) {
         else end = std::min(end, o.from);
     }
     const double size = to - from;
-    on.appsSize = size - lead;
+    double after = 0;   // at the bar's end, what the last one has after what's seen: as much as in front of it
+    if (where == BarApps::End) after = RoomInButton(std::max_element(apps.begin(), apps.end(), [](Item const& a, Item const& b) { return a.to < b.to; })->el, vertical);
+    on.appsSize = size - lead - after;
     auto shift = [vertical, move](std::vector<Item>& items, double by) {
         by = std::round(by);
         if (move)
@@ -28582,7 +28620,7 @@ static bool PlaceBarApps(BarStyleOn& on, bool move) {
             }
     };
     if (where == BarApps::End) {   // the tray gives up its place, with a Widgets button that's next to it
-        const double byApps = listEnd - size - from, byTray = tray.empty() ? 0 : listEnd - size + lead - tray[0].to;
+        const double byApps = listEnd + after - size - from, byTray = tray.empty() ? 0 : listEnd + after - size + lead - tray[0].to;
         if (std::abs(byApps) < 1 && std::abs(byTray) < 1) return false;
         for (auto const& o : others) if (!tray.empty() && o.from >= to) tray.push_back(o);
         shift(tray, byTray);
@@ -28758,9 +28796,12 @@ static void InsetBarContent(BarStyleOn& on, bool vertical) {
     // Past the bar's end, never past the screen's.
     const bool appsLast = g_settings.barApps == BarApps::End && g_barAppsHooked && on.appMoves <= 12;   // then they end the bar, and the tray is before them
     const double trayEnd = appsLast ? in.end + (trayItem ? 0 : on.appsSize) : in.end - std::min(in.back, RoomAfterTray(on, trayItem, vertical));
-    move(on.buttonList, trayItem ? 0 : in.start, trayItem ? trayEnd : in.end);
+    BarRooms rooms = FirstBarItems(on, trayItem, in.start, vertical);
+    move(on.buttonList, trayItem ? 0 : rooms.empty() ? in.start : rooms[0].second, trayItem ? trayEnd : in.end);
     if (!trayItem && on.tray) move(on.tray, 0, trayEnd);
-    on.rooms = trayItem && in.start > 0 ? FirstBarItems(on, trayItem, in.start, vertical) : BarRooms{};
+    if (!trayItem) rooms.clear();   // the list has it
+    std::erase_if(rooms, [](auto const& r) { return std::abs(r.second) < 0.5; });
+    on.rooms = std::move(rooms);
     SetBarRooms(on.wnd, on.rooms);
     for (auto const& [el, room] : on.rooms)
         if (std::none_of(g_trackingGroups->begin(), g_trackingGroups->end(), [&](auto const& g) { return g.second.anchorElement == el; }))
@@ -28896,17 +28937,17 @@ static std::vector<BarSpot> BarSpots(BarStyleOn const& on, bool vertical) {
     double x0 = 0, y0 = 0;
     if (!top || !LayoutOffsetWithin(on.canvas, top, x0, y0)) return {};
     std::vector<std::pair<double, double>> items;
-    auto add = [&](FrameworkElement const& el) {
+    auto add = [&](FrameworkElement const& el, double within = 0) {   // `within`: its own empty ends
         double x = 0, y = 0;
         if (!el || el.Visibility() != Visibility::Visible || el.ActualWidth() < 2 || el.ActualHeight() < 2 ||
             !LayoutOffsetWithin(el, top, x, y)) return;
-        const double from = vertical ? y - y0 : x - x0, to = from + (vertical ? el.ActualHeight() : el.ActualWidth());
+        const double from = (vertical ? y - y0 : x - x0) + within, to = from + (vertical ? el.ActualHeight() : el.ActualWidth()) - 2 * within;
         if (to <= 0 || from >= length) return;   // Windows parks unused buttons outside
         items.push_back({ from, to });
     };
     if (on.buttonList)
         for (int i = 0, n = VisualTreeHelper::GetChildrenCount(on.buttonList); i < n; i++)
-            if (auto el = VisualTreeHelper::GetChild(on.buttonList, i).try_as<FrameworkElement>(); el && !IsTrayExtensionElement(el)) add(el);
+            if (auto el = VisualTreeHelper::GetChild(on.buttonList, i).try_as<FrameworkElement>(); el && !IsTrayExtensionElement(el)) add(el, RoomInButton(el, vertical));
     if (const size_t had = items.size(); add(on.tray), items.size() > had) items.back().second -= RoomAfterTray(on, TrayItemOf(on.buttonList, on.tray), vertical);
     // The player and the parts, when they have no background to stand on.
     const bool barePlayer = g_settings.backgroundType == BackgroundType::None;
@@ -29015,7 +29056,7 @@ static void RoundBarButtons(BarStyleOn& on) {
 
 // A named part of a taskbar button: "Icon" is the picture (an app's, Start's or Task
 // View's), "RunningIndicator" the line under an open app.
-static FrameworkElement BarButtonPart(DependencyObject const& button, const wchar_t* name, int depth = 4) {
+static FrameworkElement BarButtonPart(DependencyObject const& button, const wchar_t* name, int depth) {
     for (int i = 0, n = depth > 0 ? VisualTreeHelper::GetChildrenCount(button) : 0; i < n; i++) {
         auto child = VisualTreeHelper::GetChild(button, i).try_as<FrameworkElement>();
         if (!child) continue;
