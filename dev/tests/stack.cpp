@@ -168,8 +168,21 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
             };
             look(page);
             const double middle = boxes.empty() ? -1 : boxes[0].first + boxes[0].second / 2;
-            Check((std::string("one box for the apps, ") + ToUtf8(where)).c_str(), boxes.size() == 1 && (where[0] == L'l' ? middle > 250 && middle < 400 : where[0] == L'm' ? middle > 400 && middle < 650 : middle > 580), std::to_wstring(middle));
+            Check((std::string("one box for the apps, ") + ToUtf8(where)).c_str(), boxes.size() == 1 && (where[0] == L'l' ? middle < 250 : where[0] == L'm' ? middle > 400 && middle < 650 : middle > 580), std::to_wstring(middle));
             Shot(page, name); Pump(3000, true);
+        }
+        for (const wchar_t* where : { L"left", L"middle", L"right" }) {   // the player in the middle, with room of its own
+            set(L"position", L"taskbar_middle"); set(L"barApps", where); LoadSettings();
+            page.Children().Clear(); page.Children().Append(xs::BuildLayoutPreviewAt(980)); Pump(500); Shot(page, (std::wstring(L"apps_mid_") + where + L".bmp").c_str()); Pump(3000, true);
+        }
+        {   // What slides where while the apps are dragged
+            xs::LpStrip strip; strip.width = 980; strip.pad = 12;
+            strip.boxes = { { 0, 10, 100, -1, 0, xs::LpAtStart }, { 1, 480, 40, 0, -1, xs::LpWithApps }, { 1, 500, 80, 1, -1, xs::LpWithApps }, { 2, 900, 60, 2, -1 } };
+            xs::LayLpStrip(strip.boxes, 980, 12);
+            auto at = [&](int to, int item) { for (auto& b : xs::LpBoxesWithAppsAt(strip, to)) if (b.item == item) return b.x; return -1.0; };
+            Check("fully left: the apps, then the player", at(0, 0) == 12 && at(0, 1) == 56 && at(0, -1) == 140 && at(0, 2) == 908, std::to_wstring(at(0, -1)));
+            Check("in the middle", at(1, -1) == 12 && at(1, 0) == 428 && at(1, 1) == 472, std::to_wstring(at(1, 0)));
+            Check("fully right: up to the tray", at(2, -1) == 12 && at(2, 1) == 824 && at(2, 0) == 780 && at(2, 2) == 908, std::to_wstring(at(2, 1)));
         }
         xs::LpMoveApps(0); Check("dropped at the left", GetSettingOverride(L"TaskbarStyleSettings.barApps", L"") == L"left");
         xs::LpMoveApps(2); Check("at the right", GetSettingOverride(L"TaskbarStyleSettings.barApps", L"") == L"right");

@@ -219,7 +219,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
                     Check("apps right: up to a tray outside the list", near1(span(apps[4], n.root, false).second, span(n.tray, n.root, false).first), span(apps[4], n.root, false).second);
                     n.root.Children().IndexOf(n.tray, i); n.root.Children().RemoveAt(i); holder.Children().Append(n.tray); ApplyBarStyle(h, n.root); Pump(200);
                 }
-                if (widgets) {   // Windows' icons on the left: its hidden Widgets button is by the tray. A part next to it is at the taskbar's start all the same.
+                if (widgets) {   // Windows' icons on the left: its hidden Widgets button is by the tray. A part next to it is at the taskbar's start all the same, after the apps if those are there.
                     list.Children().RemoveAt(0); items->left = 0; items->centered = false; weather.Width(0); list.Children().InsertAt(5, weather);
                     set(L"hideNativeWidgetsButton", L"1");
                     Grid part; part.Width(120); part.Height(40); part.HorizontalAlignment(HorizontalAlignment::Left); n.root.Children().Append(part);
@@ -227,11 +227,26 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
                         set(L"barApps", where); rev(); part.Width(wide); AttachTrackingMember(h, PlayerPosition::TaskbarAfterWidgetsLeft, part, n.root, n.root, list); ApplyBarStyle(h, n.root); Pump(300);
                         const std::string name = "apps " + ToUtf8(where) + (wide > 200 ? ", a long part" : ", a part") + " at the start";
                         const double from = span(apps[0], n.root, false).first, to = span(apps[4], n.root, false).second, trayAt = span(n.tray, n.root, false).first, partEnd = span(part, n.root, false).second + g_settings.playerMarginRight;
-                        Check((name + ": it's there").c_str(), near1(span(part, n.root, false).first, 18 + g_settings.playerMarginLeft), span(part, n.root, false).first);
-                        Check((name + ": the apps are in place, past it").c_str(), near1(from, where[0] == L'l' ? partEnd : where[0] == L'r' ? trayAt - 220 : std::max(partEnd, 390.0)) && near1(to - from, 220) && state(h)->appMoves <= 12, from);
+                        Check((name + ": it's there").c_str(), near1(span(part, n.root, false).first, (where[0] == L'l' ? 238 : 18) + g_settings.playerMarginLeft), span(part, n.root, false).first);
+                        Check((name + ": the apps are in place, past it").c_str(), near1(from, where[0] == L'l' ? 18 : where[0] == L'r' ? trayAt - 220 : std::max(partEnd, 390.0)) && near1(to - from, 220) && state(h)->appMoves <= 12, from);
                         if (wide > 200) for (double w = wide; w > 380; w -= 5) { part.Width(w); Pump(16); }   // a song change glides
                         Check((name + ": nor is it given up while the part glides").c_str(), state(h)->appMoves <= 12, state(h)->appMoves);
                         DetachTrackingMember(part); Pump(100);
+                    }
+                    // In the middle, with room of its own: beside the apps when it doesn't fit there
+                    const double ml = g_settings.playerMarginLeft, mr = g_settings.playerMarginRight;
+                    for (const wchar_t* where : { L"windows", L"left", L"middle", L"right" }) for (const double wide : { 120.0, 500.0 }) for (const bool start : { false, true }) {
+                        if (start && where[0] != L'm') continue;   // Start only matters in the middle
+                        set(L"barApps", where); rev(); part.Width(wide); if (start) Automation::AutomationProperties::SetAutomationId(apps[0], L"StartButton"); AttachTrackingMember(h, PlayerPosition::TaskbarMiddle, part, n.root, n.root, list); ApplyBarStyle(h, n.root); Pump(300);
+                        const std::string name = "in the middle, apps " + ToUtf8(where) + (wide > 200 ? ", long" : "") + (start ? ", with Start" : "");
+                        const auto p = span(part, n.root, false); const double from = span(apps[0], n.root, false).first, to = span(apps[4], n.root, false).second, trayAt = span(n.tray, n.root, false).first;
+                        const bool together = where[0] == L'm' && start;
+                        if (together) Check((name + ": centered together").c_str(), near1(p.second + mr, from) && near1((p.first - ml + to) / 2, 500), p.first);
+                        else if (where[0] != L'm') Check((name + ": it's there, or as near as it can").c_str(), near1(p.first - ml, where[0] == L'r' ? std::min(500 - (wide + ml + mr) / 2, from - 18 - wide - ml - mr) : std::max(500 - (wide + ml + mr) / 2, to)), p.first);
+                        if (wide < 200 || where[0] != L'm' || start) Check((name + ": on nothing else").c_str(), p.first >= 17 && p.second <= trayAt + 1 && (p.second <= from + 1 || p.first >= to - 1), p.second);
+                        Check((name + ": the apps are where they were").c_str(), near1(to - from, 220) && (together || near1(from, where[0] == L'm' ? 390 : where[0] == L'r' ? trayAt - 220 : 18)) && state(h)->appMoves <= 12, from);
+                        DetachTrackingMember(part); Automation::AutomationProperties::SetAutomationId(apps[0], L""); Pump(50);
+                        Check((name + ": the room is given back").c_str(), apps[0].Margin().Left == 0 || apps[0].Margin().Left == 18, apps[0].Margin().Left); if (start) apps[0].ClearValue(FrameworkElement::MarginProperty());
                     }
                     n.root.Children().RemoveAtEnd(); set(L"hideNativeWidgetsButton", L"0");
                     list.Children().RemoveAt(5); weather.Width(150); list.Children().InsertAt(0, weather); items->left = 1;
@@ -249,7 +264,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
             }
             g_unloading = true; ApplyBarStyle(h, nullptr); g_unloading = false; Pump(100);
             bool own = list.ReadLocalValue(FrameworkElement::MarginProperty()) == DependencyProperty::UnsetValue() && near1(span(n.tray, n.root, false).second, 1000) && weather.Margin().Left == 0;
-            for (auto& a : apps) own = own && a.ReadLocalValue(FrameworkElement::MarginProperty()) == DependencyProperty::UnsetValue();
+            for (auto& a : apps) own = own && a.Margin().Left == 0 && (a == apps[0] || a.ReadLocalValue(FrameworkElement::MarginProperty()) == DependencyProperty::UnsetValue());   // a part next to Start had it write its 0 back
             Check("26300: given back", own);
             page.Children().RemoveAtEnd(); DestroyWindow(h);
         }

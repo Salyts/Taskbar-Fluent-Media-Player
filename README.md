@@ -84,7 +84,7 @@ Updating from an older version? Your settings are copied over the first time it 
 <details>
 <summary><b>Placement</b></summary>
 
-- 25 positions: either side of the clock, next to the tray icons, by the Start button, over the taskbar edges and more.
+- 26 positions: the middle, either side of the clock, next to the tray icons, by the Start button, over the taskbar edges and more.
 - Pick a monitor with a button, numbered like Windows. Click the selected one again to hide the player.
 - Pull the album art, track info, buttons or visualizer out of the player and put each one somewhere else, with its own background and monitor.
 - Works on vertical taskbars: the text and album art turn to read along them (or stay upright) and the buttons stack up.
