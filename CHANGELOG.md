@@ -22,6 +22,7 @@
 ### New: karaoke, sleep timer and more
 
 - **Click the lyrics to see them all.** A popup with only the song's lyrics opens over them, follows along, and takes you to any line you click. A second click closes it.
+- **Lyrics that stay open in the mini player** (Mini player page, Lyrics; off by default). It opens with the lyrics every time, also after a restart. The lyrics button in the mini player is the same switch now, so it remembers too.
 - **Click the visualizer for a big one** in the same colors, with the song, its controls, and the four styles as small pictures to pick from.
 - **Dots and blocks look different now:** dots are round, with the unlit ones faint, and blocks are flat, like a level meter.
 - **Settings in a part's right-click menu** opens that part's own settings.

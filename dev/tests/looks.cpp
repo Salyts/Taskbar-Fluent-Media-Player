@@ -1,4 +1,6 @@
 // Tests the cover flip, the wavy seek bar, the right-click menu, the forecast.
+#define Wh_SetStringValue(...) TRUE   // no Windhawk here to store anything
+#define Wh_SetIntValue(...) TRUE
 #include "common.h"
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
     g_out = fopen("looks.txt", "w");
@@ -58,6 +60,18 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
       std::vector<std::wstring> seen; std::function<void(DependencyObject const&)> walk = [&](DependencyObject const& o) { if (auto tb = o.try_as<TextBlock>()) seen.push_back(std::wstring(tb.Text())); for (int i = 0; i < VisualTreeHelper::GetChildrenCount(o); i++) walk(VisualTreeHelper::GetChild(o, i)); }; walk(pan);
       auto after = [&](const wchar_t* k) { auto it = std::find(seen.begin(), seen.end(), k); return it == seen.end() || it + 1 == seen.end() ? std::wstring() : *(it + 1); };
       Is(after(L"Daylight"), std::wstring(L"5:56"), "daylight"); Is(after(L"Rain today"), std::wstring(L"40%"), "rain today"); Is(after(L"Moon").empty(), false, "moon"); Shot(page, L"vis_weather.bmp"); Pump(3000, true); }
+    {   // Lyrics that stay open in the mini player: the setting, and its button as the same switch
+        const std::wstring key = WholeSettingKey(L"miniPlayerLyrics"); Set(L"lyricsEnabled", L"0"); Set(L"lyricsOnline", L"1");
+        { std::lock_guard<std::mutex> lk(g_lyricsMtx); g_lyrics = LyricsState{}; g_lyrics.status = LyricsStatus::Synced; g_lyrics.lines = { { 0, L"The first line" }, { 9000, L"The second line" }, { 60000, L"The last line" } }; }
+        auto built = [&](const wchar_t* layout, const wchar_t* on) { Set(L"miniPlayerLayout", layout); Set(L"miniPlayerLyrics", on); LoadSettings(); page.Children().Clear(); Grid m = BuildMiniPlayerFlyoutContent(); m.Opacity(1); m.HorizontalAlignment(HorizontalAlignment::Left); page.Children().Append(m); Pump(400); return m; };
+        auto has = [](Grid const& m, const wchar_t* name) { return (bool)FindChildByName(m, name); };
+        auto off = built(L"full", L"0"); const double narrow = off.ActualWidth(); Is(has(off, L"FluentMediaMiniPlayerLyrics"), false, "off: no lyrics"); Is(LyricsWanted(), false, "off: nothing looked up");
+        auto full = built(L"full", L"1"); Is(has(full, L"FluentMediaMiniPlayerLyrics") && has(full, L"FluentMediaMiniPlayerLyricsSideRow"), true, "on: beside the player"); Is(full.ActualWidth(), narrow + 380, "with their own room"); Is(LyricsWanted(), true, "on: looked up"); page.Width(850); Pump(900); Shot(page, L"mini_lyrics.bmp"); Pump(3000, true); page.Width(700);
+        auto wide = built(L"compact", L"1"); Is(has(wide, L"FluentMediaMiniPlayerLyrics") && !has(wide, L"FluentMediaMiniPlayerLyricsSideRow"), true, "on: under a wide one");
+        auto press = [&] { page.Children().Clear(); auto tray = BuildMiniPlayerIconTray(false, true); page.Children().Append(tray); Pump(100); winrt::Windows::UI::Xaml::Automation::Peers::ButtonAutomationPeer(FindChildByName(tray, L"FluentMediaMiniPlayerLyricsButton").as<Button>()).Invoke(); Pump(150); };
+        press(); Is(g_settings.miniPlayerLyrics, false, "the button turns it off"); LoadSettings(); Is(g_settings.miniPlayerLyrics || GetSettingOverride(key, L"?") != L"0", false, "for good");
+        press(); LoadSettings(); Is(g_settings.miniPlayerLyrics && GetSettingOverride(key, L"?") == L"1", true, "and on again"); Is(g_savedOverrides[key] == L"1", true, "saved like any setting");
+    }
     fprintf(g_out, "%d checks, %d failed\n", checks, bad);
     } catch (winrt::hresult_error const& e) { fprintf(g_out, "threw %ls\n", e.message().c_str()); }
     fclose(g_out); TerminateProcess(GetCurrentProcess(), 0);

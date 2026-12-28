@@ -116,9 +116,9 @@ Updating from an older version? Your settings are copied over the first time it 
 - Synced lyrics for the song playing, from LRCLIB (a free lyrics site): the line being sung, in the player after the title or as a part of its own anywhere on the taskbar. Each new line rolls up into place, and a long one scrolls. Its font, size and color are yours to set, and it can sit anywhere among the player's parts.
 - It hides when a song has no lyrics and comes back with the next one that does. Only the song's title and artist are sent (up to three lookups per song), and turning it off keeps the mod offline.
 - Click the lyrics for a popup with all of them, following along.
-- In the mini player: a lyrics button on every layout, with the lyrics beside the player or under it. Click a line to jump to it.
+- In the mini player: beside the player or under it, on every layout. **Lyrics** on the Mini player page keeps them open every time; the lyrics button there is the same switch. Click a line to jump to it.
 - Karaoke: words can light up as they're sung, on the taskbar and in the mini player. Lyrics can have their own timing on Bluetooth.
-- To turn it on: **Show lyrics** on the Lyrics page of the settings window, or press the lyrics button in the mini player. Not every song has lyrics.
+- To turn it on: **Show lyrics** on the Lyrics page of the settings window, or **Lyrics** on the Mini player page. Not every song has lyrics.
 
 </details>
 

@@ -100,8 +100,8 @@ A look at what it does. There are many more layouts, modes and settings than we 
 ### Lyrics
 
 - Synced lyrics for the song playing, from [LRCLIB](https://lrclib.net) (a free lyrics site): the line being sung, in the player or as a part of its own anywhere on the taskbar. Each new line rolls up into place, and a long one scrolls. Its font, size and color are yours to set, and it can sit anywhere among the player's parts.
-- In the mini player: a lyrics button on every layout, with the lyrics beside the player or under it. Click a line to jump to it.
-- Off until you want it: turn on **Show lyrics** on the Lyrics page, or press the lyrics button in the mini player. Only then does the mod go online for them, and only the song's title and artist are sent (in a browser, the tab's media title), in up to three lookups per song. Turn off **Get lyrics from LRCLIB** to keep it offline.
+- In the mini player: beside the player or under it, on every layout. **Lyrics** on the Mini player page keeps them open every time; the lyrics button there is the same switch. Click a line to jump to it.
+- Off until you want it: turn on **Show lyrics** on the Lyrics page, or **Lyrics** on the Mini player page. Only then does the mod go online for them, and only the song's title and artist are sent (in a browser, the tab's media title), in up to three lookups per song. Turn off **Get lyrics from LRCLIB** to keep it offline.
 - Not every song has lyrics; the part hides when there are none.
 - Lyrics it found are kept in the mod's own folder on your PC, so they show at once the next time. **Keep lyrics on this PC** turns that off and deletes them.
 
@@ -1424,7 +1424,7 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       $description: Left-to-right position among the player's containers (album art, info, lyrics, buttons, visualizer). Lower numbers appear further to the left. 0 puts the lyrics right after the info.
     - lyricsOnline: true
       $name: Get lyrics from LRCLIB
-      $description: Looks up the song's lyrics on lrclib.net, a free lyrics site, only while lyrics are shown (the lyrics part or the mini player's lyrics button). Only the song's title and artist are sent there (in a browser, the tab's media title), in up to three lookups per song; nothing else. Off, the mod never goes online for lyrics.
+      $description: Looks up the song's lyrics on lrclib.net, a free lyrics site, only while lyrics are turned on (the lyrics part, or lyrics in the mini player). Only the song's title and artist are sent there (in a browser, the tab's media title), in up to three lookups per song; nothing else. Off, the mod never goes online for lyrics.
     - lyricsScript: any
       $name: Lyrics in
       $description: For songs in Japanese, Korean, Chinese and other scripts, when LRCLIB has both, the original script or the version in Latin letters (romaji). Otherwise it takes what there is.
@@ -2892,6 +2892,9 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
   - miniPlayerVisualizer: false
     $name: Visualizer in the mini player
     $description: Bars under the playback buttons that move with the music. They listen the same way as the player's visualizer.
+  - miniPlayerLyrics: false
+    $name: Lyrics in the mini player
+    $description: The mini player opens with the song's lyrics every time, beside the player or under it in the wide layouts. Its lyrics button is the same switch. They come from lrclib.net, see "Get lyrics from LRCLIB".
   - miniPlayerBounce: false
     $name: Bouncy opening
     $description: The mini player overshoots a little and settles as it opens.
@@ -4422,6 +4425,7 @@ struct ModSettings {
     bool         pressLight         = true;
     int          miniPlayerShadow   = 50;    // 0-100, 50 = the depth it always had
     int          miniPlayerWidth    = 0;     // 0 = the layout's own
+    bool         miniPlayerLyrics   = false;   // its lyrics button is the same switch
     int          miniPlayerLyricsWidth = 380;   // added for the lyrics beside the player
     int          miniPlayerSeekBarThickness = 0;   // 0 = Windows' own
     bool         browserMadeCovers  = false;
@@ -5113,6 +5117,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SBool(L"AnimationSettings.pressLight", &ModSettings::pressLight),
     SInt(L"PlayerMenuSettings.miniPlayerShadow", 0, 100, &ModSettings::miniPlayerShadow),
     SInt(L"PlayerMenuSettings.miniPlayerWidth", 0, 800, &ModSettings::miniPlayerWidth),
+    SBool(L"PlayerMenuSettings.miniPlayerLyrics", &ModSettings::miniPlayerLyrics),
     SInt(L"PlayerMenuSettings.miniPlayerLyricsWidth", 200, 800, &ModSettings::miniPlayerLyricsWidth),
     SInt(L"PlayerMenuSettings.miniPlayerSeekBarThickness", 0, 10, &ModSettings::miniPlayerSeekBarThickness),
     SBool(L"AppearanceSettings.AlbumArtDisplaySettings.browserMadeCovers", &ModSettings::browserMadeCovers),
@@ -12501,14 +12506,8 @@ static std::mutex g_lyricsMtx;   // both of the above
 static std::atomic<int> g_lyricsGen{0};
 static std::atomic<int> g_lyricsVersion{0};   // bumped whenever g_lyrics changes
 
-// The mini player's lyrics button: shown or hidden, for this session. Unset is hidden.
-[[clang::no_destroy]] static std::optional<bool> g_miniLyricsToggle;
-static bool MiniLyricsShown() {
-    return g_miniLyricsToggle.value_or(false);
-}
-
 static bool LyricsWanted() {
-    return g_settings.lyricsOnline && (g_settings.lyricsEnabled || MiniLyricsShown());
+    return g_settings.lyricsOnline && (g_settings.lyricsEnabled || g_settings.miniPlayerLyrics);
 }
 
 static std::vector<LrclibHit> LrclibHits(const JsonNode& list) {
@@ -17283,10 +17282,12 @@ static Grid BuildMiniPlayerIconTray(bool isLight, bool hasMedia, bool besideSong
 
     // Shows or hides the lyrics. The menu opens again at the same spot, sized for them.
     {
-        const bool on = MiniLyricsShown();
+        const bool on = g_settings.miniPlayerLyrics;
         auto lyricsBtn = MakeMiniPlayerTrayIcon(isLight, L"FluentMediaMiniPlayerLyricsButton", L"\uE8BD",
                                                 Loc(on ? L"Hide lyrics" : L"Show lyrics"), []() {
-            g_miniLyricsToggle = !MiniLyricsShown();
+            const bool show = !g_settings.miniPlayerLyrics;
+            g_settings.miniPlayerLyrics = show;
+            SaveSingleSetting(L"PlayerMenuSettings.miniPlayerLyrics", show ? L"1" : L"0");
             ReopenMiniPlayer();
         });
         if (auto t = lyricsBtn.Content().try_as<TextBlock>()) t.Opacity(on ? 1.0 : 0.5);   // like shuffle: dim when off
@@ -17873,8 +17874,8 @@ COLD_UNOPTIMIZED static Grid BuildMiniPlayerFlyoutContent() {
     const bool compact = g_settings.miniPlayerCompact || bar || card;
     // The lyrics button: tall layouts get the lyrics on their right, as tall as
     // the player; wide ones get them under.
-    const bool lyricsBeside = !compact && MiniLyricsShown();
-    const bool lyricsUnder = compact && MiniLyricsShown();
+    const bool lyricsBeside = !compact && g_settings.miniPlayerLyrics;
+    const bool lyricsUnder = compact && g_settings.miniPlayerLyrics;
     const double baseWidth = bar ? 660 : pill ? 440 : wave ? 460 : tile ? 440 : tileSmall ? 360 : poster ? 320 : coverMode ? 340 : 360;
     // "Menu width" is the player's; the lyrics beside it add their own width.
     const double playerWidth = g_settings.miniPlayerWidth > 0 ? std::max(280.0, (double)g_settings.miniPlayerWidth) : baseWidth;
@@ -31456,6 +31457,8 @@ COLD_UNOPTIMIZED static SettingCategory BuildPlayerMenuCategory() {
     shows.rows = {
         WithDesc(RowBoolInverted(L"App list", pm + L"hideMediaSessionsList"), L"The other apps that play something."),
         WithDesc(RowBoolInverted(L"Icon row", pm + L"hideMiniPlayerIconTray"), L"Lyrics, output device, sleep timer and more."),
+        WithDesc(RowBool(L"Lyrics", pm + L"miniPlayerLyrics"),
+                 L"Open every time, beside the player or under it. The mini player's lyrics button is the same switch. Looked up on lrclib.net."),
         WithDesc(RowBool(L"Visualizer", pm + L"miniPlayerVisualizer"),
                  L"Bars under the buttons that move with the music."),
         WithDesc(RowBool(L"Fold away an empty cover", pm + L"miniPlayerHideEmptyArt"),
@@ -34543,6 +34546,7 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Drag them where you want them", L"Перетягніть їх, куди хочете", L"Перетащите их, куда хотите", L"Zieh sie dorthin, wo du sie haben willst", L"उन्हें जहाँ चाहें वहाँ खींचें", L"拖到你想要的位置", L"拖到你想要的位置", L"Arrástralos adonde quieras", L"Faites-les glisser où vous voulez", L"Arraste-os para onde quiser", L"Trascinali dove vuoi", L"Przeciągnij je tam, gdzie chcesz", L"Onları istediğiniz yere sürükleyin", L"好きな場所へドラッグします", L"원하는 곳으로 끌어다 놓으세요" },
     { L"Put the apps behind one \"...\" button", L"Сховати застосунки за однією кнопкою «…»", L"Убрать приложения под одну кнопку «…»", L"Apps hinter eine „…“-Schaltfläche legen", L"ऐप्स को एक \"...\" बटन के पीछे रखें", L"把应用收进一个“…”按钮", L"把應用程式收進一個「…」按鈕", L"Poner las apps tras un botón «…»", L"Mettre les applis derrière un bouton « … »", L"Pôr os apps atrás de um botão \"...\"", L"Metti le app dietro un pulsante \"...\"", L"Schowaj aplikacje za jednym przyciskiem „…”", L"Uygulamaları tek bir \"...\" düğmesinin arkasına koy", L"アプリを「…」ボタンにまとめる", L"앱을 \"...\" 버튼 하나로 모으기" },
     { L"Windows' own button for apps that don't fit. Click it to see them all. An app on its own keeps its icon.", L"Власна кнопка Windows для застосунків, що не вміщаються. Натисніть її, щоб побачити всі. Єдиний застосунок зберігає свій значок.", L"Собственная кнопка Windows для приложений, которым не хватило места. Нажмите её, чтобы увидеть все. Единственное приложение сохраняет свой значок.", L"Windows' eigene Schaltfläche für Apps, die nicht hineinpassen. Ein Klick zeigt alle. Eine einzelne App behält ihr Symbol.", L"उन ऐप्स के लिए Windows का अपना बटन जो नहीं समाते। सभी को देखने के लिए इस पर क्लिक करें। अकेला ऐप अपना आइकन रखता है।", L"Windows 自带的按钮，用于放不下的应用。点击可查看全部。只有一个应用时保留其图标。", L"Windows 內建的按鈕，用於放不下的應用程式。按一下即可查看全部。只有一個應用程式時保留其圖示。", L"El botón de Windows para las apps que no caben. Haz clic para verlas todas. Una app sola conserva su icono.", L"Le bouton de Windows pour les applis qui ne tiennent pas. Cliquez pour les voir toutes. Une appli seule garde son icône.", L"O botão do Windows para apps que não cabem. Clique para ver todos. Um app sozinho mantém seu ícone.", L"Il pulsante di Windows per le app che non ci stanno. Fai clic per vederle tutte. Un'app da sola mantiene la sua icona.", L"Przycisk Windows dla aplikacji, które się nie mieszczą. Kliknij, aby zobaczyć wszystkie. Pojedyncza aplikacja zachowuje ikonę.", L"Sığmayan uygulamalar için Windows'un kendi düğmesi. Hepsini görmek için tıklayın. Tek bir uygulama simgesini korur.", L"収まらないアプリのための Windows 標準のボタンです。クリックするとすべて表示されます。アプリが 1 つだけならアイコンのままです。", L"자리가 부족한 앱을 위한 Windows 자체 버튼입니다. 클릭하면 모두 볼 수 있습니다. 앱이 하나뿐이면 아이콘이 그대로 보입니다." },
+    { L"Open every time, beside the player or under it. The mini player's lyrics button is the same switch. Looked up on lrclib.net.", L"Відкритий щоразу, поруч із плеєром або під ним. Кнопка тексту в мініплеєрі перемикає те саме. Шукається на lrclib.net.", L"Открыт каждый раз, рядом с плеером или под ним. Кнопка текста в мини-плеере переключает то же самое. Ищется на lrclib.net.", L"Jedes Mal offen, neben dem Player oder darunter. Die Songtext-Taste im Mini-Player ist derselbe Schalter. Gesucht wird auf lrclib.net.", L"हर बार खुले, प्लेयर के बगल में या नीचे। मिनी प्लेयर का बोल बटन यही स्विच है। lrclib.net पर खोजे जाते हैं।", L"每次都打开，在播放器旁边或下方。迷你播放器中的歌词按钮是同一个开关。在 lrclib.net 上查找。", L"每次都開啟，在播放器旁邊或下方。迷你播放器中的歌詞按鈕是同一個開關。在 lrclib.net 上查找。", L"Abierta siempre, junto al reproductor o debajo. El botón de letra del minirreproductor es el mismo interruptor. Se busca en lrclib.net.", L"Ouvertes à chaque fois, à côté du lecteur ou dessous. Le bouton des paroles du mini-lecteur est le même interrupteur. Recherchées sur lrclib.net.", L"Aberta sempre, ao lado do player ou abaixo dele. O botão de letra do mini player é a mesma chave. Buscada no lrclib.net.", L"Sempre aperto, accanto al lettore o sotto. Il pulsante del testo nel mini lettore è lo stesso interruttore. Cercato su lrclib.net.", L"Otwarty za każdym razem, obok odtwarzacza lub pod nim. Przycisk tekstu w miniodtwarzaczu to ten sam przełącznik. Szukany na lrclib.net.", L"Her seferinde açık, oynatıcının yanında ya da altında. Mini oynatıcıdaki sözler düğmesi aynı anahtardır. lrclib.net'te aranır.", L"毎回開いた状態で、プレーヤーの横か下に表示。ミニプレーヤーの歌詞ボタンも同じスイッチです。lrclib.net で検索します。", L"매번 열린 채로, 플레이어 옆이나 아래에 표시. 미니 플레이어의 가사 버튼도 같은 스위치입니다. lrclib.net에서 찾습니다." },
     { L"Corner radius", L"Радіус заокруглення", L"Радиус скругления", L"Eckenradius", L"कोना त्रिज्या", L"圆角半径", L"圓角半徑", L"Radio de esquina", L"Rayon d'angle", L"Raio do canto", L"Raggio degli angoli", L"Promień narożników", L"Köşe yarıçapı", L"角の半径", L"모서리 반경" },
     { L"Position", L"Розташування", L"Расположение", L"Position", L"स्थिति", L"位置", L"位置", L"Posición", L"Position", L"Posição", L"Posizione", L"Położenie", L"Konum", L"位置", L"위치" },
     { L"Position style", L"Тип розташування", L"Тип расположения", L"Positionsart", L"स्थिति शैली", L"位置方式", L"位置方式", L"Estilo de posición", L"Style de position", L"Estilo da posição", L"Stile della posizione", L"Styl położenia", L"Konum stili", L"位置のスタイル", L"위치 스타일" },
@@ -37908,6 +37912,7 @@ static const wchar_t* const NEW_SETTINGS[] = {
     L"MainSettings.PlayerSetting.playerPeek",
     L"MainSettings.ProgressBarSettings.progressBarPosition",
     L"MainSettings.ProgressBarSettings.progressBarKnob",
+    L"PlayerMenuSettings.miniPlayerLyrics",
     L"PlayerMenuSettings.miniPlayerSeekViz",
     L"AnimationSettings.coverFlip",
     L"BehaviorSettings.pauseOnHeadphonesOff",
