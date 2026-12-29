@@ -14704,8 +14704,19 @@ static void ShowMediaContextMenu(FrameworkElement const& target, bool withVizSou
 static std::atomic<bool> g_albumArtHovered{false};
 
 // Fades with "Smooth hover animation" (its OpacityTransition), else switches at once.
-static void SetPauseOverlayShown(Border const& overlay, bool shown) {
+// With nothing to play or pause it stays away: the empty cover's note shows instead.
+static bool SetPauseOverlayShown(Border const& overlay, bool isPlaying, bool nothingPlays) {
+    const bool shown = !nothingPlays && ((g_settings.showPauseOverlay && !isPlaying) ||
+                                         (g_settings.showPlayPauseOnHover && g_albumArtHovered.load()));
     overlay.Opacity(shown ? 1.0 : 0.0);
+    return shown;
+}
+
+// No app has media, not even one without a title.
+static bool NothingPlays() {
+    { std::lock_guard<std::mutex> lk(g_mediaMtx); if (g_media.hasMedia) return false; }
+    std::lock_guard<std::mutex> lk(g_sessionMtx);
+    return !g_currentSession;
 }
 
 // Shows or hides the play/pause overlay without a full refresh: from the
@@ -14715,12 +14726,10 @@ static void SetPauseOverlayShown(Border const& overlay, bool shown) {
     if (!(g_settings.showPauseOverlay || g_settings.showPlayPauseOnHover) || !g_settings.showAlbumArt) return;
     bool isPlaying = false;
     { std::lock_guard<std::mutex> lk(g_mediaMtx); isPlaying = g_media.isPlaying; }
-    bool hovered = g_albumArtHovered.load();
-    bool showOverlay = (g_settings.showPauseOverlay && !isPlaying) || (g_settings.showPlayPauseOnHover && hovered);
     try {
         if (auto fe = FindMediaChild(L"PauseIconOverlay")) {
             if (auto overlay = fe.try_as<Border>()) {
-                SetPauseOverlayShown(overlay, showOverlay);
+                SetPauseOverlayShown(overlay, isPlaying, NothingPlays());
                 if (auto pauseIcon = overlay.Child().try_as<TextBlock>()) {
                     pauseIcon.Text(GetGlyph(MediaCommand::PlayPause, isPlaying));
                 }
@@ -20863,6 +20872,7 @@ struct PlayerSnapshot {
     bool              canSkipPrevious = true, canSkipNext = true;
     bool              canShuffle = true, canRepeat = true, canSeek = true;
     bool              hasSession = false;
+    bool              nothingPlays() const { return !hasMedia && !hasSession; }
 };
 
 static PlayerSnapshot TakePlayerSnapshot() {
@@ -20886,6 +20896,7 @@ static PlayerSnapshot TakePlayerSnapshot() {
         m.canSeek         = g_media.canSeek;
     }
     { std::lock_guard<std::mutex> lk(g_sessionMtx); m.hasSession = (g_currentSession != nullptr); }
+    if (m.nothingPlays()) m.canSkipPrevious = m.canSkipNext = m.canShuffle = m.canRepeat = m.canSeek = false;
     return m;
 }
 
@@ -21414,8 +21425,10 @@ static void RefreshMediaButtons(const PlayerSnapshot& m) {
                 if (auto ct = btn.Content().try_as<TextBlock>()) {
                     const wchar_t* glyph = GetGlyph(MediaCommand::PlayPause, isPlaying);
                     ct.Text(winrt::hstring(glyph));
+                    ct.Opacity(m.nothingPlays() ? 0.35 : 1.0);
                     ct.Foreground(ButtonBrush());
                 }
+                btn.IsEnabled(!m.nothingPlays());
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
 
     if (auto fe = FindMediaChild(PREV_BTN_NAME))
@@ -21534,26 +21547,6 @@ static void RefreshMediaButtons(const PlayerSnapshot& m) {
             } catch (...) { LOG_IGNORED_EXCEPTION(); }
 }
 
-// With nothing playing, the play icon sits in the middle of an empty square. At the
-// start of a styled taskbar that looked like padding the right end doesn't have:
-// there the square goes, and the icon starts where a cover would.
-static void AlignIdlePlayIcon(Border const& overlay, bool idle) {
-    FrameworkElement art{ nullptr };
-    for (DependencyObject up = VisualTreeHelper::GetParent(overlay); up && !art; up = VisualTreeHelper::GetParent(up))
-        if (auto fe = up.try_as<FrameworkElement>(); fe && winrt::unbox_value_or<winrt::hstring>(fe.Tag(), L"") == L"FluentMediaArtContainer") art = fe;
-    if (!art) return;
-    const bool on = idle && BarStyleActive() && !IsSidebarMode() && !g_settings.albumArtDetached && !g_settings.albumArtDisc &&
-                    g_settings.showPauseOverlay && g_settings.albumArtEmptyBehavior == AlbumArtEmptyBehavior::Show && Grid::GetColumn(art) == 0;
-    const double in = on ? std::max(0, g_settings.albumArtMinWidth - g_settings.pauseOverlayIconSize) / 2.0 : 0;
-    art.Margin({ g_settings.albumArtLeftMargin - in, 0, (double)g_settings.albumArtRightMargin, 0 });
-    for (auto const& part : art.as<Grid>().Children()) {   // the square and its edge
-        auto edge = part.try_as<Border>();
-        if (part.try_as<winrt::Windows::UI::Xaml::Shapes::Rectangle>() || (edge && !edge.Child())) part.Opacity(on ? 0 : 1);
-    }
-    overlay.Background(MakeBrush({ (BYTE)(on ? 0 : g_settings.pauseOverlayOpacity * 255 / 100), 0, 0, 0 }));
-    if (auto icon = overlay.Child().try_as<TextBlock>()) icon.Foreground(on ? ButtonBrush() : MakeBrush({ 0xFF, 0xFF, 0xFF, 0xFF }));   // white only on the dark square
-}
-
 // The play/pause overlay on the album art.
 static void RefreshPauseOverlay(const PlayerSnapshot& m) {
     const bool isPlaying = m.isPlaying;
@@ -21562,11 +21555,7 @@ static void RefreshPauseOverlay(const PlayerSnapshot& m) {
         if (auto fe = FindMediaChild(L"PauseIconOverlay"))
             if (auto overlay = fe.try_as<Border>()) {
                 try {
-                    bool hovered = g_albumArtHovered.load();
-                    bool showPause = (g_settings.showPauseOverlay && !isPlaying) ||
-                                     (g_settings.showPlayPauseOnHover && hovered);
-                    SetPauseOverlayShown(overlay, showPause);
-                    AlignIdlePlayIcon(overlay, !m.hasMedia && m.thumbBytes.empty());
+                    const bool showPause = SetPauseOverlayShown(overlay, isPlaying, m.nothingPlays());
 
                     if (auto pauseIcon = overlay.Child().try_as<TextBlock>()) {
                         // Pause glyph while playing, play glyph while paused, like the real button.
@@ -21807,7 +21796,8 @@ static bool RefreshAlbumArt(const PlayerSnapshot& m) {
                                 }
                             }
                         }
-                    } else if (g_settings.albumArtEmptyBehavior == AlbumArtEmptyBehavior::ShowIcon && thumbBytes.empty()) {
+                    } else if (thumbBytes.empty() && (g_settings.albumArtEmptyBehavior == AlbumArtEmptyBehavior::ShowIcon ||
+                                                      (m.nothingPlays() && (!g_settings.albumArtDisc || IsSidebarMode())))) {   // a record has its hole there
                         if (auto parent = VisualTreeHelper::GetParent(img)) {
                             if (auto artInnerGrid = parent.try_as<Grid>()) {
                                 if (auto grandParent = VisualTreeHelper::GetParent(artInnerGrid)) {
@@ -21875,6 +21865,8 @@ static bool RefreshAlbumArt(const PlayerSnapshot& m) {
                                 iconBorder.Visibility(Visibility::Visible);
                             }
                         }
+                    } else if (auto note = FindMediaChild(L"EmptyIconBorder")) {
+                        note.Visibility(Visibility::Collapsed);   // a song without a cover: only the square
                     }
                 } catch (...) { LOG_IGNORED_EXCEPTION(); }
             }

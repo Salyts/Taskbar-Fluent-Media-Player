@@ -1,4 +1,6 @@
 // Tests the taskbar style on a stand-in for Windows' taskbar, lying and standing.
+static bool g_testSession = true;
+#define TEST_HAS_SESSION g_testSession
 #include "common.h"
 
 static int g_checks, g_bad;
@@ -514,20 +516,19 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         Check("a gone taskbar is let go of", lost && !state(wnds.back()) && g_barStyles->size() <= before && lostHost.Children().Size() == 2 && lost->pills.empty(), (double)g_barStyles->size());
         lost = nullptr;
 
-        {   // Nothing playing: the play icon starts where the cover does, not 8 px further in
+        {   // Nothing playing: a note on the empty cover's square instead of a second play icon, and dim buttons
             set(L"barStyle", L"1"); set(L"barShape", L"floating"); rev(); page.Children().Clear();
-            auto song = [](bool on) { std::lock_guard<std::mutex> lk(g_mediaMtx); g_media.hasMedia = on; g_media.isPlaying = false; g_media.title = on ? L"Song" : L""; if (on) g_media.thumbnailBytes = MakeGeneratedCover(L"lanterns2"); else g_media.thumbnailBytes.clear(); g_media.thumbnailHash = on; };
+            auto song = [](bool on, bool cover) { std::lock_guard<std::mutex> lk(g_mediaMtx); g_media.hasMedia = on; g_media.isPlaying = false; g_media.title = on ? L"Song" : L""; if (cover) g_media.thumbnailBytes = MakeGeneratedCover(L"lanterns2"); else g_media.thumbnailBytes.clear(); g_media.thumbnailHash = cover; };
             Grid row; row.Height(48); row.HorizontalAlignment(HorizontalAlignment::Left); ForgetPlayerHandles(); Grid player = BuildPlayerGrid(); g_playerGrid = player; row.Children().Append(player); page.Children().Append(row); Pump(200);
-            auto at = [&](FrameworkElement const& el) { double x = 0, y = 0; LayoutOffsetWithin(el, row, x, y); return x; };
-            auto overlay = FindMediaChild(L"PauseIconOverlay").as<Border>(); auto icon = overlay.Child().as<FrameworkElement>();
-            auto look = [&](const char* what, bool on, bool idle) { song(on); RefreshPlayerContents(); Pump(400);
-                const double x = at(icon), want = idle ? 4 : 4 + (g_settings.albumArtMinWidth - icon.ActualWidth()) / 2;
-                const auto ink = [](Brush const& b) { auto s = b.try_as<SolidColorBrush>(); return s ? s.Color() : winrt::Windows::UI::Color{}; };
-                const auto shown = ink(icon.as<TextBlock>().Foreground()); Check("its color", shown == (idle ? ink(ButtonBrush()) : winrt::Windows::UI::Color{ 255, 255, 255, 255 }), shown.R);
-                Check(what, near1(x, want) && (overlay.Background().as<SolidColorBrush>().Color().A == 0) == idle, x); Shot(page, idle ? L"idleplay.bmp" : L"idlesong.bmp"); Pump(3000, true); };
-            look("a paused song: the icon is in the middle of its cover", true, false); look("nothing playing: the icon is where a cover starts", false, true); look("and a song again", true, false);
-            set(L"barStyle", L"0"); rev(); look("without the taskbar style, as before", false, false); set(L"barStyle", L"1"); rev();
-            g_playerGrid = nullptr; ForgetPlayerHandles();
+            auto look = [&](const char* what, bool on, bool cover, bool icon, const wchar_t* shot) { song(on, cover); g_testSession = on; RefreshPlayerContents(); Pump(500);
+                auto note = FindMediaChild(L"EmptyIconBorder"); const bool shown = note && note.Visibility() == Visibility::Visible;
+                Check(what, shown == icon && (FindMediaChild(L"PauseIconOverlay").Opacity() > 0.5) == on, shown);
+                for (auto name : { PREV_BTN_NAME, PLAY_BTN_NAME, NEXT_BTN_NAME }) { auto b = FindMediaChild(name).as<Button>(); const double dim = b.Content().as<TextBlock>().Opacity(); Check("its buttons", b.IsEnabled() == on && b.Visibility() == Visibility::Visible && near1(dim * 100, on ? 100 : 35), dim); }
+                double x = 0, y = 0; if (icon && shown) { LayoutOffsetWithin(note, row, x, y); Check("the square starts where a cover does", near1(x, 4), x); }
+                Shot(page, shot); Pump(3000, true); };
+            look("a paused song: the play icon on its cover", true, true, false, L"idlesong.bmp"); look("nothing playing: the note", false, false, true, L"idle.bmp");
+            look("a song without a cover: no note", true, false, false, L"idlenocover.bmp"); look("nothing again", false, false, true, L"idle2.bmp"); look("and a song with a cover", true, true, false, L"idlesong2.bmp");
+            g_testSession = true; g_playerGrid = nullptr; ForgetPlayerHandles();
         }
         // The gallery and the page
         page.Children().Clear(); page.Background(SolidColorBrush(winrt::Windows::UI::Color{ 255, (BYTE)(g_testLight ? 243 : 32), (BYTE)(g_testLight ? 243 : 32), (BYTE)(g_testLight ? 243 : 32) }));
