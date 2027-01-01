@@ -228,6 +228,10 @@ Special thanks to our [testers community](https://discord.gg/vdSrFVMY6J). We wou
       #! $showIf: {settingsView: full}
       $name: Mirror layout
       $description: Album art, text, and buttons will be displayed on the opposite side
+    - dontShiftIcons: false
+      #! $showIf: {settingsView: full}
+      $name: Don't shift the taskbar icons
+      $description: Only for "Taskbar - Left of Start button" on a horizontal taskbar with centered icons. Start and the apps stay centered, and the player sits to their left without taking room from them. It needs free space there - on a full taskbar it can cover the Widgets button or reach the edge of the screen.
     - partOrder: "art,info,buttons,viz"
       #! $showIf: {settingsView: full}
       $name: Detached part order
@@ -4254,6 +4258,7 @@ struct ModSettings {
     std::wstring playerMiddleDoubleClick = L"none";
     std::wstring playerWheelAction    = L"none";
     bool         mirrorLayout         = false;
+    bool         dontShiftIcons       = false;
     bool         positionPerMonitor   = false;
     std::wstring positionValue;         // position and offset as written, for positionPerMonitor
     std::wstring playerOffsetValue;
@@ -4836,6 +4841,7 @@ static constexpr SettingSpec SETTINGS[] = {
     SStr(L"MainSettings.PlayerSetting.playerMarginVertical", L"0 0"),
     SStr(L"MainSettings.PlayerSetting.playerOffset", L"0 0", &ModSettings::playerOffsetValue),
     SBool(L"MainSettings.PlayerSetting.mirrorLayout", &ModSettings::mirrorLayout),
+    SBool(L"MainSettings.PlayerSetting.dontShiftIcons", &ModSettings::dontShiftIcons),
     SStr(L"MainSettings.PlayerSetting.partOrder", L"art,info,buttons,viz", &ModSettings::partOrder),
     SStr(L"MainSettings.PlayerSetting.partStacks", L"", &ModSettings::partStacks),
     SBool(L"MainSettings.PlayerSetting.autoSwitchSession", &ModSettings::autoSwitchSession),
@@ -23087,7 +23093,7 @@ struct TrackingGroup {
     double           barRoom = 0;   // in front of it all, for a styled taskbar's padding: see InsetBarContent
     Grid             targetGrid = nullptr;
     winrt::event_token layoutUpdateToken{};
-    struct Member { Grid grid; std::wstring side; bool placed = false; };  // side: "left" or "right"
+    struct Member { Grid grid; std::wstring side; bool placed = false; bool leftOfStart = false; };  // side: "left" or "right"; leftOfStart: set to that position
     std::vector<Member> members;   // stacking order per side: earliest-attached sits nearest the anchor
     bool             startButtonModActive = false;
     double           startButtonOffset = 0.0;
@@ -23112,6 +23118,8 @@ struct TrackingGroup {
     // A member's spot that leaps further than the room change explains, held
     // since then (see RecomputeTrackingGroup).
     ULONGLONG jumpSince = 0;
+    // How long the members that take no room were when last placed ("Don't shift the taskbar icons").
+    double    noRoomLength = 0;
 };
 static constexpr ULONGLONG TRACKING_FROZEN_RETRY_MS = 3000;
 static constexpr double    TRACKING_JUMP_SLACK      = 96.0;
@@ -23372,6 +23380,12 @@ static void RecomputeTrackingGroup(const std::wstring& groupKey) {
 
         std::vector<double> extents(grp.members.size(), 0.0);
         double totalNear = grp.barRoom, totalFar = 0.0;
+        // "Don't shift the taskbar icons": what's left of Start takes no room there. Not when
+        // another mod keeps Start at the taskbar's edge, or it's missing and the corner stands
+        // in for it: nothing is free beside those.
+        const bool dontShift = g_settings.dontShiftIcons && !vertical && !grp.startButtonModActive &&
+                               !IsStandIn(grp.anchorElement) && IconsAt() == BarApps::Middle;
+        double noRoomLength = 0.0;
         for (size_t i = 0; i < grp.members.size(); i++) {
             Grid& mgrid = grp.members[i].grid;
             if (!mgrid) continue;
@@ -23380,7 +23394,8 @@ static void RecomputeTrackingGroup(const std::wstring& groupKey) {
             extents[i] = w;
             if (w > 0) {
                 double reserve = w + g_settings.playerMarginLeft + g_settings.playerMarginRight;
-                if (grp.members[i].side == L"left") totalNear += reserve; else totalFar += reserve;
+                if (dontShift && grp.members[i].leftOfStart) noRoomLength += reserve;
+                else if (grp.members[i].side == L"left") totalNear += reserve; else totalFar += reserve;
             }
         }
 
@@ -23440,7 +23455,8 @@ static void RecomputeTrackingGroup(const std::wstring& groupKey) {
         // pause): the player flashed to the screen's edge and back on every
         // play and pause. A leap further than the room change explains waits
         // until it's still wanted a second later; a real one only comes late.
-        const double expectedMove = std::abs(totalNear - curNear) + std::abs(totalFar - curFar) + TRACKING_JUMP_SLACK;
+        const double expectedMove = std::abs(totalNear - curNear) + std::abs(totalFar - curFar) +
+                                    std::abs(noRoomLength - grp.noRoomLength) + TRACKING_JUMP_SLACK;
         bool heldJump = false;
         for (size_t i = 0; i < grp.members.size(); i++) {
             Grid& mgrid = grp.members[i].grid;
@@ -23480,7 +23496,7 @@ static void RecomputeTrackingGroup(const std::wstring& groupKey) {
             grp.members[i].placed = true;
         }
         if (heldJump) SettleTrackingGroupSoon(groupKey);   // looked at again, then taken if it stays
-        else grp.jumpSince = 0;
+        else { grp.jumpSince = 0; grp.noRoomLength = noRoomLength; }
 
         if (changedAny) SettleTrackingGroupSoon(groupKey);
         if (changedAny && grp.unsettledPasses > 0 && now - grp.unsettledSince > TRACKING_UNSETTLED_WINDOW_MS)
@@ -23574,6 +23590,7 @@ static bool AttachTrackingMember(HWND hWnd, PlayerPosition position, Grid const&
     // In the middle with the icons: left of Start, and Windows centers them together.
     // With the icons elsewhere a stand-in is there, and so it is without Start.
     const bool middle = position == PlayerPosition::TaskbarMiddle;
+    const bool leftOfStart = position == PlayerPosition::TaskbarLeftStart;   // not the middle, which is centered with the icons
     if (middle && IconsAt() == BarApps::Middle) {
         auto start = FindStartButton(repeater);
         try { if (start && start.Visibility() == Visibility::Visible && (!laidOut || IsUsableTrackingAnchor(start, targetGrid))) position = PlayerPosition::TaskbarLeftStart; }
@@ -23662,14 +23679,14 @@ static bool AttachTrackingMember(HWND hWnd, PlayerPosition position, Grid const&
              position == PlayerPosition::TaskbarAfterTaskViewLeft || position == PlayerPosition::TaskbarAfterTaskViewRight)) {
             grp.startButtonOffset = GetStartButtonAdjustment(root);
         }
-        grp.members.push_back({memberGrid, side});
+        grp.members.push_back({memberGrid, side, false, leftOfStart});
         grp.layoutUpdateToken = targetGrid.LayoutUpdated(
             [groupKey](winrt::Windows::Foundation::IInspectable const&, winrt::Windows::Foundation::IInspectable const&) {
                 RecomputeTrackingGroup(groupKey);
             });
         it = g_trackingGroups->emplace(groupKey, std::move(grp)).first;
     } else {
-        it->second.members.push_back({memberGrid, side});
+        it->second.members.push_back({memberGrid, side, false, leftOfStart});
     }
 
     // A just-attached member reads ActualWidth 0, so the next one landed on top
@@ -32334,6 +32351,8 @@ COLD_UNOPTIMIZED static std::vector<SettingCategory> CollectSettingsForDisplay()
                 WithDesc(RowBool(L"A position for each monitor", L"ContextMenuSettings.positionPerMonitor"),
                          L"Moving the player to another monitor from its context menu puts it where it last was there."),
                 WithDesc(RowBool(L"Mirror layout", L"MainSettings.PlayerSetting.mirrorLayout"), L"The parts in the player from right to left."),
+                WithDesc(RowBool(L"Don't shift the taskbar icons", L"MainSettings.PlayerSetting.dontShiftIcons"),
+                         L"Left of Start, with centered icons: they stay centered, and the player takes no room from them."),
                 WithDesc(RowPair(L"Nudge", L"MainSettings.PlayerSetting.playerOffset", L"0 0", L"X", L"Y"),
                          L"Moves the player without resizing the taskbar."),
             };
@@ -34486,6 +34505,8 @@ static constexpr LocRow LOC_TABLE[] = {
     { L"Strength", L"Сила", L"Сила", L"Stärke", L"तीव्रता", L"强度", L"強度", L"Intensidad", L"Intensité", L"Intensidade", L"Intensità", L"Siła", L"Güç", L"強さ", L"세기" },
     { L"Tallest bar", L"Найвища смужка", L"Самая высокая полоска", L"Höchster Balken", L"सबसे ऊँची पट्टी", L"最高条形", L"最高長條", L"Barra más alta", L"Barre la plus haute", L"Barra mais alta", L"Barra più alta", L"Najwyższy słupek", L"En uzun çubuk", L"一番高いバー", L"가장 높은 막대" },
     { L"The parts in the player from right to left.", L"Частини програвача справа наліво.", L"Части плеера справа налево.", L"Die Teile im Player von rechts nach links.", L"प्लेयर के हिस्से दाएँ से बाएँ।", L"播放器中的各部分从右到左排列。", L"播放器中的各部分從右到左排列。", L"Las partes del reproductor de derecha a izquierda.", L"Les éléments du lecteur de droite à gauche.", L"As partes do player da direita para a esquerda.", L"Le parti del lettore da destra a sinistra.", L"Części odtwarzacza od prawej do lewej.", L"Oynatıcının parçaları sağdan sola.", L"プレーヤー内の並びを右から左に。", L"플레이어 안의 요소를 오른쪽에서 왼쪽으로." },
+    { L"Don't shift the taskbar icons", L"Не зсувати піктограми панелі задач", L"Не сдвигать значки панели задач", L"Taskleistensymbole nicht verschieben", L"टास्कबार आइकन न खिसकाएँ", L"不移动任务栏图标", L"不移動工作列圖示", L"No mover los iconos de la barra", L"Ne pas décaler les icônes de la barre", L"Não mover os ícones da barra", L"Non spostare le icone della barra", L"Nie przesuwaj ikon paska zadań", L"Görev çubuğu simgelerini kaydırma", L"タスクバーのアイコンを動かさない", L"작업 표시줄 아이콘 밀지 않기" },
+    { L"Left of Start, with centered icons: they stay centered, and the player takes no room from them.", L"Ліворуч від «Пуску», коли піктограми по центру: вони лишаються по центру, а програвач не забирає в них місця.", L"Слева от «Пуска», когда значки по центру: они остаются по центру, а плеер не занимает их место.", L"Links von Start, bei zentrierten Symbolen: Sie bleiben zentriert, und der Player nimmt ihnen keinen Platz.", L"स्टार्ट के बाएँ, आइकन बीच में होने पर: वे बीच में ही रहते हैं और प्लेयर उनकी जगह नहीं लेता।", L"位于“开始”左侧且图标居中时：图标保持居中，播放器不占用它们的空间。", L"位於「開始」左側且圖示置中時：圖示保持置中，播放器不佔用它們的空間。", L"A la izquierda de Inicio, con los iconos centrados: siguen centrados y el reproductor no les quita espacio.", L"À gauche de Démarrer, avec les icônes centrées : elles restent centrées et le lecteur ne leur prend pas de place.", L"À esquerda de Iniciar, com os ícones centralizados: eles continuam centralizados e o player não ocupa o espaço deles.", L"A sinistra di Start, con le icone centrate: restano centrate e il player non toglie loro spazio.", L"Na lewo od Startu, przy wyśrodkowanych ikonach: zostają na środku, a odtwarzacz nie zabiera im miejsca.", L"Başlat'ın solunda, simgeler ortadayken: ortada kalırlar ve oynatıcı onların yerini almaz.", L"スタートの左で、アイコンが中央揃えのとき: アイコンは中央のまま、プレーヤーはその場所を取りません。", L"시작 왼쪽, 아이콘이 가운데일 때: 아이콘은 가운데에 그대로 있고 플레이어가 자리를 차지하지 않습니다." },
     { L"Nudge", L"Зсув", L"Сдвиг", L"Verschieben", L"खिसकाएँ", L"微调位置", L"微調位置", L"Ajuste fino", L"Décalage", L"Ajuste fino", L"Spostamento", L"Przesunięcie", L"Kaydırma", L"位置の微調整", L"미세 이동" },
     { L"On the taskbar", L"На панелі завдань", L"На панели задач", L"Auf der Taskleiste", L"टास्कबार पर", L"在任务栏上", L"在工作列上", L"En la barra de tareas", L"Sur la barre des tâches", L"Na barra de tarefas", L"Sulla barra delle applicazioni", L"Na pasku zadań", L"Görev çubuğunda", L"タスクバーでの表示", L"작업 표시줄에서" },
     { L"The whole player", L"Весь програвач", L"Весь плеер", L"Der ganze Player", L"पूरा प्लेयर", L"整个播放器", L"整個播放器", L"El reproductor entero", L"Le lecteur entier", L"O player inteiro", L"Tutto il lettore", L"Cały odtwarzacz", L"Oynatıcının tamamı", L"プレーヤー全体", L"플레이어 전체" },
