@@ -18522,8 +18522,10 @@ static void AnimateTrackChange(FrameworkElement const& box, double fromW, bool f
         Storyboard sb;
         const auto ease = [] { CubicEase c; c.EasingMode(EasingMode::EaseOut); return c; };
         if (fromW > 1 && toW > 1 && std::abs(toW - fromW) > 2) {
-            box.Width(fromW);
             DoubleAnimation grow;
+            // Back to sizing itself at the end. A width set on the box before the glide
+            // stayed after it, and a longer title then ran under the buttons.
+            grow.FillBehavior(FillBehavior::Stop);
             grow.From(fromW);
             grow.To(toW);
             grow.Duration(DurationHelper::FromTimeSpan(AnimMs(280)));
